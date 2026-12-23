@@ -68,6 +68,8 @@ def list_inventory(
     q: Annotated[str | None, Query(max_length=200)] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+    sort: Annotated[Literal["package", "title", "editorial", "updated"] | None, Query()] = None,
+    order: Annotated[Literal["asc", "desc"], Query()] = "desc",
 ) -> ItemPage:
     """Every package the engine or a producer knows, newest first, in numbered pages."""
     with request.app.state.engine.connect() as conn:
@@ -82,6 +84,8 @@ def list_inventory(
             q=q,
             page=page,
             page_size=page_size,
+            sort=sort,
+            descending=order == "desc",
         )
 
 

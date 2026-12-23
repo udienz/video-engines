@@ -1488,6 +1488,17 @@ owner_preference = Table(
     comment="Per-account dashboard preferences; a missing row means the deployment default",
 )
 
+owner_view = Table(
+    "owner_view",
+    metadata,
+    Column("subject", Text, primary_key=True),
+    Column("view", Text, primary_key=True),
+    Column("settings", JSONB, nullable=False),
+    _created_at(),
+    _updated_at(),
+    comment="How one account wants one dashboard list; a missing row means the defaults",
+)
+
 owner_auth_rate = Table(
     "owner_auth_rate",
     metadata,

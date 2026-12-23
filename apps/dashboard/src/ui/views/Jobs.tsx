@@ -2,6 +2,8 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { useCallback, useId } from "react";
 import { api, unwrap } from "../../api/client";
 import { useHashQuery, useResource } from "../hooks";
+import { ViewOptions } from "../tableView";
+import { useView, useWhenReady } from "../useView";
 import { translate } from "../i18n";
 import { JobsTable } from "../JobsTable";
 import { stateLabel } from "../labels";
@@ -19,21 +21,22 @@ const STATES = [
 
 export function Jobs() {
   const [query, setQuery] = useHashQuery();
-  const asked = query.get("state");
+  const view = useView("jobs", { filters: ["state"], pageSize: 25 });
+  const asked = view.filters.state;
+  const { pageSize } = view;
   const state = STATES.find((value) => value === asked) ?? "";
   const before = query.get("before") ?? undefined;
   const filter = useId();
-  const list = useResource(
-    useCallback(
-      () =>
-        unwrap(
-          api.GET("/v1/owner/instances", {
-            params: { query: { state: state || undefined, before } },
-          }),
-        ),
-      [state, before],
-    ),
+  const load = useCallback(
+    () =>
+      unwrap(
+        api.GET("/v1/owner/instances", {
+          params: { query: { state: state || undefined, before, limit: pageSize } },
+        }),
+      ),
+    [state, before, pageSize],
   );
+  const list = useResource(useWhenReady(view.ready, load));
 
   return (
     <Panel icon="layers" title={translate("Semua job")} note={translate("Terbaru di atas.")}>
@@ -43,7 +46,7 @@ export function Jobs() {
           id={filter}
           value={state}
           onChange={(e) => {
-            setQuery({ state: e.target.value, before: undefined });
+            view.setFilters({ state: e.target.value });
           }}
         >
           <option value="">{translate("Semua status")}</option>
@@ -54,11 +57,20 @@ export function Jobs() {
           ))}
         </NativeSelect>
       </div>
+      <ViewOptions
+        view={view}
+        columns={[
+          ["workflow", translate("Alur kerja / Rasio")],
+          ["phase", translate("Fase Produksi")],
+          ["updated", translate("Update Terakhir")],
+        ]}
+      />
       <Loaded resource={list} what={translate("job")}>
         {(page) => (
           <>
             <JobsTable
               jobs={page.items}
+              hidden={view.hidden}
               empty={
                 state
                   ? translate("Tidak ada job dengan status ini.")

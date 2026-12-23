@@ -74,6 +74,9 @@ def test_a_missing_asset_becomes_one_demand_and_fulfilling_it_packages_once(
     # Past the last page the total stays, so the dashboard can lead back.
     beyond = client.get(f"{ROOT}?page=2", headers=_headers()).json()
     assert (beyond["items"], beyond["total"]) == ([], 1)
+    for key in ("concept", "state", "priority", "videos", "candidates", "updated"):
+        sorted_page = client.get(f"{ROOT}?sort={key}&order=asc", headers=_headers())
+        assert sorted_page.status_code == 200, (key, sorted_page.text)
 
     detail = client.get(f"{ROOT}/{demand['id']}", headers=_headers())
     assert detail.status_code == 200, detail.text

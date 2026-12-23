@@ -12,17 +12,17 @@ deployment default instead.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 
 from ve_api.owner_auth import CurrentOwner
 from ve_orchestrator.errors import UnprocessableError
 from ve_persistence import audit
-from ve_persistence.schema import OWNER_LOCALES, owner_preference
+from ve_persistence.schema import OWNER_LOCALES, owner_preference, owner_view
 
 router = APIRouter(prefix="/v1/owner", tags=["owner-preferences"])
 
@@ -96,3 +96,87 @@ def write_preferences(request: Request, body: PreferenceIn, who: CurrentOwner) -
             after={"locale": row.locale},
         )
     return _reply(row.locale, row.updated_at)
+
+
+# The dashboard lists that remember their view, and the page sizes they offer.
+ViewId = Literal[
+    "studio_videos",
+    "inventory",
+    "inventory_videos",
+    "demands",
+    "jobs",
+    "artifacts",
+    "visual_assets",
+    "visual_queue",
+]
+PageSize = Literal[25, 50, 100]
+PAGE_SIZES: tuple[int, ...] = (25, 50, 100)
+_Key = Annotated[str, StringConstraints(max_length=32, pattern="^[a-z_]+$")]
+_Value = Annotated[str, StringConstraints(max_length=100)]
+
+
+class ViewSettings(BaseModel):
+    """How one list is shown. Every field has a default, and an all-default view is not stored."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    hidden_columns: list[_Key] = Field(default_factory=list, max_length=12)
+    page_size: PageSize | None = Field(default=None, description="Null: the list's own default")
+    sort: _Key | None = Field(default=None, description="Null: the list's own order")
+    order: Literal["asc", "desc"] = "desc"
+    filters: dict[_Key, _Value] = Field(default_factory=dict, max_length=8)
+
+
+class Views(BaseModel):
+    views: dict[str, ViewSettings]
+    page_sizes: list[int]
+
+
+@router.get("/views")
+def read_views(request: Request, who: CurrentOwner) -> Views:
+    with request.app.state.engine.connect() as conn:
+        rows = conn.execute(
+            select(owner_view.c.view, owner_view.c.settings).where(
+                owner_view.c.subject == who.subject
+            )
+        ).all()
+    views = {}
+    for row in rows:
+        try:
+            views[row.view] = ViewSettings.model_validate(row.settings)
+        except ValidationError:
+            continue  # A retired shape means the defaults, never an error on every page.
+    return Views(views=views, page_sizes=list(PAGE_SIZES))
+
+
+@router.put("/views/{view}")
+def write_view(
+    request: Request, view: ViewId, body: ViewSettings, who: CurrentOwner
+) -> ViewSettings:
+    mine = (owner_view.c.subject == who.subject) & (owner_view.c.view == view)
+    with request.app.state.engine.begin() as conn:
+        before = conn.execute(select(owner_view.c.settings).where(mine)).scalar_one_or_none()
+        after = None if body == ViewSettings() else body.model_dump()
+        if before == after:
+            return body
+        if after is None:
+            conn.execute(delete(owner_view).where(mine))
+        else:
+            conn.execute(
+                insert(owner_view)
+                .values(subject=who.subject, view=view, settings=after)
+                .on_conflict_do_update(
+                    index_elements=[owner_view.c.subject, owner_view.c.view],
+                    set_={"settings": after, "updated_at": datetime.now(UTC)},
+                )
+            )
+        audit.record(
+            conn,
+            actor=who.actor,
+            action="owner.view.updated",
+            entity_type="owner_preference",
+            entity_id=who.subject,
+            before={"view": view, "settings": before},
+            after={"view": view, "settings": after},
+        )
+    return body

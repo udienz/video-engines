@@ -147,11 +147,14 @@ export function Table({
   columns,
   rows,
   empty,
+  hidden = [],
 }: {
   caption: string;
   columns: string[];
   rows: { key: string | number; cells: ReactNode[] }[];
   empty: string;
+  /** Positions of the columns a person chose not to see. */
+  hidden?: number[];
 }) {
   if (rows.length === 0) return <p className="empty">{empty}</p>;
   return (
@@ -161,19 +164,21 @@ export function Table({
         <caption className="visually-hidden">{caption}</caption>
         <TableHeader>
           <TableRow>
-            {columns.map((column) => (
-              <TableHead key={column} scope="col">
-                {column}
-              </TableHead>
-            ))}
+            {columns.map((column, index) =>
+              hidden.includes(index) ? null : (
+                <TableHead key={column} scope="col">
+                  {column}
+                </TableHead>
+              ),
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.key}>
-              {row.cells.map((cell, index) => (
-                <TableCell key={columns[index]}>{cell}</TableCell>
-              ))}
+              {row.cells.map((cell, index) =>
+                hidden.includes(index) ? null : <TableCell key={columns[index]}>{cell}</TableCell>,
+              )}
             </TableRow>
           ))}
         </TableBody>

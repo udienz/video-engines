@@ -5,6 +5,7 @@ import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/com
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { api, ApiError, openSession, SIGNED_OUT, unwrap, type Schemas } from "../api/client";
+import { resetViews } from "./useView";
 import { parseHash, useHashQuery, useResource, useRoute, type Resource } from "./hooks";
 import { HEADINGS, pageTitle } from "./headings";
 import { Icon } from "./icons";
@@ -511,6 +512,9 @@ export function App() {
       () => undefined,
     );
   }, [session.data]);
+
+  // The remembered list views belong to one account.
+  useEffect(() => resetViews, [session.data?.subject]);
 
   // A link that arrived without a session lands where it pointed once the session is open.
   useEffect(() => {

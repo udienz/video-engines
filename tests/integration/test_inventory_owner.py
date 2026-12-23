@@ -88,6 +88,12 @@ def test_list_filters_and_bad_values(owner: TestClient, engine: Engine) -> None:
     assert len(owner.get("/v1/owner/inventory").json()["items"]) == 2
     only = owner.get("/v1/owner/inventory", params={"producer": "engine"}).json()["items"]
     assert [i["package_id"] for i in only] == ["PH-9"]
+    for order, first in (("asc", "PH-1"), ("desc", "PH-9")):
+        page = owner.get("/v1/owner/inventory", params={"sort": "package", "order": order}).json()
+        assert page["items"][0]["package_id"] == first
+    for key in ("title", "editorial", "updated"):
+        assert owner.get("/v1/owner/inventory", params={"sort": key}).status_code == 200
+    assert owner.get("/v1/owner/inventory", params={"sort": "created_at; --"}).status_code == 422
     for params in (
         {"editorial_status": "published"},
         {"page_size": 0},
