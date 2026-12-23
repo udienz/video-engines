@@ -51,9 +51,45 @@ export function useResource<T>(load: () => Promise<T>, poll = true): Resource<T>
   };
 }
 
+/** Answers whether the app may move from one route to another. */
+export type LeaveGuard = (from: string[], to: string[]) => boolean;
+
+const routeListeners = new Set<() => void>();
+let guard: LeaveGuard | undefined;
+/** The route on screen while a guard is set: the URL moves first, the screen only when allowed. */
+let shown = "";
+const currentHash = () => (guard ? shown : window.location.hash);
+
+// One listener, so the guard answers before any screen learns about the new URL. A listener of the
+// screen itself is too late: a render between popstate and hashchange already unmounts it.
+window.addEventListener("hashchange", () => {
+  const next = window.location.hash;
+  if (guard) {
+    if (next === shown) return;
+    if (!guard(parseHash(shown).path, parseHash(next).path)) {
+      window.location.replace(shown || "#/");
+      return;
+    }
+    shown = next;
+  }
+  routeListeners.forEach((listener) => listener());
+});
+
 function subscribeToHash(onChange: () => void) {
-  window.addEventListener("hashchange", onChange);
-  return () => window.removeEventListener("hashchange", onChange);
+  routeListeners.add(onChange);
+  return () => void routeListeners.delete(onChange);
+}
+
+/** Ask before leaving a route that holds input. Pass a memoized `allow`, or undefined for none. */
+export function useLeaveGuard(allow: LeaveGuard | undefined) {
+  useEffect(() => {
+    if (!allow) return;
+    shown = window.location.hash;
+    guard = allow;
+    return () => {
+      guard = undefined;
+    };
+  }, [allow]);
 }
 
 /** Splits "#/jobs/1?state=FAILED" into the path segments and the query. */
@@ -64,7 +100,7 @@ export function parseHash(hash: string): { path: string[]; query: URLSearchParam
 
 /** The route is the URL fragment, so the dashboard works behind any static file server. */
 export function useRoute(): string[] {
-  const hash = useSyncExternalStore(subscribeToHash, () => window.location.hash);
+  const hash = useSyncExternalStore(subscribeToHash, currentHash);
   return useMemo(() => parseHash(hash).path, [hash]);
 }
 
@@ -73,7 +109,7 @@ export function useRoute(): string[] {
  * and the Back button keep them. `set` changes the given keys; undefined or "" removes one.
  */
 export function useHashQuery(): [URLSearchParams, (patch: Record<string, string | undefined>) => void] {
-  const hash = useSyncExternalStore(subscribeToHash, () => window.location.hash);
+  const hash = useSyncExternalStore(subscribeToHash, currentHash);
   const query = useMemo(() => parseHash(hash).query, [hash]);
   const set = useCallback((patch: Record<string, string | undefined>) => {
     const { path, query } = parseHash(window.location.hash);

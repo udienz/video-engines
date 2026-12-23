@@ -4,25 +4,57 @@ import { api, ApiError, unwrap, type Schemas } from "../../api/client";
 import { useKeepFocus, type Resource } from "../hooks";
 import { useT } from "../i18n";
 import { Loaded } from "../parts";
+import { UnsavedNote, type Draft } from "../unsaved";
 import { ConnectionFields, connectionBody, type Connection as Row } from "./ConnectionFields";
 
 const path = "/v1/owner/chat-routes";
 
-export function ChatRoutes({ settings }: { settings: Resource<Schemas["ChatSettings"]> }) {
+type Stored = Schemas["RouteInput"][];
+
+const sameRoutes = (rows: Stored, stored: Stored) =>
+  rows.length === stored.length &&
+  rows.every((row, i) => row.base_url === stored[i].base_url && row.model === stored[i].model && !row.api_key);
+
+export function ChatRoutes({
+  settings,
+  draft,
+  onDraft,
+}: {
+  settings: Resource<Schemas["ChatSettings"]>;
+  draft: Draft<Stored> | undefined;
+  onDraft: (draft: Draft<Stored> | undefined) => void;
+}) {
   const t = useT();
-  const [draft, setDraft] = useState<Row[]>();
+  // What each router listed in its last test, by address.
+  const [models, setModels] = useState<Record<string, string[] | undefined>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const [tested, setTested] = useState<{ row: number; ok?: boolean; text: string }>();
   const { keep: keepFocus, fallback: noticeRef } = useKeepFocus<HTMLParagraphElement>(busy);
-  const rows: Row[] = draft ?? settings.data?.routes ?? [];
-  function edit(next: Row[]) {
-    setDraft(next);
+  const rows: Row[] = (draft?.value ?? settings.data?.routes ?? []).map((row) => ({ ...row, models: models[row.base_url] }));
+  const dirty = Boolean(draft && !draft.saved);
+  function clear() {
     setError(undefined);
     setNotice(undefined);
+    setTested(undefined);
+  }
+  function edit(next: Row[]) {
+    clear();
+    const value = next.map(({ base_url, model, api_key }) => ({ base_url, model, api_key }));
+    onDraft(sameRoutes(value, settings.data?.routes ?? []) ? undefined : { value });
   }
   function update(i: number, patch: Partial<Row>) {
+    if ("models" in patch) setModels((old) => ({ ...old, [rows[i].base_url]: patch.models }));
     edit(rows.map((row, index) => index === i ? { ...row, ...patch } : row));
+  }
+  function discard() {
+    clear();
+    setModels({});
+    onDraft(undefined);
+    setNotice(t("Perubahan dibuang."));
+    // The button that had the focus is gone afterwards.
+    noticeRef.current?.focus();
   }
   async function submit(index?: number) {
     const config = settings.data!;
@@ -32,27 +64,29 @@ export function ChatRoutes({ settings }: { settings: Resource<Schemas["ChatSetti
     }
     keepFocus();
     setBusy(true);
-    setError(undefined);
-    setNotice(index !== undefined ? t("Menguji…") : t("Menyimpan…"));
+    clear();
+    if (index !== undefined) setTested({ row: index, ok: true, text: t("Menguji…") });
+    else setNotice(t("Menyimpan…"));
     try {
       if (index !== undefined) {
         const result = await unwrap(api.POST("/v1/owner/chat-routes/test", { body: connectionBody(rows[index]) }));
         if (result.outcome !== "ok") {
-          setNotice(undefined);
-          setError(t("Periksa URL dan kunci router, lalu uji lagi."));
+          setTested({ row: index, text: t("Periksa URL dan kunci router, lalu uji lagi.") });
           return;
         }
-        update(index, { models: result.models });
-        setNotice(t("Tersambung. {count} model tersedia.", { count: result.models.length }));
+        setModels((old) => ({ ...old, [rows[index].base_url]: result.models }));
+        setTested({ row: index, ok: true, text: t("Tersambung. {count} model tersedia.", { count: result.models.length }) });
       } else {
         await unwrap(api.PUT(path, { body: rows.map(connectionBody) }));
-        setDraft(rows.map(({ base_url, model }) => ({ base_url, model })));
+        onDraft({ value: rows.map(({ base_url, model }) => ({ base_url, model })), saved: true });
         settings.reload();
         setNotice(t("Pengaturan chat disimpan."));
       }
     } catch (e) {
       setNotice(undefined);
-      setError(e instanceof ApiError && e.code === "chat.duplicate" ? t("Gunakan URL berbeda untuk setiap router.") : t("Periksa URL, model dan kunci API untuk setiap router."));
+      const text = e instanceof ApiError && e.code === "chat.duplicate" ? t("Gunakan URL berbeda untuk setiap router.") : t("Periksa URL, model dan kunci API untuk setiap router.");
+      if (index !== undefined) setTested({ row: index, text });
+      else setError(text);
     } finally {
       setBusy(false);
     }
@@ -70,14 +104,17 @@ export function ChatRoutes({ settings }: { settings: Resource<Schemas["ChatSetti
                 {i > 0 && <Button type="button" variant="outline" onClick={() => { const next = [...rows]; [next[i-1], next[i]] = [row, rows[i-1]]; edit(next); }}>{t("Naikkan prioritas")}</Button>}
                 <Button type="button" variant="outline" onClick={() => edit(rows.filter((_, j) => i !== j))}>{t("Hapus")}</Button>
               </ConnectionFields>
+              {tested?.row === i && <p className={tested.ok ? "m-0 font-bold" : "failure m-0"} role={tested.ok ? "status" : "alert"}>{tested.text}</p>}
             </fieldset>;
           })}
           <div className="flex flex-wrap gap-2">
             {rows.length < config.max_routes && <Button type="button" variant="outline" onClick={() => edit([...rows, {base_url:"", model:""}])}>{t("Tambah router chat")}</Button>}
-            <Button type="submit" disabled={!draft}>{t("Simpan router chat")}</Button>
+            <Button type="submit" disabled={!dirty}>{t("Simpan router chat")}</Button>
+            {dirty && <Button type="button" variant="outline" onClick={discard}>{t("Buang perubahan")}</Button>}
             {rows.length > 0 && <Button type="button" variant="outline" onClick={() => edit([])}>{t("Kembali ke konfigurasi lama")}</Button>}
           </div>
         </fieldset>
+        <UnsavedNote show={dirty} />
         <p ref={noticeRef} tabIndex={-1} role="status">{notice}</p>
         {error && <p role="alert">{error}</p>}
       </form>}

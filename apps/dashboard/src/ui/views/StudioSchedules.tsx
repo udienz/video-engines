@@ -10,6 +10,7 @@ import { Failure, Loaded } from "../parts";
 import { Confirm } from "../studioActions";
 import { MODES, MODE_KEYS, modeLabel, styleAllowedFor, taskStatusLabel } from "../studioLabels";
 import { useAct } from "../useAct";
+import { UnsavedNote, useUnsaved } from "../unsaved";
 import { SectionCard } from "./SectionCard";
 
 type Schedule = Schemas["StudioScheduleView"];
@@ -147,6 +148,8 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
   const destinations = useResource(useCallback(() => unwrap(api.GET("/v1/owner/destinations")), []), false);
   const ids = [useId(), useId(), useId(), useId(), useId(), useId()];
   const { busy, error, run } = useAct(reload);
+  const [touched, setTouched] = useState(false);
+  useUnsaved(touched);
   const [key] = useState(() => item && !duplicate ? item.schedule_key : `schedule-${crypto.randomUUID()}`);
   const [expression, setCron] = useState(item?.cron ?? "");
   const simple = item?.cron.match(/^(\d+) (\d+) \* \* (\*|[0-6])$/);
@@ -240,7 +243,7 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
     });
   };
   return (
-    <form className="mt-4 grid gap-2 border-t pt-4" onSubmit={submit} aria-busy={busy}>
+    <form className="mt-4 grid gap-2 border-t pt-4" onSubmit={submit} onChange={() => setTouched(true)} aria-busy={busy}>
       <h3>{item && !duplicate ? translate("Edit jadwal") : translate("Jadwal baru")}</h3>
       <div className="fields">
         <label>{translate("Nama jadwal")}<Input name="display_name" defaultValue={cfg?.display_name ?? item?.schedule_key} required /></label>
@@ -343,6 +346,7 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
         </label>
       </div>
       {error && <Failure error={error} />}
+      <UnsavedNote show={touched} />
       <div className="actions">
         <Button type="submit" disabled={busy || !valid}>
           {translate("Simpan jadwal")}
