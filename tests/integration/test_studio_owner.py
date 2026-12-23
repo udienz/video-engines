@@ -1466,6 +1466,35 @@ def test_a_bundle_in_the_animation_profile_needs_its_template_worker_for_any_sty
         assert flow.one("SELECT count(*) FROM intake_record") == 0
 
 
+def test_a_portrait_video_on_the_three_d_workflow_is_judged_at_its_own_size(flow: Flow) -> None:
+    """An auto video whose drawings need the 3D renderer must not be judged as landscape."""
+    made = owner_post(flow, "/requests", {**BODY, "mode": "assisted"}, key="portrait-3d")
+    assert made.status_code == 201, made.text
+    assert flow.complete(flow.claim("develop"), develop_files()).status_code == 200
+    for key in ("production-render", "production-render-3d"):
+        _publish_render_workflow(flow, key)
+    state = flow.api.app.state
+    state.settings = state.settings.model_copy(
+        update={"intake_render_workflow_key": "production-render"}
+    )
+    owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
+
+    sent = send_package(flow, bundle=_story_bundle("orbit_object"))
+    assert sent.json()["video_status"] == "approved_for_handoff", sent.text
+    with flow.engine.connect() as conn:
+        payload = conn.execute(
+            text(
+                "SELECT v.payload FROM intake_record r JOIN workflow_instance i "
+                "ON i.id=r.workflow_instance_id JOIN workflow_definition_version v "
+                "ON v.id=i.definition_version_id"
+            )
+        ).scalar_one()
+    tasks = {task["id"]: task for task in payload["tasks"]}
+    assert tasks["render"]["requires"]["capabilities"] == ["media.render.3d"]
+    check = tasks["check"]["parameters"]
+    assert (check["width"], check["height"]) == (1080, 1920)
+
+
 @pytest.mark.parametrize(
     "style,template",
     [
