@@ -37,3 +37,5 @@ We want every production setting in the dashboard: the owner could not see which
 - The Claude session can read the key, as it could before through its user's environment. A session that leaks it leaks a router key, not a Studio or platform credential.
 - A runner from before this change ignores `production` and keeps its host variables, so both can run during the rollout.
 - Rotating the key is one dashboard action; the next claim carries the new one.
+
+Update 2026-12-23: we removed the old runner environment as a fallback. Chat routes are the only model configuration of the runner; with none saved an AI task is held until one is added.

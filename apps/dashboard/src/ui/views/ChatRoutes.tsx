@@ -94,7 +94,7 @@ export function ChatRoutes({
   return <Loaded resource={settings} what={t("router chat")}>
       {(config) => <form onSubmit={(event) => { event.preventDefault(); void submit(); }}>
         <fieldset disabled={busy} className="grid min-w-0 gap-3">
-          {!rows.length && <p>{t("Tanpa router bersama, runner dan akuisisi memakai pengaturan sebelumnya.")}</p>}
+          {!rows.length && <p>{t("Tanpa router chat, tugas AI ditahan. Akuisisi memakai pengaturan sebelumnya.")}</p>}
           {!rows.length && config.legacy && <Button type="button" variant="outline" onClick={() => edit([config.legacy!])}>{t("Gunakan router akuisisi")}</Button>}
           {rows.map((row, i) => {
             const saved = [...config.routes, config.legacy].some((old) => old?.base_url === row.base_url);
@@ -111,7 +111,7 @@ export function ChatRoutes({
             {rows.length < config.max_routes && <Button type="button" variant="outline" onClick={() => edit([...rows, {base_url:"", model:""}])}>{t("Tambah router chat")}</Button>}
             <Button type="submit" disabled={!dirty}>{t("Simpan router chat")}</Button>
             {dirty && <Button type="button" variant="outline" onClick={discard}>{t("Buang perubahan")}</Button>}
-            {rows.length > 0 && <Button type="button" variant="outline" onClick={() => edit([])}>{t("Kembali ke konfigurasi lama")}</Button>}
+            {rows.length > 0 && <Button type="button" variant="outline" onClick={() => edit([])}>{t("Hapus semua router")}</Button>}
           </div>
         </fieldset>
         <UnsavedNote show={dirty} />
