@@ -521,6 +521,18 @@ def test_a_repeated_validation_is_recorded_once_and_cancel_keeps_its_reason(lab:
     )
     assert cancelled.status_code == 200, cancelled.text
     assert cancelled.json()["allowed_actions"] == ["retry"]
+    everything = lab.client.get(f"{WORK}/jobs?limit=100").json()["items"]
+    for sort in ("created", "kind", "status", "attempts"):
+        seen: list[str] = []
+        cursor = ""
+        while True:
+            page = lab.client.get(f"{WORK}/jobs?sort={sort}&order=asc&limit=1{cursor}").json()
+            seen += [job["id"] for job in page["items"]]
+            assert page["next_before"] is None
+            if not page["next_after"]:
+                break
+            cursor = f"&after={page['next_after']}"
+        assert sorted(seen) == sorted(job["id"] for job in everything), sort
     assert (
         lab.client.post(path, json={"reason": "duplicate"}, headers=_headers()).status_code == 409
     )

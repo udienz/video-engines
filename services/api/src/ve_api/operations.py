@@ -21,7 +21,9 @@ from fastapi.responses import FileResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
 
+from ve_api import sorting
 from ve_api.owner_auth import CurrentOwner
+from ve_api.sorting import SortOrder
 from ve_artifacts import StorageError
 from ve_orchestrator import (
     app_settings,
@@ -490,8 +492,7 @@ LEFT JOIN LATERAL (
     LIMIT 1
 ) current ON true
 WHERE w.owner_subject = :owner AND {{where}}
-ORDER BY i.created_at DESC, i.id DESC
-LIMIT :limit
+{{tail}}
 """  # noqa: S608  only fixed fragments are interpolated
 
 _TASKS = """
@@ -558,7 +559,13 @@ def _one_task(conn: Connection, task_id: UUID, owner: str) -> Task:
 
 
 def _one_instance(conn: Connection, instance_id: UUID, owner: str) -> dict[str, Any]:
-    rows = _rows(conn, _INSTANCES.format(where="i.id = :id"), owner=owner, id=instance_id, limit=1)
+    rows = _rows(
+        conn,
+        _INSTANCES.format(where="i.id = :id", tail="LIMIT :limit"),
+        owner=owner,
+        id=instance_id,
+        limit=1,
+    )
     if not rows:
         raise NotFoundError("Workflow instance not found", code="workflow_instance.not_found")
     return rows[0]
@@ -650,6 +657,15 @@ def list_workflows(request: Request, who: CurrentOwner) -> list[Workflow]:
     return [Workflow(**r) for r in rows]
 
 
+_INSTANCE_SORT = {
+    "title": "lower(x.title)",
+    "workflow": "lower(x.workflow_name)",
+    "state": "x.state",
+    "updated": "x.updated_at",
+    "created": "x.created_at",
+}
+
+
 @router.get("/instances")
 def list_instances(
     request: Request,
@@ -659,6 +675,8 @@ def list_instances(
     package_id: Annotated[str | None, Query(max_length=200)] = None,
     limit: PageSize = 25,
     before: UUID | None = None,
+    sort: Literal["title", "workflow", "state", "updated", "created"] | None = None,
+    order: SortOrder = "desc",
 ) -> InstancePage:
     """``active`` keeps what is unfinished or still waits for the owner's decision."""
     where = [_ACTIVE if active else "true"]
@@ -666,15 +684,27 @@ def list_instances(
         where.append("i.state = :state")
     if package_id is not None:
         where.append("r.package_id = :package_id")
-    if before is not None:
-        where.append(
-            "(i.created_at, i.id) < "
-            "(SELECT created_at, id FROM workflow_instance WHERE id = :before)"
+    if sort is not None:
+        query = sorting.keyset(
+            _INSTANCES.format(where=" AND ".join(where), tail=""),
+            _INSTANCES.format(where="i.id = :before", tail=""),
+            _INSTANCE_SORT[sort],
+            descending=order == "desc",
+            before=before is not None,
+        )
+    else:
+        if before is not None:
+            where.append(
+                "(i.created_at, i.id) < "
+                "(SELECT created_at, id FROM workflow_instance WHERE id = :before)"
+            )
+        query = _INSTANCES.format(
+            where=" AND ".join(where), tail="ORDER BY i.created_at DESC, i.id DESC LIMIT :limit"
         )
     with request.app.state.engine.connect() as conn:
         rows = _rows(
             conn,
-            _INSTANCES.format(where=" AND ".join(where)),
+            query,
             owner=who.subject,
             state=state,
             package_id=package_id,
@@ -815,6 +845,15 @@ def list_workers(request: Request, who: CurrentOwner) -> WorkerList:
     return WorkerList(items=[Worker(**r) for r in rows], server_time=now)
 
 
+_ARTIFACT_SORT = {
+    "type": "x.artifact_type",
+    "status": "x.state",
+    "size": "coalesce(x.size_bytes, -1)",
+    "origin": "(x.produced_by_task_id IS NULL)",
+    "created": "x.created_at",
+}
+
+
 @router.get("/artifacts")
 def list_artifacts(
     request: Request,
@@ -822,19 +861,34 @@ def list_artifacts(
     artifact_type: Annotated[str | None, Query(max_length=128)] = None,
     limit: PageSize = 25,
     before: UUID | None = None,
+    sort: Literal["type", "status", "size", "origin", "created"] | None = None,
+    order: SortOrder = "desc",
 ) -> ArtifactPage:
     where = ["true"]
     if artifact_type is not None:
         where.append("x.artifact_type = :artifact_type")
-    if before is not None:
-        where.append(
-            "(x.created_at, x.id) < (SELECT created_at, id FROM artifact WHERE id = :before)"
+    listed = f"SELECT {_ARTIFACT_COLUMNS} FROM artifact x "  # noqa: S608  fixed clauses
+    if sort is not None:
+        query = sorting.keyset(
+            f"{listed}WHERE {' AND '.join(where)}",
+            f"{listed}WHERE x.id = :before",
+            _ARTIFACT_SORT[sort],
+            descending=order == "desc",
+            before=before is not None,
+        )
+    else:
+        if before is not None:
+            where.append(
+                "(x.created_at, x.id) < (SELECT created_at, id FROM artifact WHERE id = :before)"
+            )
+        query = (
+            f"{listed}WHERE {' AND '.join(where)} "
+            "ORDER BY x.created_at DESC, x.id DESC LIMIT :limit"
         )
     with request.app.state.engine.connect() as conn:
         rows = _rows(
             conn,
-            f"SELECT {_ARTIFACT_COLUMNS} FROM artifact x "  # noqa: S608  fixed clauses
-            f"WHERE {' AND '.join(where)} ORDER BY x.created_at DESC, x.id DESC LIMIT :limit",
+            query,
             artifact_type=artifact_type,
             before=before,
             limit=limit + 1,

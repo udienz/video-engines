@@ -61,8 +61,12 @@ function Card({ asset }: { asset: Asset }) {
 export function Library({ status }: { status: Status | undefined }) {
   const [query, setQuery] = useHashQuery();
   const q = query.get("q") ?? "";
-  const view = useView("visual_assets", { filters: ["status", "category"] });
+  const view = useView("visual_assets", {
+    filters: ["status", "category"],
+    sorts: ["name", "category", "status", "versions", "created", "updated"],
+  });
   const { category, status: state } = view.filters;
+  const { sort, order } = view;
   const formatChoice = query.get("format") ?? "";
   const tag = query.get("tag") ?? "";
   const cursor = query.get("cursor") ?? undefined;
@@ -82,11 +86,13 @@ export function Library({ status }: { status: Status | undefined }) {
                 tag: tag || undefined,
                 cursor: cursor || undefined,
                 limit: 24,
+                sort: sort as "name",
+                order,
               },
             },
           }),
         ),
-      [q, category, formatChoice, state, tag, cursor],
+      [q, category, formatChoice, state, tag, cursor, sort, order],
   );
   const assets = useOnce(useWhenReady(view.ready, load));
 
@@ -156,7 +162,18 @@ export function Library({ status }: { status: Status | undefined }) {
         </div>
         <Refresh onRefresh={assets.reload} />
       </form>
-      <ViewOptions view={view} />
+      <ViewOptions
+        view={view}
+        sorts={[
+          ["updated:desc", translate("Terakhir diperbarui")],
+          ["created:asc", translate("Paling lama dibuat")],
+          ["name:asc", translate("Nama A–Z")],
+          ["name:desc", translate("Nama Z–A")],
+          ["category:asc", translate("Kategori A–Z")],
+          ["status:asc", translate("Status A–Z")],
+          ["versions:desc", translate("Versi terbanyak")],
+        ]}
+      />
 
       {assets.error && <Failure error={assets.error} onRetry={assets.reload} />}
       {assets.data && assets.data.items.length === 0 && (

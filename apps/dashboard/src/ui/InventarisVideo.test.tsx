@@ -132,6 +132,20 @@ afterEach(() => {
 });
 
 describe("Inventaris per Video", () => {
+  it("sorts the whole list on the server and shows it flat", async () => {
+    replies["GET /api/v1/owner/views"] = { views: {}, page_sizes: [25, 50, 100] };
+    replies["PUT /api/v1/owner/views/inventory_videos"] = { order: "asc" };
+    window.location.hash = "#/inventaris/video";
+    render(<App />);
+    await screen.findByRole("region", { name: "Topic Fractal" });
+
+    fireEvent.change(screen.getByLabelText("Urutkan"), { target: { value: "title:asc" } });
+
+    await waitFor(() => expect(urls.some((url) => url.includes("sort=title&order=asc"))).toBe(true));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Topic Fractal" })).toBeNull());
+    expect(await screen.findByRole("link", { name: indonesian.video_id })).toBeTruthy();
+  });
+
   it("groups Videos under Topic, Series, and Episode, one row per Video", async () => {
     window.location.hash = "#/inventaris/video";
     render(<App />);

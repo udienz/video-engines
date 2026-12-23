@@ -17,6 +17,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, Row, text
 
+from ve_api import sorting
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_persistence import audit
 
@@ -127,26 +128,7 @@ def latest_version(conn: Connection, asset_id: UUID) -> Row[Any] | None:
     ).one_or_none()
 
 
-def search(
-    conn: Connection,
-    *,
-    q: str | None,
-    category: str | None,
-    format_: str | None,
-    status: str | None,
-    tag: str | None,
-    cursor: tuple[datetime, UUID] | None,
-    limit: int,
-) -> tuple[list[Row[Any]], bool]:
-    """One page of assets, newest first. Returns the rows and whether another page follows.
-
-    The SQL is one statement with a null-safe filter per optional argument, so no caller value is
-    ever concatenated into it.
-    """
-    rows = list(
-        conn.execute(
-            text(
-                """
+_SEARCH = """
                 SELECT a.id, a.slug, a.name, a.description, a.category, a.tags, a.created_at,
                        a.updated_at, lv.version AS latest_version, lv.status AS latest_status,
                        (SELECT count(*) FROM visual_asset_version c
@@ -160,6 +142,38 @@ def search(
                       SELECT v.id, v.version, v.status FROM visual_asset_version v
                        WHERE v.asset_id = a.id ORDER BY v.version DESC LIMIT 1
                   ) lv ON true
+"""
+
+_SEARCH_SORT = {
+    "name": "lower(x.name)",
+    "category": "lower(x.category)",
+    "status": "coalesce(x.latest_status, '')",
+    "versions": "x.versions",
+    "created": "x.created_at",
+    "updated": "x.updated_at",
+}
+
+
+def search(
+    conn: Connection,
+    *,
+    q: str | None,
+    category: str | None,
+    format_: str | None,
+    status: str | None,
+    tag: str | None,
+    cursor: tuple[datetime, UUID] | None,
+    limit: int,
+    sort: str | None = None,
+    descending: bool = True,
+    after: UUID | None = None,
+) -> tuple[list[Row[Any]], bool]:
+    """One page of assets, newest first. Returns the rows and whether another page follows.
+
+    The SQL is one statement with a null-safe filter per optional argument, so no caller value is
+    ever concatenated into it.
+    """
+    where = """
                  WHERE (CAST(:q AS text) IS NULL
                         OR a.name ILIKE :like
                         OR a.slug ILIKE :like
@@ -170,13 +184,31 @@ def search(
                         OR EXISTS (SELECT 1 FROM visual_asset_version f
                                     WHERE f.asset_id = a.id AND f.format = :format))
                    AND (CAST(:status AS text) IS NULL OR lv.status = :status)
+"""
+    if sort is None:
+        query = (
+            _SEARCH
+            + where
+            + """
                    AND (CAST(:cursor_at AS timestamptz) IS NULL
                         OR (a.created_at, a.id) < (:cursor_at, :cursor_id))
                  ORDER BY a.created_at DESC, a.id DESC
                  LIMIT :limit
-                """
-            ),
+            """
+        )
+    else:
+        query = sorting.keyset(
+            _SEARCH + where,
+            _SEARCH + "WHERE a.id = :before",
+            _SEARCH_SORT[sort],
+            descending=descending,
+            before=after is not None,
+        )
+    rows = list(
+        conn.execute(
+            text(query),
             {
+                "before": after,
                 "q": q,
                 "like": f"%{q}%" if q else None,
                 "category": category,

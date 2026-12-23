@@ -279,6 +279,15 @@ _SORT = {
 }
 
 
+def headlines(conn: Connection) -> dict[tuple[str, str], tuple[str | None, datetime]]:
+    """Title and last change of every package revision, in one read."""
+    sql = _ALL + "SELECT package_id, package_revision, title, updated_at FROM resolved"  # noqa: S608
+    return {
+        (row.package_id, row.package_revision): (row.title, row.updated_at)
+        for row in conn.execute(text(sql))
+    }
+
+
 def list_items(
     conn: Connection,
     *,

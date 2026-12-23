@@ -14,13 +14,14 @@ from __future__ import annotations
 import base64
 import binascii
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Path, Query, Request, Response
 from fastapi.responses import FileResponse
 from sqlalchemy import Connection, text
 
+from ve_api import sorting
 from ve_api.owner_auth import CurrentOwner, Owner
 from ve_api.visual_assets import discovery, registry, storage
 from ve_api.visual_assets.models import (
@@ -56,6 +57,16 @@ def _decode_cursor(cursor: str) -> tuple[datetime, UUID]:
         stamp, ident = raw.split("|", 1)
         return datetime.fromisoformat(stamp), UUID(ident)
     except (ValueError, binascii.Error) as exc:
+        raise UnprocessableError(
+            "The cursor is not one we issued", code="visual.bad_cursor"
+        ) from exc
+
+
+def _sorted_cursor(cursor: str) -> UUID:
+    """A sorted list continues after one asset; its cursor is that asset's id."""
+    try:
+        return UUID(cursor)
+    except ValueError as exc:
         raise UnprocessableError(
             "The cursor is not one we issued", code="visual.bad_cursor"
         ) from exc
@@ -263,6 +274,8 @@ def search_assets(
     tag: Annotated[str | None, Query(max_length=64)] = None,
     cursor: Annotated[str | None, Query(max_length=256)] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE)] = DEFAULT_PAGE,
+    sort: Literal["name", "category", "status", "versions", "created", "updated"] | None = None,
+    order: sorting.SortOrder = "desc",
 ) -> AssetPage:
     with request.app.state.engine.connect() as conn:
         rows, more = registry.search(
@@ -272,14 +285,17 @@ def search_assets(
             format_=format,
             status=status,
             tag=tag,
-            cursor=_decode_cursor(cursor) if cursor else None,
+            cursor=_decode_cursor(cursor) if cursor and sort is None else None,
             limit=limit,
+            sort=sort,
+            descending=order == "desc",
+            after=_sorted_cursor(cursor) if cursor and sort is not None else None,
         )
         items = [_summary(row) for row in rows]
     next_cursor = None
     if more and rows:
         last = rows[-1]
-        next_cursor = _encode_cursor(last.created_at, last.id)
+        next_cursor = str(last.id) if sort else _encode_cursor(last.created_at, last.id)
     return AssetPage(items=items, next_cursor=next_cursor)
 
 
