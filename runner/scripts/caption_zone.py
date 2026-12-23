@@ -7,7 +7,8 @@ A drawing fills the whole frame and the renderer paints the caption on top of it
 ``storyboard.json``, places every object of a ``flat`` or ``layered`` drawing on the frame, at rest
 and at each key of its motion, and prints the ones that enter the caption band. Shapes wider than
 most of the frame are scenery and may pass behind the caption. ``perspective`` drawings and an
-authored ``layered`` camera are named as not checked.
+authored ``layered`` camera are named as not checked. It also prints the labels that the left or right
+edge of the frame cuts, in every projection.
 
 It reports and always exits 0: a covered object never fails the task.
 """
@@ -137,6 +138,45 @@ def covered(scene: dict[str, Any], width: int, height: int) -> list[str] | None:
     return names
 
 
+def depth_box(
+    points: list[list[float]], camera: dict[str, Any], aspect: float
+) -> tuple[float, float]:
+    """Left and right of a label facing a perspective camera, as fractions of the frame width."""
+    pos, target = camera["pos"], camera["target"]
+    forward = [t - p for p, t in zip(pos, target, strict=True)]
+    length = math.hypot(*forward)
+    forward = [v / length for v in forward]
+    flat = math.hypot(forward[0], forward[2]) or 1
+    right = (-forward[2] / flat, 0, forward[0] / flat)
+    centre = [sum(axis) / len(points) for axis in zip(*points, strict=True)]
+    rel = [c - p for c, p in zip(centre, pos, strict=True)]
+    depth = max(0.1, sum(a * b for a, b in zip(rel, forward, strict=True)))
+    half = depth * math.tan(math.radians(camera.get("fov", 45) / 2)) * aspect
+    x = 0.5 + sum(a * b for a, b in zip(rel, right, strict=True)) / (2 * half)
+    wide = (max(p[0] for p in points) - min(p[0] for p in points)) / (4 * half)
+    return x - wide, x + wide
+
+
+def cut_off(scene: dict[str, Any], width: int, height: int) -> list[str]:
+    """IDs of the labels that leave the frame sideways. A camera that is not modelled reports none."""
+    camera, aspect, names = scene.get("camera") or {}, width / height, []
+    for obj in scene["objects"]:
+        if obj["kind"] != "label":
+            continue
+        for place in places(scene, obj["id"]):
+            points = world(scene, obj, place)
+            if scene["projection"] == "perspective":
+                stops = [camera[k] for k in ("from", "to") if k in camera]
+                sides = [depth_box(points, stop, aspect) for stop in stops]
+            else:
+                layered = scene["projection"] == "layered"
+                sides = [on_frame(points, v, layered, aspect)[::2] for v in views(scene) or []]
+            if any(left < 0 or right > 1 for left, right in sides):
+                names.append(obj["id"])
+                break
+    return names
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print(__doc__)
@@ -155,9 +195,16 @@ def main() -> int:
         if not drawing:
             continue
         try:
-            names = covered(drawing, width, height)
-        except (KeyError, TypeError, ValueError, IndexError, AttributeError) as exc:
-            names, clear = [], False
+            names, cut = covered(drawing, width, height), cut_off(drawing, width, height)
+        except (
+            KeyError,
+            TypeError,
+            ValueError,
+            IndexError,
+            AttributeError,
+            ZeroDivisionError,
+        ) as exc:
+            names, cut, clear = [], [], False
             print(f"{scene['id']}: tidak bisa diperiksa ({type(exc).__name__})")
         else:
             if names is None:
@@ -168,8 +215,13 @@ def main() -> int:
             print(
                 f"{scene['id']}: tertutup caption: {', '.join(names)}. Pindahkan ke atas y = {lowest:.1f}"
             )
+        if cut:
+            clear = False
+            print(
+                f"{scene['id']}: label terpotong tepi bingkai: {', '.join(cut)}. Dekatkan ke tengah atau kecilkan"
+            )
     if clear:
-        print("caption: tidak ada objek flat atau layered yang tertutup")
+        print("caption: tidak ada objek flat atau layered yang tertutup, tidak ada label terpotong")
     return 0
 
 
