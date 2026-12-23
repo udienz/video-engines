@@ -10,7 +10,7 @@ import {
     LoadingManager, Mesh, MeshStandardMaterial, PlaneGeometry, Scene as ThreeScene, WebGLRenderer,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { composeFrame, modelHashes, rigHashes } from "./scene-3d-build.js";
+import { composeFrame, discard, modelHashes, rigHashes } from "./scene-3d-build.js";
 import { isCatalogueShot, modelFor, paintCatalogue } from "./scene-3d-catalogue-page.js";
 import { prepareRig, rigInstance } from "./scene-3d-rig.js";
 
@@ -42,6 +42,7 @@ const textureOf = (file) => {
         }
         const texture = new CanvasTexture(await createImageBitmap(new Blob([bytes])));
         texture.needsUpdate = true;
+        texture.userData.kept = true;
         entry.texture = texture;
         return texture;
     })();
@@ -96,7 +97,11 @@ const personOf = (object) => {
     entry.rig ??= prepareRig(entry.gltf);
     const {id, rig, height, facing, accessory, palette, appearance} = object;
     const look = JSON.stringify([id, rig, height, facing, accessory, palette, appearance]);
-    if (!people.has(look)) people.set(look, rigInstance(entry.rig, object));
+    if (!people.has(look)) {
+        const person = rigInstance(entry.rig, object);
+        person.group.userData.kept = true;
+        people.set(look, person);
+    }
     return people.get(look);
 };
 
@@ -160,7 +165,8 @@ export class Scene3D {
             createCanvas: () => document.createElement("canvas"),
         });
         this.scene.background = new Color(frame.background);
-        for (const child of [...this.scene.children]) this.scene.remove(child);
+        const last = [...this.scene.children];
+        this.scene.remove(...last);
         if (frame.lit) this.scene.add(this.ambient, this.directional);
         if (frame.ground) {
             const ground = new Mesh(
@@ -173,6 +179,7 @@ export class Scene3D {
         this.scene.add(frame.root);
         this.scene.updateMatrixWorld(true);
         this.renderer.render(this.scene, frame.camera);
+        last.forEach(discard);
         return ready();
     }
 }

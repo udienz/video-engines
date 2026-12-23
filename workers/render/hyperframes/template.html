@@ -287,7 +287,11 @@
   // The render waits for the frame it asked for, textures included: a screenshot taken before the
   // picture is complete would be the wrong frame, not a slow one.
   window.hfPaint = paint;
-  window.addEventListener('hf-seek', (e) => { window.hfFrame = paint(Math.round(e.detail.time * props.fps)); });
+  window.addEventListener('hf-seek', (e) => {
+    window.hfFrame = Promise.resolve(paint(Math.round(e.detail.time * props.fps)));
+    // HyperFrames takes the screenshot once this settles; it does not look at `hfFrame`.
+    e.detail.waitUntil?.(window.hfFrame);
+  });
   window.hfFrame = paint(0);
 </script>
 </body>

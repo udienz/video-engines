@@ -15,6 +15,7 @@ import {
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { applyPose } from "./scene-3d.js";
+import { discard } from "./scene-3d-build.js";
 import { catalogueFrame, catalogueManifest } from "./scene-3d-catalogue.js";
 import { modelsReady, verifiedModel } from "./scene-3d-page.js";
 
@@ -113,6 +114,7 @@ export const modelFor = (hash, part) => {
         const group = new Group();
         group.add(scene);
         group.scale.setScalar(4 / span);
+        group.userData.kept = true;
         entry.group = group;
         return group;
     })();
@@ -208,7 +210,8 @@ export const paintCatalogue = async (app, { shot, progress = 0, box }) => {
     canvas.style.height = `${box.height}px`;
     app.renderer.setSize(width, height, false);
     app.scene.background = new Color(frame.background);
-    for (const child of [...app.scene.children]) app.scene.remove(child);
+    const last = [...app.scene.children];
+    app.scene.remove(...last);
     // The stage lights every template gets, from `three/common/Stage.tsx`.
     const key = new DirectionalLight("#fff1da", 2.2);
     key.position.set(-6, 8, 6);
@@ -220,6 +223,7 @@ export const paintCatalogue = async (app, { shot, progress = 0, box }) => {
     applyPose(camera, frame.pose);
     app.scene.updateMatrixWorld(true);
     app.renderer.render(app.scene, camera);
+    last.forEach(discard);
     return modelsReady();
 };
 

@@ -141,6 +141,23 @@ const labelView = (obj, opacity, color, createCanvas) => {
 };
 
 /**
+ * Free what one frame built. The graph is rebuilt for every frame, so without this a long scene
+ * fills the browser until it is killed. What `userData.kept` marks is shared by later frames: a
+ * loaded model, a person, a verified image. Call it after the next frame is drawn, so the compiled
+ * shaders both frames use stay in use.
+ */
+export const discard = (object) => {
+    if (object.userData.kept) return;
+    // Every sprite shares one geometry inside three.
+    if (!object.isSprite) object.geometry?.dispose();
+    for (const own of [object.material ?? []].flat()) {
+        if (own.map && !own.map.userData.kept) own.map.dispose();
+        own.dispose();
+    }
+    object.children.forEach(discard);
+};
+
+/**
  * One verified image on a plane whose origin follows the part's anchor. `pick(digest)` returns the
  * texture for a content address, or null while it loads: an image is only ever drawn from the
  * bundle's own bytes.
