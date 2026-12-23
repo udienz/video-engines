@@ -5,7 +5,7 @@ import { recent, when } from "../format";
 import { useHashQuery, useResource } from "../hooks";
 import { translate } from "../i18n";
 import { Loaded } from "../parts";
-import { EditorialBadge, EngineBadge, PosisiBadge } from "./Inventaris";
+import { EditorialBadge, EngineBadge, PosisiBadge, PageNav } from "./Inventaris";
 import { Entry } from "./InventarisItem";
 import { VideoNextStep } from "./NextStep";
 import { PublicationMetadata } from "./PublicationMetadata";
@@ -103,6 +103,7 @@ export function InventarisVideos() {
   const format = pick(FORMATS, query.get("format"));
   const final = pick(FINALS, query.get("final"));
   const topic = (query.get("topic_id") ?? "").slice(0, 200);
+  const page = Math.max(1, Number.parseInt(query.get("page") ?? "1", 10) || 1);
   const ids = [useId(), useId(), useId()];
   const list = useResource(
     useCallback(
@@ -115,11 +116,12 @@ export function InventarisVideos() {
                 format: (format || undefined) as never,
                 final: final ? final === "true" : undefined,
                 topic_id: topic || undefined,
+                page,
               },
             },
           }),
         ),
-      [lang, format, final, topic],
+      [lang, format, final, topic, page],
     ),
   );
   return (
@@ -128,7 +130,7 @@ export function InventarisVideos() {
       <div className="inventory-tools">
         <div className="filter">
           <label htmlFor={ids[0]}>{translate("Bahasa")}</label>
-          <NativeSelect id={ids[0]} value={lang} onChange={(e) => setQuery({ lang: e.target.value })}>
+          <NativeSelect id={ids[0]} value={lang} onChange={(e) => setQuery({ lang: e.target.value, page: undefined })}>
             <option value="">{translate("Semua")}</option>
             {["id", "en", "ar"].map((code) => (
               <option key={code} value={code}>
@@ -137,13 +139,13 @@ export function InventarisVideos() {
             ))}
           </NativeSelect>
           <label htmlFor={ids[1]}>{translate("Format")}</label>
-          <NativeSelect id={ids[1]} value={format} onChange={(e) => setQuery({ format: e.target.value })}>
+          <NativeSelect id={ids[1]} value={format} onChange={(e) => setQuery({ format: e.target.value, page: undefined })}>
             <option value="">{translate("Semua")}</option>
             <option value="short">{translate("Short")}</option>
             <option value="long">{translate("Long")}</option>
           </NativeSelect>
           <label htmlFor={ids[2]}>{translate("Final")}</label>
-          <NativeSelect id={ids[2]} value={final} onChange={(e) => setQuery({ final: e.target.value })}>
+          <NativeSelect id={ids[2]} value={final} onChange={(e) => setQuery({ final: e.target.value, page: undefined })}>
             <option value="">{translate("Semua")}</option>
             <option value="true">{translate("Final")}</option>
             <option value="false">{translate("Belum final")}</option>
@@ -152,7 +154,16 @@ export function InventarisVideos() {
       </div>
       <Loaded resource={list} what={translate("Video")}>
         {(result) =>
-          result.items.length === 0 ? (
+          result.items.length === 0 && result.total > 0 ? (
+            <>
+              <p className="empty">{translate("Halaman ini kosong. Daftarnya lebih pendek dari itu.")}</p>
+              <PageNav
+                page={result.page}
+                pages={Math.ceil(result.total / result.page_size)}
+                onChange={(n) => setQuery({ page: String(n) })}
+              />
+            </>
+          ) : result.items.length === 0 ? (
             <p className="empty">
               {lang || format || final || topic
                 ? translate("Belum ada Video yang cocok dengan filter ini.")
@@ -198,11 +209,20 @@ export function InventarisVideos() {
                   ))}
                 </section>
               ))}
-              <p>
-                {translate("{total} Video", { total: result.total })}
-                {result.total > result.items.length &&
-                  translate(", {shown} pertama ditampilkan", { shown: result.items.length })}
-              </p>
+              <div className="pager-bar">
+                <p>
+                  {translate("Menampilkan {from}–{to} dari {total} Video", {
+                    from: (result.page - 1) * result.page_size + 1,
+                    to: (result.page - 1) * result.page_size + result.items.length,
+                    total: result.total,
+                  })}
+                </p>
+                <PageNav
+                  page={result.page}
+                  pages={Math.ceil(result.total / result.page_size)}
+                  onChange={(n) => setQuery({ page: String(n) })}
+                />
+              </div>
             </>
           )
         }

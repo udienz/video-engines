@@ -542,7 +542,7 @@ hash, and the handoff reason names the requirement.
 ### The owner's screens
 
 `/v1/owner/visual-assets/demands` lists demands (search, state, category, priority, linked Video
-counts), `.../demands/{id}` shows one with its specs, linked Videos, revisions, scenes and
+counts; `limit` up to 100, `page` from 1, and the `total` of the filter), `.../demands/{id}` shows one with its specs, linked Videos, revisions, scenes and
 candidates, `.../demands/{id}/manifest` exports a portable document a person or a worker can produce
 the asset from, `.../demands/{id}/compatible` lists the category's approved versions with the reason
 each cannot serve, and `.../videos/{id}/visual-requirements` returns a Video's requirements, its

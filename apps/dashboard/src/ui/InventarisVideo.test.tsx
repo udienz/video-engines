@@ -146,6 +146,8 @@ describe("Inventaris per Video", () => {
     ]);
     expect(within(topic).getByText("Final")).toBeTruthy();
     expect(within(topic).getByText("Belum final")).toBeTruthy();
+    // One page holds both, so there is nothing to page through.
+    expect(screen.queryByRole("navigation", { name: "Halaman" })).toBeNull();
   });
 
   it("sends the filters to the API and keeps them in the address", async () => {

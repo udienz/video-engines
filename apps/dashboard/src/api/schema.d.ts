@@ -14770,6 +14770,7 @@ export interface operations {
                 category?: string | null;
                 min_priority?: number | null;
                 limit?: number;
+                page?: number;
             };
             header?: {
                 origin?: string | null;
