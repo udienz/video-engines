@@ -327,6 +327,11 @@ def test_a_compose_shot_with_a_glb_is_drawn_when_the_page_can_load_it(
     # Without the loader the same shot is the named gap again, not a hole where the model is.
     monkeypatch.setattr(hf, "ADDON_DIR", tmp_path / "none")
     assert hf.gaps(props([template]), 1.0) == ("glb",)
+    # A figure's rigged model needs the rig module as well, and is named under its own feature.
+    figure = {"id": "budi", "kind": "figure", "body": "biped", "rig": digest}
+    template["params"] = {"objects": [figure], "motions": []}
+    template["models"] = [digest]
+    assert hf.gaps(props([template]), 1.0) == ("humanoid-rig",)
 
 
 def test_a_deck_shot_is_drawn_as_svg_from_the_shared_deck_module(tmp_path: Path) -> None:
@@ -501,6 +506,7 @@ def test_the_capability_names_what_an_enabled_renderer_lacks(
             "glb",
             "animation-templates",
             "3d-templates",
+            "humanoid-rig",
         ],
         # The deck needs no three, so it is advertised by every image; compose and glb are not.
         "hyperframes": [
@@ -520,7 +526,7 @@ def test_the_capability_names_what_an_enabled_renderer_lacks(
         for item in RenderAdapter(settings, both).capabilities()
         if item["capability"] == "media.render"
     )
-    assert {"compose@1", "compose@2", "glb", "animation-templates"} <= set(
+    assert {"compose@1", "compose@2", "glb", "humanoid-rig", "animation-templates"} <= set(
         report["details"]["renderer_features"]["hyperframes"]
     )
     only = RenderSettings(node_modules=tmp_path, renderers="hyperframes")

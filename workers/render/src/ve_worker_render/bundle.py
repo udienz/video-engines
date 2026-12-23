@@ -27,7 +27,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
-from ve_contracts import compose_scene, compose_scene_v2
+from ve_contracts import compose_scene, compose_scene_v2, humanoid
 from ve_contracts.curated_models import credit_for
 from ve_contracts.model import MAX_MODEL_BYTES
 from ve_contracts.model import validate as validate_model
@@ -582,6 +582,11 @@ def unpack(
                         )
                     )
                     for shot in out[-1]["shots"]:
+                        rigs = {
+                            obj["rig"]
+                            for obj in (shot.get("params") or {}).get("objects") or ()
+                            if "rig" in obj
+                        }
                         for digest in shot.get("models", []):
                             if digest in models:
                                 continue
@@ -592,7 +597,10 @@ def unpack(
                             if hashlib.sha256(data).hexdigest() != digest:
                                 raise BundleError("model.integrity: rebuild the registered model")
                             try:
-                                validate_model(data)
+                                if digest in rigs:
+                                    humanoid.inspect(data)
+                                else:
+                                    validate_model(data)
                             except ValueError as error:
                                 raise BundleError(str(error)) from None
                             (public / "models").mkdir(exist_ok=True)
@@ -763,6 +771,9 @@ def _scene_v2(
                 fields.add("params")
             elif template == COMPOSE_V2_TEMPLATE:
                 fields.update(("params", "assets"))
+            # A figure drawn from a registered rig names its GLB like any other compose shot.
+            if template in (COMPOSE_TEMPLATE, COMPOSE_V2_TEMPLATE) and "models" in shot:
+                fields.add("models")
             allowed_templates = (
                 CHASE_TEMPLATE,
                 STORY_TEMPLATE,
@@ -1274,6 +1285,10 @@ def required_features(props: dict[str, Any], scale: float = 1.0) -> list[str]:
                 obj.get("kind") == "model" for obj in params.get("objects", ())
             ):
                 needed.append("glb")
+            if humanoid.FEATURE not in needed and any(
+                "rig" in obj for obj in params.get("objects", ())
+            ):
+                needed.append(humanoid.FEATURE)
     return needed
 
 

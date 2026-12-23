@@ -4,7 +4,7 @@ import {Box3, Group, LoadingManager, Mesh, MeshStandardMaterial, Vector3} from "
 import {GLTFLoader} from "three/examples/jsm/loaders/GLTFLoader.js";
 
 // Only a bundle-local content address reaches fetch. No URL from the model may leave the browser.
-const load = async (hash: string, part: number) => {
+export const parseVerified = async (hash: string) => {
   if (!/^[a-f0-9]{64}$/.test(hash)) throw Error("model.missing: select a verified asset");
   const response = await fetch(staticFile(`models/${hash}.glb`));
   if (!response.ok) throw Error("model.missing: rebuild the asset bundle");
@@ -17,7 +17,11 @@ const load = async (hash: string, part: number) => {
     if (url.startsWith("blob:") || url.startsWith("data:application/octet-stream;base64,")) return url;
     throw Error("model.external: embed all resources");
   });
-  const {scene} = await new GLTFLoader(manager).parseAsync(bytes, "");
+  return new GLTFLoader(manager).parseAsync(bytes, "");
+};
+
+const load = async (hash: string, part: number) => {
+  const {scene} = await parseVerified(hash);
   const box = new Box3().setFromObject(scene);
   const span = box.getSize(new Vector3()).length();
   if (!Number.isFinite(span) || !span) throw Error("model.empty: select a visible mesh");

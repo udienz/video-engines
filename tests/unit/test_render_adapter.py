@@ -409,6 +409,8 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
         "../three/compose/state.ts",
         "../three/templates/compose/template.json",
         "../shared/scene-3d.js",
+        "../three/compose/Person.tsx",
+        "../shared/scene-3d-rig.js",
     )
     for name in paths:
         component = prototype / name
@@ -688,3 +690,19 @@ def test_universal_worker_mode_requires_isolated_production(
     monkeypatch.setattr(render_main, "Worker", WorkerStub)
     render_main.main()
     assert seen["started"] and seen["adapter"]._render._universal
+
+
+def test_the_pinned_compose_runtime_matches_both_remotion_trees() -> None:
+    """The universal image pairs the prototype with the production tree, the older one with its own.
+
+    A pin that matches only one of them silently withdraws the compose styles from the other.
+    """
+    render = Path(__file__).resolve().parents[2] / "workers" / "render"
+    prototype = render / "local/remotion/src/prototype"
+    for line in (prototype / "SHA256SUMS").read_text().splitlines():
+        digest, name = line.split(maxsplit=1)
+        trees = [prototype / name]
+        if name.startswith("../"):
+            trees.append(render / "remotion/src" / name.removeprefix("../"))
+        for path in trees:
+            assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, path

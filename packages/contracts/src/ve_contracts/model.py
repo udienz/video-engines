@@ -39,6 +39,15 @@ def clean(value: Any) -> None:
 
 def validate(data: bytes) -> int:
     """Return the triangle count. Reject malformed data with a stable owner-facing error."""
+    return _read(data, rigged=False)[1]
+
+
+def validate_rigged(data: bytes) -> tuple[dict[str, Any], int, bytes]:
+    """The same bounded subset with a skeleton and its clips (``ve_contracts.humanoid``)."""
+    return _read(data, rigged=True)
+
+
+def _read(data: bytes, *, rigged: bool) -> tuple[dict[str, Any], int, bytes]:
     try:
         require(0 < len(data) <= MAX_MODEL_BYTES)
         if data.startswith(b"glTF"):
@@ -48,7 +57,7 @@ def validate(data: bytes) -> int:
                 and size == len(data)
                 and kind == 0x4E4F534A
                 and n % 4 == 0
-                and n <= 1024 * 1024
+                and n <= (4 if rigged else 1) * 1024 * 1024
             )
             doc = json.loads(data[20 : 20 + n])
             length, kind = struct.unpack_from("<II", data, 20 + n)
@@ -61,7 +70,7 @@ def validate(data: bytes) -> int:
             require(uri.startswith(prefix))
             buf = base64.b64decode(uri[len(prefix) :], validate=True)
         clean(doc)
-        return inspect_model(doc, buf)
+        return doc, inspect_model(doc, buf, rigged=rigged), buf
     except (
         ValueError,
         KeyError,
@@ -77,13 +86,16 @@ def validate(data: bytes) -> int:
         ) from exc
 
 
-def inspect_model(doc: dict[str, Any], buf: bytes) -> int:
+def inspect_model(doc: dict[str, Any], buf: bytes, *, rigged: bool = False) -> int:
     require(doc["asset"]["version"] == "2.0" and len(doc["buffers"]) == 1)
-    require(not doc.keys() & {"animations", "skins", "extensionsRequired", "extensionsUsed"})
+    require(not doc.keys() & {"extensionsRequired", "extensionsUsed"})
+    require(rigged or not doc.keys() & {"animations", "skins"})
+    # A clip needs its own accessors for every bone it moves.
+    most = 16384 if rigged else 2048
     length = doc["buffers"][0]["byteLength"]
     require(0 <= len(buf) - length <= 3)
     views = doc["bufferViews"]
-    require(len(views) <= 2048)
+    require(len(views) <= most)
     for view in views:
         offset = view.get("byteOffset", 0)
         require(view["buffer"] == 0 and 0 <= offset < offset + view["byteLength"] <= length)
@@ -113,11 +125,13 @@ def inspect_model(doc: dict[str, Any], buf: bytes) -> int:
                 if key.endswith("Texture"):
                     at(textures, val["index"])
     accessors = doc["accessors"]
-    require(len(accessors) <= 2048 and sum(a["count"] for a in accessors) <= 1000000)
+    require(len(accessors) <= most and sum(a["count"] for a in accessors) <= 1000000)
     for a in accessors:
         view = at(views, a["bufferView"])
         fmt = {5120: "b", 5121: "B", 5122: "h", 5123: "H", 5125: "I", 5126: "f"}[a["componentType"]]
-        count = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[a["type"]]
+        count = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, **({"MAT4": 16} if rigged else {})}[
+            a["type"]
+        ]
         width = struct.calcsize("<" + fmt * count)
         stride = view.get("byteStride", width)
         offset = a.get("byteOffset", 0)
