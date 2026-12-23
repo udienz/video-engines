@@ -2,7 +2,7 @@
 
 > Archived 2026-12-15. This snapshot contains the December 12 Studio handover
 > and subsequent entries that predate the current rollout and coordination state.
-> The active handover is [HANDOVER.md](../../HANDOVER.md).
+> The active handover is [2026-12-15-handover.md](2026-12-15-handover.md).
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 

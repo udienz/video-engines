@@ -7,7 +7,7 @@ Repositori ini **bukan renderer khusus YouTube Shorts**. Platform dirancang agar
 Kode milik repositori ini berlisensi MIT; komponen pihak ketiga tetap memakai lisensinya
 masing-masing. Rincian dan hasil audit ada di [Licence of This Repository](docs/decisions/public-licence.md).
 
-> **Status repositori:** Milestone 0 sampai 5 selesai; M6, M7, dan M8 sudah dikerjakan di sisi perangkat lunak tetapi menunggu bukti di host. Keberadaan dokumen atau folder belum berarti seluruh fitur sudah tersedia sebagai kode yang dapat dijalankan. Lihat [Implementation Roadmap](docs/implementation-roadmap.md).
+> **Status repositori (23 Desember 2026):** produksi berjalan dari `main` (`b448a5a`, skema `0038`), termasuk Studio. Di GitHub hanya M8 (validasi end-to-end dan rilis MVP) yang masih terbuka dari milestone implementasi. Lihat [Implementation Roadmap](docs/implementation-roadmap.md) untuk bukti dan yang belum dibuktikan.
 
 ## Mulai membaca
 
@@ -63,7 +63,7 @@ Video dapat dimiliki Studio (`owner = studio`) atau katalog Git Video Editorial 
 8. **Publikasi memiliki gerbang persetujuan manusia.** Hasil tidak boleh dipublikasikan sebelum persetujuan yang dikonfigurasi terpenuhi. Satu-satunya pengecualian: unggahan otomatis sebagai private ([Automatic Private Publishing](docs/decisions/mvp-automatic-private-publishing.md), sudah diimplementasikan dan mati sampai pemilik menyalakan `auto_private` pada sebuah destinasi).
 9. **Penyimpanan bersifat hibrida.** NAS menjadi penyimpanan artefak bersama yang tahan lama; SSD lokal menjadi workspace/cache/scratch per node; Google Drive menjadi tujuan backup/arsip off-site. PostgreSQL menyimpan metadata, bukan byte media. Jangan render langsung ke filesystem cloud drive. Lihat [MVP Storage Model](docs/decisions/mvp-storage-model.md).
 10. **Inti platform netral terhadap platform distribusi.** Durasi, rasio aspek, codec, dan tujuan distribusi adalah parameter job/deliverable, bukan asumsi global.
-11. **MVP satu pemilik, siap dikembangkan untuk banyak pengguna.** Satu akun pemilik menggunakan layanan authentik OIDC yang sudah ada di [udienz/auth](https://github.com/udienz/auth). Akses LAN dan remote tetap memerlukan autentikasi aplikasi; akses remote juga melewati Cloudflare Access Free. Administrasi multi-user, RBAC, undangan, kepemilikan per kanal, delegasi, dan hierarki approval ditunda. Lihat [MVP Identity and Access Model](docs/decisions/mvp-identity-access-model.md).
+11. **Akun dengan peran.** Masuk lewat authentik OIDC yang sudah ada di [udienz/auth](https://github.com/udienz/auth) dan/atau akun kata sandi lokal. Peran `owner`, `operator`, `viewer`, dan `test` (hanya PREPROD), serta undangan OIDC, sudah ada; lihat [Authentication and accounts](docs/runbooks/authentication.md). Akses LAN dan remote tetap memerlukan autentikasi aplikasi; akses remote juga melewati Cloudflare Access Free. Kepemilikan per kanal, delegasi, dan hierarki approval ditunda. Keputusan awal: [MVP Identity and Access Model](docs/decisions/mvp-identity-access-model.md).
 12. **Runtime worker hibrida yang terkendali.** Docker Compose menjadi pilihan default MVP untuk Control Plane dan worker. Worker iGPU tetap berada di container dengan device passthrough terbatas. Worker native host hanya pengecualian jika ada kebutuhan kompatibilitas yang terbukti. Lihat [MVP Worker Runtime](docs/decisions/mvp-worker-runtime.md).
 13. **Penjadwalan worker berbasis kapabilitas.** Task menyatakan kapabilitas yang dibutuhkan; worker mengiklankan kapabilitas dan kapasitas yang telah divalidasi. Orchestrator hanya memilih worker yang memenuhi syarat. Lihat [MVP Worker Scheduling](docs/decisions/mvp-worker-scheduling.md).
 14. **Pengelolaan sumber daya hibrida.** Batas konkurensi keras digabungkan dengan pemantauan CPU, memori, dan akselerator/perangkat yang relevan. Telemetri dapat membatasi penerimaan task, tetapi tidak boleh melampaui batas keras. Lihat [MVP Resource Management](docs/decisions/mvp-resource-management.md).
@@ -92,9 +92,3 @@ Jika dokumen bertentangan, ikuti hierarki sumber kebenaran di Implementation Gui
 
 - [Video Editorial](https://github.com/udienz/video-editorial): katalog sumber untuk Video dengan `owner = git`; bukan prasyarat bagi Video yang dimiliki Studio.
 - [udienz/auth](https://github.com/udienz/auth): layanan identitas authentik OIDC.
-
-## Status
-
-Milestone 0 sampai 5 selesai. Milestone 6 sampai 8 berjalan: kodenya ada dan diuji di CI, sedangkan uji NAS, backup off-site, login di host, hardware pemilik, dan rilis belum ada. Status implementasi terperinci ada di [Implementation Roadmap](docs/implementation-roadmap.md). Diagram arsitektur dan folder rancangan tidak boleh dianggap sebagai fitur yang sudah berjalan.
-
-Active handover for the current Studio work: [HANDOVER.md](HANDOVER.md).
