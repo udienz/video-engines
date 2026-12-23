@@ -111,6 +111,7 @@ def test_reports_and_exits_zero(
     moving = drawing(
         {**words, "id": "g", "position": [0, 1, 0]},
         {**words, "id": "tiny", "font_size": 0.2, "position": [0, -1, 0]},
+        {**words, "id": "high", "position": [0, 5, 0]},
         {"id": "star", "kind": "circle", "radius": 0.2, "position": [0, 4, 0]},
         {"id": "crack", "kind": "circle", "radius": 0.3, "position": [2, 3, 0], "scale": 0.5},
         {"id": "lost", "kind": "arrow", "from": [-2, 3, 0], "to": [-1, 3, 0], "width": 0.05},
@@ -147,6 +148,7 @@ def test_reports_and_exits_zero(
     assert "S5: label dilintasi garis atau bentuk: f + through." in out
     assert "S6: label tersentuh tepi bentuk: g + star." in out
     assert "S6: label lebih kecil dari caption: tiny." in out
+    assert "S6: label terpotong tepi atas: high." in out
     assert "S6: panah tidak menyentuh objek: lost." in out
     assert "S6: kunci scale menggantikan scale objek: crack." in out
 

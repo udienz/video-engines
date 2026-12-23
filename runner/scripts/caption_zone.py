@@ -44,6 +44,7 @@ FINDINGS = {
     "struck": ("label dilintasi garis atau bentuk", "Pindahkan salah satunya"),
     "touched": ("label tersentuh tepi bentuk", "Beri jarak, atau taruh seluruh label di dalam bentuk"),
     "small": ("label lebih kecil dari caption", "Perbesar font_size atau ringkas teksnya"),
+    "above": ("label terpotong tepi atas", "Turunkan label atau jauhkan kamera"),
     "floating": (
         "panah tidak menyentuh objek",
         "Tempelkan ujungnya pada sasaran; biarkan bila memang aliran bebas seperti angin",
@@ -637,6 +638,12 @@ def small(scene: dict[str, Any], width: int, height: int) -> list[str]:
     ]
 
 
+def above(scene: dict[str, Any], width: int, height: int) -> list[str]:
+    """Labels of a frozen scene that the top edge of the frame cuts."""
+    screen = Screen(scene, width, height)
+    return [o["id"] for o in scene["objects"] if o["kind"] == "label" and screen.label(o)[0][1] < 0]
+
+
 def floating(scene: dict[str, Any], width: int, height: int) -> list[str]:
     """Arrows of a frozen scene with neither end on or next to a shape or another stroke."""
     screen, near, names = Screen(scene, width, height), 0.02, []
@@ -686,7 +693,9 @@ def rescaled(scene: dict[str, Any]) -> list[str]:
 
 def along(scene: dict[str, Any], narration: str, width: int, height: int) -> dict[str, list[str]]:
     """What goes wrong at any moment of the shot, by kind of finding."""
-    found: dict[str, dict[str, None]] = {k: {} for k in ("over", "struck", "touched", "small")}
+    found: dict[str, dict[str, None]] = {
+        k: {} for k in ("over", "struck", "touched", "small", "above")
+    }
     adrift: set[str] | None = None
     for step in range(STEPS + 1):
         still = frozen(scene, narration, step / STEPS)
@@ -696,6 +705,7 @@ def along(scene: dict[str, Any], narration: str, width: int, height: int) -> dic
             continue
         found["touched"] |= dict.fromkeys(touched(still, width, height))
         found["small"] |= dict.fromkeys(small(still, width, height))
+        found["above"] |= dict.fromkeys(above(still, width, height))
         loose = set(floating(still, width, height))
         adrift = loose if adrift is None else adrift & loose
     out = {kind: list(names) for kind, names in found.items()}

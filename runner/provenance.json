@@ -92,7 +92,7 @@
     "schemas/video.schema.json": "c359d919ba0b618f08da906c2177a81161e72276e0ee692ab009d4e0b1d87dd9",
     "schemas/visual-plan.v1.schema.json": "6fe6677fbe6eec71717382763daad16768c7e51681b945f7504c1f360ab2871a",
     "scripts/build_bundle.py": "d6b10499a8daf9510ac5dd49a5d56184b587ff52203802f5aa5543271360fcd5",
-    "scripts/caption_zone.py": "abeb36e2b4728424b6770cc35cc15612d58b29b75143f7593ca27ebbd1b404e0",
+    "scripts/caption_zone.py": "d68f4a39144ebf16fb8b768cf7bb2df77afa20146f729ef78e8d92163b8b5aa4",
     "scripts/casting.py": "5cad30f234362c5a268bfc6805e0cb0a2efaa86a9a75aeb6aae97309cb745518",
     "scripts/chase_preview.py": "9e355238cd0c641dac2fbfbe77ce9ef0bd8c080558220b8b1e23c97e5c1fb8b1",
     "scripts/check_intake_status.py": "b3cde41412ef5f4713b363186806f499b266821e1a3baf290acc8623f66e4c31",
