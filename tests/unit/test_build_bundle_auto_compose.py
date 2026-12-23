@@ -339,16 +339,20 @@ result = Path(".studio/result.json")
 if not result.exists():
     result.write_text(json.dumps({{"outcome": "{first_result}", "reason": "Template 3D tidak ada"}}))
 else:
-    assert "Full 3D repair" in sys.argv[2]
+    assert "Full 3D repair" in sys.argv[-1]
     scene = json.loads(Path("{FIXTURES / "s2.json"}").read_text())
     Path("videos/{vid}/storyboard.json").write_text(json.dumps([{{"narration":"Satu dua.","compose":scene}}]))
     result.write_text(json.dumps({{"outcome":"done"}}))
-print(json.dumps({{"type":"result", "total_cost_usd":0.01}}))
+print(json.dumps({{"type":"step_finish", "part":{{"cost":0.01}}}}))
+print(json.dumps({{"type":"text"}}))
 """
     )
     editor.chmod(0o700)
-    monkeypatch.setenv("VE_AI_ENGINE", "claude")
-    monkeypatch.setenv("CLAUDE_BIN", str(editor))
+    route = {"base_url": "https://router.example/v1", "model": "main"}
+    (tmp_path / "claim.json").write_text(json.dumps({"production": {"chat": [route]}}))
+    (tmp_path / "secrets").mkdir()
+    (tmp_path / "secrets/chat-key-0").write_text("synthetic-only")
+    monkeypatch.setenv("OPENCODE_BIN", str(editor))
     monkeypatch.delenv("RUN_AS", raising=False)
     subprocess.run(
         [

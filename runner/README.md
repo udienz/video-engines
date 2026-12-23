@@ -51,28 +51,20 @@ as the workspace (it also carries content the bundle does not: topics, docs, fam
 commit named by `CONTENT_REF` (default `origin/main`) or `CONTENT_SHA` from `EDITORIAL_REPO`, and
 never fetches.
 
-## Which engine a session runs (cost, D22–D24)
+## Which model a session runs
 
-`VE_AI_ENGINE` names one engine and that engine is the only one used: a manual choice always wins.
-With `VE_AI_ENGINE=auto` the session starts with `VE_AI_PRIMARY`, falls back to `VE_AI_FALLBACK`
-(and to `VE_AI_LAST` only when `VE_AI_MAX_FALLBACKS=2`) when the provider refuses the work.
+The session is always the OpenCode CLI (`OPENCODE_BIN`), and its model comes only from the chat
+routes saved in the dashboard (Settings, production), delivered with the claim. The order of models
+behind a route is the router's job (for example an OmniRoute combo). The next route is tried only
+when a provider refuses before any work started. With no route saved, the task is held with
+`opencode.route_unconfigured`; the host has no fallback engine, endpoint, model or key.
 
-The `opencode` adapter keeps the provider ID `ninerouter` for compatibility. The endpoint
-comes from `VE_9ROUTER_URL` and may point at OmniRoute. `VE_OPENCODE_MODEL` selects the
-provider-qualified alias; `VE_9ROUTER_KEY_FILE` must be readable by the isolated editor.
-Only a file reference goes into the CLI configuration. Skill examples use `CLAUDE_SKILL_DIR`
-relative to each trusted skill, not one shared directory. Offline CLI tests verify the launch
-contract, not the model's editorial quality or access to research and vision tools.
+Keys are written to private files outside the worktree and only a file reference goes into the CLI
+configuration. Skill examples use `CLAUDE_SKILL_DIR` relative to each trusted skill. Offline CLI
+tests verify the launch contract, not the model's editorial quality.
 
-Each claim carries a `budget` block: the day's limit, what is left of it, and the cost each engine
-has *actually* been measured at in the ledger. When the remaining allowance falls below
-`VE_AI_BUDGET_TIGHT` (default `0.2`, i.e. the last fifth of the day's limit), the automatic order
-starts with the cheapest engine that has at least three measured attempts; the rest stay as
-fallbacks. An engine without enough measurements is never assumed cheap, and a budget with no limit
-set changes nothing. Manual `VE_AI_ENGINE` ignores all of this.
-
-The session reports which engine it used and how sure it is about the amount: `actual` when the CLI
-reported a cost, `unknown` when it reported none (stored as zero, so the attempt is still visible).
+The session reports how sure it is about the amount: `actual` when the CLI reported a cost,
+`unknown` when it reported none (stored as zero, so the attempt is still visible).
 
 ## When a completed editor session loses its result
 

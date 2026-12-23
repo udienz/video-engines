@@ -18,9 +18,9 @@
 #                    (default ~/studio-work/video-editorial)
 #   CONTENT_REF      git ref of the content checkout to start from (default origin/main)
 #   CONTENT_SHA      exact content commit; wins over CONTENT_REF when set
-#   CLAUDE_BIN, CODEX_BIN   CLI paths for the session user (engine settings in README.md)
+#   OPENCODE_BIN     CLI path for the session user; the model comes from the dashboard's chat routes
 #   RUN_AS           prefix that runs the agent as another user, e.g. "sudo -u ve-editor". Required:
-#                    Claude runs with bypassPermissions, so the separate user (which cannot
+#                    the agent runs unattended, so the separate user (which cannot
 #                    read the Studio token) is the security boundary. ALLOW_SAME_USER=1 skips it
 #                    for tests on the dev stack only.
 #   EDITOR_USER      the user behind RUN_AS; gets write access to the worktree only (setfacl)
@@ -59,8 +59,6 @@ DEPS="$BUNDLE/python-deps.py"
 for f in "$CLIENT_BOOT" "$BUNDLE/scripts/studio_package.py" "$SESSION" "$DEPS"; do
   [ -s "$f" ] || { echo "release bundle is incomplete: $f is missing" >&2; exit 2; }
 done
-
-"$PYTHON" "$SESSION" --check || exit 2
 
 # The package build runs as the session's user under `env -i`, so it inherits no PYTHONPATH. An
 # interpreter that gets PyYAML and jsonschema only from it would pass the claim and then die at
@@ -281,8 +279,12 @@ if [ -n "${EDITOR_USER:-}" ] && [ -d "$RUN_DIR/secrets" ]; then
 fi
 if ! "$PYTHON" "$SESSION" "$RUN_DIR" "$PROMPT_FILE" "$TIMEOUT" "${IMAGE_ENV[@]}" 2> "$RUN_DIR/session.err"; then
   reason="$(tail -n 1 "$RUN_DIR/session.err")"
-  [[ "$reason" =~ ^(agent|claude|codex|opencode)\.[a-z0-9_]+$ ]] || reason=agent.error
-  fail retryable "$reason" "Studio session failed: $reason"
+  [[ "$reason" =~ ^(agent|opencode)\.[a-z0-9_]+$ ]] || reason=agent.error
+  if [ "$reason" = opencode.route_unconfigured ]; then
+    fail input "$reason" "No chat router is saved. Add one in Settings > Production, then retry."
+  else
+    fail retryable "$reason" "Studio session failed: $reason"
+  fi
   exit 0
 fi
 

@@ -16,7 +16,7 @@ SPEC.loader.exec_module(release_manifest)
 
 ENV = """VE_ENVIRONMENT=prod
 VE_IMAGE_TAG=abc123
-VE_AI_PRIMARY=claude
+VE_PUBLISH_MODE=sandbox
 VE_DATABASE_URL=postgresql://user:secret@db/video
 VE_STUDIO_TOKEN_FILE=/run/secrets/token
 """
@@ -29,7 +29,7 @@ def test_the_fingerprint_covers_configuration_and_no_secret(tmp_path: Path) -> N
 
     assert len(fingerprint) == 64
     # A different non-secret value changes the fingerprint; a different secret does not.
-    env.write_text(ENV.replace("VE_AI_PRIMARY=claude", "VE_AI_PRIMARY=codex"))
+    env.write_text(ENV.replace("VE_PUBLISH_MODE=sandbox", "VE_PUBLISH_MODE=live"))
     assert release_manifest.config_fingerprint(env) != fingerprint
     env.write_text(ENV.replace("secret", "another-secret"))
     assert release_manifest.config_fingerprint(env) == fingerprint
