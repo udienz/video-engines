@@ -9,7 +9,8 @@ and at each key of its motion, and prints the ones that enter the caption band. 
 most of the frame are scenery and may pass behind the caption. ``perspective`` drawings and an
 authored ``layered`` camera are named as not checked. It also prints the labels that the left or right
 edge of the frame cuts, in every projection, and in a ``perspective`` drawing also the arrows, lines and
-rods that leave the frame and the labels and arrows that a sphere or box hides.
+rods that leave the frame and the labels and arrows that a sphere or box hides. It also names labels
+written over each other.
 
 It reports and always exits 0: a covered object never fails the task.
 """
@@ -159,6 +160,55 @@ def depth_box(
     return x - wide, x + wide
 
 
+def label_box(points: list[list[float]], camera: dict[str, Any], aspect: float) -> Box:
+    """A label facing a perspective camera, as fractions of the frame from its top left corner."""
+    pos = camera["pos"]
+    forward = [t - p for p, t in zip(pos, camera["target"], strict=True)]
+    length = math.hypot(*forward)
+    fx, fy, fz = (v / length for v in forward)
+    flat = math.hypot(fx, fz) or 1
+    right = (-fz / flat, 0.0, fx / flat)
+    up = (-right[2] * fy, right[2] * fx - right[0] * fz, right[0] * fy)
+    rel = [sum(axis) / len(points) - p for axis, p in zip(zip(*points, strict=True), pos, strict=True)]
+    depth = max(0.1, rel[0] * fx + rel[1] * fy + rel[2] * fz)
+    half = depth * math.tan(math.radians(camera.get("fov", 45) / 2))
+    x = 0.5 + sum(a * b for a, b in zip(rel, right, strict=True)) / (2 * half * aspect)
+    y = 0.5 - sum(a * b for a, b in zip(rel, up, strict=True)) / (2 * half)
+    wide = (max(p[0] for p in points) - min(p[0] for p in points)) / (4 * half * aspect)
+    tall = (max(p[1] for p in points) - min(p[1] for p in points)) / (4 * half)
+    return x - wide, y - tall, x + wide, y + tall
+
+
+def stacked(scene: dict[str, Any], width: int, height: int) -> list[str]:
+    """Pairs of labels that are written over each other where they rest."""
+    camera, aspect = scene.get("camera") or {}, width / height
+    if scene["projection"] == "perspective":
+        stops: list[Any] = [camera[k] for k in ("from", "to") if k in camera]
+    else:
+        stops = views(scene) or []
+    labels = [o for o in scene["objects"] if o["kind"] == "label" and o.get("opacity", 1) > 0]
+    names = []
+    for stop in stops:
+        boxes = []
+        for obj in labels:
+            points = world(scene, obj, obj.get("position", [0, 0, 0]))
+            if scene["projection"] == "perspective":
+                boxes.append(label_box(points, stop, aspect))
+            else:
+                boxes.append(on_frame(points, stop, scene["projection"] == "layered", aspect))
+        for i, a in enumerate(boxes):
+            for j in range(i + 1, len(boxes)):
+                b = boxes[j]
+                over = max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(
+                    0, min(a[3], b[3]) - max(a[1], b[1])
+                )
+                smaller = min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
+                pair = f"{labels[i]['id']} + {labels[j]['id']}"
+                if over > 0.2 * smaller and pair not in names:
+                    names.append(pair)
+    return names
+
+
 def cut_off(scene: dict[str, Any], width: int, height: int) -> list[str]:
     """IDs of the labels, and in perspective the strokes, that leave the frame sideways."""
     camera, aspect, names = scene.get("camera") or {}, width / height, []
@@ -254,6 +304,7 @@ def main() -> int:
         try:
             names, cut = covered(drawing, width, height), cut_off(drawing, width, height)
             behind = hidden(drawing)
+            over = stacked(drawing, width, height)
         except (
             KeyError,
             TypeError,
@@ -262,7 +313,7 @@ def main() -> int:
             AttributeError,
             ZeroDivisionError,
         ) as exc:
-            names, cut, behind, clear = [], [], [], False
+            names, cut, behind, over, clear = [], [], [], [], False
             print(f"{scene['id']}: tidak bisa diperiksa ({type(exc).__name__})")
         else:
             if names is None:
@@ -278,9 +329,15 @@ def main() -> int:
             print(
                 f"{scene['id']}: label terpotong tepi bingkai: {', '.join(cut)}. Dekatkan ke tengah atau kecilkan"
             )
+        if behind:
+            clear = False
+            print(f"{scene['id']}: tertutup objek: {', '.join(behind)}. Geser ke depan atau ke samping objek")
+        if over:
+            clear = False
+            print(f"{scene['id']}: label bertumpuk: {', '.join(over)}. Beri jarak vertikal")
     if clear:
         print(
-            "caption: tidak ada objek flat atau layered yang tertutup, tidak ada yang terpotong atau tertutup objek"
+            "caption: tidak ada objek flat atau layered yang tertutup, tidak ada yang terpotong, bertumpuk, atau tertutup objek"
         )
     return 0
 
