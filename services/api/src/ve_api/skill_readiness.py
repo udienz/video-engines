@@ -67,6 +67,12 @@ def requirement(name: str) -> tuple[str, str]:
     return "capability", name
 
 
+def _declared(metadata: dict[str, Any]) -> list[str]:
+    """Every declared requirement once. A version stored before a key existed does not have it."""
+    names = [*(metadata.get("dependencies") or ()), *(metadata.get("capabilities") or ())]
+    return list(dict.fromkeys(names))
+
+
 def _render_workers(conn: Connection, lease_seconds: float) -> Any:
     """Live render workers and the details they advertised, across render capabilities."""
     return conn.execute(
@@ -159,7 +165,7 @@ def _requirements(
     """One entry per declared requirement with the live answer from the registries."""
     pins = metadata.get("asset_versions") or {}
     out: list[dict[str, Any]] = []
-    names = dict.fromkeys(metadata["dependencies"] + metadata["capabilities"])
+    names = _declared(metadata)
     packages = [name[4:] for name in names if name.startswith("npm:")]
     workers: list[str] = []
     renders = {name for name in names if name.startswith("media.render")}
@@ -271,7 +277,7 @@ def prepare(
     Pins a registered asset version into the version metadata. Returns the requirement list.
     """
     pins = metadata.setdefault("asset_versions", {})
-    for name in dict.fromkeys(metadata["dependencies"] + metadata["capabilities"]):
+    for name in _declared(metadata):
         kind, target = requirement(name)
         if kind != "asset":
             continue
