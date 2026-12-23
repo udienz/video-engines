@@ -4,6 +4,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap } from "../../api/client";
 import { useHashQuery } from "../hooks";
+import { SortHead, ViewOptions } from "../tableView";
+import { useView, useWhenReady, type View } from "../useView";
 import { translate } from "../i18n";
 import { Code, Failure, Loaded, Panel, ReasonAction } from "../parts";
 import { useAct } from "../useAct";
@@ -26,7 +28,19 @@ import {
 import { Facts, VaBadge } from "./parts";
 
 /** One demand as a row: what it needs, who waits for it, and what happens next. */
-function Row({ demand }: { demand: Demand }) {
+/** key, header, the server's sort name */
+const COLUMNS = [
+  ["need", "Kebutuhan", "concept"],
+  ["state", "Keadaan", "state"],
+  ["priority", "Prioritas", "priority"],
+  ["videos", "Video terkait", "videos"],
+  ["candidates", "Kandidat", "candidates"],
+  ["waiting", "Menunggu", undefined],
+  ["updated", "Diperbarui", "updated"],
+] as const;
+const SORTS = ["concept", "state", "priority", "videos", "candidates", "updated"] as const;
+
+function Row({ demand, hidden }: { demand: Demand; hidden: View["hidden"] }) {
   return (
     <tr>
       <td>
@@ -41,19 +55,23 @@ function Row({ demand }: { demand: Demand }) {
           {demand.style ? translate(" · gaya {style}", { style: demand.style }) : ""}
         </p>
       </td>
-      <td>
-        <VaBadge label={demandStateLabel(demand.state)} tone={demandTone(demand.state)} />
-      </td>
-      <td>{demand.priority}</td>
-      <td>
-        {translate("{videos} Video ({required} wajib)", {
-          videos: demand.videos,
-          required: demand.required_videos,
-        })}
-      </td>
-      <td>{demand.candidates}</td>
-      <td>{demand.waiting_reason ?? "—"}</td>
-      <td>{when(demand.updated_at)}</td>
+      {!hidden.has("state") && (
+        <td>
+          <VaBadge label={demandStateLabel(demand.state)} tone={demandTone(demand.state)} />
+        </td>
+      )}
+      {!hidden.has("priority") && <td>{demand.priority}</td>}
+      {!hidden.has("videos") && (
+        <td>
+          {translate("{videos} Video ({required} wajib)", {
+            videos: demand.videos,
+            required: demand.required_videos,
+          })}
+        </td>
+      )}
+      {!hidden.has("candidates") && <td>{demand.candidates}</td>}
+      {!hidden.has("waiting") && <td>{demand.waiting_reason ?? "—"}</td>}
+      {!hidden.has("updated") && <td>{when(demand.updated_at)}</td>}
     </tr>
   );
 }
@@ -63,35 +81,40 @@ const PAGE_SIZE = 50;
 export function Demands() {
   const [query, set] = useHashQuery();
   const q = query.get("q") ?? "";
-  const state = query.get("state") ?? "";
-  const category = query.get("category") ?? "";
+  const view = useView("demands", { filters: ["state", "category"], pageSize: PAGE_SIZE, sorts: [...SORTS] });
+  const { state, category } = view.filters;
+  const sort = SORTS.find((value) => value === view.sort);
+  const { order, pageSize = PAGE_SIZE } = view;
   const page = Math.max(1, Number.parseInt(query.get("page") ?? "1", 10) || 1);
   const searchId = useId();
   const search = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
-    set({ q: text("q"), category: text("category"), page: undefined });
+    set({ q: text("q"), page: undefined });
+    // Searching alone does not turn a linked filter into a remembered one.
+    if (text("category") !== category) view.setFilters({ category: text("category") });
   };
-  const demands = useOnce(
-    useCallback(
-      () =>
-        unwrap(
-          api.GET("/v1/owner/visual-assets/demands", {
-            params: {
-              query: {
-                q: q || undefined,
-                state: (state || undefined) as "open" | undefined,
-                category: category || undefined,
-                limit: PAGE_SIZE,
-                page,
-              },
+  const load = useCallback(
+    () =>
+      unwrap(
+        api.GET("/v1/owner/visual-assets/demands", {
+          params: {
+            query: {
+              q: q || undefined,
+              state: (state || undefined) as "open" | undefined,
+              category: category || undefined,
+              limit: pageSize,
+              page,
+              sort,
+              order,
             },
-          }),
-        ),
-      [q, state, category, page],
-    ),
+          },
+        }),
+      ),
+    [q, state, category, page, pageSize, sort, order],
   );
+  const demands = useOnce(useWhenReady(view.ready, load));
   return (
     <div className="grid gap-3">
       <Panel
@@ -127,7 +150,7 @@ export function Demands() {
           <NativeSelect
             id={`${searchId}-state`}
             value={state}
-            onChange={(event) => set({ state: event.target.value, page: undefined })}
+            onChange={(event) => view.setFilters({ state: event.target.value })}
           >
             <option value="">{translate("Semua")}</option>
             <option value="open">{translate("Terbuka")}</option>
@@ -136,12 +159,13 @@ export function Demands() {
             <option value="cancelled">{translate("Dibatalkan")}</option>
           </NativeSelect>
         </form>
+        <ViewOptions view={view} columns={COLUMNS.slice(1).map(([key, label]) => [key, translate(label)])} />
         <Loaded resource={demands} what={translate("permintaan aset")}>
           {(result: DemandPage) =>
             result.items.length === 0 && result.total > 0 ? (
               <>
                 <p className="empty">{translate("Halaman ini kosong. Daftarnya lebih pendek dari itu.")}</p>
-                <PageNav page={page} pages={Math.ceil(result.total / PAGE_SIZE)} onChange={(n) => set({ page: String(n) })} />
+                <PageNav page={page} pages={Math.ceil(result.total / pageSize)} onChange={(n) => set({ page: String(n) })} />
               </>
             ) : result.items.length === 0 ? (
               <p className="empty">
@@ -163,18 +187,14 @@ export function Demands() {
                   </caption>
                   <thead>
                     <tr>
-                      <th scope="col">{translate("Kebutuhan")}</th>
-                      <th scope="col">{translate("Keadaan")}</th>
-                      <th scope="col">{translate("Prioritas")}</th>
-                      <th scope="col">{translate("Video terkait")}</th>
-                      <th scope="col">{translate("Kandidat")}</th>
-                      <th scope="col">{translate("Menunggu")}</th>
-                      <th scope="col">{translate("Diperbarui")}</th>
+                      {COLUMNS.filter(([key]) => !view.hidden.has(key)).map(([key, label, by]) => (
+                        <SortHead key={key} view={view} sort={by} label={translate(label)} />
+                      ))}
                     </tr>
                   </thead>
                   <tbody>
                     {result.items.map((demand) => (
-                      <Row key={demand.id} demand={demand} />
+                      <Row key={demand.id} demand={demand} hidden={view.hidden} />
                     ))}
                   </tbody>
                 </table>
@@ -182,12 +202,12 @@ export function Demands() {
               <div className="pager-bar">
                 <p>
                   {translate("Menampilkan {from}–{to} dari {total} permintaan", {
-                    from: (page - 1) * PAGE_SIZE + 1,
-                    to: (page - 1) * PAGE_SIZE + result.items.length,
+                    from: (page - 1) * pageSize + 1,
+                    to: (page - 1) * pageSize + result.items.length,
                     total: result.total,
                   })}
                 </p>
-                <PageNav page={page} pages={Math.ceil(result.total / PAGE_SIZE)} onChange={(n) => set({ page: String(n) })} />
+                <PageNav page={page} pages={Math.ceil(result.total / pageSize)} onChange={(n) => set({ page: String(n) })} />
               </div>
               </>
             )

@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap } from "../../api/client";
 import { useHashQuery, type Resource } from "../hooks";
+import { ViewOptions } from "../tableView";
+import { useView, useWhenReady } from "../useView";
 import { translate } from "../i18n";
 import { Code, Failure, Pager, Panel, ReasonAction } from "../parts";
 import { when } from "../format";
@@ -173,11 +175,10 @@ function GateDetail({ detail }: { detail: Record<string, unknown> }) {
 
 export function Queue({ status }: { status: Resource<Status> }) {
   const [query, setQuery] = useHashQuery();
-  const kind = query.get("kind") ?? "";
-  const state = query.get("status") ?? "";
+  const view = useView("visual_queue", { filters: ["kind", "status"] });
+  const { kind, status: state } = view.filters;
   const cursor = query.get("cursor") ?? undefined;
-  const jobs = useOnce(
-    useCallback(
+  const load = useCallback(
       () =>
         unwrap(
           api.GET("/v1/owner/visual-assets/work/jobs", {
@@ -192,8 +193,8 @@ export function Queue({ status }: { status: Resource<Status> }) {
           }),
         ),
       [kind, state, cursor],
-    ),
   );
+  const jobs = useOnce(useWhenReady(view.ready, load));
   const data = status.data;
   const [gateTextValue, gateTone] = data
     ? gateText(data.gate)
@@ -235,7 +236,7 @@ export function Queue({ status }: { status: Resource<Status> }) {
         <div className="filter">
           <label>
             <span className="sr-only">{translate("Jenis")}</span>
-            <NativeSelect value={kind} onChange={(event) => setQuery({ kind: event.target.value, cursor: undefined })}>
+            <NativeSelect value={kind} onChange={(event) => view.setFilters({ kind: event.target.value })}>
               <option value="">{translate("Semua jenis")}</option>
               {Object.entries(KIND_LABEL).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -246,7 +247,7 @@ export function Queue({ status }: { status: Resource<Status> }) {
           </label>
           <label>
             <span className="sr-only">{translate("Status")}</span>
-            <NativeSelect value={state} onChange={(event) => setQuery({ status: event.target.value, cursor: undefined })}>
+            <NativeSelect value={state} onChange={(event) => view.setFilters({ status: event.target.value })}>
               <option value="">{translate("Semua status")}</option>
               {Object.entries(JOB_STATUS_LABEL).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -257,6 +258,7 @@ export function Queue({ status }: { status: Resource<Status> }) {
           </label>
           <Refresh onRefresh={jobs.reload} />
         </div>
+        <ViewOptions view={view} />
         {kind && KIND_LABEL[kind] && <p className="muted">{kindEffect(kind)}</p>}
         {jobs.error && <Failure error={jobs.error} onRetry={jobs.reload} />}
         {jobs.data && jobs.data.items.length === 0 && (

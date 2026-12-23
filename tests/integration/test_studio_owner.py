@@ -89,6 +89,11 @@ def test_assisted_review_asks_for_changes_then_approves(flow: Flow, terminal: st
     assert flow.one("SELECT status FROM studio_gate WHERE gate = 'script_review'") == "pending"
     assert flow.one("SELECT gate_policy->>'stop_at' FROM studio_video") == "ready"
     assert flow.one("SELECT count(*) FROM studio_task WHERE kind = 'package'") == 0
+    for key in ("title", "mode", "status", "updated"):
+        sorted_page = flow.api.get(
+            f"{PREFIX}/videos", params={"sort": key, "order": "asc", "page_size": 100}
+        )
+        assert sorted_page.status_code == 200, (key, sorted_page.text)
     listed = flow.api.get(f"{PREFIX}/videos", params={"status": "in_review"}).json()
     assert [(i["video_id"], i["gate_pending"]) for i in listed["items"]] == [
         (VIDEO, "script_review")

@@ -282,7 +282,33 @@ describe("Inventaris", () => {
     window.location.hash = "#/inventaris";
     render(<App />);
     await screen.findByRole("table", { name: "Daftar inventaris" });
-    expect(within(screen.getByRole("main")).queryAllByRole("button", { name: forbidden })).toEqual([]);
+    // A column header that sorts ("Status editorial") is not an action on a record.
+    const actions = within(screen.getByRole("main"))
+      .queryAllByRole("button", { name: forbidden })
+      .filter((button) => !button.closest("th"));
+    expect(actions).toEqual([]);
+  });
+
+  it("shows the list the way the account left it and remembers a new sort", async () => {
+    replies["GET /api/v1/owner/views"] = {
+      views: { inventory: { hidden_columns: ["source"], page_size: 50, filters: { posisi: "terbit" } } },
+      page_sizes: [25, 50, 100],
+    };
+    replies["PUT /api/v1/owner/views/inventory"] = { order: "asc" };
+    window.location.hash = "#/inventaris";
+    render(<App />);
+
+    const table = await screen.findByRole("table", { name: "Daftar inventaris" });
+    expect(within(table).queryByRole("columnheader", { name: "Sumber" })).toBeNull();
+    const asked = () => urls.filter((url) => new URL(url).pathname === "/api/v1/owner/inventory");
+    // Asked once, with the stored view, not first with the defaults.
+    expect(asked()).toHaveLength(1);
+    expect(asked()[0]).toContain("posisi=terbit");
+    expect(asked()[0]).toContain("page_size=50");
+
+    fireEvent.click(within(table).getByRole("button", { name: "Judul" }));
+    await waitFor(() => expect(asked().at(-1)).toContain("sort=title&order=asc"));
+    expect(urls.some((url) => url.endsWith("/api/v1/owner/views/inventory"))).toBe(true);
   });
 
   it("says why the list is empty and what fills it", async () => {

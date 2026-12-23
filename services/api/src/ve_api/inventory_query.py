@@ -271,6 +271,14 @@ def _like(value: str) -> str:
     return f"%{escaped}%"
 
 
+_SORT = {
+    "package": "package_id",
+    "title": "lower(title)",
+    "editorial": "editorial_status",
+    "updated": "updated_at",
+}
+
+
 def list_items(
     conn: Connection,
     *,
@@ -283,6 +291,8 @@ def list_items(
     artifact_type: str | None = None,
     topic_id: str | None = None,
     posisi_filter: str | None = None,
+    sort: str | None = None,
+    descending: bool = True,
 ) -> ItemPage:
     """One numbered page, newest first, with the number of items that match the filters.
 
@@ -317,7 +327,10 @@ def list_items(
         params["q"] = _like(q)
     # Only fixed fragments are joined; every value travels as a bind parameter.
     condition = "WHERE " + " AND ".join(where) + " " if where else ""
-    order = "ORDER BY created_at DESC, package_id, package_revision "
+    # Both parts come from fixed sets; the key columns keep the pages stable.
+    direction = "DESC" if descending else "ASC"
+    column = _SORT[sort] if sort else "created_at"
+    order = f"ORDER BY {column} {direction} NULLS LAST, package_id, package_revision "
     skip = (page - 1) * page_size
     select = _ALL + "SELECT * FROM resolved " + condition + order  # noqa: S608
     if engine_status in (None, "none") and posisi_filter is None:

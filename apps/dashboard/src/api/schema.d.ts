@@ -2592,6 +2592,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Views */
+        get: operations["read_views_v1_owner_views_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/views/{view}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Write View */
+        put: operations["write_view_v1_owner_views__view__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/visual-assets": {
         parameters: {
             query?: never;
@@ -8403,6 +8437,43 @@ export interface components {
             /** Video Revision */
             video_revision: number;
         };
+        /**
+         * ViewSettings
+         * @description How one list is shown. Every field has a default, and an all-default view is not stored.
+         */
+        ViewSettings: {
+            /** Filters */
+            filters?: {
+                [key: string]: string;
+            };
+            /** Hidden Columns */
+            hidden_columns?: string[];
+            /**
+             * Order
+             * @default desc
+             * @enum {string}
+             */
+            order: "asc" | "desc";
+            /**
+             * Page Size
+             * @description Null: the list's own default
+             */
+            page_size?: (25 | 50 | 100) | null;
+            /**
+             * Sort
+             * @description Null: the list's own order
+             */
+            sort?: string | null;
+        };
+        /** Views */
+        Views: {
+            /** Page Sizes */
+            page_sizes: number[];
+            /** Views */
+            views: {
+                [key: string]: components["schemas"]["ViewSettings"];
+            };
+        };
         /** VisualBody */
         VisualBody: {
             /**
@@ -10099,6 +10170,8 @@ export interface operations {
                 q?: string | null;
                 page?: number;
                 page_size?: number;
+                sort?: ("package" | "title" | "editorial" | "updated") | null;
+                order?: "asc" | "desc";
             };
             header?: {
                 origin?: string | null;
@@ -12428,6 +12501,9 @@ export interface operations {
                 mode?: string | null;
                 q?: string | null;
                 page?: number;
+                page_size?: number;
+                sort?: "title" | "mode" | "status" | "updated";
+                order?: "asc" | "desc";
             };
             header?: {
                 origin?: string | null;
@@ -14362,6 +14438,78 @@ export interface operations {
             };
         };
     };
+    read_views_v1_owner_views_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Views"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_view_v1_owner_views__view__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                view: "studio_videos" | "inventory" | "inventory_videos" | "demands" | "jobs" | "artifacts" | "visual_assets" | "visual_queue";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ViewSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     search_assets_v1_owner_visual_assets_get: {
         parameters: {
             query?: {
@@ -14771,6 +14919,8 @@ export interface operations {
                 min_priority?: number | null;
                 limit?: number;
                 page?: number;
+                sort?: ("concept" | "state" | "priority" | "videos" | "candidates" | "updated") | null;
+                order?: "asc" | "desc";
             };
             header?: {
                 origin?: string | null;

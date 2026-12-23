@@ -6,6 +6,8 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { api, unwrap, type Schemas } from "../../api/client";
 import { pageNumbers, recent } from "../format";
 import { useHashQuery, useResource } from "../hooks";
+import { SortHead, ViewOptions } from "../tableView";
+import { useView, useWhenReady } from "../useView";
 import {
   ARTIFACT_TYPES,
   EDITORIAL_STATUSES,
@@ -121,26 +123,41 @@ const openRow = (href: string) => (event: MouseEvent<HTMLElement>) => {
   window.location.hash = href;
 };
 
-const COLUMNS = ["ID paket", "Revisi", "Judul", "Sumber", "Posisi", "Status editorial", "Status engine", "Terbit", "Diperbarui"];
+/** key, header, the server's sort name */
+const COLUMNS = [
+  ["package", "ID paket", "package"],
+  ["revision", "Revisi", undefined],
+  ["title", "Judul", "title"],
+  ["source", "Sumber", undefined],
+  ["position", "Posisi", undefined],
+  ["editorial", "Status editorial", "editorial"],
+  ["engine", "Status engine", undefined],
+  ["published", "Terbit", undefined],
+  ["updated", "Diperbarui", "updated"],
+] as const;
+const SORTS = ["package", "title", "editorial", "updated"] as const;
+const FILTERS = ["editorial_status", "engine_status", "producer", "artifact_type", "posisi"];
 
 const pick = <T extends string>(allowed: readonly T[], value: string | null) =>
   allowed.find((candidate) => candidate === value) ?? "";
 
 export function Inventaris() {
   const [query, setQuery] = useHashQuery();
-  const editorial = pick(["none", ...EDITORIAL_STATUSES], query.get("editorial_status"));
-  const engine = pick(["none", ...ENGINE_STATUSES], query.get("engine_status"));
-  const producer = pick(SOURCE_KEYS, query.get("producer"));
-  const artifact = pick(ARTIFACT_TYPES, query.get("artifact_type"));
-  const posisi = pick(POSISI_KEYS, query.get("posisi"));
+  const view = useView("inventory", { filters: FILTERS, pageSize: PAGE_SIZE, sorts: [...SORTS], extra: ["topic_id"] });
+  const sort = SORTS.find((value) => value === view.sort);
+  const { order, pageSize = PAGE_SIZE } = view;
+  const editorial = pick(["none", ...EDITORIAL_STATUSES], view.filters.editorial_status);
+  const engine = pick(["none", ...ENGINE_STATUSES], view.filters.engine_status);
+  const producer = pick(SOURCE_KEYS, view.filters.producer);
+  const artifact = pick(ARTIFACT_TYPES, view.filters.artifact_type);
+  const posisi = pick(POSISI_KEYS, view.filters.posisi);
   const topic = (query.get("topic_id") ?? "").slice(0, 200);
   const q = query.get("q") ?? "";
   const page = Math.max(1, Number.parseInt(query.get("page") ?? "1", 10) || 1);
   const ids = [useId(), useId(), useId(), useId(), useId(), useId()];
   const filtered = Boolean(editorial || engine || producer || artifact || posisi || topic || q);
 
-  const list = useResource(
-    useCallback(
+  const load = useCallback(
       () =>
         unwrap(
           api.GET("/v1/owner/inventory", {
@@ -154,14 +171,16 @@ export function Inventaris() {
                 topic_id: topic || undefined,
                 q: q || undefined,
                 page,
-                page_size: PAGE_SIZE,
+                page_size: pageSize,
+                sort,
+                order,
               },
             },
           }),
         ),
-      [editorial, engine, producer, artifact, posisi, topic, q, page],
-    ),
+      [editorial, engine, producer, artifact, posisi, topic, q, page, pageSize, sort, order],
   );
+  const list = useResource(useWhenReady(view.ready, load));
 
   const search = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -178,7 +197,7 @@ export function Inventaris() {
           <NativeSelect
             id={ids[4]}
             value={posisi}
-            onChange={(e) => setQuery({ posisi: e.target.value, page: undefined })}
+            onChange={(e) => view.setFilters({ posisi: e.target.value })}
           >
             <option value="">{translate("Semua")}</option>
             {POSISI_KEYS.map((value) => (
@@ -191,7 +210,7 @@ export function Inventaris() {
           <NativeSelect
             id={ids[5]}
             value={artifact}
-            onChange={(e) => setQuery({ artifact_type: e.target.value, page: undefined })}
+            onChange={(e) => view.setFilters({ artifact_type: e.target.value })}
           >
             <option value="">{translate("Semua")}</option>
             {ARTIFACT_TYPES.map((value) => (
@@ -204,7 +223,7 @@ export function Inventaris() {
           <NativeSelect
             id={ids[0]}
             value={editorial}
-            onChange={(e) => setQuery({ editorial_status: e.target.value, page: undefined })}
+            onChange={(e) => view.setFilters({ editorial_status: e.target.value })}
           >
             <option value="">{translate("Semua")}</option>
             <option value="none">{translate("Belum dilaporkan")}</option>
@@ -218,7 +237,7 @@ export function Inventaris() {
           <NativeSelect
             id={ids[1]}
             value={engine}
-            onChange={(e) => setQuery({ engine_status: e.target.value, page: undefined })}
+            onChange={(e) => view.setFilters({ engine_status: e.target.value })}
           >
             <option value="">{translate("Semua")}</option>
             <option value="none">{translate("Belum diterima")}</option>
@@ -232,7 +251,7 @@ export function Inventaris() {
           <NativeSelect
             id={ids[2]}
             value={producer}
-            onChange={(e) => setQuery({ producer: e.target.value, page: undefined })}
+            onChange={(e) => view.setFilters({ producer: e.target.value })}
           >
             <option value="">{translate("Semua")}</option>
             {SOURCE_KEYS.map((value) => (
@@ -269,6 +288,7 @@ export function Inventaris() {
           </Button>
         </p>
       )}
+      <ViewOptions view={view} columns={COLUMNS.slice(1).map(([key, label]) => [key, translate(label)])} />
       <Loaded resource={list} what={translate("inventaris")}>
         {(result) => {
           const pages = Math.max(1, Math.ceil(result.total / result.page_size));
@@ -297,10 +317,8 @@ export function Inventaris() {
                   <caption className="visually-hidden">{translate("Daftar inventaris")}</caption>
                   <TableHeader>
                     <TableRow>
-                      {COLUMNS.map((column) => (
-                        <TableHead key={column} scope="col">
-                          {translate(column)}
-                        </TableHead>
+                      {COLUMNS.filter(([key]) => !view.hidden.has(key)).map(([key, label, by]) => (
+                        <SortHead key={key} view={view} sort={by} label={translate(label)} />
                       ))}
                       <TableHead scope="col">
                         <span className="visually-hidden">{translate("Buka detail")}</span>
@@ -320,25 +338,37 @@ export function Inventaris() {
                             <small className="block">{item.topic_id}</small>
                           )}
                         </TableCell>
-                        <TableCell>{item.package_revision}</TableCell>
-                        <TableCell>
-                          {item.title ?? <span className="muted">{translate("Belum ada judul")}</span>}
-                          <small className="block">{artifactLabel(item.artifact_type)}</small>
-                        </TableCell>
-                        <TableCell>
-                          <SourceBadge source={item.first_seen_by} />
-                        </TableCell>
-                        <TableCell>
-                          <PosisiBadge posisi={item.posisi} />
-                        </TableCell>
-                        <TableCell>
-                          <EditorialBadge status={item.editorial_status} short />
-                        </TableCell>
-                        <TableCell>
-                          <EngineBadge engine={item.engine} short />
-                        </TableCell>
-                        <TableCell>{item.published_at ? recent(item.published_at) : translate("Belum terbit")}</TableCell>
-                        <TableCell>{recent(item.updated_at)}</TableCell>
+                        {!view.hidden.has("revision") && <TableCell>{item.package_revision}</TableCell>}
+                        {!view.hidden.has("title") && (
+                          <TableCell>
+                            {item.title ?? <span className="muted">{translate("Belum ada judul")}</span>}
+                            <small className="block">{artifactLabel(item.artifact_type)}</small>
+                          </TableCell>
+                        )}
+                        {!view.hidden.has("source") && (
+                          <TableCell>
+                            <SourceBadge source={item.first_seen_by} />
+                          </TableCell>
+                        )}
+                        {!view.hidden.has("position") && (
+                          <TableCell>
+                            <PosisiBadge posisi={item.posisi} />
+                          </TableCell>
+                        )}
+                        {!view.hidden.has("editorial") && (
+                          <TableCell>
+                            <EditorialBadge status={item.editorial_status} short />
+                          </TableCell>
+                        )}
+                        {!view.hidden.has("engine") && (
+                          <TableCell>
+                            <EngineBadge engine={item.engine} short />
+                          </TableCell>
+                        )}
+                        {!view.hidden.has("published") && (
+                          <TableCell>{item.published_at ? recent(item.published_at) : translate("Belum terbit")}</TableCell>
+                        )}
+                        {!view.hidden.has("updated") && <TableCell>{recent(item.updated_at)}</TableCell>}
                         <TableCell className="row-open">
                           <Icon name="expand" size={18} />
                         </TableCell>

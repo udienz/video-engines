@@ -60,6 +60,7 @@ The dispatch message itself is the [`dispatch-message` contract](../../packages/
 | `owner_login_flow` | Short-lived OIDC state hash, nonce, PKCE verifier, and exact public or LAN redirect URI for one authorization attempt | State hash is unique; callback consumes the row once |
 | `owner_session` | Hash of the opaque session cookie, CSRF token hash, owner `sub`, the name authentik gave at sign-in (optional, 1 to 64 characters), and expiry | Cookie and CSRF secrets are never stored; expiry is indexed |
 | `owner_auth_rate` | Per-client-IP hashed login/callback counter for the current minute | Composite key identifies the rate-limit window |
+| `owner_view` | How one account wants one dashboard list: hidden columns, page size, sort, filters (migration `0037`) | Keyed by `subject` and view name |
 
 See [Owner Access Runbook](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/owner-access.md) for provisioning and host verification.
 

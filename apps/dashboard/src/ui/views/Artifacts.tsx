@@ -2,33 +2,38 @@ import { useCallback } from "react";
 import { api, contentUrl, unwrap } from "../../api/client";
 import { short, size, when } from "../format";
 import { useHashQuery, useResource } from "../hooks";
+import { ViewOptions } from "../tableView";
+import { useView, useWhenReady } from "../useView";
 import { translate } from "../i18n";
 import { Badge, Code, Loaded, Pager, Panel, Table } from "../parts";
 
 export function Artifacts() {
   const [query, setQuery] = useHashQuery();
   const before = query.get("before") ?? undefined;
-  const list = useResource(
-    useCallback(
-      () => unwrap(api.GET("/v1/owner/artifacts", { params: { query: { before } } })),
-      [before],
-    ),
+  const view = useView("artifacts", { pageSize: 25 });
+  const { pageSize } = view;
+  const load = useCallback(
+    () => unwrap(api.GET("/v1/owner/artifacts", { params: { query: { before, limit: pageSize } } })),
+    [before, pageSize],
   );
+  const list = useResource(useWhenReady(view.ready, load));
+  const columns: [string, string][] = [
+    ["type", translate("Tipe")],
+    ["status", translate("Status")],
+    ["size", translate("Ukuran")],
+    ["origin", translate("Asal")],
+    ["created", translate("Dibuat")],
+  ];
   return (
     <Panel icon="folder" title={translate("Semua artifact")} note={translate("Terbaru di atas.")}>
+      <ViewOptions view={view} columns={columns} />
       <Loaded resource={list} what={translate("artifact")}>
         {(page) => (
           <>
             <Table
               caption={translate("Artifact")}
-              columns={[
-                translate("Artifact"),
-                translate("Tipe"),
-                translate("Status"),
-                translate("Ukuran"),
-                translate("Asal"),
-                translate("Dibuat"),
-              ]}
+              columns={[translate("Artifact"), ...columns.map(([, label]) => label)]}
+              hidden={columns.flatMap(([key], index) => (view.hidden.has(key) ? [index + 1] : []))}
               empty={translate(
                 "Belum ada artifact. Aset unggahan dan output task muncul di sini.",
               )}

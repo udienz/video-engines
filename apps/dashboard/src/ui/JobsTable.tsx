@@ -69,7 +69,15 @@ export function Phase({ job }: { job: Job }) {
   );
 }
 
-export function JobsTable({ jobs, empty }: { jobs: Job[]; empty: string }) {
+export function JobsTable({
+  jobs,
+  empty,
+  hidden = new Set(),
+}: {
+  jobs: Job[];
+  empty: string;
+  hidden?: Set<string>;
+}) {
   if (jobs.length === 0) return <p className="empty">{empty}</p>;
   return (
     <div className="scroll" role="region" aria-label={translate("Daftar job")} tabIndex={0}>
@@ -78,9 +86,9 @@ export function JobsTable({ jobs, empty }: { jobs: Job[]; empty: string }) {
         <thead>
           <tr>
             <th scope="col">{translate("Judul Job")}</th>
-            <th scope="col">{translate("Alur kerja / Rasio")}</th>
-            <th scope="col">{translate("Fase Produksi")}</th>
-            <th scope="col">{translate("Update Terakhir")}</th>
+            {!hidden.has("workflow") && <th scope="col">{translate("Alur kerja / Rasio")}</th>}
+            {!hidden.has("phase") && <th scope="col">{translate("Fase Produksi")}</th>}
+            {!hidden.has("updated") && <th scope="col">{translate("Update Terakhir")}</th>}
             <th scope="col">
               <span className="visually-hidden">{translate("Menu")}</span>
             </th>
@@ -100,16 +108,20 @@ export function JobsTable({ jobs, empty }: { jobs: Job[]; empty: string }) {
                   </span>
                 </div>
               </td>
-              <td>
-                <span className="format">
-                  {job.workflow_name}
-                  <small>{aspect(job.width, job.height)}</small>
-                </span>
-              </td>
-              <td>
-                <Phase job={job} />
-              </td>
-              <td className="updated">{recent(job.updated_at)}</td>
+              {!hidden.has("workflow") && (
+                <td>
+                  <span className="format">
+                    {job.workflow_name}
+                    <small>{aspect(job.width, job.height)}</small>
+                  </span>
+                </td>
+              )}
+              {!hidden.has("phase") && (
+                <td>
+                  <Phase job={job} />
+                </td>
+              )}
+              {!hidden.has("updated") && <td className="updated">{recent(job.updated_at)}</td>}
               <td>
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>

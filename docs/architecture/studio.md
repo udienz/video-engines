@@ -201,6 +201,8 @@ The path of an automatic Video, from a develop task to intake:
 
 Trust boundary: the editorial gate outcome comes from the runner, which runs the pinned editorial code under the `runner` credential; a Claude session holds no credential. Studio does not take the package on trust beyond that. It rebuilds who the package is about (id, family, topic, language, format, edition, revisions) from its own records, accepts exactly the two assets it stored and sets their references itself, and refuses a `video_id` that intake or the inventory already knows (409 `studio.identity_conflict`). A report that lists other assets holds the Video (`studio.package_assets_invalid`). The inventory is not written for an item another producer created.
 
+`GET /v1/owner/studio/videos` filters by `status`, `mode` and `q`, pages with `page` and `page_size` (at most 100, default 25), and orders by `sort` (`title`, `mode`, `status`, `updated`, default `updated`) with `order` (default `desc`).
+
 Every status change is reported to the inventory as producer `studio` (same authority as `video_editorial`; migration `0014`), when an inventory credential named `studio` exists. `GET /v1/owner/studio/videos/{video_id}` shows the Video, its gates, tasks, latest documents, and the production status read from the same function as `GET /v1/videos/{id}`.
 
 Not copied into Studio: files named `.gitkeep` and `topics/README.md`, which come with the editorial checkout.
@@ -542,7 +544,7 @@ hash, and the handoff reason names the requirement.
 ### The owner's screens
 
 `/v1/owner/visual-assets/demands` lists demands (search, state, category, priority, linked Video
-counts; `limit` up to 100, `page` from 1, and the `total` of the filter), `.../demands/{id}` shows one with its specs, linked Videos, revisions, scenes and
+counts; `limit` up to 100, `page` from 1, `sort` `concept`, `state`, `priority`, `videos`, `candidates` or `updated` with `order`, and the `total` of the filter), `.../demands/{id}` shows one with its specs, linked Videos, revisions, scenes and
 candidates, `.../demands/{id}/manifest` exports a portable document a person or a worker can produce
 the asset from, `.../demands/{id}/compatible` lists the category's approved versions with the reason
 each cannot serve, and `.../videos/{id}/visual-requirements` returns a Video's requirements, its

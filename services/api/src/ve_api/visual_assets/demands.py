@@ -153,6 +153,16 @@ _SUMMARY = (
 )
 
 
+_SORT = {
+    "concept": "lower(d.concept)",
+    "state": "d.state",
+    "priority": "d.priority",
+    "videos": "videos",
+    "candidates": "candidates",
+    "updated": "d.updated_at",
+}
+
+
 def _summary(row: Any) -> DemandSummary:
     return DemandSummary(
         id=row.id,
@@ -258,6 +268,8 @@ def list_demands(
     min_priority: Annotated[int | None, Query(ge=0, le=100)] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE)] = 50,
     page: Annotated[int, Query(ge=1, le=10_000)] = 1,
+    sort: Literal["concept", "state", "priority", "videos", "candidates", "updated"] | None = None,
+    order: Literal["asc", "desc"] = "desc",
 ) -> DemandPage:
     where = ["TRUE"]
     params: dict[str, Any] = {"limit": limit, "offset": (page - 1) * limit}
@@ -274,13 +286,15 @@ def list_demands(
         where.append("(d.concept ILIKE :q OR d.style ILIKE :q OR d.category ILIKE :q)")
         params["q"] = f"%{q}%"
     clause = " AND ".join(where)
+    # Both parts come from fixed sets; without a choice the open demands come first.
+    by = (
+        f"{_SORT[sort]} {order.upper()}"
+        if sort
+        else "(d.state = 'open') DESC, d.priority DESC, d.created_at DESC"
+    )
     with request.app.state.engine.connect() as conn:
         rows = conn.execute(
-            text(
-                f"{_SUMMARY} WHERE {clause} "
-                "ORDER BY (d.state = 'open') DESC, d.priority DESC, d.created_at DESC, d.id "
-                "LIMIT :limit OFFSET :offset"
-            ),
+            text(f"{_SUMMARY} WHERE {clause} ORDER BY {by}, d.id LIMIT :limit OFFSET :offset"),
             params,
         ).all()
         total = conn.execute(

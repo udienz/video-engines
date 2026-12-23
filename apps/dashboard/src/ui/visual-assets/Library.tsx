@@ -4,6 +4,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap } from "../../api/client";
 import { useHashQuery } from "../hooks";
+import { ViewOptions } from "../tableView";
+import { useView, useWhenReady } from "../useView";
 import { translate } from "../i18n";
 import { Failure, Pager, Panel } from "../parts";
 import { when } from "../format";
@@ -59,16 +61,15 @@ function Card({ asset }: { asset: Asset }) {
 export function Library({ status }: { status: Status | undefined }) {
   const [query, setQuery] = useHashQuery();
   const q = query.get("q") ?? "";
-  const category = query.get("category") ?? "";
+  const view = useView("visual_assets", { filters: ["status", "category"] });
+  const { category, status: state } = view.filters;
   const formatChoice = query.get("format") ?? "";
-  const state = query.get("status") ?? "";
   const tag = query.get("tag") ?? "";
   const cursor = query.get("cursor") ?? undefined;
   const searchId = useId();
   const nextId = useId();
 
-  const assets = useOnce(
-    useCallback(
+  const load = useCallback(
       () =>
         unwrap(
           api.GET("/v1/owner/visual-assets", {
@@ -86,8 +87,8 @@ export function Library({ status }: { status: Status | undefined }) {
           }),
         ),
       [q, category, formatChoice, state, tag, cursor],
-    ),
   );
+  const assets = useOnce(useWhenReady(view.ready, load));
 
   return (
     <Panel
@@ -110,7 +111,9 @@ export function Library({ status }: { status: Status | undefined }) {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
           const text = (name: string) => String(form.get(name) ?? "").trim();
-          setQuery({ q: text("q"), category: text("category"), cursor: undefined });
+          setQuery({ q: text("q"), cursor: undefined });
+          // Searching alone does not turn a linked filter into a remembered one.
+          if (text("category") !== category) view.setFilters({ category: text("category") });
         }}
       >
         <label htmlFor={searchId} className="sr-only">
@@ -142,7 +145,7 @@ export function Library({ status }: { status: Status | undefined }) {
           <NativeSelect
             aria-label={translate("Status versi terbaru")}
             value={state}
-            onChange={(event) => setQuery({ status: event.target.value, cursor: undefined })}
+            onChange={(event) => view.setFilters({ status: event.target.value })}
           >
             <option value="">{translate("Semua status")}</option>
             <option value="draft">{translate("Draf")}</option>
@@ -153,6 +156,7 @@ export function Library({ status }: { status: Status | undefined }) {
         </div>
         <Refresh onRefresh={assets.reload} />
       </form>
+      <ViewOptions view={view} />
 
       {assets.error && <Failure error={assets.error} onRetry={assets.reload} />}
       {assets.data && assets.data.items.length === 0 && (
