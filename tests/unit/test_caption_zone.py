@@ -99,7 +99,14 @@ def test_reports_and_exits_zero(
         {**words, "id": "b", "position": [0, 4.2, 1]},
         {**words, "id": "c", "position": [0.1, 4.25, 1]},
     ]
-    scenes.append({"id": "S4", "narration": "Satu."})
+    crossing = drawing(
+        {**words, "id": "d", "position": [0, 1, 0]},
+        {"id": "cut", "kind": "arrow", "from": [-2, 1, 0], "to": [2, 1.05, 0]},
+        {**words, "id": "e", "position": [0, 3, 0]},
+        {"id": "clear", "kind": "line", "from": [-2, 3.5, 0], "to": [2, 3.5, 0]},
+    )
+    scenes += [{"id": f"S{n}", "narration": "Satu."} for n in (4, 5)]
+    entries.append({"compose": crossing})
     entries.append({"compose": drawing(*crowded, projection="perspective", camera=camera)})
     (tmp_path / "scenes.json").write_text(
         json.dumps({"width": 1080, "height": 1920, "scenes": scenes})
@@ -110,8 +117,9 @@ def test_reports_and_exits_zero(
     out = capsys.readouterr().out
     assert "S1: tertutup caption: dot. Pindahkan ke atas y = -2.8" in out
     assert "S3: tidak bisa diperiksa" in out
-    assert "S4: tertutup objek: a." in out
-    assert "S4: label bertumpuk: b + c." in out
+    assert "S4: label dilintasi garis atau bentuk: d + cut." in out
+    assert "S5: tertutup objek: a." in out
+    assert "S5: label bertumpuk: b + c." in out
 
 
 @pytest.mark.parametrize(("x", "names"), [(0, []), (-1.6, ["text"])])

@@ -10,7 +10,7 @@ most of the frame are scenery and may pass behind the caption. ``perspective`` d
 authored ``layered`` camera are named as not checked. It also prints the labels that the left or right
 edge of the frame cuts, in every projection, and in a ``perspective`` drawing also the arrows, lines and
 rods that leave the frame and the labels and arrows that a sphere or box hides. It also names labels
-written over each other.
+written over each other, and in a flat or layered drawing the labels a line or polygon runs through.
 
 It reports and always exits 0: a covered object never fails the task.
 """
@@ -209,6 +209,57 @@ def stacked(scene: dict[str, Any], width: int, height: int) -> list[str]:
     return names
 
 
+def inside(point: tuple[float, float], corners: list[tuple[float, float]]) -> bool:
+    """Whether the point lies inside the polygon (even-odd rule)."""
+    x, y, odd = *point, False
+    for (ax, ay), (bx, by) in zip(corners, corners[1:] + corners[:1], strict=True):
+        if (ay > y) != (by > y) and x < ax + (bx - ax) * (y - ay) / (by - ay):
+            odd = not odd
+    return odd
+
+
+def crossed(scene: dict[str, Any]) -> list[str]:
+    """Labels of a flat or layered drawing that a line, arrow, rod or polygon on top runs through."""
+    if scene["projection"] == "perspective":
+        return []
+
+    def corners(obj: dict[str, Any]) -> list[tuple[float, float, float]]:
+        return [(p[0], p[1], p[2]) for p in world(scene, obj, obj.get("position", [0, 0, 0]))]
+
+    drawn = [o for o in scene["objects"] if o.get("opacity", 1) > 0]
+    names = []
+    for index, label in enumerate(drawn):
+        if label["kind"] != "label":
+            continue
+        xs, ys, zs = zip(*corners(label), strict=True)
+        # The middle of the estimated box, so a line that only touches its edge is not named.
+        inner = [
+            (
+                min(xs) + (max(xs) - min(xs)) * (0.1 + 0.8 * i / 12),
+                min(ys) + (max(ys) - min(ys)) * (0.25 + 0.25 * j),
+            )
+            for i in range(13)
+            for j in range(3)
+        ]
+        for other, obj in enumerate(drawn):
+            if obj["kind"] in STROKES:
+                a, b = corners(obj)
+                steps = [(a[0] + (b[0] - a[0]) * k / 200, a[1] + (b[1] - a[1]) * k / 200) for k in range(201)]
+                hit = any(
+                    inner[0][0] <= x <= inner[-1][0] and inner[0][1] <= y <= inner[-1][1]
+                    for x, y in steps
+                )
+            elif obj["kind"] == "polygon" and (corners(obj)[0][2], other) > (zs[0], index):
+                shape = [(x, y) for x, y, _ in corners(obj)]
+                hit = any(inside(point, shape) for point in inner)
+            else:
+                continue
+            if hit:
+                names.append(f"{label['id']} + {obj['id']}")
+                break
+    return names
+
+
 def cut_off(scene: dict[str, Any], width: int, height: int) -> list[str]:
     """IDs of the labels, and in perspective the strokes, that leave the frame sideways."""
     camera, aspect, names = scene.get("camera") or {}, width / height, []
@@ -305,6 +356,7 @@ def main() -> int:
             names, cut = covered(drawing, width, height), cut_off(drawing, width, height)
             behind = hidden(drawing)
             over = stacked(drawing, width, height)
+            struck = crossed(drawing)
         except (
             KeyError,
             TypeError,
@@ -313,7 +365,7 @@ def main() -> int:
             AttributeError,
             ZeroDivisionError,
         ) as exc:
-            names, cut, behind, over, clear = [], [], [], [], False
+            names, cut, behind, over, struck, clear = [], [], [], [], [], False
             print(f"{scene['id']}: tidak bisa diperiksa ({type(exc).__name__})")
         else:
             if names is None:
@@ -335,9 +387,12 @@ def main() -> int:
         if over:
             clear = False
             print(f"{scene['id']}: label bertumpuk: {', '.join(over)}. Beri jarak vertikal")
+        if struck:
+            clear = False
+            print(f"{scene['id']}: label dilintasi garis atau bentuk: {', '.join(struck)}. Pindahkan salah satunya")
     if clear:
         print(
-            "caption: tidak ada objek flat atau layered yang tertutup, tidak ada yang terpotong, bertumpuk, atau tertutup objek"
+            "caption: tidak ada objek flat atau layered yang tertutup, tidak ada yang terpotong, bertumpuk, dilintasi, atau tertutup objek"
         )
     return 0
 
