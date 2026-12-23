@@ -16,7 +16,12 @@ type ViewId =
   | "jobs"
   | "artifacts"
   | "visual_assets"
-  | "visual_queue";
+  | "visual_queue"
+  | "calendar_events"
+  | "calendar_schedules"
+  | "calendar_fired"
+  | "calendar_manual"
+  | "calendar_publications";
 
 type Store = { views: Record<string, Settings>; sizes: number[]; failed: boolean };
 let store: Store | undefined;

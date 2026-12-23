@@ -880,38 +880,54 @@ describe("Kalender konten", () => {
 
     expect(await screen.findByRole("heading", { name: "Kalender konten" })).toBeTruthy();
     expect(await screen.findByText("daily")).toBeTruthy();
-    // A fixed topic is shown; a discovery slot stays undecided rather than guessed.
-    expect(screen.getAllByText("Gunung Ijen").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Kenapa api lilin bulat").length).toBeGreaterThan(0);
     // The fired occurrence points at the Video it reached, with its editorial status.
     expect(screen.getByRole("link", { name: "api-lilin_id_short_std" }).getAttribute("href")).toBe(
       "#/studio/api-lilin_id_short_std",
     );
     expect(screen.queryByText("dijalankan manual")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
     expect(screen.getByRole("option", { name: "Direview" })).toBeTruthy();
     expect(screen.getByRole("option", { name: "id" })).toBeTruthy();
     expect(screen.getByRole("option", { name: "short" })).toBeTruthy();
     expect(screen.getByRole("option", { name: "science-shorts" })).toBeTruthy();
     expect(screen.getByText("Revisi 2")).toBeTruthy();
     expect(screen.queryByRole("option", { name: "published" })).toBeNull();
+
+    // The whole period in one list: a fixed topic is shown, a discovery slot stays undecided.
+    fireEvent.click(screen.getByRole("tab", { name: /^Kalender/ }));
+    expect((await screen.findAllByText("Gunung Ijen")).length).toBeGreaterThan(0);
+    expect(screen.getByText("belum ditentukan")).toBeTruthy();
   });
 
-  it("shows a long table one page at a time", async () => {
+  it("searches, orders and pages a long tab, and says when the server cut it", async () => {
     const one = calendar().fired[0];
     replies["GET /api/v1/owner/studio/calendar"] = calendar({
-      manual_actuals: [],
+      occurrence_limit: 200,
+      truncated: ["fired"],
       fired: Array.from({ length: 30 }, (_, n) => ({ ...one, slot: `slot-${n}`, title: `Kejadian ${n}` })),
     });
     window.location.hash = "#/kalender?date=2027-01-04T03%3A00%3A00.000Z";
     render(<App />);
-    const table = await screen.findByRole("table", { name: "Kejadian yang sudah berjalan" });
-    expect(within(table).getAllByRole("row")).toHaveLength(26);
+    const table = () => screen.getByRole("table", { name: "Sudah berjalan" });
+    await screen.findByRole("table", { name: "Sudah berjalan" });
+    expect(within(table()).getAllByRole("row")).toHaveLength(26);
+    expect(screen.getByText(/dipotong di 200 baris/)).toBeTruthy();
 
-    fireEvent.click(within(table.closest("section")!).getByRole("button", { name: "Halaman berikutnya" }));
+    fireEvent.click(screen.getByRole("button", { name: "Halaman berikutnya" }));
+    expect(within(table()).getAllByRole("row")).toHaveLength(6);
 
-    const next = screen.getByRole("table", { name: "Kejadian yang sudah berjalan" });
-    expect(within(next).getAllByRole("row")).toHaveLength(6);
-    expect(within(next).getByText("Kejadian 29")).toBeTruthy();
+    // A new order starts at the first page again, ordered as numbers rather than text.
+    fireEvent.click(within(table()).getByRole("button", { name: "Topik" }));
+    expect(within(table()).getAllByRole("row")[1].textContent).toContain("Kejadian 0");
+    expect(within(table()).getAllByRole("row")[3].textContent).toContain("Kejadian 2");
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari di Sudah berjalan" }), { target: { value: "kejadian 29" } });
+    expect(within(table()).getAllByRole("row")).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole("tab", { name: /^Permintaan manual/ }));
+    expect(await screen.findByText("Request only title")).toBeTruthy();
+    expect(screen.queryByText(/dipotong di/)).toBeNull();
   });
 
   it("asks the API for the window the owner picks", async () => {

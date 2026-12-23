@@ -7718,10 +7718,17 @@ export interface components {
             horizon: components["schemas"]["CalendarHorizon"];
             /** Manual Actuals */
             manual_actuals: components["schemas"]["CalendarManualActual"][];
+            /** Occurrence Limit */
+            occurrence_limit: number;
             /** Publications */
             publications: components["schemas"]["CalendarPublication"][];
             /** Schedules */
             schedules: components["schemas"]["CalendarSchedule"][];
+            /**
+             * Truncated
+             * @description Lists cut at occurrence_limit; a shorter period shows the rest
+             */
+            truncated: ("upcoming" | "fired" | "manual_actuals" | "publications")[];
             /** Upcoming */
             upcoming: components["schemas"]["CalendarOccurrence"][];
         };
@@ -14747,7 +14754,7 @@ export interface operations {
                 "cf-access-jwt-assertion"?: string | null;
             };
             path: {
-                view: "studio_videos" | "inventory" | "inventory_videos" | "demands" | "jobs" | "artifacts" | "visual_assets" | "visual_queue";
+                view: "studio_videos" | "inventory" | "inventory_videos" | "demands" | "jobs" | "artifacts" | "visual_assets" | "visual_queue" | "calendar_events" | "calendar_schedules" | "calendar_fired" | "calendar_manual" | "calendar_publications";
             };
             cookie?: never;
         };

@@ -8,12 +8,20 @@ const PAGE_SIZE = 25;
  * Pages rows the page already holds. A list the server pages has its own pager and does not use
  * this. A shorter list (a filter, another period) lands on its last page, never an empty one.
  */
-export function Paged<T>({ items, children }: { items: T[]; children: (shown: T[]) => ReactNode }) {
+export function Paged<T>({
+  items,
+  size = PAGE_SIZE,
+  children,
+}: {
+  items: T[];
+  size?: number;
+  children: (shown: T[]) => ReactNode;
+}) {
   const [chosen, setPage] = useState(1);
-  const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(items.length / size));
   const page = Math.min(chosen, pages);
-  const from = (page - 1) * PAGE_SIZE;
-  const shown = items.slice(from, from + PAGE_SIZE);
+  const from = (page - 1) * size;
+  const shown = items.slice(from, from + size);
   return (
     <>
       {children(shown)}

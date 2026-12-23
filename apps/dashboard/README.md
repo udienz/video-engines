@@ -42,10 +42,13 @@ The lists remember how each account left them: hidden columns, page size, sort o
 | Artifacts | yes | yes | yes | none |
 | Asset library | yes, dropdown | no | no | yes |
 | Render queue | yes, dropdown | no | no | yes |
+| Calendar, one per tab | yes | yes | yes | range and filters, kept in the address |
 
 A list with column headers sorts from the headers; a list of cards or rows has a "Urutkan" dropdown instead, and its first entry brings back the default order. Inventory by video is grouped by Topic, Series and Episode in its default order and flat once a sort is chosen. The API takes `sort` (a fixed set per list) and `order`; the render queue then pages with `after` (a job id) instead of `before`.
 
 A table the page already holds in full (calendar, production details, workers, users and the like) shows 25 rows a page (`src/ui/Paged.tsx`); lists the server pages keep their own pager.
+
+The calendar (`#/kalender`) has five tabs (`?tab=`): the whole period, schedules, what ran, manual requests, and publications. It holds the whole period, so search, order and pages happen in the browser (`src/ui/views/CalendarTable.tsx`); on a phone each row is a card. The server cuts a list at `occurrence_limit` rows and names it in `truncated`, and the tab says so.
 
 ## Menu, search, and status
 

@@ -21,6 +21,7 @@ from test_studio_owner import PREFIX, flow, owner_post  # noqa: F401
 from test_studio_schedule import brief, schedule
 from test_video_finality import of_video
 
+from ve_api.studio import calendar_view
 from ve_orchestrator import credentials, publishing
 from ve_orchestrator.execution.transitions import utcnow
 from ve_orchestrator.publishing import Remote
@@ -128,6 +129,16 @@ def test_a_fixed_topic_that_already_exists_is_reported_as_a_conflict(flow: Flow)
     conflicts = [item["conflict"] for item in upcoming if item["conflict"]]
     assert conflicts and all(item["kind"] == "duplicate_topic" for item in conflicts)
     assert conflicts[0]["detail"] == "gunung ijen!"
+
+
+def test_a_cut_list_says_so(flow: Flow, monkeypatch: pytest.MonkeyPatch) -> None:
+    schedule(flow)
+    full = calendar(flow, upcoming_days=7)
+    assert full["truncated"] == [] and len(full["upcoming"]) > 1
+    monkeypatch.setattr(calendar_view, "OCCURRENCE_LIMIT", 1)
+    cut = calendar(flow, upcoming_days=7)
+    assert cut["truncated"] == ["upcoming"] and cut["occurrence_limit"] == 1
+    assert len(cut["upcoming"]) == 1
 
 
 def test_a_fired_occurrence_shows_its_request_and_video(flow: Flow) -> None:

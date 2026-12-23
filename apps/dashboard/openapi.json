@@ -11348,6 +11348,10 @@
             "title": "Manual Actuals",
             "type": "array"
           },
+          "occurrence_limit": {
+            "title": "Occurrence Limit",
+            "type": "integer"
+          },
           "publications": {
             "items": {
               "$ref": "#/components/schemas/CalendarPublication"
@@ -11360,6 +11364,20 @@
               "$ref": "#/components/schemas/CalendarSchedule"
             },
             "title": "Schedules",
+            "type": "array"
+          },
+          "truncated": {
+            "description": "Lists cut at occurrence_limit; a shorter period shows the rest",
+            "items": {
+              "enum": [
+                "upcoming",
+                "fired",
+                "manual_actuals",
+                "publications"
+              ],
+              "type": "string"
+            },
+            "title": "Truncated",
             "type": "array"
           },
           "upcoming": {
@@ -11377,7 +11395,9 @@
           "upcoming",
           "fired",
           "manual_actuals",
-          "publications"
+          "publications",
+          "occurrence_limit",
+          "truncated"
         ],
         "title": "StudioCalendarView",
         "type": "object"
@@ -30557,7 +30577,12 @@
                 "jobs",
                 "artifacts",
                 "visual_assets",
-                "visual_queue"
+                "visual_queue",
+                "calendar_events",
+                "calendar_schedules",
+                "calendar_fired",
+                "calendar_manual",
+                "calendar_publications"
               ],
               "title": "View",
               "type": "string"
