@@ -175,6 +175,39 @@ def _sort_key(base: _Base) -> tuple[Any, ...]:
     )
 
 
+def _sorted(
+    conn: Connection,
+    videos: list[_Base],
+    links: dict[str, list[Any]],
+    sort: str,
+    descending: bool,
+) -> list[_Base]:
+    """Every Video ordered by one column; a Video without a value stays last either way."""
+    heads = inventory_query.headlines(conn) if sort in ("title", "updated") else {}
+
+    def value(video: _Base) -> Any:
+        rows = links.get(video.video_id, [])
+        if sort == "video":
+            return video.video_id
+        if sort == "packages":
+            return len(rows)
+        if not rows:
+            return None
+        head = heads.get((rows[-1].package_id, rows[-1].package_revision))
+        if head is None:
+            return None
+        title, updated = head
+        return (title.lower() if title else None) if sort == "title" else updated
+
+    values = {v.video_id: value(v) for v in videos}
+    known = sorted(
+        (v for v in videos if values[v.video_id] is not None),
+        key=lambda v: (values[v.video_id], v.video_id),
+        reverse=descending,
+    )
+    return known + [v for v in videos if values[v.video_id] is None]
+
+
 def list_videos(
     conn: Connection,
     *,
@@ -186,8 +219,10 @@ def list_videos(
     final: bool | None,
     page: int,
     page_size: int,
+    sort: str | None = None,
+    descending: bool = True,
 ) -> VideoPage:
-    """One page of Videos in Topic, Series, Episode order, with the filters applied."""
+    """One page of Videos, filtered: in Topic, Series, Episode order unless ``sort`` asks."""
     links = _links(conn)
     bases = _bases(conn, links)
 
@@ -202,6 +237,8 @@ def list_videos(
         )
 
     chosen = sorted((b for b in bases.values() if keep(b)), key=_sort_key)
+    if sort is not None:
+        chosen = _sorted(conn, chosen, links, sort, descending)
     skip = (page - 1) * page_size
     labels = _labels(conn)
     items = []

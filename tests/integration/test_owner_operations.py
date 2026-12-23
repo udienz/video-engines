@@ -272,6 +272,18 @@ def test_instances_tasks_workers_and_the_actions_on_them(owner: Owner) -> None:
     rest = owner.get("/instances", limit=1, before=page["next"])
     assert [i["id"] for i in rest["items"]] == [str(first)] and rest["next"] is None
 
+    # A chosen order covers the whole list, so its cursor continues across pages.
+    for order, expected in (("asc", [first, second]), ("desc", [second, first])):
+        for sort in ("title", "workflow", "state", "updated", "created"):
+            listed = owner.get("/instances", sort=sort, order=order)["items"]
+            assert len(listed) == 2, sort
+        head = owner.get("/instances", sort="created", order=order, limit=1)
+        tail = owner.get("/instances", sort="created", order=order, limit=1, before=head["next"])
+        assert [head["items"][0]["id"], tail["items"][0]["id"]] == [str(i) for i in expected]
+        assert tail["next"] is None
+    injected = owner.client.get("/v1/owner/instances", params={"sort": "id; drop table"})
+    assert injected.status_code == 422
+
     ids = task_ids(owner.engine, first)
     with owner.engine.begin() as conn:
         conn.execute(text("UPDATE task_instance SET priority = 90 WHERE id = :t"), {"t": ids["t0"]})
@@ -370,6 +382,14 @@ def test_artifact_content_never_runs_a_stored_document(
     assert owner.get("/artifacts", artifact_type="media.video")["items"][0]["id"] == str(
         artifact_id
     )
+    for sort in ("type", "status", "size", "origin", "created"):
+        head = owner.get("/artifacts", sort=sort, order="asc", limit=1)
+        seen = [head["items"][0]["id"]]
+        while head["next"]:
+            head = owner.get("/artifacts", sort=sort, order="asc", limit=1, before=head["next"])
+            seen.append(head["items"][0]["id"])
+        everything = owner.get("/artifacts", sort=sort)["items"]
+        assert seen == [a["id"] for a in everything][::-1], sort
 
 
 def test_the_summary_counts_what_waits_and_who_is_alive(owner: Owner) -> None:

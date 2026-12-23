@@ -9,7 +9,7 @@ the two long-running kinds (import, preview) are rows a restarted API resumes.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Header, Query, Request, Response
@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
+from ve_api import sorting
 from ve_api.owner_auth import CurrentOwner
 from ve_api.visual_assets import imports, jobs, previews, storage
 from ve_api.visual_assets.imports import (
@@ -69,6 +70,7 @@ class CancelBody(BaseModel):
 class JobPage(BaseModel):
     items: list[JobView]
     next_before: datetime | None = None
+    next_after: UUID | None = None  # the cursor of a sorted list
 
 
 class JobEvent(BaseModel):
@@ -390,6 +392,15 @@ def preview_content(request: Request, job_id: UUID, kind: str, _: CurrentOwner) 
 # --- jobs ---------------------------------------------------------------------------------------
 
 
+_JOB_SORT = {
+    "created": "x.created_at",
+    "kind": "x.kind",
+    "status": "x.status",
+    "attempts": "x.attempts",
+}
+_JOB_KEYS = "SELECT id, created_at, kind, status, attempts FROM visual_asset_job "
+
+
 @router.get("/jobs", response_model=JobPage)
 def list_jobs(
     request: Request,
@@ -403,26 +414,39 @@ def list_jobs(
     ] = None,
     before: datetime | None = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE)] = 50,
+    sort: Literal["created", "kind", "status", "attempts"] | None = None,
+    order: sorting.SortOrder = "desc",
+    after: UUID | None = None,
 ) -> JobPage:
-    with request.app.state.engine.connect() as conn:
-        rows = list(
-            conn.execute(
-                text(
-                    "SELECT id FROM visual_asset_job "
-                    "WHERE (CAST(:kind AS text) IS NULL OR kind = :kind) "
-                    "AND (CAST(:status AS text) IS NULL OR status = :status) "
-                    "AND (CAST(:before AS timestamptz) IS NULL "
-                    "OR created_at < :before) "
-                    "ORDER BY created_at DESC LIMIT :limit"
-                ),
-                {"kind": kind, "status": status, "before": before, "limit": limit + 1},
-            )
+    """Newest first pages with ``before``; a ``sort`` pages with ``after`` (a job id)."""
+    filtered = (
+        "WHERE (CAST(:kind AS text) IS NULL OR kind = :kind) "
+        "AND (CAST(:status AS text) IS NULL OR status = :status) "
+    )
+    if sort is None:
+        query = (
+            "SELECT id FROM visual_asset_job "  # noqa: S608  fixed fragments
+            + filtered
+            + "AND (CAST(:before AS timestamptz) IS NULL OR created_at < :before) "
+            "ORDER BY created_at DESC LIMIT :limit"
         )
+    else:
+        query = sorting.keyset(
+            _JOB_KEYS + filtered,
+            _JOB_KEYS + "WHERE id = :after",
+            _JOB_SORT[sort],
+            descending=order == "desc",
+            before=after is not None,
+        ).replace(":before", ":after")
+    with request.app.state.engine.connect() as conn:
+        values = {"kind": kind, "status": status, "before": before, "after": after}
+        rows = list(conn.execute(text(query), {**values, "limit": limit + 1}))
         more = len(rows) > limit
         items = [_job_view(_job_row(conn, row.id)) for row in rows[:limit]]
     return JobPage(
         items=items,
-        next_before=items[-1].created_at if more and items else None,
+        next_before=items[-1].created_at if more and items and sort is None else None,
+        next_after=items[-1].id if more and items and sort is not None else None,
     )
 
 
