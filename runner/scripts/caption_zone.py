@@ -13,6 +13,10 @@ rods that leave the frame and the labels and arrows that a sphere or box hides. 
 written over each other and the labels a line or arrow runs through, and in a flat or layered
 drawing those a polygon covers.
 
+The labels are checked along the whole shot, with its motions and camera: also those a shape touches
+halfway, those smaller than the caption, and those the ground cuts. It names arrows that touch
+nothing, and objects whose ``scale`` keys replace their own ``scale``.
+
 It reports and always exits 0: a covered object never fails the task.
 """
 
@@ -20,6 +24,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -27,10 +32,29 @@ from typing import Any
 # The caption box of both renderers (workers/render/remotion/src/index.tsx and
 # workers/render/hyperframes/template.html), as fractions of the frame height, two lines tall.
 BANDS = {"portrait": (0.78, 0.85), "landscape": (0.84, 0.95)}
+# The caption font of both renderers, as a fraction of the frame height.
+CAPTION_FONT = {"portrait": 46 / 1920, "landscape": 0.043}
 SCENERY = 0.6  # of the frame width
+STEPS = 12  # moments of a shot that are looked at, besides its start
 STROKES = ("arrow", "line", "rod")
 SOLID = ("box", "rect", "plane", "circle", "ellipse", "polygon", "sphere")
 Box = tuple[float, float, float, float]
+FINDINGS = {
+    "over": ("label bertumpuk", "Beri jarak vertikal"),
+    "struck": ("label dilintasi garis atau bentuk", "Pindahkan salah satunya"),
+    "touched": ("label tersentuh tepi bentuk", "Beri jarak, atau taruh seluruh label di dalam bentuk"),
+    "small": ("label lebih kecil dari caption", "Perbesar font_size atau ringkas teksnya"),
+    "above": ("label terpotong tepi atas", "Turunkan label atau jauhkan kamera"),
+    "sunk": ("label tenggelam di tanah", "Naikkan y sampai seluruh huruf di atas y = 0"),
+    "floating": (
+        "panah tidak menyentuh objek",
+        "Tempelkan ujungnya pada sasaran; biarkan bila memang aliran bebas seperti angin",
+    ),
+    "rescaled": (
+        "kunci scale menggantikan scale objek",
+        "Akhiri di scale objek itu sendiri supaya tidak membesar keluar bentuknya",
+    ),
+}
 
 
 def outline(obj: dict[str, Any]) -> list[tuple[float, ...]]:
@@ -40,8 +64,12 @@ def outline(obj: dict[str, Any]) -> list[tuple[float, ...]]:
         return [tuple(p) for p in (obj["from"], obj["to"])]
     if kind == "polygon":
         return [(p[0], p[1]) for p in obj["points"]]
-    if kind == "label":  # about the average glyph width of the renderer's font
-        w, h = len(obj["text"]) * obj["font_size"] * 0.42, obj["font_size"] * 0.75
+    if kind == "label":  # about the glyph widths of the renderer's font
+        em = sum(
+            0.68 if c.isupper() else 0.64 if c.isdigit() else 0.58 if c.isalpha() else 0.36
+            for c in obj["text"]
+        )
+        w, h = em * obj["font_size"] * 0.75, obj["font_size"] * 0.75
     elif kind in ("box", "rect", "plane"):
         w, h = obj["size"][:2]
     elif kind == "figure":
@@ -349,6 +377,358 @@ def hidden(scene: dict[str, Any]) -> list[str]:
     return names
 
 
+def turned(point: list[float], angles: list[float]) -> list[float]:
+    """The point after the renderer's XYZ Euler rotation, in degrees."""
+    x, y, z = point
+    a, b, c = (math.radians(v) for v in angles)
+    x, y = x * math.cos(c) - y * math.sin(c), x * math.sin(c) + y * math.cos(c)
+    x, z = x * math.cos(b) + z * math.sin(b), z * math.cos(b) - x * math.sin(b)
+    y, z = y * math.cos(a) - z * math.sin(a), y * math.sin(a) + z * math.cos(a)
+    return [x, y, z]
+
+
+def eased(t: float, ease: str) -> float:
+    return {"smooth": t * t * (3 - 2 * t), "in": t * t, "out": 1 - (1 - t) ** 2}.get(ease, t)
+
+
+def blend(a: Any, b: Any, t: float) -> Any:
+    if isinstance(a, list):
+        return [x + (y - x) * t for x, y in zip(a, b, strict=True)]
+    return a + (b - a) * t
+
+
+def camera_at(scene: dict[str, Any], t: float) -> dict[str, Any] | None:
+    """The authored camera at one moment, as a static one (``poseAt`` of the renderers)."""
+    camera = scene.get("camera")
+    if not camera or "from" not in camera:
+        return camera
+    start, move = camera["from"], camera.get("move", "static")
+    end = start if move == "static" else camera.get("to") or start
+    k = eased(t, camera.get("ease", "smooth"))
+
+    def value(key: str, default: Any) -> Any:
+        first = start.get(key, default)
+        return blend(first, end.get(key, first), k)
+
+    if scene["projection"] == "flat":
+        return {"from": {"center": value("center", [0, 0]), "zoom": value("zoom", 1)}}
+    target = value("target", [0, 0, 0])
+    if move == "orbit":
+        angle, dist, height = value("angle", 0), value("dist", 8), value("height", 1)
+        x, y, z = target
+        pos = [x + math.sin(angle) * dist, y + height, z + math.cos(angle) * dist]
+    else:
+        pos = value("pos", [0, 0, 8])
+    return {"from": {"pos": pos, "target": target, "fov": start.get("fov", 32)}}
+
+
+def frozen(scene: dict[str, Any], narration: str, t: float) -> dict[str, Any]:
+    """The scene as it stands at one moment (0..1), without motions.
+
+    The length of the shot is only known after the voice is made, so seconds and sentence bounds are
+    estimated from the narration. ``follow``, ``orbit`` and ``bend`` are left out.
+    """
+    seconds = max(1.0, len(narration.split()) / 2.3)
+    sentences = max(1, len(re.findall(r"[.!?](?:\s|$)", narration)))
+    objects = {o["id"]: dict(o) for o in scene["objects"]}
+    for motion in scene.get("motions", []):
+        obj, kind = objects[motion["target"]], motion["type"]
+        if "sentences" in motion:
+            start, end = (min(1.0, v / sentences) for v in motion["sentences"])
+        else:
+            start, end = motion.get("t", [0, 1])
+        if t < start or end <= start:
+            continue
+        k = min(1.0, (t - start) / (end - start))
+        clock = (min(t, end) - start) * seconds
+        if kind == "keyframes":
+            keys, prop = motion["keys"], motion["property"]
+            if prop == "color":
+                continue
+            after = next((i for i, key in enumerate(keys) if key["t"] > k), len(keys))
+            if after in (0, len(keys)):
+                obj[prop] = keys[min(after, len(keys) - 1)]["value"]
+            else:
+                a, b = keys[after - 1], keys[after]
+                part = eased((k - a["t"]) / (b["t"] - a["t"]), motion.get("ease", "linear"))
+                obj[prop] = blend(a["value"], b["value"], part)
+        elif kind == "oscillate":
+            swing = motion["amplitude"] * math.exp(-motion.get("damping", 0) * clock)
+            swing *= math.sin(
+                2 * math.pi * clock / motion["period_s"] + math.radians(motion.get("phase_deg", 0))
+            )
+            moved = list(obj.get(motion["property"], [0, 0, 0]))
+            moved["xyz".index(motion["axis"])] += swing
+            obj[motion["property"]] = moved
+        elif kind == "spin":
+            turn = list(obj.get("rotation", [0, 0, 0]))
+            turn["xyz".index(motion["axis"])] += 360 * motion["turns_per_s"] * clock
+            obj["rotation"] = turn
+        elif kind == "path":
+            points = motion["points"]
+            along = eased(k, motion.get("ease", "linear")) * (len(points) - 1)
+            i = min(int(along), len(points) - 2)
+            obj["position"] = blend(points[i], points[i + 1], along - i)
+    out = {**scene, "objects": list(objects.values()), "motions": []}
+    if camera := camera_at(scene, t):
+        out["camera"] = camera
+    return out
+
+
+def hull(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """The convex outline of the points."""
+    ordered = sorted(set(points))
+    sides: list[list[tuple[float, float]]] = []
+    for run in (ordered, ordered[::-1]):
+        side: list[tuple[float, float]] = []
+        for x, y in run:
+            while len(side) > 1 and (side[-1][0] - side[-2][0]) * (y - side[-2][1]) <= (
+                side[-1][1] - side[-2][1]
+            ) * (x - side[-2][0]):
+                side.pop()
+            side.append((x, y))
+        sides.append(side[:-1])
+    return sides[0] + sides[1]
+
+
+class Screen:
+    """Places a frozen scene on the frame, as fractions of the frame from its top left corner."""
+
+    def __init__(self, scene: dict[str, Any], width: int, height: int) -> None:
+        self.scene, self.aspect = scene, width / height
+        pose = (scene.get("camera") or {}).get("from") or {}
+        self.flat = scene["projection"] == "flat"
+        if self.flat:
+            self.centre, self.zoom = pose.get("center", [0, 0]), pose.get("zoom", 1)
+            return
+        # Without a camera a layered scene is seen from z = 12; perspective scenes get one here.
+        self.camera = {"pos": [0, 0, 12], "target": [0, 0, 0], "fov": 45, **pose}
+
+    def spot(self, point: list[float]) -> tuple[float, float, float]:
+        """x, y and the height of one world unit at that point."""
+        if self.flat:
+            unit = self.zoom / 10
+            return (
+                0.5 + (point[0] - self.centre[0]) * unit / self.aspect,
+                0.5 - (point[1] - self.centre[1]) * unit,
+                unit,
+            )
+        left, top, right, bottom = label_box([point], self.camera, self.aspect)
+        pos, target = self.camera["pos"], self.camera["target"]
+        ahead = [b - a for a, b in zip(pos, target, strict=True)]
+        depth = sum((p - e) * a for p, e, a in zip(point, pos, ahead, strict=True))
+        depth = max(0.1, depth / math.hypot(*ahead))
+        half = depth * math.tan(math.radians(self.camera["fov"] / 2))
+        return (left + right) / 2, (top + bottom) / 2, 1 / (2 * half)
+
+    def label(self, obj: dict[str, Any]) -> tuple[Box, float]:
+        """The box of a label, which always faces the camera, and the height of its letters."""
+        x, y, unit = self.spot(self.points(obj, [[0, 0, 0]])[0])
+        size = self.size(obj) * unit
+        w, h = (abs(v) * size for v in outline(obj)[0])
+        return (x - w / self.aspect, y - h, x + w / self.aspect, y + h), h * 2
+
+    def size(self, obj: dict[str, Any]) -> float:
+        objects = {o["id"]: o for o in self.scene["objects"]}
+        total, node = 1.0, obj
+        while node:
+            total *= node.get("scale", 1)
+            node = objects.get(node.get("parent", ""), {})
+        return total
+
+    def points(self, obj: dict[str, Any], local: list[list[float]]) -> list[list[float]]:
+        """Local points in world units, through the object and its parents."""
+        objects = {o["id"]: o for o in self.scene["objects"]}
+        node = obj
+        while node:
+            at, scale = node.get("position", [0, 0, 0]), node.get("scale", 1)
+            angles = node.get("rotation", [0, 0, 0])
+            local = [
+                [a + scale * v for a, v in zip(at, turned(p, angles), strict=True)] for p in local
+            ]
+            node = objects.get(node.get("parent", ""), {})
+        return local
+
+    def shapes(self, obj: dict[str, Any]) -> list[list[tuple[float, float]]]:
+        """The outline of an object on the frame; a ring also has the outline of its hole."""
+        kind = obj["kind"]
+        turns = [2 * math.pi * i / 24 for i in range(24)]
+        if kind == "sphere":
+            x, y, unit = self.spot(self.points(obj, [[0, 0, 0]])[0])
+            r = obj["radius"] * self.size(obj) * unit
+            return [[(x + r * math.cos(a) / self.aspect, y + r * math.sin(a)) for a in turns]]
+
+        def ring(rx: float, ry: float, z: float = 0) -> list[list[float]]:
+            return [[rx * math.cos(a), ry * math.sin(a), z] for a in turns]
+
+        if kind == "arrow":  # its head; ``crossed`` looks at the shaft
+            tip, long = obj["to"], obj.get("width", 0.1) * 2
+            ahead = [b - a for a, b in zip(obj["from"], tip, strict=True)]
+            length = math.hypot(*ahead) or 1
+            dx, dy, dz = (v / length * long for v in ahead)
+            back = [tip[0] - dx, tip[1] - dy, tip[2] - dz]
+            loops = [
+                [
+                    [tip[0] + dx, tip[1] + dy, tip[2] + dz],
+                    [back[0] - 0.75 * dy, back[1] + 0.75 * dx, back[2]],
+                    [back[0] + 0.75 * dy, back[1] - 0.75 * dx, back[2]],
+                ]
+            ]
+        elif kind == "torus":
+            loops = [ring(r, r) for r in (obj["radius"] + obj["tube"], obj["radius"] - obj["tube"])]
+        elif kind in ("circle", "ellipse"):
+            radius = obj["radius"]
+            loops = [ring(*(radius if isinstance(radius, list) else (radius, radius)))]
+        elif kind in ("cylinder", "cone", "capsule"):
+            low, high = obj.get("radius_bottom", obj.get("radius")), obj.get("radius_top", 0)
+            tall = obj["height"] / 2
+            if kind == "capsule":
+                high, tall = low, tall + low
+            loops = [
+                [[x, y, z] for r, y in ((low, -tall), (high, tall)) for x, z, _ in ring(r, r)]
+            ]
+        elif kind == "box":
+            w, h, d = (v / 2 for v in obj["size"])
+            loops = [[[x, y, z] for x in (-w, w) for y in (-h, h) for z in (-d, d)]]
+        elif kind == "model":  # its size is the diagonal of its bounds
+            r = obj["size"] / (2 * math.sqrt(3))
+            loops = [[[x, y, z] for x in (-r, r) for y in (-r, r) for z in (-r, r)]]
+        else:
+            loops = [[[p[0], p[1], 0.0] for p in outline(obj)]]
+        drawn = [[self.spot(p)[:2] for p in self.points(obj, loop)] for loop in loops]
+        return drawn if kind == "polygon" else [hull(loop) for loop in drawn]
+
+
+def touched(scene: dict[str, Any], width: int, height: int) -> list[str]:
+    """Labels of a frozen scene that the edge of a shape runs through."""
+    screen, names = Screen(scene, width, height), []
+    solid = [
+        (o["id"], screen.shapes(o))
+        for o in scene["objects"]
+        if o["kind"] not in ("line", "rod", "label", "character", "figure") and o.get("opacity", 1) > 0.3
+    ]
+    for label in scene["objects"]:
+        if label["kind"] != "label" or label.get("opacity", 1) < 0.3:
+            continue
+        (left, top, right, bottom), _ = screen.label(label)
+        inner = [
+            (left + (right - left) * i / 40, top + (bottom - top) * (0.15 + 0.7 * j / 6))
+            for i in range(41)
+            for j in range(7)
+        ]
+        for name, (shape, *hole) in solid:
+            xs = [x for x, _ in shape]
+            if max(xs) - min(xs) >= SCENERY and not hole:
+                continue
+            under = sum(
+                inside(p, shape) and not (hole and inside(p, hole[0])) for p in inner
+            )
+            if 2 <= under < 0.97 * len(inner):
+                names.append(f"{label['id']} + {name}")
+    return names
+
+
+def small(scene: dict[str, Any], width: int, height: int) -> list[str]:
+    """Labels of a frozen scene whose letters are clearly smaller than the caption."""
+    screen = Screen(scene, width, height)
+    least = 0.9 * CAPTION_FONT["landscape" if width > height else "portrait"]
+    return [
+        o["id"]
+        for o in scene["objects"]
+        if o["kind"] == "label" and screen.label(o)[1] < least
+    ]
+
+
+def above(scene: dict[str, Any], width: int, height: int) -> list[str]:
+    """Labels of a frozen scene that the top edge of the frame cuts."""
+    screen = Screen(scene, width, height)
+    return [o["id"] for o in scene["objects"] if o["kind"] == "label" and screen.label(o)[0][1] < 0]
+
+
+def sunk(scene: dict[str, Any]) -> list[str]:
+    """Labels of a frozen perspective scene that the ground, a plane at y = 0, cuts or hides."""
+    if scene["projection"] != "perspective" or not scene.get("ground"):
+        return []
+    screen, names = Screen(scene, 1, 1), []
+    for obj in scene["objects"]:
+        if obj["kind"] == "label" and obj.get("opacity", 1) > 0:
+            half = abs(outline(obj)[0][1]) * screen.size(obj)
+            if screen.points(obj, [[0, 0, 0]])[0][1] < half:
+                names.append(obj["id"])
+    return names
+
+
+def floating(scene: dict[str, Any], width: int, height: int) -> list[str]:
+    """Arrows of a frozen scene with neither end on or next to a shape or another stroke."""
+    screen, near, names = Screen(scene, width, height), 0.02, []
+
+    def gap(p: tuple[float, float], line: list[tuple[float, float]]) -> float:
+        best = math.inf
+        for (ax, ay), (bx, by) in zip(line, line[1:] + line[:1], strict=True):
+            px, qx = (p[0] - ax) * screen.aspect, (bx - ax) * screen.aspect
+            py, qy = p[1] - ay, by - ay
+            k = max(0.0, min(1.0, (px * qx + py * qy) / ((qx * qx + qy * qy) or 1)))
+            best = min(best, math.hypot(px - k * qx, py - k * qy))
+        return best
+
+    drawn = {
+        o["id"]: [screen.spot(p)[:2] for p in screen.points(o, [o["from"], o["to"]])]
+        if o["kind"] in STROKES
+        else screen.shapes(o)[0]
+        for o in scene["objects"]
+        if o["kind"] != "label"
+    }
+    for obj in scene["objects"]:
+        if obj["kind"] != "arrow":
+            continue
+        ends = [screen.spot(p)[:2] for p in screen.points(obj, [obj["from"], obj["to"]])]
+        if not any(
+            inside(end, shape) or gap(end, shape) < near
+            for end in ends
+            for name, shape in drawn.items()
+            if name != obj["id"]
+        ):
+            names.append(obj["id"])
+    return names
+
+
+def rescaled(scene: dict[str, Any]) -> list[str]:
+    """Objects whose scale keys never return to their own scale: a key replaces it, not multiplies."""
+    own = {o["id"]: o.get("scale", 1) for o in scene["objects"]}
+    return [
+        m["target"]
+        for m in scene.get("motions", [])
+        if m["type"] == "keyframes"
+        and m.get("property") == "scale"
+        and own[m["target"]] != 1
+        and max(key["value"] for key in m["keys"]) > 1.05 * own[m["target"]]
+    ]
+
+
+def along(scene: dict[str, Any], narration: str, width: int, height: int) -> dict[str, list[str]]:
+    """What goes wrong at any moment of the shot, by kind of finding."""
+    found: dict[str, dict[str, None]] = {
+        k: {} for k in ("over", "struck", "touched", "small", "above", "sunk")
+    }
+    adrift: set[str] | None = None
+    for step in range(STEPS + 1):
+        still = frozen(scene, narration, step / STEPS)
+        found["over"] |= dict.fromkeys(stacked(still, width, height))
+        found["struck"] |= dict.fromkeys(crossed(still, width, height))
+        if still["projection"] == "perspective" and not still.get("camera"):
+            continue
+        found["touched"] |= dict.fromkeys(touched(still, width, height))
+        found["small"] |= dict.fromkeys(small(still, width, height))
+        found["above"] |= dict.fromkeys(above(still, width, height))
+        found["sunk"] |= dict.fromkeys(sunk(still))
+        loose = set(floating(still, width, height))
+        adrift = loose if adrift is None else adrift & loose
+    out = {kind: list(names) for kind, names in found.items()}
+    out["touched"] = [pair for pair in out["touched"] if pair not in out["struck"]]
+    out["floating"], out["rescaled"] = sorted(adrift or ()), rescaled(scene)
+    return out
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print(__doc__)
@@ -369,8 +749,7 @@ def main() -> int:
         try:
             names, cut = covered(drawing, width, height), cut_off(drawing, width, height)
             behind = hidden(drawing)
-            over = stacked(drawing, width, height)
-            struck = crossed(drawing, width, height)
+            seen = along(drawing, scene.get("narration") or "", width, height)
         except (
             KeyError,
             TypeError,
@@ -379,7 +758,7 @@ def main() -> int:
             AttributeError,
             ZeroDivisionError,
         ) as exc:
-            names, cut, behind, over, struck, clear = [], [], [], [], [], False
+            names, cut, behind, seen, clear = [], [], [], {}, False
             print(f"{scene['id']}: tidak bisa diperiksa ({type(exc).__name__})")
         else:
             if names is None:
@@ -398,15 +777,13 @@ def main() -> int:
         if behind:
             clear = False
             print(f"{scene['id']}: tertutup objek: {', '.join(behind)}. Geser ke depan atau ke samping objek")
-        if over:
-            clear = False
-            print(f"{scene['id']}: label bertumpuk: {', '.join(over)}. Beri jarak vertikal")
-        if struck:
-            clear = False
-            print(f"{scene['id']}: label dilintasi garis atau bentuk: {', '.join(struck)}. Pindahkan salah satunya")
+        for kind, advice in FINDINGS.items():
+            if seen.get(kind):
+                clear = False
+                print(f"{scene['id']}: {advice[0]}: {', '.join(seen[kind])}. {advice[1]}")
     if clear:
         print(
-            "caption: tidak ada objek flat atau layered yang tertutup, tidak ada yang terpotong, bertumpuk, dilintasi, atau tertutup objek"
+            "caption: tidak ada objek flat atau layered yang tertutup, tidak ada label atau panah yang bermasalah"
         )
     return 0
 

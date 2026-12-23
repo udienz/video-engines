@@ -99,6 +99,7 @@ def test_reports_and_exits_zero(
         {**words, "id": "b", "position": [0, 4.2, 1]},
         {**words, "id": "c", "position": [0.1, 4.25, 1]},
         {**words, "id": "f", "position": [0, 0.3, 2.5]},
+        {**words, "id": "low", "position": [0, 0.1, 4]},
         {"id": "through", "kind": "arrow", "from": [-1.5, 0.3, 2.5], "to": [1.5, 0.35, 2.5]},
     ]
     crossing = drawing(
@@ -107,9 +108,38 @@ def test_reports_and_exits_zero(
         {**words, "id": "e", "position": [0, 3, 0]},
         {"id": "clear", "kind": "line", "from": [-2, 3.5, 0], "to": [2, 3.5, 0]},
     )
-    scenes += [{"id": f"S{n}", "narration": "Satu."} for n in (4, 5)]
+    # Fine at rest and wrong during the shot: the star falls on "g" and the crack outgrows its scale.
+    moving = drawing(
+        {**words, "id": "g", "position": [0, 1, 0]},
+        {**words, "id": "tiny", "font_size": 0.2, "position": [0, -1, 0]},
+        {**words, "id": "high", "position": [0, 5, 0]},
+        {"id": "star", "kind": "circle", "radius": 0.2, "position": [0, 4, 0]},
+        {"id": "crack", "kind": "circle", "radius": 0.3, "position": [2, 3, 0], "scale": 0.5},
+        {"id": "lost", "kind": "arrow", "from": [-2, 3, 0], "to": [-1, 3, 0], "width": 0.05},
+        {"id": "aimed", "kind": "arrow", "from": [1, 3, 0], "to": [1.8, 3, 0], "width": 0.05},
+        motions=[
+            {
+                "type": "keyframes",
+                "target": target,
+                "property": prop,
+                "keys": [{"t": 0, "value": first}, {"t": 1, "value": last}],
+            }
+            for target, prop, first, last in (
+                ("star", "position", [0, 4, 0], [0, 1.2, 0]),
+                ("crack", "scale", 0.2, 1),
+            )
+        ],
+    )
+    scenes += [{"id": f"S{n}", "narration": "Satu."} for n in (4, 5, 6)]
     entries.append({"compose": crossing})
-    entries.append({"compose": drawing(*crowded, projection="perspective", camera=camera)})
+    entries.append(
+        {
+            "compose": drawing(
+                *crowded, projection="perspective", camera=camera, ground={"color": "#7e7157"}
+            )
+        }
+    )
+    entries.append({"compose": moving})
     (tmp_path / "scenes.json").write_text(
         json.dumps({"width": 1080, "height": 1920, "scenes": scenes})
     )
@@ -123,6 +153,12 @@ def test_reports_and_exits_zero(
     assert "S5: tertutup objek: a." in out
     assert "S5: label bertumpuk: b + c." in out
     assert "S5: label dilintasi garis atau bentuk: f + through." in out
+    assert "S5: label tenggelam di tanah: low." in out
+    assert "S6: label tersentuh tepi bentuk: g + star." in out
+    assert "S6: label lebih kecil dari caption: tiny." in out
+    assert "S6: label terpotong tepi atas: high." in out
+    assert "S6: panah tidak menyentuh objek: lost." in out
+    assert "S6: kunci scale menggantikan scale objek: crack." in out
 
 
 @pytest.mark.parametrize(("x", "names"), [(0, []), (-1.6, ["text"])])

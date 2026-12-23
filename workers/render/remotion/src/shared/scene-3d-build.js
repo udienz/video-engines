@@ -11,10 +11,10 @@ import {
     BoxGeometry, CapsuleGeometry, CanvasTexture, CircleGeometry, ConeGeometry, CylinderGeometry,
     DoubleSide, EdgesGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial,
     MeshStandardMaterial, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Quaternion, Shape,
-    ShapeGeometry, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, Vector3,
+    ShapeGeometry, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, Vector3,
 } from "three";
 import {
-    actionAt, applyPose, bendAt, eased, figurePose, partTransforms, poseAt, sceneStateAt,
+    actionAt, applyPose, bendAt, eased, figurePose, labelHalo, partTransforms, poseAt, sceneStateAt,
 } from "./scene-3d.js";
 import { rigStateAt } from "./scene-3d-rig.js";
 
@@ -129,11 +129,16 @@ const labelView = (obj, opacity, color, createCanvas) => {
         ctx.font = "48px sans-serif";
         ctx.fillStyle = color;
         ctx.textBaseline = "middle";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = labelHalo(color);
+        ctx.strokeText(obj.text, 8, 32);
         ctx.fillText(obj.text, 8, 32);
         texture = new CanvasTexture(canvas);
+        texture.colorSpace = SRGBColorSpace;
     }
     const sprite = new Sprite(new SpriteMaterial({
-        map: texture, transparent: true, opacity, depthWrite: false,
+        map: texture, transparent: true, opacity, depthWrite: false, toneMapped: false,
     }));
     const width = texture ? texture.image.width : 64;
     sprite.scale.set(obj.font_size * width / 64, obj.font_size, 1);

@@ -41,6 +41,12 @@ const blend = (left, right, t) => {
     return left + (right - left) * t;
 };
 
+/** The outline colour that keeps a label readable on any background: dark around light text. */
+export const labelHalo = (color) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+    return 0.299 * r + 0.587 * g + 0.114 * b > 128 ? "#0b1220" : "#f8fafc";
+};
+
 /** The height an object occupies, used when something follows it at its top. */
 export const height = (o) => {
     if (o.kind === "sphere" || o.kind === "circle") return 2 * o.radius;
