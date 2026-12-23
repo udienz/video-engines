@@ -10012,6 +10012,120 @@
         "title": "ScriptDecision",
         "type": "object"
       },
+      "Shell": {
+        "properties": {
+          "hidden_menu": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Hidden Menu",
+            "type": "array"
+          },
+          "hideable": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Hideable",
+            "type": "array"
+          },
+          "sidebar": {
+            "anyOf": [
+              {
+                "enum": [
+                  "open",
+                  "folded"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sidebar"
+          },
+          "theme": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "light",
+                  "dark"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theme"
+          }
+        },
+        "required": [
+          "hideable"
+        ],
+        "title": "Shell",
+        "type": "object"
+      },
+      "ShellPatch": {
+        "additionalProperties": false,
+        "description": "Only the fields that are sent change.",
+        "properties": {
+          "hidden_menu": {
+            "items": {
+              "enum": [
+                "ringkasan",
+                "jobs",
+                "studio",
+                "kalender",
+                "inventaris",
+                "visual-assets",
+                "graph",
+                "workers",
+                "artifacts",
+                "qc",
+                "audit"
+              ],
+              "type": "string"
+            },
+            "maxItems": 11,
+            "title": "Hidden Menu",
+            "type": "array"
+          },
+          "sidebar": {
+            "anyOf": [
+              {
+                "enum": [
+                  "open",
+                  "folded"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sidebar"
+          },
+          "theme": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "light",
+                  "dark"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theme"
+          }
+        },
+        "title": "ShellPatch",
+        "type": "object"
+      },
       "SkillDetail": {
         "properties": {
           "current_version": {
@@ -19932,6 +20046,176 @@
         "summary": "Owner Settings",
         "tags": [
           "owner-operations"
+        ]
+      }
+    },
+    "/v1/owner/shell": {
+      "get": {
+        "operationId": "read_shell_v1_owner_shell_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shell"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Shell",
+        "tags": [
+          "owner-preferences"
+        ]
+      },
+      "patch": {
+        "operationId": "write_shell_v1_owner_shell_patch",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShellPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shell"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Write Shell",
+        "tags": [
+          "owner-preferences"
         ]
       }
     },

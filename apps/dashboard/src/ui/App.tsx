@@ -5,7 +5,9 @@ import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/com
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { api, ApiError, openSession, SIGNED_OUT, unwrap, type Schemas } from "../api/client";
+import { CommandPalette } from "./CommandPalette";
 import { resetViews } from "./useView";
+import { loadShell, resetShell, saveShell, useShell } from "./shellPrefs";
 import { parseHash, useHashQuery, useResource, useRoute, type Resource } from "./hooks";
 import { HEADINGS, pageTitle } from "./headings";
 import { Icon } from "./icons";
@@ -104,11 +106,11 @@ const SIDEBAR_KEY = "ve.sidebar";
 const RETURN_KEY = "ve.returnTo";
 /** Pages whose second address segment is the id of the thing shown. */
 const ID_PAGES = new Set(["jobs", "tasks", "graph", "qc", "visual-assets"]);
-const HIDE_QC: ReadonlySet<string> = new Set(["qc"]);
+
 
 /**
  * Whether the sidebar is folded to icons. Until the owner chooses, tablets start folded and wider
- * screens open. The choice stays in this browser and nowhere else.
+ * screens open. The choice is kept on the account, with a copy in this browser.
  */
 function useFoldedSidebar(): [boolean, () => void] {
   const narrow = useMedia(BELOW_DESKTOP);
@@ -119,9 +121,11 @@ function useFoldedSidebar(): [boolean, () => void] {
       return null;
     }
   });
-  const folded = chosen === null ? narrow : chosen === "folded";
+  const stored = useShell().sidebar ?? chosen;
+  const folded = stored === null ? narrow : stored === "folded";
   const toggle = () => {
     const next = folded ? "open" : "folded";
+    saveShell({ sidebar: next });
     setChosen(next);
     try {
       window.localStorage.setItem(SIDEBAR_KEY, next);
@@ -187,7 +191,9 @@ function Shell({
   const gitReviews = useResource(
     useCallback(() => unwrap(api.GET("/v1/owner/reviews", { params: { query: { limit: 1, studio: false } } })), []),
   );
-  const hidden = section !== "qc" && gitReviews.data?.items.length === 0 ? HIDE_QC : undefined;
+  const chosenHidden = useShell().hidden_menu;
+  const hidden = new Set(chosenHidden);
+  if (section !== "qc" && gitReviews.data?.items.length === 0) hidden.add("qc");
   const phone = useMedia(PHONE);
   const [folded, toggleSidebar] = useFoldedSidebar();
   // The drawer is open for the page it was opened on, so going to another page closes it.
@@ -301,6 +307,7 @@ function Shell({
             <div className="flex flex-wrap items-center gap-3">
               <EnvironmentBadge environment={environment} />
               <Health summary={summary} />
+              <CommandPalette />
               <ThemeToggle />
               {rail && <AccountMenu owner={owner} role={role} signOut={signOut} compact />}
             </div>
@@ -513,8 +520,15 @@ export function App() {
     );
   }, [session.data]);
 
-  // The remembered list views belong to one account.
-  useEffect(() => resetViews, [session.data?.subject]);
+  // The remembered frame and list views belong to one account.
+  const subject = session.data?.subject;
+  useEffect(() => {
+    if (subject) loadShell();
+    return () => {
+      resetShell();
+      resetViews();
+    };
+  }, [subject]);
 
   // A link that arrived without a session lands where it pointed once the session is open.
   useEffect(() => {

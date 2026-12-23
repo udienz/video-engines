@@ -12,21 +12,7 @@ import type { Schemas } from "../api/client";
 import { initials } from "./format";
 import { useT } from "./i18n";
 import { Icon, TelegramMark, YouTubeMark } from "./icons";
-
-const SECTIONS = [
-  ["ringkasan", "Ringkasan", "home"],
-  ["jobs", "Job", "layers"],
-  ["studio", "Studio", "clapper"],
-  ["kalender", "Kalender", "clock"],
-  ["inventaris", "Inventaris", "inbox"],
-  ["visual-assets", "Aset Visual", "frame"],
-  ["graph", "Grafik Task", "graph"],
-  ["workers", "Worker", "server"],
-  ["artifacts", "Artifak", "folder"],
-  ["qc", "QC & Persetujuan", "shield"],
-  ["audit", "Log Audit", "list"],
-  ["pengaturan", "Pengaturan", "gear"],
-] as const;
+import { SECTIONS } from "./sections";
 
 /** Shortcuts into the settings tab that holds each outside service. */
 const INTEGRATIONS = [

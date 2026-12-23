@@ -4,7 +4,7 @@ export const THEMES = ["auto", "light", "dark"] as const;
 export type Theme = (typeof THEMES)[number];
 /** "auto" follows the device, and is what a browser that never chose shows. */
 export const DEFAULT_THEME: Theme = "auto";
-/** The choice stays in this browser and is never sent to the API. */
+/** The browser copy, read before the first paint. The account keeps the choice too (shellPrefs). */
 export const THEME_KEY = "ve.theme";
 const CHANGED = "ve:theme";
 const DARK_QUERY = "(prefers-color-scheme: dark)";

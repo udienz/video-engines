@@ -530,6 +530,25 @@ video { max-width: 100%; }
 .va-form input[type="file"] { width: 100%; }
 .scroll { scrollbar-width: thin; padding-bottom: 0.15rem; }
 .scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* A wider table fades at the right edge while there is more to scroll to. The timeline is inactive
+   without overflow, and browsers without scroll timelines show the table as before. */
+@property --more {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@supports (animation-timeline: scroll()) {
+  .scroll {
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--more)), transparent);
+    animation: more-to-the-right linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+@keyframes more-to-the-right {
+  0%, 90% { --more: 2.5rem; }
+  100% { --more: 0px; }
+}
+input[type="file"] { min-height: 2.75rem; max-width: 100%; }
 @media (max-width: 560px) {
   .panel-head { gap: 0.6rem; margin-bottom: 0.5rem; }
   .panel-head p { display: none; }

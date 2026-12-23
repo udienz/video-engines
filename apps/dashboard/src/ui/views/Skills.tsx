@@ -107,8 +107,8 @@ function CreateOrImport({ reload }: { reload: () => void }) {
           <Button type="submit" variant="outline" disabled={busy || !url.trim()}>
             {t("Impor")}
           </Button>
-          <label className="muted">
-            {t("atau pilih berkas .zip / SKILL.md")}{" "}
+          <label className="muted flex min-w-0 flex-wrap items-center gap-2">
+            {t("atau pilih berkas .zip / SKILL.md")}
             <input
               type="file"
               accept=".zip,.md"
@@ -424,6 +424,7 @@ export function Skills() {
                     type="button"
                     variant={selected === item.name ? "default" : "outline"}
                     aria-pressed={selected === item.name}
+                    className="h-auto max-w-full min-w-0 text-left break-all whitespace-normal"
                     onClick={() => setSelected(item.name)}
                   >
                     <Code>{item.name}</Code>
