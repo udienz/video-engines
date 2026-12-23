@@ -29,6 +29,7 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
   - [Akuisisi aset visual (F01–F02)](architecture/visual-acquire.md)
 - [Keputusan](decisions/): keputusan MVP, proposal, dan keputusan yang digantikan.
   - [Sculta authoring and rollout](decisions/sculta.md)
+  - [Humanoid Low Poly v1 characters](../assets/humanoid/README.md)
   - [Studio any-idea W9 survey and proposal](decisions/2026-12-15-studio-any-idea-w9-survey.md)
   - [One-tap Telegram decisions](decisions/apo-02-telegram-control.md)
 - [Alur kerja](workflows/): alur operasional.
