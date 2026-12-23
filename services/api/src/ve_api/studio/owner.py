@@ -35,6 +35,7 @@ from ve_api.studio import (
     suggest,
     workflow,
 )
+from ve_api.studio import progress as studio_progress
 from ve_api.studio import skills as studio_skills
 from ve_api.studio.animation import visual_style
 from ve_api.studio.models import StudioRequestV1
@@ -77,6 +78,7 @@ class StudioVideoRow(BaseModel):
     active_task: str | None
     gate_pending: str | None
     updated_at: datetime
+    progress: studio_progress.Progress | None = None
 
 
 class StudioVideoList(BaseModel):
@@ -350,9 +352,23 @@ def list_videos(
             ),
             params,
         ).all()
+        progress = studio_progress.read(conn, [r.video_id for r in rows])
     return StudioVideoList(
-        items=[StudioVideoRow(**r._mapping) for r in rows], total=total, page=page
+        items=[StudioVideoRow(**r._mapping, progress=progress.get(r.video_id)) for r in rows],
+        total=total,
+        page=page,
     )
+
+
+class InProgressList(BaseModel):
+    items: list[studio_progress.InProgressRow]
+
+
+@router.get("/in-progress")
+def list_in_progress(request: Request, who: CurrentOwner) -> InProgressList:
+    """Studio work that is not an engine job yet, requests without a Video included."""
+    with request.app.state.engine.connect() as conn:
+        return InProgressList(items=studio_progress.overview(conn))
 
 
 @router.get("/held-tasks")

@@ -5,6 +5,7 @@ import { translate } from "../i18n";
 import { useResource, type Resource } from "../hooks";
 import { Icon } from "../icons";
 import { JobsTable } from "../JobsTable";
+import { StageList } from "../StageProgress";
 import { Loaded, Panel } from "../parts";
 import { waiting } from "../labels";
 import { AttentionPanel } from "../panels/AttentionPanel";
@@ -67,6 +68,9 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
         ),
       [],
     ),
+  );
+  const studio = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/studio/in-progress")), []),
   );
   const held = useResource(
     useCallback(
@@ -147,6 +151,18 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
       </ul>
       <div className="overview">
         <div className="overview-main">
+          {(studio.error || (studio.data?.items.length ?? 0) > 0) && (
+            <Panel
+              icon="play"
+              title={translate("Sedang disiapkan di Studio")}
+              note={translate("Video yang belum menjadi job produksi.")}
+              link={{ href: "#/studio", label: translate("Buka Studio") }}
+            >
+              <Loaded resource={studio} what={translate("video Studio")}>
+                {(data) => <StageList items={data.items} />}
+              </Loaded>
+            </Panel>
+          )}
           <Panel
             icon="clapper"
             title={translate("Produksi berjalan")}

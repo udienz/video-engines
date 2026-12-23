@@ -203,6 +203,8 @@ Trust boundary: the editorial gate outcome comes from the runner, which runs the
 
 `GET /v1/owner/studio/videos` filters by `status`, `mode` and `q`, pages with `page` and `page_size` (at most 100, default 25), and orders by `sort` (`title`, `mode`, `status`, `updated`, default `updated`) with `order` (default `desc`).
 
+`progress` on each row and on the Video's detail says where the Video stands: a `step` (`script`, `visual`, `package`, `render`, `qc`, `publish`), a `state` (`queued`, `working`, `waiting_owner`, `held`, `failed`), the render worker's `phase` while it renders, and `elapsed_seconds` since the state began. It is null once the Video is published or closed. `ve_api.studio.progress` derives it from the open task, else the pending gate, else the production of the latest package. There is no percentage because no worker measures one for these steps. `GET /v1/owner/studio/in-progress` lists at most 20 pieces of Studio work that are not an engine job yet, including a request whose Video does not exist until its first script is written (`video_id` null).
+
 Every status change is reported to the inventory as producer `studio` (same authority as `video_editorial`; migration `0014`), when an inventory credential named `studio` exists. `GET /v1/owner/studio/videos/{video_id}` shows the Video, its gates, tasks, latest documents, and the production status read from the same function as `GET /v1/videos/{id}`.
 
 Not copied into Studio: files named `.gitkeep` and `topics/README.md`, which come with the editorial checkout.
@@ -210,6 +212,8 @@ Not copied into Studio: files named `.gitkeep` and `topics/README.md`, which com
 ## Built in S5: the owner's screens and actions
 
 The dashboard section `#/studio` has three views: **Buat Video** (`#/studio/baru`; one input-type dropdown changes the label and help text; the form sends an `Idempotency-Key` made once per form, so a double click makes one Video), the **list** (filters by status and mode, search, pages of 25), and the **Video page** with the tabs Ringkasan, Naskah (original input, versions, a line diff between two versions), Storyboard (scenes from `scenes.json`), Aset, Scene, Suara, Task, Produksi, and Terbit. `#/studio/<id>?tab=<key>` opens a tab directly.
+
+The Video page draws `progress` as a row of steps, and the list shows it in the column Langkah berjalan. Requests without a Video are listed above the list, and the overview (Ringkasan) shows all in-progress Studio work above the jobs.
 
 Above the tabs, the **Langkah berikutnya** panel says in one sentence what is happening, who the Video waits for (Anda, Runner Studio, Video Engines, Video Editorial (Git), or nobody), and shows only the actions that apply. One pure function computes it from the editorial status, the pending gate of the current revision, the open and held tasks, the shadow flag, the owner, and the latest package's production status (`apps/dashboard/src/ui/nextStep.ts`, tested per status). The inventory pages of a Video and of a package show the same panel; for a Studio Video they link to its Studio page, and for a Git Video they say that the work happens in video-editorial until its package reaches the engine.
 

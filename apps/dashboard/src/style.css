@@ -276,6 +276,20 @@ progress::-moz-progress-bar { background: var(--accent); }
 .pipeline .bad .step .icon { color: var(--bad); }
 .pipeline .plain .step .icon { color: var(--muted); }
 .step-status { font-size: 0.8rem; color: var(--muted); }
+.pipeline.stages { margin-bottom: 0.9rem; }
+@media (max-width: 640px) {
+  /* Every step stays in view, so the current one never hides behind a scroll. */
+  .pipeline.stages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+  .pipeline.stages li::before { content: none; }
+}
+.stage-list { list-style: none; margin: 0; padding: 0; }
+.stage-list li {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem;
+  padding: 0.6rem 0; border-bottom: 1px solid var(--line);
+}
+.stage-list li:last-child { border-bottom: 0; }
+.stage-list li > span { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.stage-list .phase { flex: 0 1 17rem; }
 
 .workers { list-style: none; margin: 0; padding: 0; }
 .workers > li {

@@ -5140,6 +5140,64 @@
         "title": "ImportSource",
         "type": "object"
       },
+      "InProgressList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InProgressRow"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "InProgressList",
+        "type": "object"
+      },
+      "InProgressRow": {
+        "properties": {
+          "progress": {
+            "$ref": "#/components/schemas/Progress"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
+          }
+        },
+        "required": [
+          "video_id",
+          "request_id",
+          "title",
+          "progress"
+        ],
+        "title": "InProgressRow",
+        "type": "object"
+      },
       "InputRow": {
         "properties": {
           "created_at": {
@@ -8579,6 +8637,55 @@
           "unknown_attempts"
         ],
         "title": "ProductionTokens",
+        "type": "object"
+      },
+      "Progress": {
+        "properties": {
+          "elapsed_seconds": {
+            "title": "Elapsed Seconds",
+            "type": "integer"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "working",
+              "waiting_owner",
+              "held",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "script",
+              "visual",
+              "package",
+              "render",
+              "qc",
+              "publish"
+            ],
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "state",
+          "elapsed_seconds"
+        ],
+        "title": "Progress",
         "type": "object"
       },
       "Publication": {
@@ -12267,6 +12374,16 @@
             ],
             "title": "Production"
           },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Progress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "shadow": {
             "title": "Shadow",
             "type": "boolean"
@@ -12344,6 +12461,7 @@
           "documents",
           "assets",
           "production",
+          "progress",
           "cost_usd",
           "voice"
         ],
@@ -12415,6 +12533,16 @@
           "preset_key": {
             "title": "Preset Key",
             "type": "string"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Progress"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "title": "Title",
@@ -22457,6 +22585,88 @@
           }
         },
         "summary": "List Held Tasks",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
+    "/v1/owner/studio/in-progress": {
+      "get": {
+        "description": "Studio work that is not an engine job yet, requests without a Video included.",
+        "operationId": "list_in_progress_v1_owner_studio_in_progress_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InProgressList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List In Progress",
         "tags": [
           "owner-studio"
         ]

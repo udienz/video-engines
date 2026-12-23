@@ -81,7 +81,7 @@ A color always repeats a word or an icon with a text label.
 
 | Menu | Shows | Actions |
 |---|---|---|
-| Ringkasan | Counts, active jobs, the pipeline of one job, workers, what needs attention, latest audit events | Retry or cancel a held task |
+| Ringkasan | Counts, Studio work that is not a job yet, active jobs, the pipeline of one job, workers, what needs attention, latest audit events | Retry or cancel a held task |
 | Jobs | Jobs, job detail with its task graph | Cancel a job or a task |
 | Studio | Studio Videos; a Video page with a "Langkah berikutnya" panel (what happens now, who it waits for), tabs for the script, storyboard, assets, scenes, voice, tasks, Produksi (TTS voice, renderer), and Terbit (QC result, publication decision, upload and its link, published metadata) | Approve or ask to revise the script, promote a shadow Video, approve the send, retry tasks, repackage, decide and hand off publication |
 | Inventaris | Every editorial package in numbered pages, whole rows open the item; the item has a summary, the "Langkah berikutnya" panel (a Studio Video links to its Studio page), tabs for history, metadata, and links | none |

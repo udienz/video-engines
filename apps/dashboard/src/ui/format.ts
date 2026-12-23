@@ -76,6 +76,13 @@ export function duration(seconds: number | null | undefined): string | null {
   return `${String(Math.floor(whole / 60)).padStart(2, "0")}:${String(whole % 60).padStart(2, "0")}`;
 }
 
+/** How long something has lasted, in its largest whole unit: "12 mnt", "3 jam", "2 hr". */
+export function elapsed(seconds: number): string {
+  const [value, unit] =
+    seconds < 3600 ? [seconds / 60, "minute"] : seconds < 86_400 ? [seconds / 3600, "hour"] : [seconds / 86_400, "day"];
+  return new Intl.NumberFormat(intlLocale(), { style: "unit", unit, unitDisplay: "short" }).format(Math.floor(value));
+}
+
 export const short = (id: string) => id.slice(0, 8);
 
 const letter = (word: string) => Array.from(word)[0]?.toLocaleUpperCase(intlLocale()) ?? "";
