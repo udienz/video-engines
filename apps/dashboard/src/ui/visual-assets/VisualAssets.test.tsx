@@ -218,8 +218,7 @@ describe("Visual Asset Studio", () => {
           closed_at: null,
         },
       ],
-      total: 1,
-      next_before: null,
+      total: 51,
     };
 
     render(<VisualAssets route={["visual-assets", "demands"]} />);
@@ -227,6 +226,10 @@ describe("Visual Asset Studio", () => {
     const link = await screen.findByRole("link", { name: "Timun Mas berlari" });
     expect(link.getAttribute("href")).toBe(`#/visual-assets/demands/${DEMAND}`);
     expect(screen.getByText("no_compatible_asset")).toBeTruthy();
+    // More demands than one page: the count is visible and the rest is reachable.
+    expect(screen.getByText("Menampilkan 1–1 dari 51 permintaan")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Halaman 2" }));
+    expect(window.location.hash).toContain("page=2");
     expect(screen.getByRole("link", { name: "Permintaan Aset" }).getAttribute("href")).toBe(
       "#/visual-assets/demands",
     );

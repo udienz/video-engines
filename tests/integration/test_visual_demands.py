@@ -71,6 +71,9 @@ def test_a_missing_asset_becomes_one_demand_and_fulfilling_it_packages_once(
     (demand,) = page["items"]
     assert (demand["state"], demand["videos"], demand["required_videos"]) == ("open", 1, 1)
     assert demand["waiting_reason"] == "no_compatible_asset"
+    # Past the last page the total stays, so the dashboard can lead back.
+    beyond = client.get(f"{ROOT}?page=2", headers=_headers()).json()
+    assert (beyond["items"], beyond["total"]) == ([], 1)
 
     detail = client.get(f"{ROOT}/{demand['id']}", headers=_headers())
     assert detail.status_code == 200, detail.text

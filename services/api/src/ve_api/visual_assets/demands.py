@@ -257,9 +257,10 @@ def list_demands(
     category: Annotated[str | None, Query(max_length=64)] = None,
     min_priority: Annotated[int | None, Query(ge=0, le=100)] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE)] = 50,
+    page: Annotated[int, Query(ge=1, le=10_000)] = 1,
 ) -> DemandPage:
     where = ["TRUE"]
-    params: dict[str, Any] = {"limit": limit}
+    params: dict[str, Any] = {"limit": limit, "offset": (page - 1) * limit}
     if state:
         where.append("d.state = :state")
         params["state"] = state
@@ -277,13 +278,14 @@ def list_demands(
         rows = conn.execute(
             text(
                 f"{_SUMMARY} WHERE {clause} "
-                "ORDER BY (d.state = 'open') DESC, d.priority DESC, d.created_at DESC LIMIT :limit"
+                "ORDER BY (d.state = 'open') DESC, d.priority DESC, d.created_at DESC, d.id "
+                "LIMIT :limit OFFSET :offset"
             ),
             params,
         ).all()
         total = conn.execute(
             text(f"SELECT count(*) FROM visual_demand d WHERE {clause}"),  # noqa: S608
-            {k: v for k, v in params.items() if k != "limit"},
+            {k: v for k, v in params.items() if k not in ("limit", "offset")},
         ).scalar_one()
     return DemandPage(items=[_summary(row) for row in rows], total=int(total))
 

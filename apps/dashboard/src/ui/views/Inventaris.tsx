@@ -78,7 +78,7 @@ export function SourceBadge({ source }: { source: Item["first_seen_by"] }) {
 
 const PAGE_SIZE = 25;
 
-function PageNav({ page, pages, onChange }: { page: number; pages: number; onChange: (page: number) => void }) {
+export function PageNav({ page, pages, onChange }: { page: number; pages: number; onChange: (page: number) => void }) {
   if (pages <= 1) return null;
   return (
     <nav className="pages" aria-label={translate("Halaman")}>
