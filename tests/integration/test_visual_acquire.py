@@ -875,3 +875,67 @@ def test_a_hint_past_the_recovery_horizon_is_escalated_not_waited(lab: Lab) -> N
     assert row.status == "failed"
     assert row.reason == "acquire.router_rate_limited"
     assert row.result["error"]["detail"]["next_action"]
+
+
+def test_a_demand_finds_its_catalog_model_once_and_waits_for_review(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No router and no person until the review: the whole name in the need picks the entry."""
+    from test_visual_asset_work import glb
+
+    from ve_api.studio import visuals
+    from ve_api.visual_assets.fetch import Document, DownloadError
+
+    monkeypatch.setenv("VE_VISUAL_ASSET_DEMANDS_ENABLED", "1")
+    monkeypatch.setenv("VE_VISUAL_ACQUIRE_ENABLED", "1")
+    model = "https://dl.polyhaven.org/file/wall_clock.glb"
+    answers = {
+        "https://api.polyhaven.com/assets?t=models": json.dumps(
+            {"clock": {"name": "Clock Tower"}, "wall_clock": {"name": "Wall Clock"}}
+        ).encode(),
+        "https://api.polyhaven.com/files/wall_clock": json.dumps(
+            {"gltf": {"1k": {"gltf": {"url": model}}}}
+        ).encode(),
+        model: glb(),
+    }
+
+    def fixture(target: str, **_: Any) -> Document:
+        if target not in answers:
+            raise DownloadError("visual.url_unreachable", target)
+        return Document(answers[target], target, "application/octet-stream", None)
+
+    def need(concept: str) -> UUID:
+        spec = visuals.Spec(concept, "object", "any", None, (), (), "any", ())
+        with lab.engine.begin() as conn:
+            return visuals.demand_for(conn, spec, NOW)
+
+    def reason(demand: UUID) -> Any:
+        with lab.engine.connect() as conn:
+            return visuals.demand(conn, demand).waiting_reason
+
+    deps = Deps(
+        engine=lab.engine,
+        store=lab.store,
+        storage=lab.storage,
+        settings=VisualAssetSettings(),
+        acquire_router=FakeCaller(),
+        acquire_fetch=fixture,
+    )
+    clock = need("Wall clock with thin black hands")
+    jobs.tick(deps)
+    assert reason(clock) == "catalog_model_importing"
+    other = need("A clock radio")
+    jobs.tick(deps)
+    assert reason(other) == "no_catalog_model"
+    assert reason(clock) == "candidate_waits_for_review"
+    assert deps.acquire_router.calls == []
+    with lab.engine.connect() as conn:
+        found = conn.execute(
+            text(
+                "SELECT a.name, a.category, v.status, c.status AS review "
+                "FROM visual_demand_candidate c JOIN visual_asset a ON a.id = c.asset_id "
+                "JOIN visual_asset_version v ON v.id = c.version_id WHERE c.demand_id = :d"
+            ),
+            {"d": clock},
+        ).one()
+    assert tuple(found) == ("Wall Clock", "prop", "draft", "proposed")

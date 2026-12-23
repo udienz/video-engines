@@ -28,7 +28,7 @@ from uuid import UUID
 from sqlalchemy import Connection, text
 
 from ve_api.studio import cron as cron_parser
-from ve_api.visual_assets import imports, previews, registry, validation
+from ve_api.visual_assets import demand_search, imports, previews, registry, validation
 from ve_api.visual_assets.imports import Deps, Outcome
 from ve_api.visual_assets.settings import VisualAssetSettings
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
@@ -705,6 +705,7 @@ def _dispatch_acquire(deps: Deps, claim: Claim, actor: audit.Actor) -> None:
             store=deps.store,
             storage=deps.storage,
             settings=deps.settings,
+            vault=deps.vault,
             fallback_count=fallback_count,
             acquire_router=caller,
             acquire_fetch=deps.acquire_fetch,
@@ -888,6 +889,7 @@ def tick(deps: Deps, *, storage_dir: Path | None = None) -> int:
                     now=now,
                     settings=deps.settings,
                 )
+    demand_search.search_one(deps, now)  # one demand a pass keeps the catalogs unhurried
     return ran
 
 

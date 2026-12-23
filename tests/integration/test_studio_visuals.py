@@ -479,7 +479,7 @@ def test_scene_assets_without_a_sidecar_never_block(conn: Connection) -> None:
     )
     visuals.sync_requirements(conn, VIDEO, utcnow())
     (row,) = requirements(conn)
-    assert (row.source, row.required, row.resolution) == ("scenes", False, "optional_missing")
+    assert (row.source, row.required, row.resolution) == ("scenes", False, "made")
     assert demands(conn) == []
     assert visuals.gate(conn, VIDEO, 1)[0] is True
 
@@ -776,29 +776,55 @@ def storyboard_document(conn: Connection, entries: list[dict[str, Any]]) -> None
     )
 
 
-def test_a_requirement_no_shot_binds_is_advisory_and_never_holds_the_package(
+@pytest.mark.parametrize(
+    ("objects", "category", "resolution", "ready", "searched"),
+    [
+        ([{"id": "timun", "kind": "box"}], "object", "made", True, True),
+        ([{"id": "stem", "kind": "box"}], "object", "made", True, True),
+        ([{"id": "stem", "kind": "rect"}], "diagram", "made", True, False),
+        ([{"id": "title", "kind": "label"}], "object", "demand", False, True),
+        ([], "object", "demand", False, True),
+    ],
+)
+def test_a_need_is_made_by_its_scenes_or_reported_as_missing(
     conn: Connection,
+    objects: list[dict[str, Any]],
+    category: str,
+    resolution: str,
+    ready: bool,
+    searched: bool,
 ) -> None:
-    """The session may propose, but a need nothing renders is not worth waiting for."""
-    storyboard_document(
-        conn, [{"narration": "a", "compose": {"projection": "flat", "objects": []}}]
-    )
-    sidecar(conn, VIDEO, [timun()])
+    """The engine never turns a need into an optional one, and a drawn one holds nothing."""
+    storyboard_document(conn, [{"narration": "a", "compose": {"objects": objects}}])
+    sidecar(conn, VIDEO, [{**timun(), "category": category}])
     visuals.sync_requirements(conn, VIDEO, utcnow())
 
     (row,) = requirements(conn)
-    assert row.required is False
-    assert row.resolution == "optional_missing"
-    assert row.resolution_reason.startswith("advisory:")
-    assert demands(conn) == []
-    assert visuals.gate(conn, VIDEO, 1)[0] is True
-    event = conn.execute(
-        text(
-            "SELECT reason_code FROM audit_event WHERE action = "
-            "'studio.visual.requirement_advisory'"
-        )
-    ).scalar_one()
-    assert event == "studio.visual_requirement_not_bound"
+    assert row.required is True
+    assert row.resolution == resolution
+    assert visuals.gate(conn, VIDEO, 1)[0] is ready
+    assert len(demands(conn)) == int(searched)
+    if resolution == "made" and searched:
+        # The model serves later Videos: this one keeps its drawing and is not packaged again.
+        _, version = asset(conn, "timun-ok", category="prop", tags=["green dress"])
+        visuals.satisfy(conn, row.demand_id, version, visuals.ACTOR, utcnow())
+        assert requirements(conn)[0].resolution == "made"
+        assert conn.execute(text("SELECT count(*) FROM studio_task")).scalar_one() == 0
+
+
+@pytest.mark.parametrize(
+    ("concept", "resolution"),
+    [("A soda can with bubbles", "reusable"), ("A watering can", "capability_gap")],
+)
+def test_another_word_for_an_object_finds_the_prop_it_names(
+    conn: Connection, monkeypatch: pytest.MonkeyPatch, concept: str, resolution: str
+) -> None:
+    monkeypatch.setenv("VE_VISUAL_ASSET_DEMANDS_ENABLED", "0")
+    asset(conn, "can-1", category="prop", tags=["soda can"])
+    need = {**timun([]), "concept": concept, "category": "object", "actions": []}
+    sidecar(conn, VIDEO, [need])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    assert requirements(conn)[0].resolution == resolution
 
 
 def test_a_reader_storyboard_does_not_erase_the_bindings_of_the_machine_one(
@@ -918,7 +944,7 @@ def test_full_3d_packages_a_procedural_subject_with_or_without_an_approved_model
             conn, "earth", category="prop", tags=["Earth"], manifest={"projection": "perspective"}
         )
     visuals.sync_requirements(conn, VIDEO, utcnow())
-    assert not demands(conn)
+    assert len(demands(conn)) == int(not available)  # for a later Video; this one never waits
     package_id = workflow.enqueue_package(conn, VIDEO, utcnow())
     assert package_id is not None
     files = {item.path: item for item in materialize.build_manifest(conn, package_id)}

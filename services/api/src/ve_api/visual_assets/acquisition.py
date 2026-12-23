@@ -148,8 +148,13 @@ def create_acquisition(
     actor: audit.Actor,
     now: datetime,
     settings: Any = None,
+    chosen: dict[str, Any] | None = None,
 ) -> tuple[UUID, bool]:
-    """Queue one acquisition. Same key + same owner + same canonical request replays it."""
+    """Queue one acquisition. Same key + same owner + same canonical request replays it.
+
+    ``chosen`` is the catalog entry a demand search already matched (name, tags, category). Its
+    source offers one model, so the steps that ask a model to choose and describe are not needed.
+    """
     owner = f"{actor.type}:{actor.id}"
     limits = body.limits or (
         limits_from_settings(settings) if settings is not None else AcquireLimits()
@@ -186,6 +191,7 @@ def create_acquisition(
         "demand_id": body.demand_id,
         "limits": limits.model_dump(mode="json"),
         "owner": owner,
+        **({"chosen": chosen} if chosen else {}),
     }
     conn.execute(
         text(
@@ -383,6 +389,8 @@ def advance(
                 "status": "done",
                 "candidates": len(result["discovery"]["candidates"]),
             }
+            if (claim.params or {}).get("chosen"):
+                steps.update(_chosen_steps(claim.params["chosen"], result["discovery"]))
             with deps.engine.begin() as conn:
                 if not _fenced_write(conn, claim.id, claim.generation, now, result=result):
                     return StepOutcome("failed", "acquire.lease_lost", {"step": step})
@@ -662,6 +670,24 @@ def _select_skill(deps: Any, brief: str) -> dict[str, Any]:
     return {"status": "ready", "index": index, "selected": selected}
 
 
+def _chosen_steps(chosen: dict[str, Any], record: dict[str, Any]) -> dict[str, Any]:
+    """The outputs of the model steps for an entry that a demand search already matched."""
+    outputs: dict[str, dict[str, Any]] = {
+        "pick_resource": {
+            "source_id": record["candidates"][0]["source_id"],
+            "reason": "matched the demand",
+        },
+        "map_style": {"style": "acquired", "parameters": {}},
+        "write_metadata": {
+            "name": chosen["name"],
+            "description": "Found in a free catalog for a demand",
+            "tags": chosen["tags"],
+            "license_id": None,
+        },
+    }
+    return {step: {"status": "done", "output": output} for step, output in outputs.items()}
+
+
 def _step_payload(step: str, claim: Any, result: dict[str, Any]) -> dict[str, Any]:
     """Small, bounded context for one step: the brief and prior step outputs only."""
     base = {
@@ -739,7 +765,7 @@ def mark_outcome(
     )
 
 
-def _discovery_limits(deps: Any, limits: AcquireLimits) -> Any:
+def discovery_limits(deps: Any, limits: AcquireLimits) -> Any:
     settings = getattr(deps, "settings", None)
     return discovery.Limits(
         max_documents=limits.max_documents,
@@ -749,7 +775,7 @@ def _discovery_limits(deps: Any, limits: AcquireLimits) -> Any:
     )
 
 
-def _catalog_fetch(deps: Any) -> Any:
+def catalog_fetch(deps: Any) -> Any:
     """Send a managed API key only to the fixed Smithsonian API, never to media hosts."""
     from ve_orchestrator import credentials
 
@@ -782,11 +808,11 @@ def _discover_step(
     if result.get("discovery"):
         return None
     url = str((claim.params or {}).get("url", ""))
-    fetch_document = _catalog_fetch(deps)
+    fetch_document = catalog_fetch(deps)
     try:
         record = discovery.discover(
             url,
-            limits=_discovery_limits(deps, limits),
+            limits=discovery_limits(deps, limits),
             fetch_document=fetch_document,
         )
     except fetch.DownloadError as exc:
@@ -836,7 +862,7 @@ def _materialize(
     """Fetch the chosen candidate again and prove it is still the one discovery listed."""
     document = getattr(deps, "acquire_fetch", None) or fetch.download_document
     source = record.get("source") or {}
-    disc_limits = _discovery_limits(deps, limits)
+    disc_limits = discovery_limits(deps, limits)
     if candidate.get("kind") == "source-entry":
         return _materialize_entry(deps, candidate, limits, disc_limits, source.get("sha256"))
     fetched = document(
@@ -891,7 +917,7 @@ def _materialize_entry(
     url = str(candidate.get("url") or "")
     if not url:
         raise AcquireError("source.unknown_entry", "The entry names no catalogue URL")
-    fetcher = _catalog_fetch(deps)
+    fetcher = catalog_fetch(deps)
 
     def get(target: str) -> fetch.Document:
         document: fetch.Document = fetcher(
@@ -962,7 +988,7 @@ def _import_step(
     limits: AcquireLimits,
 ) -> StepOutcome | None:
     """Adapt the chosen candidate: a validated asset version, a style preset, or a proposal."""
-    from ve_api.visual_assets import adaptation, imports
+    from ve_api.visual_assets import adaptation, demand_search, imports
 
     if result.get("candidate"):
         return None
@@ -1046,7 +1072,7 @@ def _import_step(
         item = imports.ImportItem(
             item_key=("acquire-" + str(candidate["source_id"]))[:64],
             name=str(metadata.get("name") or path or "Acquired asset")[:200],
-            category="acquired",
+            category=(claim.params or {}).get("chosen", {}).get("category", "acquired"),
             tags=[str(tag)[:64] for tag in (metadata.get("tags") or [])][:16],
             description=str(metadata.get("description") or "")[:4000] or None,
             format=fmt,
@@ -1093,6 +1119,10 @@ def _import_step(
             "dependencies": dependencies,
             "quarantined": bool(outcome.quarantined),
         }
+        if (claim.params or {}).get("chosen") and demand_id and outcome.version_id:
+            result["candidate"]["demand"] = demand_search.propose(
+                deps.engine, UUID(demand_id), outcome.version_id, actor, now
+            )
         return None
 
     if not adaptation.is_style_candidate(path, fmt, candidate.get("note")):

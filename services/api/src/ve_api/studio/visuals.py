@@ -5,6 +5,9 @@ document names needs, never assets: resolving a need is the engine's job. A sess
 sidecar stays valid, and its scene ``assets`` become optional requirements derived from the file,
 so nothing a Video already declares suddenly blocks packaging.
 
+Every need is made. It is an approved catalog model, or its scenes draw it (``made``), or it is
+reported as missing; the engine never turns a need into an optional one.
+
 The order is fixed and deterministic: a locked scene asset, then an exact approved version, then a
 verified compatible version, then an existing pending demand, then a new demand. Incompatibility
 is never resolved by substituting a lower-quality primitive: the requirement keeps waiting and the
@@ -46,6 +49,10 @@ ASSET_MATERIAL_DIR = ".studio/visual-assets"
 COMPOSE2_IMAGE_FORMATS = ("png", "jpg", "webp")
 
 _RESOLVED = ("reusable", "satisfied")
+# What a package needs no more work for: an approved version, or a scene that draws the need.
+_IN_PLACE = (*_RESOLVED, "made")
+# One rigid object under the names a session gives it. The catalog files them all as ``prop``.
+_OBJECTS = frozenset({"prop", "object", "subject", "structure", "vehicle", "item"})
 _NORMAL = re.compile(r"[^a-z0-9]+")
 # The channel an approved asset lacked, as ``_incompatible`` records it (actions:run).
 _GAP = re.compile(r"(features|actions|projection|format|style|factuality|category):([^;)]+)")
@@ -120,6 +127,12 @@ class Spec:
             sort_keys=True,
         )
         return hashlib.sha256(material.encode()).hexdigest()
+
+
+def catalog_category(category: str) -> str:
+    """The catalog category that answers a requirement's category."""
+    name = normal(category)
+    return "prop" if name in _OBJECTS else name
 
 
 def spec_of(row: Any) -> Spec:
@@ -281,48 +294,64 @@ def _keys_in(document: Any) -> set[str]:
     return found
 
 
-def _validated_required(
-    conn: Connection, video_id: str, revision: int, facts: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    """Let the engine decide which needs the package may wait for.
+def _narrow_bound(conn: Connection, video_id: str, facts: list[dict[str, Any]]) -> None:
+    """Keep only the image formats of a need that a shot binds as a sprite.
 
-    The session proposes; the server decides (VR2). A need the session marked required stays that
-    way only when a shot of this revision binds it, so the gate never holds a package for an asset
-    the renderer would not read. Bindings live in the storyboard (``compose2.bindings``), which is
-    what the bundle builder reads; a revision with no storyboard is not a document this engine
-    understands, and there the session's proposal stands as written. A need a shot binds is drawn
-    as a sprite, so its formats narrow to the images the builder accepts: a model would pass this
-    gate and fail the package only after a render was claimed.
+    The bundle builder substitutes a ``compose2.bindings`` alias only for a sprite, so a model
+    would pass the gate and fail the package after a render was claimed.
     """
-    storyboards = _storyboards(conn, video_id)
-    if not storyboards or not facts:
-        return facts
-    bound = _bound_keys(storyboards)
-    decided: list[dict[str, Any]] = []
+    bound = _bound_keys(_storyboards(conn, video_id))
     for fact in facts:
         if fact["requirement_key"] in bound:
-            # The alias is drawn as a sprite, so a model can never satisfy it: asking for one is a
-            # packaging failure discovered after the render was claimed. The image formats are the
-            # ones the builder accepts, which is also what the demand then names as its gap.
             formats = [f for f in fact["preferred_formats"] if f in COMPOSE2_IMAGE_FORMATS]
-            if not formats or formats != list(fact["preferred_formats"]):
-                fact = dict(fact)
-                fact["preferred_formats"] = formats or list(COMPOSE2_IMAGE_FORMATS)
-        if fact["required"] and fact["requirement_key"] not in bound:
-            fact = dict(fact)
-            fact["required"] = False
-            fact["advisory"] = "no shot of this revision requires this external file"
-            audit.record(
-                conn,
-                actor=ACTOR,
-                action="studio.visual.requirement_advisory",
-                entity_type="studio_requirement",
-                entity_id=f"video:{video_id}:r{revision}:{fact['requirement_key']}",
-                reason_code="studio.visual_requirement_not_bound",
-                after={"requirement_key": fact["requirement_key"], "reason": fact["advisory"]},
-            )
-        decided.append(fact)
-    return decided
+            fact["preferred_formats"] = formats or list(COMPOSE2_IMAGE_FORMATS)
+            fact["bound"] = True
+
+
+def _drawn(conn: Connection, video_id: str) -> tuple[set[str], set[str]]:
+    """The scenes that show something of their own, and the ids of the objects they draw.
+
+    A scene counts when its storyboard entry has a composition with an object other than a label,
+    when it carries an asset, or when it chose a photo or a generated picture.
+    """
+    scenes: set[str] = set()
+    objects: set[str] = set()
+    for body in _storyboards(conn, video_id):
+        try:
+            entries = json.loads(body)
+        except ValueError:  # the reader's storyboard.md
+            continue
+        for index, entry in enumerate(entries if isinstance(entries, list) else [], start=1):
+            if not isinstance(entry, dict):
+                continue
+            scene_id = str(entry.get("id") or f"S{index}")
+            for name in ("compose", "compose2"):
+                composition = entry.get(name)
+                drawn = composition.get("objects") if isinstance(composition, dict) else None
+                for item in drawn if isinstance(drawn, list) else []:
+                    if isinstance(item, dict) and item.get("kind") != "label":
+                        scenes.add(scene_id)
+                        objects.add(str(item.get("id")))
+    document = _latest_document(conn, video_id, "scenes")
+    try:
+        listed = json.loads(document.body)["scenes"] if document is not None else []
+    except (ValueError, KeyError, TypeError):
+        listed = []
+    for scene in listed:
+        visual = scene.get("visual")
+        kind = visual.get("type") if isinstance(visual, dict) else None
+        if scene.get("assets") or kind in ("photo", "ai_image"):
+            scenes.add(str(scene.get("id")))
+    return scenes, objects
+
+
+def _how_made(fact: dict[str, Any], scenes: set[str], objects: set[str]) -> str | None:
+    """How the Video itself shows the need, or None when one of its scenes shows nothing."""
+    if fact.get("bound") or not fact["scene_ids"] or not set(fact["scene_ids"]) <= scenes:
+        return None
+    if fact["requirement_key"] in objects:
+        return "drawn as an object of its scenes"
+    return "its scenes have their own drawing or picture"
 
 
 def _upsert_requirement(
@@ -386,7 +415,8 @@ def sync_requirements(conn: Connection, video_id: str, now: datetime) -> dict[st
     if not facts:
         scenes = _latest_document(conn, video_id, "scenes")
         facts = _from_scenes(scenes) if scenes is not None else []
-    facts = _validated_required(conn, video_id, revision, facts)
+    _narrow_bound(conn, video_id, facts)
+    scenes_drawn, objects_drawn = _drawn(conn, video_id)
     keys = [fact["requirement_key"] for fact in facts]
     if len(set(keys)) != len(keys):
         facts = list({fact["requirement_key"]: fact for fact in facts}.values())
@@ -405,7 +435,9 @@ def sync_requirements(conn: Connection, video_id: str, now: datetime) -> dict[st
     demands = 0
     for fact in facts:
         requirement_id = _upsert_requirement(conn, video_id, revision, fact, now)
-        resolution = resolve_requirement(conn, requirement_id, now, advisory=fact.get("advisory"))
+        resolution = resolve_requirement(
+            conn, requirement_id, now, _how_made(fact, scenes_drawn, objects_drawn)
+        )
         if resolution == "demand":
             demands += 1
         resolved += 1
@@ -439,7 +471,7 @@ def _vocabulary(asset: Any, version: Any) -> set[str]:
     return {normal(word) for word in words if str(word).strip()}
 
 
-def _contains(vocabulary: set[str], needle: str) -> bool:
+def contains(vocabulary: set[str], needle: str) -> bool:
     wanted = normal(needle)
     if not wanted:
         return True
@@ -508,7 +540,7 @@ def _incompatible(spec: Spec, asset: Any, version: Any) -> str | None:
     """Why this version cannot satisfy the spec, or None when it can."""
     if _rights_refused(version):
         return "licence"
-    if normal(asset.category) != normal(spec.category):
+    if normal(asset.category) != catalog_category(spec.category):
         return f"category:{spec.category}"
     vocabulary = _vocabulary(asset, version)
     # `asset:<slug>` is the only vocabulary the shortlist offers for a migrated legacy
@@ -521,7 +553,7 @@ def _incompatible(spec: Spec, asset: Any, version: Any) -> str | None:
         if not (
             feature == f"asset:{asset.slug}"
             if feature.startswith("asset:")
-            else _contains(vocabulary, feature)
+            else contains(vocabulary, feature)
         )
     ]
     if missing:
@@ -546,7 +578,7 @@ def _incompatible(spec: Spec, asset: Any, version: Any) -> str | None:
         spec.style
         and declared_style
         and normal(declared_style) != normal(spec.style)
-        and not _contains(vocabulary, spec.style)
+        and not contains(vocabulary, spec.style)
     ):
         return f"style:{declared_style}"
     return None
@@ -564,7 +596,7 @@ def _score(spec: Spec, asset: Any, version: Any, position: int) -> Candidate:
     if spec.preferred_formats and version.format in spec.preferred_formats:
         score += 10 * (len(spec.preferred_formats) - spec.preferred_formats.index(version.format))
     exact = all(
-        _contains({normal(tag) for tag in asset.tags or []}, feature) for feature in spec.features
+        contains({normal(tag) for tag in asset.tags or []}, feature) for feature in spec.features
     )
     return Candidate(version, score, exact)
 
@@ -578,7 +610,7 @@ def _approved_versions(conn: Connection, category: str) -> list[Any]:
             "FROM visual_asset_version v JOIN visual_asset a ON a.id = v.asset_id "
             "LEFT JOIN visual_asset_source s ON s.id = v.source_id "
             "JOIN artifact b ON b.id=v.artifact_id AND b.state='PROMOTED' AND b.sha256=v.sha256 "
-            "WHERE v.status = 'approved' AND lower(a.category) = lower(:category) "
+            "WHERE v.status = 'approved' AND lower(a.category) IN (lower(:category), :catalog) "
             # A model with a skeleton draws a person (visual_assets.humanoids), never a static prop.
             "AND NOT EXISTS (SELECT 1 FROM visual_asset_validation r "
             "WHERE r.version_id = v.id AND r.detail ? 'humanoid') "
@@ -586,7 +618,7 @@ def _approved_versions(conn: Connection, category: str) -> list[Any]:
             "AND s.license_id IS NOT NULL "
             "ORDER BY a.created_at, a.slug, v.version DESC"
         ),
-        {"category": category},
+        {"category": category, "catalog": catalog_category(category)},
     ).all()
     return list(rows)
 
@@ -681,7 +713,13 @@ def _names_the_concept(asset: Any, spec: Spec) -> bool:
     approved model of that category would be "compatible", so a wall painting would reuse a chair
     and the gate would report success while the wrong subject was frozen into the package.
     """
-    words = {word for word in normal(spec.concept).split() if len(word) > 2}
+    concept = normal(spec.concept)
+    if normal(spec.category) != catalog_category(spec.category):
+        # The session did not use the catalog's own category, so one shared word is too weak: a
+        # wall clock ("jam dinding") is not the pocket watch ("jam saku"). A whole name must match.
+        names = {*(normal(tag) for tag in asset.tags or []), normal(asset.name or "")}
+        return any(len(name) > 2 and f" {name} " in f" {concept} " for name in names)
+    words = {word for word in concept.split() if len(word) > 2}
     if not words:
         return False
     known: set[str] = set()
@@ -710,6 +748,15 @@ def find_reusable(conn: Connection, spec: Spec) -> Candidate | None:
     return best
 
 
+def model_could_serve(spec: Spec) -> bool:
+    """Whether a 3D catalog model could replace the drawing of this need in a later Video."""
+    return (
+        catalog_category(spec.category) == "prop"
+        and spec.projection in ("perspective", "any")
+        and (not spec.preferred_formats or "glb" in spec.preferred_formats)
+    )
+
+
 def gap_reason(conn: Connection, spec: Spec) -> str | None:
     """Why the approved assets of this category cannot serve the spec, or None when none exist."""
     reasons = [reason for _, reason in compatible_versions(conn, spec) if reason]
@@ -719,9 +766,13 @@ def gap_reason(conn: Connection, spec: Spec) -> str | None:
 
 
 def resolve_requirement(
-    conn: Connection, requirement_id: UUID, now: datetime, advisory: str | None = None
+    conn: Connection, requirement_id: UUID, now: datetime, made: str | None = None
 ) -> str:
-    """Set the resolution of one requirement, reusing what is approved before asking for more."""
+    """Set the resolution of one requirement, reusing what is approved before asking for more.
+
+    ``made`` says how the Video's own scenes show it. Such a need is in place and holds nothing.
+    When demands are on and a catalog model could serve it, its demand stays open for later Videos.
+    """
     row = conn.execute(
         text("SELECT * FROM visual_requirement WHERE id = :id FOR UPDATE"), {"id": requirement_id}
     ).one()
@@ -757,18 +808,30 @@ def resolve_requirement(
             },
         )
         return "reusable"
+    if made is not None:
+        wanted = flags()[1] and row.source == "sidecar" and model_could_serve(spec)
+        conn.execute(
+            text(
+                "UPDATE visual_requirement SET resolution = 'made', resolved_version_id = NULL, "
+                "demand_id = :d, resolution_reason = :why, updated_at = :n WHERE id = :id"
+            ),
+            {
+                "d": demand_for(conn, spec, now) if wanted else None,
+                "why": made,
+                "n": now,
+                "id": requirement_id,
+            },
+        )
+        return "made"
     if not row.required:
-        why = "optional and nothing compatible"
-        if advisory:
-            why = f"advisory: {advisory}"
         conn.execute(
             text(
                 "UPDATE visual_requirement SET resolution = 'optional_missing', "
                 "resolved_version_id = NULL, demand_id = NULL, "
-                "resolution_reason = :why, updated_at = :n "
+                "resolution_reason = 'optional and nothing compatible', updated_at = :n "
                 "WHERE id = :id"
             ),
-            {"n": now, "id": requirement_id, "why": why},
+            {"n": now, "id": requirement_id},
         )
         return "optional_missing"
     gap = gap_reason(conn, spec)
@@ -1022,6 +1085,8 @@ def reconcile_demand(conn: Connection, demand_id: UUID, now: datetime) -> None:
         )
         return
     for link in links:
+        if link.resolution == "made":
+            continue  # its scenes already draw it; the model serves the next Video
         if row.state == "satisfied":
             resolution, version_id, note = "satisfied", row.satisfied_version_id, None
         elif row.state == "cancelled":
@@ -1138,7 +1203,7 @@ def gate(conn: Connection, video_id: str, revision: int) -> tuple[bool, list[dic
     ).all()
     blocked = []
     for row in rows:
-        if row.resolution in _RESOLVED:
+        if row.resolution in _IN_PLACE:
             continue
         reason = row.resolution_reason or row.resolution
         blocked.append(

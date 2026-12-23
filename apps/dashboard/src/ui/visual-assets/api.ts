@@ -134,10 +134,12 @@ export function demandTone(state: string): string {
 
 /** What a requirement is doing, in the words the Video pages show. */
 export const RESOLUTION_LABEL: Record<string, string> = {
-  reusable: "Aset disetujui dipakai",
+  made: "Digambar di scene",
+  reusable: "Memakai model katalog",
   satisfied: "Permintaan terpenuhi",
   demand: "Menunggu aset",
-  optional_missing: "Opsional, belum ada",
+  capability_gap: "Belum dibuat",
+  optional_missing: "Belum dibuat (opsional)",
   cancelled: "Dibatalkan",
 };
 
@@ -145,10 +147,28 @@ export const resolutionLabel = (resolution: string): string =>
   translate(RESOLUTION_LABEL[resolution] ?? resolution);
 
 export function resolutionTone(resolution: string): string {
-  if (resolution === "reusable" || resolution === "satisfied") return "good";
-  if (resolution === "demand") return "warn";
+  if (["made", "reusable", "satisfied"].includes(resolution)) return "good";
+  if (resolution === "demand" || resolution === "capability_gap") return "warn";
   return "plain";
 }
+
+const REASON_LABEL: Record<string, string> = {
+  "drawn as an object of its scenes": "Objeknya digambar langsung di scene ini",
+  "its scenes have their own drawing or picture": "Scene ini punya gambar sendiri",
+  "exact approved version": "Model katalog yang persis cocok",
+  "compatible approved version": "Model katalog yang cocok",
+  "no compatible approved asset": "Belum ada di scene, dan katalog tidak punya model yang cocok",
+  "optional and nothing compatible": "Naskah menandainya opsional, dan katalog tidak punya model yang cocok",
+  no_compatible_asset: "Katalog gratis belum dicari",
+  catalog_search_failed: "Pencarian di katalog gratis gagal",
+  no_catalog_model: "Tidak ada model yang cocok di katalog gratis",
+  catalog_model_importing: "Model dari katalog gratis sedang diimpor",
+  candidate_waits_for_review: "Model ditemukan, tinjau kandidatnya",
+};
+
+/** Why a need or a demand stands where it is, in words when the server sent a known reason. */
+export const reasonText = (reason: string | null | undefined): string =>
+  reason ? translate(REASON_LABEL[reason] ?? reason) : "—";
 
 /** Why a version cannot serve a demand, said as a sentence rather than a code. */
 export function incompatibilityText(reason: string | null): string {
