@@ -27,7 +27,7 @@ from ve_contracts.narration import (
 )
 from ve_orchestrator import app_settings, credentials, destinations, notifications
 from ve_orchestrator.app_settings import DEFINITIONS
-from ve_orchestrator.errors import NotFoundError
+from ve_orchestrator.errors import NotFoundError, UnprocessableError
 from ve_orchestrator.execution.transitions import utcnow
 from ve_orchestrator.publication import UPLOAD_PLATFORMS
 from ve_orchestrator.vault import VaultOpenError, VaultUnavailableError
@@ -372,6 +372,7 @@ def list_managed_settings(request: Request, who: CurrentOwner) -> list[ManagedSe
             allowed_values=list(d.allowed_values) if d.allowed_values is not None else None,
         )
         for key, d in DEFINITIONS.items()
+        if d.group != app_settings.HUMANOID_GROUP  # /visual-assets/humanoids reads and writes these
     ]
 
 
@@ -403,6 +404,11 @@ def set_managed_setting(
 ) -> None:
     if key in OWNER_ONLY_SETTINGS:
         who.require_owner()
+    if key.startswith("studio.humanoid."):
+        # A version is checked against its stored bytes, which only its own route does.
+        raise UnprocessableError(
+            "Choose the character in Visual Asset Studio", code="setting.managed_elsewhere"
+        )
     value = body.value.strip() if body.value is not None else None
     with request.app.state.engine.begin() as conn:
         app_settings.put(conn, key, value or None, actor=who.actor)

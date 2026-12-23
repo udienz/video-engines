@@ -397,3 +397,120 @@ def test_full_3d_preserves_owner_template_and_the_next_procedural_shot(tmp_path:
         "phone_mockup@1",
         "compose@1",
     ]
+
+
+HUMANOIDS = ROOT / "assets" / "humanoid"
+
+
+def cast_bundle(
+    tmp_path: Path, figures: list[list[dict[str, Any]]], offer: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, bytes]]:
+    """Build one flat story whose scenes hold these figures, then give them their models."""
+    root, video_dir = workdir(tmp_path, "auto")
+    task = json.loads((root / ".studio/task.json").read_text())
+    (root / ".studio/task.json").write_text(json.dumps({**task, "humanoids": offer}))
+    (root / ".studio/models").mkdir()
+    for path in HUMANOIDS.glob("*.glb"):
+        data = path.read_bytes()
+        (root / ".studio/models" / f"{hashlib.sha256(data).hexdigest()}.glb").write_bytes(data)
+    story, listed = [], []
+    for index, people in enumerate(figures):
+        moves = [
+            {"type": "action", "target": p["id"], "action": p.pop("does")}
+            for p in people
+            if "does" in p
+        ]
+        base = {
+            "kind": "figure",
+            "body": "biped",
+            "height": 3,
+            "palette": {"primary": "#112233", "secondary": "#445566", "skin": "#d99b6c"},
+        }
+        scene = {
+            "projection": "flat",
+            "background": "#ffffff",
+            "objects": [{**base, **p} for p in people],
+            "motions": moves,
+        }
+        story.append({"narration": "Satu dua.", "compose": scene})
+        listed.append({"id": f"S{index + 1}", "narration": "Satu dua.", "assets": []})
+    (video_dir / "storyboard.json").write_text(json.dumps(story))
+    files: dict[str, bytes] = {}
+    document = build_bundle.studio_story_document(
+        root, video_dir, {**scenes(), "scenes": listed}, "remotion", files
+    )
+    assert document is not None
+    build_bundle.casting.cast(root, document, files)
+    return document, files
+
+
+def model(name: str, *clips: str) -> dict[str, Any]:
+    data = (HUMANOIDS / f"humanoid-{name}-v1.glb").read_bytes()
+    known = clips or ("idle", "walk", "run", "jump", "sit", "point", "wave", "talk")
+    return {
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "clips": list(known),
+        "asset": name,
+        "version": 1,
+    }
+
+
+def drawn(document: dict[str, Any], scene: int) -> dict[str, dict[str, Any]]:
+    return {o["id"]: o for o in document["scenes"][scene]["shots"][0]["params"]["objects"]}
+
+
+def test_people_keep_one_model_and_look_through_the_whole_bundle(tmp_path: Path) -> None:
+    offer = {
+        "characters": {
+            # The owner's own man cannot wave: the approved one takes the part, with the reason.
+            "man": {"models": [model("boy", "idle"), model("male")], "colours": {}},
+            "woman": {"models": [model("female")], "colours": {"top": "#00ff00"}},
+        }
+    }
+    document, files = cast_bundle(
+        tmp_path,
+        [
+            [{"id": "budi", "does": "walk"}, {"id": "ibu"}, {"id": "tono"}],
+            [{"id": "budi", "does": "wave"}, {"id": "raksasa", "palette": GREEN}, {"id": "gadis"}],
+        ],
+        offer,
+    )
+    first, second = drawn(document, 0), drawn(document, 1)
+    male, female = model("male")["sha256"], model("female")["sha256"]
+    assert first["budi"]["rig"] == second["budi"]["rig"] == male
+    assert "appearance" not in first["budi"] and "appearance" not in second["budi"]
+    assert first["ibu"]["rig"] == female and first["ibu"]["appearance"] == {"top": "#00ff00"}
+    # A second man is told apart by the clothes the author gave him.
+    assert first["tono"]["rig"] == model("boy")["sha256"]
+    assert first["tono"]["appearance"] == {"top": "#112233", "bottom": "#445566"}
+    assert "rig" not in second["raksasa"] and "rig" not in second["gadis"]
+    cast = {entry["id"]: entry for entry in document["cast"]}
+    assert cast["budi"]["reason"] == "missing_clips:walk,wave"
+    assert cast["raksasa"]["reason"] == "not_human" and cast["gadis"]["reason"] == "no_model"
+    assert "reason" not in cast["ibu"]
+    bundle = tmp_path / "bundle.zip"
+    build_bundle._write_bundle(bundle, document, files)
+    public = tmp_path / "public"
+    public.mkdir()
+    props = render.unpack(bundle, public, animation_worker=True)
+    assert "humanoid-rig" in render.required_features(props)
+
+
+GREEN = {"primary": "#112233", "secondary": "#445566", "skin": "#3f8f4f"}
+
+
+@pytest.mark.parametrize(
+    ("offer", "reason"),
+    [
+        ({"characters": {}, "reason": "worker_cannot"}, "worker_cannot"),
+        ({"characters": {"man": {"models": [], "reason": "procedural"}}}, "procedural"),
+        ({"characters": {"man": {"models": [{**model("male"), "sha256": "0" * 64}]}}}, "model_unreadable"),
+    ],
+)  # fmt: skip
+def test_a_person_without_a_usable_model_keeps_the_built_in_figure(
+    tmp_path: Path, offer: dict[str, Any], reason: str
+) -> None:
+    document, files = cast_bundle(tmp_path, [[{"id": "budi"}]], offer)
+    assert "rig" not in drawn(document, 0)["budi"]
+    assert "models" not in document["scenes"][0]["shots"][0] and not files
+    assert document["cast"] == [{"id": "budi", "character": "man", "reason": reason}]

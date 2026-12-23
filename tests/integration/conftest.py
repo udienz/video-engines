@@ -25,6 +25,9 @@ from sqlalchemy import Engine
 from ve_persistence.db import make_engine
 from ve_persistence.migrate import alembic_config
 
+# Registering four models per API start is the subject of one test, not a cost of every other.
+os.environ.setdefault("VE_VISUAL_SEED_HUMANOIDS", "0")
+
 REDIS_DATABASES = 16  # a default Redis has databases 0 to 15
 
 

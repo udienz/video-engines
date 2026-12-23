@@ -579,6 +579,9 @@ def _approved_versions(conn: Connection, category: str) -> list[Any]:
             "LEFT JOIN visual_asset_source s ON s.id = v.source_id "
             "JOIN artifact b ON b.id=v.artifact_id AND b.state='PROMOTED' AND b.sha256=v.sha256 "
             "WHERE v.status = 'approved' AND lower(a.category) = lower(:category) "
+            # A model with a skeleton draws a person (visual_assets.humanoids), never a static prop.
+            "AND NOT EXISTS (SELECT 1 FROM visual_asset_validation r "
+            "WHERE r.version_id = v.id AND r.detail ? 'humanoid') "
             "AND s.verification_status='verified' AND s.commercial_use AND s.derivative_allowed "
             "AND s.license_id IS NOT NULL "
             "ORDER BY a.created_at, a.slug, v.version DESC"
@@ -610,7 +613,8 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
             "WHERE v.status='approved' AND s.verification_status='verified' "
             "AND s.commercial_use AND s.derivative_allowed AND s.license_id IS NOT NULL "
             "AND NOT EXISTS (SELECT 1 FROM visual_asset_validation t "
-            "WHERE t.version_id=v.id AND t.result='fail') ORDER BY a.slug, v.version DESC"
+            "WHERE t.version_id=v.id AND (t.result='fail' OR t.detail ? 'humanoid')) "
+            "ORDER BY a.slug, v.version DESC"
         )
     )
     matches: list[dict[str, Any]] = []

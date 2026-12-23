@@ -18,6 +18,31 @@ from ve_orchestrator import app_settings
 CAPABILITY = "media.render"
 
 
+def gap(conn: Connection, feature: str) -> str | None:
+    """Why a bundle may not count on ``feature`` yet, or None when every worker draws it.
+
+    Any render worker may claim the next video, so one that lacks the feature is enough. While no
+    worker answers, the last one that did decides: a restart does not change what a video shows.
+    """
+    rows = conn.execute(
+        text(
+            "SELECT c.details, w.state IN ('ONLINE', 'DRAINING') AS live "
+            "FROM worker_capability c JOIN worker w ON w.id = c.worker_id "
+            "WHERE c.capability = :capability AND c.status = 'validated' "
+            "ORDER BY live DESC, w.last_heartbeat_at DESC NULLS LAST"
+        ),
+        {"capability": CAPABILITY},
+    ).all()
+    counted = [row for row in rows if row.live] or rows[:1]
+    if not counted:
+        return "no_render_worker"
+    for row in counted:
+        drawn = (row.details or {}).get("renderer_features") or {}
+        if not drawn or any(feature not in names for names in drawn.values()):
+            return "render_worker_outdated"
+    return None
+
+
 def options(conn: Connection, lease_seconds: float) -> list[dict[str, Any]]:
     """One entry per backend, merged from every render worker that is still alive."""
     rows = conn.execute(

@@ -13,11 +13,13 @@ from __future__ import annotations
 import json
 import struct
 import xml.etree.ElementTree as ElementTree
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from PIL import Image, ImageSequence, UnidentifiedImageError
+
+from ve_contracts import humanoid
 
 # What a manifest may name, and what the sniffer calls the same thing.
 FORMATS: dict[str, tuple[str, str]] = {
@@ -239,7 +241,26 @@ def _glb(path: Path, media_type: str) -> Validation:
     if isinstance(read, Validation):
         return read
     document, detail = read
-    return _gltf_document(document, "glb", media_type, detail)
+    found = _gltf_document(document, "glb", media_type, detail)
+    if not found.safe or not humanoid.carries_rig(document):
+        return found
+    try:
+        rig = humanoid.inspect(path.read_bytes())
+    except ValueError as exc:
+        # Stored and shown with its reason; it only cannot be chosen to draw a person.
+        code, _, message = str(exc).partition(": ")
+        report: dict[str, Any] = {"issue": code, "message": message}
+        return replace(found, result="warn", detail={**found.detail, "humanoid": report})
+    report = {
+        "triangles": rig.triangles,
+        "joints": rig.joints,
+        "clips": rig.clips,
+        "missing": rig.missing,
+        "slots": rig.slots,
+        "colours": rig.colours,
+        "ignored_clips": rig.ignored_clips,
+    }
+    return replace(found, detail={**found.detail, "humanoid": report})
 
 
 def _gltf(path: Path, media_type: str) -> Validation:

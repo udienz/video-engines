@@ -8,12 +8,13 @@ from __future__ import annotations
 import json
 import re
 import zipfile
+from contextlib import suppress
 from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Header, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import text
 
 from ve_api import videos
@@ -671,6 +672,18 @@ class RendererOptions(BaseModel):
     auto: bool = True
 
 
+class CastMember(BaseModel):
+    """One person of the Video and the model that draws them, as the render bundle records it."""
+
+    id: str
+    character: str | None = None
+    # The registered model; null when the built-in figure draws this person.
+    asset: str | None = None
+    version: int | None = None
+    # Why the first choice does not draw them, a stable code of ``runner/scripts/casting.py``.
+    reason: str | None = None
+
+
 class ProductionInfo(BaseModel):
     """Which voice, renderer, and picture models make the Video."""
 
@@ -686,14 +699,15 @@ class ProductionInfo(BaseModel):
     tts_override: VoiceUsed | None = None
     # Other backends a render worker offers right now, for a recovery the owner can choose.
     renderer_alternatives: list[str] = []
+    # Who draws each person of the Video's current render bundle; empty when it shows nobody.
+    cast: list[CastMember] = []
 
 
 MAX_BUNDLE_DOCUMENT = 2 * 1024 * 1024  # bundle.json is a few kilobytes
 
 
-def _bundle_renderer(conn: Any, request: Request, video_id: str) -> tuple[str, str | None] | None:
-    """The renderer the Video's current render bundle asks for and why it is not the one the
-    setting asked for (``renderer_reason``), or None if it cannot be read."""
+def _bundle_document(conn: Any, request: Request, video_id: str) -> dict[str, Any] | None:
+    """``bundle.json`` of the Video's current render bundle, or None if it cannot be read."""
     row = conn.execute(
         text(
             "SELECT x.object_key, x.storage_provider FROM studio_asset a "
@@ -713,13 +727,27 @@ def _bundle_renderer(conn: Any, request: Request, video_id: str) -> tuple[str, s
             document = json.loads(archive.read(info))
     except (OSError, KeyError, ValueError, zipfile.BadZipFile, StorageError):
         return None
-    if not isinstance(document, dict):
-        return None
+    return document if isinstance(document, dict) else None
+
+
+def _bundle_renderer(document: dict[str, Any]) -> tuple[str, str | None] | None:
+    """The renderer a bundle asks for and why it is not the one the setting asked for
+    (``renderer_reason``), or None when it names an unknown one."""
     renderer = document.get("renderer", "remotion")
     reason = document.get("renderer_reason")
     if renderer not in app_settings.RENDERERS:
         return None
     return renderer, reason if isinstance(reason, str) and len(reason) <= 40 else None
+
+
+def _bundle_cast(document: dict[str, Any]) -> list[CastMember]:
+    """The people the bundle records; an entry this version cannot read is left out."""
+    found = document.get("cast")
+    members = []
+    for entry in found if isinstance(found, list) else []:
+        with suppress(ValidationError):
+            members.append(CastMember.model_validate(entry))
+    return members
 
 
 def _text(value: Any) -> str | None:
@@ -797,7 +825,8 @@ def owner_production_info(request: Request, video_id: str, who: CurrentOwner) ->
             ),
             {"d": version_id},
         ).scalar_one_or_none()
-        bundle = None if rendered.get("renderer") else _bundle_renderer(conn, request, video_id)
+        document = _bundle_document(conn, request, video_id) or {}
+        bundle = _bundle_renderer(document) if document and not rendered.get("renderer") else None
         models = studio_production.image_models(conn, video_id)
         alternatives = [
             option["name"]
@@ -816,7 +845,7 @@ def owner_production_info(request: Request, video_id: str, who: CurrentOwner) ->
         voice_setting=studio_production.voice_state(stored),
         override=override,
         alternatives=alternatives,
-    )
+    ).model_copy(update={"cast": _bundle_cast(document)})
 
 
 def describe(

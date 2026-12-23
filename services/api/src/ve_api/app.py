@@ -36,7 +36,7 @@ from ve_api.studio.scene_owner import router as studio_scene_router
 from ve_api.telegram_control import run_telegram_loop
 from ve_api.telegram_routes import router as telegram_router
 from ve_api.users import router as users_router
-from ve_api.visual_assets import previews
+from ve_api.visual_assets import humanoids, previews
 from ve_api.visual_assets.acquire_routes import router as visual_acquire_router
 from ve_api.visual_assets.demands import router as visual_demands_router
 from ve_api.visual_assets.imports import Deps
@@ -84,6 +84,14 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
         except Exception:
             logging.getLogger(SERVICE_NAME).warning(
                 "owner provisioning deferred; database may not be ready", exc_info=True
+            )
+        # The approved characters of a new release join the registry without a manual import.
+        try:
+            if visual.seed_humanoids:
+                await asyncio.to_thread(humanoids.seed, _visual_deps(app, visual))
+        except Exception:
+            logging.getLogger(SERVICE_NAME).warning(
+                "humanoid registration deferred to the next start", exc_info=True
             )
         try:
             yield
@@ -138,9 +146,10 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.include_router(studio_owner_actions_router)
     app.include_router(studio_scene_router)
     # The demand and acquisition routes come before the asset routes:
-    # ``/demands`` and ``/acquisitions`` must not be read as asset ids.
+    # ``/demands``, ``/acquisitions`` and ``/humanoids`` must not be read as asset ids.
     app.include_router(visual_demands_router)
     app.include_router(visual_acquire_router)
+    app.include_router(humanoids.router)
     app.include_router(visual_assets_router)
     app.include_router(visual_work_router)
     app.include_router(studio_audio_router)

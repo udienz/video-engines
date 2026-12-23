@@ -22,6 +22,7 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
+from ve_contracts import humanoid
 from ve_contracts.narration import ENGINES, LIBRA_VOICES, VOICE_MODELS
 from ve_orchestrator.errors import UnprocessableError
 from ve_orchestrator.execution.settings import ExecutionSettings
@@ -191,6 +192,14 @@ ACQUIRE_GROUP = "Visual: Akuisisi"
 # A voice value that does not fit the selected production engine.
 TTS_COMBINATION_CODE = "studio.tts_combination_invalid"
 VOICE_KEYS = ("studio.tts.model", "studio.tts.voice")
+# Who draws each person of a story (ve_api.visual_assets.humanoids owns the routes that write it).
+HUMANOID_GROUP = "Visual: Karakter"
+HUMANOID_KEYS = {name: f"studio.humanoid.{name}" for name in humanoid.CHARACTERS}
+HUMANOID_COLOUR_KEYS = {name: f"{key}_colours" for name, key in HUMANOID_KEYS.items()}
+HUMANOID_PROCEDURAL = "procedural"
+_UUID = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+_COLOUR = rf"(?:{'|'.join(humanoid.SLOTS)})=#[0-9a-fA-F]{{6}}"
+_COLOURS = re.compile(rf"^{_COLOUR}(?:,{_COLOUR})*$")
 EXEC_PREFIX = "exec."
 TIMEOUT_PREFIX = "exec.timeout."
 
@@ -495,6 +504,23 @@ def _definitions() -> dict[str, Definition]:
             "Publikasi",
         ),
     ]
+    for name, key in HUMANOID_KEYS.items():
+        found += [
+            Definition(
+                key,
+                f"Registered model that draws a {name} in new videos; empty: the approved one",
+                lambda value: value == HUMANOID_PROCEDURAL or bool(_UUID.match(value)),
+                "a visual asset version, or procedural for the built-in figure",
+                HUMANOID_GROUP,
+            ),
+            Definition(
+                HUMANOID_COLOUR_KEYS[name],
+                f"Colours of that {name}; empty: the colours of the model",
+                lambda value: bool(_COLOURS.match(value)),
+                "slot=#rrggbb pairs separated by commas, such as top=#33aa66",
+                HUMANOID_GROUP,
+            ),
+        ]
     for name, (kind, description) in _EXEC_NUMBERS.items():
         found.append(
             Definition(

@@ -19,7 +19,7 @@ Use world coordinates with y up and degrees for rotations. Flat and layered fram
 | Sphere, circle, ellipse | `radius`; ellipses use two radii. |
 | Cylinder, cone, capsule, torus | Radii and heights as applicable. Torus uses `tube` and requires layered or perspective. |
 | Polygon, line, arrow, rod, label | `points`, endpoints and width, or plain `text` and `font_size`. |
-| Figure | `body` (biped, quadruped, bird or blob), height, palette, face, accessory and facing. Up to eight per scene. |
+| Figure | `body` (biped, quadruped, bird or blob), height, palette, face, accessory and facing. Up to eight per scene. A biped also takes `character` and `appearance`, see [People](#people). |
 | Model | Perspective only. Reference a registered SHA-256 with `model` and include exactly the referenced hashes in the v6 shot's `models`. |
 
 | Motions | Behavior |
@@ -32,6 +32,16 @@ Use world coordinates with y up and degrees for rotations. Flat and layered fram
 | `action` | Animate a figure, for example run or look. Use a path or position keys to move it across the scene. |
 
 Base keyframes on the same target and property cannot overlap. Follow cannot overlap orbit or path on the same target. Use zero-duration cuts. The validator reports an invalid field by path.
+
+## People
+
+A biped figure is a person. Set `character` to `man`, `woman`, `boy` or `girl`; the package step draws it with the 3D model the owner chose in Visual Asset Studio, in every projection. Without it the words of the `id` decide, and an unnamed person is a man.
+
+- Give one person the same `id` in every scene. The model and colours follow the `id`.
+- `appearance` recolours `skin`, `hair`, `top` and `bottom` (`{"top":"#c0392b"}`). Set it only when the story names a colour or two people would look alike.
+- Keep `palette`, `face` and `body`: they draw the built-in figure when no model can play the scene. A creature with an unnatural skin colour and no `character` always stays the built-in figure.
+- The actions a person can play are `idle`, `walk`, `run`, `jump`, `sit`, `point` and the others the validator lists. `point` follows `facing`.
+- Never write `rig`. The build sets it and records who drew whom in `cast` of `bundle.json`.
 
 ## Examples
 

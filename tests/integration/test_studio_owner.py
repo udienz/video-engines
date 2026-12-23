@@ -886,6 +886,11 @@ def test_production_info_names_the_voice_and_renderer_before_and_after_the_send(
         {
             "schema_version": 2,
             "renderer": "hyperframes",
+            "cast": [
+                {"id": "ibu", "character": "woman", "sha256": "0" * 64, "asset": "w", "version": 2},
+                {"id": "robot", "reason": "not_human"},
+                "unreadable",
+            ],
             "scenes": [{"id": "S1", "shots": [{"id": "S1-A"}]}],
         }
     )
@@ -920,6 +925,16 @@ def test_production_info_names_the_voice_and_renderer_before_and_after_the_send(
         "voice_setting": "none",
         "tts_override": None,
         "renderer_alternatives": [],
+        "cast": [
+            {"id": "ibu", "character": "woman", "asset": "w", "version": 2, "reason": None},
+            {
+                "id": "robot",
+                "character": None,
+                "asset": None,
+                "version": None,
+                "reason": "not_human",
+            },
+        ],
     }
     assert flow.api.get(f"{PREFIX}/videos/nope_id_short_std/production-info").status_code == 404
 

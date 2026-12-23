@@ -18,6 +18,7 @@ from typing import Any
 import yaml  # type: ignore[import-untyped]
 from jsonschema import Draft202012Validator  # type: ignore[import-untyped]
 
+import casting
 import compose_scene
 import compose_scene_v2
 import music
@@ -1150,6 +1151,7 @@ def build(
             raise BundleError(str(exc)) from None
         if track is not None:
             story_document["music"], files[track[1]] = track[0], track[2]
+        casting.cast(root, story_document, files)
         _write_bundle(target, story_document, files)
         return _bundle_result(root, scenes, front, passed, where, brief)
     visual = visual_plan.plan_of(scenes)
@@ -1244,6 +1246,7 @@ def build(
         document["music"], files[track[1]] = track[0], track[2]
     studio_visuals(root, document, files)
     choose_renderer(document, renderer)
+    casting.cast(root, document, files)
     _write_bundle(target, document, files)
     return _bundle_result(root, scenes, front, passed, where, brief)
 

@@ -12,6 +12,8 @@ You are running inside a Video Studio task. Nobody can answer questions.
    requirement_key and give its size beside compose in model_sizes. Always provide geometry
    without an external binding. Skip all still-image instructions, including those in skills.
    For cartoon-2d and cartoon-2.5d, revise the drawing; do not make pictures.
+   Keep the `id` and `character` of every person (a biped `figure`) so the same model and colours
+   draw them in all scenes; never write `rig`.
    For auto, keep each scene's `visual` in `scenes.json` unless the notes ask for another kind of
    visual; then change its `type` and `reason` first (`photo`, `ai_image` or `drawing`). To turn a
    picture into a drawing, set `drawing`, clear `assets` and write its `compose` entry.
