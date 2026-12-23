@@ -11,6 +11,7 @@ import { applyPose, poseAt, type CameraSpec } from "../common/camera";
 import { Model } from "../templates/model_showcase";
 import { actionAt, partTransforms, type Character } from "../compose2/parts";
 import { useAssetTexture } from "../compose2/texture";
+import { labelHalo } from "../../shared/scene-3d.js";
 import { figurePose } from "./figure";
 import { Person } from "./Person";
 import { bendAt, eased, sceneStateAt, type Cue, type ObjectState, type Point, type Scene, type SceneObject } from "./state";
@@ -92,6 +93,10 @@ function Label({ obj, opacity, color }: { obj: SceneObject; opacity: number; col
         ctx.font = "48px sans-serif";
         ctx.fillStyle = color;
         ctx.textBaseline = "middle";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = labelHalo(color);
+        ctx.strokeText(obj.text, 8, 32);
         ctx.fillText(obj.text, 8, 32);
         return new CanvasTexture(canvas);
     }, [obj.text, color]);

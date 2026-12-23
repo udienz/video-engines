@@ -37,8 +37,10 @@ MANIFEST_HEADER = (
 
 
 def prompt_for(scene: dict) -> str:
-    """The picture prompt of one scene: its on-screen text, else its narration."""
-    text = (scene.get("screen_text") or scene.get("narration") or "").strip()
+    """The picture prompt of one scene: `visual.picture`, else its on-screen text or narration."""
+    visual = scene.get("visual")
+    picture = visual.get("picture") if isinstance(visual, dict) else None
+    text = str(picture or scene.get("screen_text") or scene.get("narration") or "").strip()
     return " ".join(text.split())[:600] or scene["id"]
 
 

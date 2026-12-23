@@ -35,7 +35,10 @@ conservative default and note it in the QA note.
      shows what a named real object or place looks like (the thing the brief is about) is a
      `photo`, even when you could draw or model it; its drawing is only the fallback.
    - `ai_image`: a scene that has no suitable photo and that a drawing would reduce to generic
-     shapes. Never present it as evidence.
+     shapes. Never present it as evidence. Add `"picture"`: one or two English sentences that say
+     what fills the frame, from where it is seen, and what it must not look like (for a magma
+     ocean: "a glowing molten sea to the horizon, seen from space; no volcano, no mountain"). The
+     picture is made from this text, so a loose one gives the nearest cliché.
    When `input.local_visuals` offers an approved `glb` for a subject that a scene draws, make
    that scene a `perspective` drawing with the complete procedural object, and add its
    `model_sizes` entry and requirement as described for full-3d. Packaging then uses the model.
@@ -46,7 +49,13 @@ conservative default and note it in the QA note.
    it is what renders when a picture cannot be made. Put on-screen text of a drawing in a `label`
    object, because a full-frame drawing covers `screen_text`. List the choices in the QA note.
    The caption is painted over a drawing: keep subjects and labels above y -2.8 in portrait and
-   -3.4 in landscape. Run `python3 scripts/caption_zone.py videos/<video_id>` and move what it names.
+   -3.4 in landscape. Run `python3 scripts/caption_zone.py videos/<video_id>`, fix what it names and
+   run it again. It follows the motions and the camera: labels that something touches, labels smaller
+   than the caption, arrows that touch nothing. It never fails the task; only an arrow that shows a
+   free flow (wind, heat) may stay on its list.
+   Draw a shape the narration names by its true outline: a dovetail, a notch or a crack is a
+   `polygon`, in a `flat` drawing when the outline matters, never a stack of boxes. An arrow that
+   explains a part ends on that part, with its label next to its tail.
    Then, before any AI picture, run `python3 scripts/scene_photos.py search videos/<video_id>`.
    Open every candidate file it lists and judge the picture itself: a matching title is not enough.
    Run `python3 scripts/scene_photos.py choose videos/<video_id> S1=2 S4=none` with your answers.
@@ -56,8 +65,10 @@ conservative default and note it in the QA note.
    When `VE_IMAGE_URL`, `VE_IMAGE_MODEL` and `VE_IMAGE_KEY_FILE` are set (the Studio image router)
    and `VE_IMAGE_STRATEGY` is not `stock_first`, finish `scenes.json` and the storyboard and then
    run `python3 scripts/scene_images.py videos/<video_id>`. It makes a picture for each scene that
-   chose `ai_image` or has no `visual`, registers it, and drops that scene's drawing. Run it before
-   the QA note and report its output. A scene whose picture it could not make keeps its drawing;
+   chose `ai_image` or has no `visual`, registers it, and drops that scene's drawing. Open each
+   picture it made. When it does not show what `picture` asks for, rewrite `picture`, clear that
+   scene's `assets` and run the script once more; keep the second picture and say so in the QA note.
+   Run it before the QA note and report its output. A scene whose picture it could not make keeps its drawing;
    name it and the reason in the QA note. A failed picture never fails the task or asks a human.
    Choose a reviewed template only when it fits every scene. Otherwise write every scene as `compose@1` (see `templates/compose/README.md`): `flat` for cartoon-2d, `layered` for cartoon-2.5d, `perspective` for full-3d, any of them for auto. Use characters only when explicitly requested or necessary to the scene's narrative or educational purpose. Never add generic figures, mascots, or human presenters as decoration, filler, or default scale references. For science scenes, depict the actual subject, its mechanism, particles, diagrams, or other relevant objects; keep a deliberately requested character or one that helps explain the subject. Draw a necessary person as a biped `figure` with `character` set to `man`, `woman`, `boy` or `girl`: the package step gives it the owner's registered 3D model. Keep one `id` per person across every scene, set `appearance` only when the story names a colour, and never write `rig`. Never return `needs_human` because a template, actor, action, environment, or technique is missing; compose it. Never replace requested motion with stills.
    For other styles without the router, draw diagrams with code as above; search stock only when

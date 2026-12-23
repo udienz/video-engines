@@ -11,7 +11,7 @@ Write every storyboard entry as an object with `narration` and `compose` when a 
 | `objects` | 1 to 60 objects with unique IDs, geometry, and optional transform or parent. Put parents before children and limit hierarchy depth to four. |
 | `motions` | 0 to 120 motions targeting existing objects. Use `t: [start,end]` in shot fractions or `sentences: [start,end]` as zero-based boundaries. Omit both for the whole shot. |
 
-Use world coordinates with y up and degrees for rotations. Flat and layered frames are ten units tall with width scaled to the aspect ratio. The caption covers y −2.8 to −3.5 in portrait and −3.4 to −4.5 in landscape, so keep labels, subjects and moving parts above that band; only scenery may pass behind it. `python3 scripts/caption_zone.py videos/<video_id>` names the objects that do not. A portrait `perspective` frame is narrow: its half width at the target is distance × tan(fov/2) × 0.5625, about 2.1 units at distance 10.5 with fov 40. Keep arrows and labels inside it and a solid subject's radius well under it; the same script names what is cut off or hidden. In flat scenes z determines draw order. Layered scenes use z from −30 to 5. Perspective coordinates are bounded to ±50.
+Use world coordinates with y up and degrees for rotations. Flat and layered frames are ten units tall with width scaled to the aspect ratio. The caption covers y −2.8 to −3.5 in portrait and −3.4 to −4.5 in landscape, so keep labels, subjects and moving parts above that band; only scenery may pass behind it. `python3 scripts/caption_zone.py videos/<video_id>` names the objects that do not, and the labels that something touches during the shot, the labels smaller than the caption (`font_size` 0.29 in portrait and 0.52 in landscape at zoom 1), and the arrows that touch nothing. A portrait `perspective` frame is narrow: its half width at the target is distance × tan(fov/2) × 0.5625, about 2.1 units at distance 10.5 with fov 40. Keep arrows and labels inside it and a solid subject's radius well under it; the same script names what is cut off or hidden. In flat scenes z determines draw order. Layered scenes use z from −30 to 5. Perspective coordinates are bounded to ±50.
 
 | Objects | Relevant fields |
 | --- | --- |
@@ -24,7 +24,7 @@ Use world coordinates with y up and degrees for rotations. Flat and layered fram
 
 | Motions | Behavior |
 | --- | --- |
-| `keyframes` | Interpolate position, rotation, scale, opacity or color with ordered keys and an optional easing curve. |
+| `keyframes` | Interpolate position, rotation, scale, opacity or color with ordered keys and an optional easing curve. A key replaces the object's own value: an object with `scale` 0.7 ends its scale keys at 0.7. |
 | `oscillate`, `spin` | Add periodic displacement or rotation. Oscillation supports phase and damping. |
 | `orbit`, `path` | Move around a center or object, or along explicit points. |
 | `bend` | Deform a box, cylinder or capsule with at least four segments. Use a linear or quadratic profile, axis, amplitude, period, phase and damping. |

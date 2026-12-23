@@ -97,13 +97,22 @@ def test_only_scenes_that_chose_a_picture_get_one(
     document["scenes"] = [
         {"id": f"S{n}", "narration": f"Adegan {n}.", "visual": visual}
         for n, visual in enumerate(
-            [{"type": "drawing"}, {"type": "photo"}, {"type": "ai_image"}, {"type": "hologram"}], 1
+            [
+                {"type": "drawing"},
+                {"type": "photo"},
+                {"type": "ai_image", "picture": "A molten sea seen from space."},
+                {"type": "hologram"},
+            ],
+            1,
         )
     ]
     path.write_text(json.dumps(document), encoding="utf-8")
     assert scene_images.main([str(folder)]) == 0
     scenes = json.loads(path.read_text(encoding="utf-8"))["scenes"]
     assert [bool(scene.get("assets")) for scene in scenes] == [False, False, True, True]
+    # The described picture is what the router is asked for; without one, the scene's own text.
+    assert router[0].startswith("A molten sea seen from space.")
+    assert router[1].startswith("Adegan 4.")
     assert "S4: visual.type" in capsys.readouterr().err
 
 
