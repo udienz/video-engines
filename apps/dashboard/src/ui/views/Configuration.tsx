@@ -20,6 +20,7 @@ import { Icon, TelegramMark, YouTubeMark } from "../icons";
 import { choiceLabel, credentialText, settingHelp, settingText } from "../labels";
 import { focusesByItself } from "../media";
 import { Badge, Code, Failure, Loaded } from "../parts";
+import { UnsavedNote, useUnsaved } from "../unsaved";
 import { SectionCard } from "./SectionCard";
 
 type Destination = Schemas["DestinationOut"];
@@ -324,6 +325,11 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
     );
     setSaved(ok);
   }
+  const changed = Object.entries(values).some(([key, value]) => value !== asText(item.defaults[key]));
+  useUnsaved(changed && !saved);
+  const discard = () => {
+    setValues(Object.fromEntries(Object.keys(values).map((key) => [key, asText(item.defaults[key])])));
+  };
   const body = Object.fromEntries(
     Object.entries(values).map(([key, value]) => [
       key,
@@ -375,6 +381,12 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
         <Button type="submit" variant="outline" disabled={busy}>
           {busy ? translate("Menyimpan…") : translate("Simpan default {id}", { id: item.id })}
         </Button>
+        {changed && !saved && (
+          <Button type="button" variant="outline" className="ml-2" onClick={discard}>
+            {translate("Buang perubahan")}
+          </Button>
+        )}
+        <UnsavedNote show={changed && !saved} />
         <p className="muted m-0 mt-2" role="status">
           {saved ? translate("Tersimpan.") : ""}
         </p>

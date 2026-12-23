@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { api, ApiError, unwrap, type Schemas } from "../../api/client";
 import { size } from "../format";
-import { parseHash, useResource, useRoute, type Resource } from "../hooks";
+import { useLeaveGuard, useResource, useRoute, type Resource } from "../hooks";
 import { Icon } from "../icons";
 import { choiceLabel } from "../labels";
 import { Failure, Loaded } from "../parts";
@@ -18,6 +18,8 @@ import { Users } from "./Users";
 import { RendererCapabilities } from "./RendererCapabilities";
 import { Skills } from "./Skills";
 import { SectionCard } from "./SectionCard";
+import { UnsavedForms, type Draft } from "../unsaved";
+import type { ImageDrafts } from "./ImageConnection";
 import { StudioProfiles } from "./StudioProfiles";
 import { StudioSchedules } from "./StudioSchedules";
 import { TelegramLink } from "./TelegramLink";
@@ -275,6 +277,25 @@ export function Settings() {
   const [errors, setErrors] = useState<Record<string, Error>>({});
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  // The AI connections have their own save buttons; their edits wait here across tabs too.
+  const [chatDraft, setChatDraft] = useState<Draft<Schemas["RouteInput"][]>>();
+  const [imageDrafts, setImageDrafts] = useState<ImageDrafts>({});
+  const setImageDraft = useCallback(
+    (source: keyof ImageDrafts, draft: ImageDrafts[keyof ImageDrafts]) =>
+      setImageDrafts((old) => ({ ...old, [source]: draft })),
+    [],
+  );
+  // Forms that lose their input when they leave the screen.
+  const [forms, setForms] = useState<ReadonlySet<string>>(new Set());
+  const report = useCallback((id: string, changed: boolean) => {
+    setForms((old) => {
+      if (old.has(id) === changed) return old;
+      const next = new Set(old);
+      if (changed) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
 
   // The old router is offered only to an owner who has not set the shared one.
   const oldRouter = chat.data?.routes.length === 0;
@@ -285,7 +306,11 @@ export function Settings() {
     (item) => drafts[item.key] !== undefined && drafts[item.key].trim() !== (item.stored ?? ""),
   );
   const here = dirty.filter((item) => tabOf(item) === tab);
-  const unsaved = dirty.length > 0;
+  const aiUnsaved = [chatDraft, imageDrafts.primary, imageDrafts.fallback].some(
+    (draft) => draft && !draft.saved,
+  );
+  const unsaved = dirty.length > 0 || aiUnsaved || forms.size > 0;
+  const mounted = forms.size > 0;
 
   useEffect(() => {
     if (!unsaved) return;
@@ -294,18 +319,15 @@ export function Settings() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [unsaved]);
 
-  // Leaving through a link of the app does not unload the page, so ask here and go back if declined.
-  useEffect(() => {
-    if (!unsaved) return;
-    const guard = (event: HashChangeEvent) => {
-      if (!event.oldURL || parseHash(window.location.hash).path[0] === "pengaturan") return;
-      if (!window.confirm(t("Ada perubahan yang belum disimpan. Tinggalkan Pengaturan tanpa menyimpan?"))) {
-        window.location.replace(event.oldURL);
-      }
-    };
-    window.addEventListener("hashchange", guard);
-    return () => window.removeEventListener("hashchange", guard);
-  }, [t, unsaved]);
+  // Leaving through a link of the app does not unload the page, so the router asks here.
+  const allowLeaving = useCallback(
+    (from: string[], to: string[]) =>
+      // Another tab keeps the drafts held here; only mounted forms are lost by it.
+      (to[0] === "pengaturan" && (!mounted || from[1] === to[1])) ||
+      window.confirm(t("Ada perubahan yang belum disimpan. Tinggalkan tanpa menyimpan?")),
+    [mounted, t],
+  );
+  useLeaveGuard(unsaved ? allowLeaving : undefined);
 
   const without = <T,>(record: Record<string, T>, keys: string[]) =>
     Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
@@ -454,7 +476,7 @@ export function Settings() {
   );
 
   return (
-    <>
+    <UnsavedForms.Provider value={report}>
       <nav
         aria-label="Bagian pengaturan"
         className="panel flex flex-wrap gap-x-2 p-0 px-3"
@@ -471,7 +493,9 @@ export function Settings() {
           >
             <Icon name={icon} size={19} />
             {t(label)}
-            {dirty.some((item) => tabOf(item) === id) && (
+            {(dirty.some((item) => tabOf(item) === id) ||
+              (aiUnsaved && id === "produksi") ||
+              (mounted && id === tab)) && (
               <span className="dot text-warn">
                 <span className="sr-only">{t(", belum disimpan")}</span>
               </span>
@@ -503,7 +527,13 @@ export function Settings() {
       )}
       {tab === "produksi" && (
         <>
-          <AiConnections chat={chat} />
+          <AiConnections
+            chat={chat}
+            chatDraft={chatDraft}
+            onChatDraft={setChatDraft}
+            imageDrafts={imageDrafts}
+            onImageDraft={setImageDraft}
+          />
           <StudioProfiles />
           <RendererCapabilities />
         </>
@@ -572,9 +602,11 @@ export function Settings() {
               ? t("Menyimpan…")
               : here.length
                 ? t("{count} perubahan belum disimpan", { count: here.length })
-                : saved
-                  ? t("Tersimpan.")
-                  : t("Belum ada perubahan")}
+                : aiUnsaved && tab === "produksi"
+                  ? t("Koneksi AI belum disimpan. Simpan di kartunya.")
+                  : saved
+                    ? t("Tersimpan.")
+                    : t("Belum ada perubahan")}
           </p>
           <Button
             variant="outline"
@@ -589,6 +621,6 @@ export function Settings() {
           </Button>
         </form>
       )}
-    </>
+    </UnsavedForms.Provider>
   );
 }

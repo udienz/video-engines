@@ -9,6 +9,7 @@ import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
 import { languageLabel, MODES, MODE_KEYS, modeLabel, styleAllowedFor } from "../studioLabels";
 import { useAct } from "../useAct";
+import { UnsavedNote, useUnsaved } from "../unsaved";
 import { SectionCard } from "./SectionCard";
 
 type Profile = Schemas["StudioProfileView"];
@@ -109,6 +110,8 @@ function ProfileForm({
     false,
   );
   const { busy, error, run } = useAct(done);
+  const [touched, setTouched] = useState(false);
+  useUnsaved(touched);
   const [presetKey, setPresetKey] = useState(item?.preset_key ?? presets[0]?.preset_key ?? "");
   const [style, setStyle] = useState(item?.visual_style ?? "");
   const [skill, setSkill] = useState(item?.production_skill ?? "");
@@ -154,7 +157,7 @@ function ProfileForm({
     });
   };
   return (
-    <form className="mt-4 grid gap-2 border-t pt-4" onSubmit={submit} aria-busy={busy}>
+    <form className="mt-4 grid gap-2 border-t pt-4" onSubmit={submit} onChange={() => setTouched(true)} aria-busy={busy}>
       <h3>{item ? translate("Edit profil") : translate("Profil baru")}</h3>
       <div className="fields">
         <label>
@@ -307,6 +310,7 @@ function ProfileForm({
       </div>
       {destinations.error && <Failure error={destinations.error} />}
       {error && <Failure error={error} />}
+      <UnsavedNote show={touched} />
       <div className="actions">
         <Button
           type="submit"

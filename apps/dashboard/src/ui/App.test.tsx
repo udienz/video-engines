@@ -1217,7 +1217,7 @@ describe("settings tabs", () => {
     replies["PUT /api/v1/owner/image-routes/primary"] = new Response(null, { status: 204 });
     window.location.hash = "#/pengaturan/produksi";
     render(<App />);
-    const card = within(await screen.findByRole("form", { name: "AI gambar" }));
+    let card = within(await screen.findByRole("form", { name: "AI gambar" }));
     // The connection has one place: no loose key card, no loose address or model field.
     expect(screen.queryByRole("button", { name: /^Ganti / })).toBeNull();
     expect(screen.getAllByDisplayValue("https://a.invalid/v1")).toHaveLength(1);
@@ -1225,11 +1225,36 @@ describe("settings tabs", () => {
     expect(screen.getByText("2 fitur, 1 template 3D")).toBeTruthy();
 
     // The saved key serves its own address, so a test and a save need no key.
-    const key = card.getByLabelText("Kunci API untuk URL ini") as HTMLInputElement;
+    let key = card.getByLabelText("Kunci API untuk URL ini") as HTMLInputElement;
     expect(key.required).toBe(false);
     fireEvent.click(card.getByRole("button", { name: "Uji koneksi" }));
     expect(await card.findByText("Tersambung. 2 model tersedia.")).toBeTruthy();
     expect(writes()[0]).toMatchObject({ csrf: "t-1", body: { base_url: "https://a.invalid/v1", model: "gpt-image-1" } });
+
+    // A test alone changes nothing, so there is nothing to save.
+    expect(card.queryByText("Perubahan belum disimpan")).toBeNull();
+    expect((card.getByRole("button", { name: "Simpan koneksi" }) as HTMLButtonElement).disabled).toBe(true);
+
+    // An edit says it is unsaved, survives another tab, and asks before another page.
+    fireEvent.change(card.getByLabelText("Model"), { target: { value: "other" } });
+    expect(card.getByText("Perubahan belum disimpan")).toBeTruthy();
+    expect(screen.getByText("Koneksi AI belum disimpan. Simpan di kartunya.")).toBeTruthy();
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    act(() => { window.location.hash = "#/pengaturan/intake"; });
+    await waitFor(() => expect(screen.queryByRole("form", { name: "AI gambar" })).toBeNull());
+    act(() => { window.location.hash = "#/pengaturan/produksi"; });
+    const again = within(await screen.findByRole("form", { name: "AI gambar" }));
+    expect(ask).not.toHaveBeenCalled();
+    expect((again.getByLabelText("Model") as HTMLInputElement).value).toBe("other");
+    act(() => { window.location.hash = "#/jobs"; });
+    await waitFor(() => expect(window.location.hash).toBe("#/pengaturan/produksi"));
+    expect(ask).toHaveBeenCalledTimes(1);
+    ask.mockRestore();
+    fireEvent.click(again.getByRole("button", { name: "Buang perubahan" }));
+    expect((again.getByLabelText("Model") as HTMLInputElement).value).toBe("gpt-image-1");
+    expect(again.queryByText("Perubahan belum disimpan")).toBeNull();
+    card = within(screen.getByRole("form", { name: "AI gambar" }));
+    key = card.getByLabelText("Kunci API untuk URL ini") as HTMLInputElement;
 
     // Another address drops the typed key and asks for its own.
     fireEvent.change(key, { target: { value: "typed" } });
