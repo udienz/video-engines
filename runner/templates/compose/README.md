@@ -6,7 +6,7 @@ Write every storyboard entry as an object with `narration` and `compose` when a 
 | --- | --- |
 | `projection` | `flat` for cartoon-2d and `layered` for cartoon-2.5d in bundle v5. Use `perspective` for Full 3D in bundle v6. |
 | `background` | Six-digit hex color. |
-| `ground` | Optional `{"color":"#RRGGBB"}` plane at y=0 in layered or perspective. |
+| `ground` | Optional `{"color":"#RRGGBB"}` plane at y=0 in layered or perspective. It hides what is below it, so a label needs y above half its `font_size`. |
 | `camera` | Optional. Flat supports static, pan and zoom with center and zoom poses. Layered and perspective support orbit, dolly, fly and static. |
 | `objects` | 1 to 60 objects with unique IDs, geometry, and optional transform or parent. Put parents before children and limit hierarchy depth to four. |
 | `motions` | 0 to 120 motions targeting existing objects. Use `t: [start,end]` in shot fractions or `sentences: [start,end]` as zero-based boundaries. Omit both for the whole shot. |

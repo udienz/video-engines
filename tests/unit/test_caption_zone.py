@@ -99,6 +99,7 @@ def test_reports_and_exits_zero(
         {**words, "id": "b", "position": [0, 4.2, 1]},
         {**words, "id": "c", "position": [0.1, 4.25, 1]},
         {**words, "id": "f", "position": [0, 0.3, 2.5]},
+        {**words, "id": "low", "position": [0, 0.1, 4]},
         {"id": "through", "kind": "arrow", "from": [-1.5, 0.3, 2.5], "to": [1.5, 0.35, 2.5]},
     ]
     crossing = drawing(
@@ -131,7 +132,13 @@ def test_reports_and_exits_zero(
     )
     scenes += [{"id": f"S{n}", "narration": "Satu."} for n in (4, 5, 6)]
     entries.append({"compose": crossing})
-    entries.append({"compose": drawing(*crowded, projection="perspective", camera=camera)})
+    entries.append(
+        {
+            "compose": drawing(
+                *crowded, projection="perspective", camera=camera, ground={"color": "#7e7157"}
+            )
+        }
+    )
     entries.append({"compose": moving})
     (tmp_path / "scenes.json").write_text(
         json.dumps({"width": 1080, "height": 1920, "scenes": scenes})
@@ -146,6 +153,7 @@ def test_reports_and_exits_zero(
     assert "S5: tertutup objek: a." in out
     assert "S5: label bertumpuk: b + c." in out
     assert "S5: label dilintasi garis atau bentuk: f + through." in out
+    assert "S5: label tenggelam di tanah: low." in out
     assert "S6: label tersentuh tepi bentuk: g + star." in out
     assert "S6: label lebih kecil dari caption: tiny." in out
     assert "S6: label terpotong tepi atas: high." in out

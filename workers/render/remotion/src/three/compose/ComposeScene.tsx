@@ -5,7 +5,7 @@ import {
     BoxGeometry, BufferGeometry, CanvasTexture, CapsuleGeometry, CircleGeometry,
     ConeGeometry, CylinderGeometry, DoubleSide, EdgesGeometry, OrthographicCamera,
     PerspectiveCamera, PlaneGeometry, Quaternion, Shape, ShapeGeometry,
-    SphereGeometry, TorusGeometry, Vector3,
+    SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3,
 } from "three";
 import { applyPose, poseAt, type CameraSpec } from "../common/camera";
 import { Model } from "../templates/model_showcase";
@@ -98,11 +98,13 @@ function Label({ obj, opacity, color }: { obj: SceneObject; opacity: number; col
         ctx.strokeStyle = labelHalo(color);
         ctx.strokeText(obj.text, 8, 32);
         ctx.fillText(obj.text, 8, 32);
-        return new CanvasTexture(canvas);
+        const drawn = new CanvasTexture(canvas);
+        drawn.colorSpace = SRGBColorSpace;
+        return drawn;
     }, [obj.text, color]);
     useEffect(() => () => texture.dispose(), [texture]);
     return <sprite scale={[obj.font_size * texture.image.width / 64, obj.font_size, 1]}>
-        <spriteMaterial map={texture} transparent opacity={opacity} depthWrite={false} />
+        <spriteMaterial map={texture} transparent opacity={opacity} depthWrite={false} toneMapped={false} />
     </sprite>;
 }
 

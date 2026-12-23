@@ -14,8 +14,8 @@ written over each other and the labels a line or arrow runs through, and in a fl
 drawing those a polygon covers.
 
 The labels are checked along the whole shot, with its motions and camera: also those a shape touches
-halfway, and those smaller than the caption. It names arrows that touch nothing, and objects whose
-``scale`` keys replace their own ``scale``.
+halfway, those smaller than the caption, and those the ground cuts. It names arrows that touch
+nothing, and objects whose ``scale`` keys replace their own ``scale``.
 
 It reports and always exits 0: a covered object never fails the task.
 """
@@ -45,6 +45,7 @@ FINDINGS = {
     "touched": ("label tersentuh tepi bentuk", "Beri jarak, atau taruh seluruh label di dalam bentuk"),
     "small": ("label lebih kecil dari caption", "Perbesar font_size atau ringkas teksnya"),
     "above": ("label terpotong tepi atas", "Turunkan label atau jauhkan kamera"),
+    "sunk": ("label tenggelam di tanah", "Naikkan y sampai seluruh huruf di atas y = 0"),
     "floating": (
         "panah tidak menyentuh objek",
         "Tempelkan ujungnya pada sasaran; biarkan bila memang aliran bebas seperti angin",
@@ -644,6 +645,19 @@ def above(scene: dict[str, Any], width: int, height: int) -> list[str]:
     return [o["id"] for o in scene["objects"] if o["kind"] == "label" and screen.label(o)[0][1] < 0]
 
 
+def sunk(scene: dict[str, Any]) -> list[str]:
+    """Labels of a frozen perspective scene that the ground, a plane at y = 0, cuts or hides."""
+    if scene["projection"] != "perspective" or not scene.get("ground"):
+        return []
+    screen, names = Screen(scene, 1, 1), []
+    for obj in scene["objects"]:
+        if obj["kind"] == "label" and obj.get("opacity", 1) > 0:
+            half = abs(outline(obj)[0][1]) * screen.size(obj)
+            if screen.points(obj, [[0, 0, 0]])[0][1] < half:
+                names.append(obj["id"])
+    return names
+
+
 def floating(scene: dict[str, Any], width: int, height: int) -> list[str]:
     """Arrows of a frozen scene with neither end on or next to a shape or another stroke."""
     screen, near, names = Screen(scene, width, height), 0.02, []
@@ -694,7 +708,7 @@ def rescaled(scene: dict[str, Any]) -> list[str]:
 def along(scene: dict[str, Any], narration: str, width: int, height: int) -> dict[str, list[str]]:
     """What goes wrong at any moment of the shot, by kind of finding."""
     found: dict[str, dict[str, None]] = {
-        k: {} for k in ("over", "struck", "touched", "small", "above")
+        k: {} for k in ("over", "struck", "touched", "small", "above", "sunk")
     }
     adrift: set[str] | None = None
     for step in range(STEPS + 1):
@@ -706,6 +720,7 @@ def along(scene: dict[str, Any], narration: str, width: int, height: int) -> dic
         found["touched"] |= dict.fromkeys(touched(still, width, height))
         found["small"] |= dict.fromkeys(small(still, width, height))
         found["above"] |= dict.fromkeys(above(still, width, height))
+        found["sunk"] |= dict.fromkeys(sunk(still))
         loose = set(floating(still, width, height))
         adrift = loose if adrift is None else adrift & loose
     out = {kind: list(names) for kind, names in found.items()}
