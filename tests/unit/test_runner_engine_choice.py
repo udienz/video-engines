@@ -47,6 +47,9 @@ assert "VE_STUDIO_TOKEN" not in os.environ
 assert "synthetic-only" not in str(sys.argv)
 config = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"])
 assert config["permission"]["websearch"] == config["permission"]["question"] == "deny"
+assert config["permission"]["bash"]["sed *scripts/*.py*"] == "deny"
+assert list(config["permission"]["bash"])[-1] == "cat <<*"
+assert config["tool_output"]["max_bytes"] <= 16_000
 provider = config["provider"]["ninerouter"]
 assert provider["options"]["apiKey"].startswith("{file:")
 assert provider["models"]["main"]["modalities"] == {"input": ["text"], "output": ["text"]}

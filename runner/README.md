@@ -57,6 +57,12 @@ Every route is declared to the CLI as text-only, so a picture the agent opens is
 model. Text models refuse such a request, which used to end the session with
 `opencode.invalid_result` after all the writing was done.
 
+Each step of a session sends the whole conversation again, so what a tool prints is paid for many
+times. The session therefore cannot open `scripts/*.py` (running them is allowed), a tool result is
+cut at 400 lines or 16,000 bytes with the full text kept in a file, and
+[`templates/studio-files.md`](templates/studio-files.md) with `scripts/studio_check.py` replaces
+reading the validators to learn the file formats.
+
 Keys are written to private files outside the worktree and only a file reference goes into the CLI
 configuration. Skill examples use `CLAUDE_SKILL_DIR` relative to each trusted skill. Offline CLI
 tests verify the launch contract, not the model's editorial quality.
