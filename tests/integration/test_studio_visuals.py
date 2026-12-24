@@ -509,16 +509,6 @@ def test_bindings_freeze_the_exact_version_and_its_files(conn: Connection) -> No
     (binding,) = visuals.bindings(conn, VIDEO, 1)
     assert binding.sha256 == f"{7:064d}" and binding.files[0]["bytes"] == 7
     assert visuals.verify(conn, VIDEO, 1) == []
-    # A revision that asks for something else replaces the pin; the same words keep it.
-    _, other = asset(
-        conn, "timun-lain", tags=["green dress", "red scarf"], manifest={"actions": ["run"]}, size=8
-    )
-    for features, expected in ((["green dress"], version), (["red scarf"], other)):
-        sidecar(conn, VIDEO, [timun(features)])
-        visuals.sync_requirements(conn, VIDEO, utcnow())
-        visuals.freeze(conn, VIDEO, 1, utcnow())
-        (binding,) = visuals.bindings(conn, VIDEO, 1)
-        assert binding.version_id == expected
     body = conn.execute(
         text(
             "SELECT body FROM studio_document WHERE scope_id = :v AND path = 'visual-bindings.json'"
@@ -529,6 +519,16 @@ def test_bindings_freeze_the_exact_version_and_its_files(conn: Connection) -> No
     # a second freeze of the same revision is a no-op, not a second binding
     visuals.freeze(conn, VIDEO, 1, utcnow())
     assert len(visuals.bindings(conn, VIDEO, 1)) == 1
+    # A revision that asks for something else replaces the pin; the same words keep it.
+    _, other = asset(
+        conn, "timun-lain", tags=["green dress", "red scarf"], manifest={"actions": ["run"]}, size=8
+    )
+    for features, expected in ((["green dress"], version), (["red scarf"], other)):
+        sidecar(conn, VIDEO, [timun(features)])
+        visuals.sync_requirements(conn, VIDEO, utcnow())
+        visuals.freeze(conn, VIDEO, 1, utcnow())
+        (binding,) = visuals.bindings(conn, VIDEO, 1)
+        assert binding.version_id == expected
 
 
 def test_a_frozen_binding_carries_the_render_input_and_never_a_preview(conn: Connection) -> None:
