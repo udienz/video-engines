@@ -251,6 +251,7 @@ def complete(
             actor=actor,
             only_video=workflow.translation_target(conn, attempt),
             unrestricted=ingest.long_form(conn, attempt_id),
+            join_topic=attempt.kind == "develop" and attempt.video_id is None,
         )
         now = utcnow()
         if attempt.kind == "develop":
