@@ -40,6 +40,7 @@ const job: Schemas["JobView"] = {
 
 let replies: Record<string, unknown> = {};
 let sent: { method: string; path: string }[] = [];
+let patched: unknown[] = [];
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -50,6 +51,7 @@ function json(body: unknown, status = 200) {
 
 beforeEach(() => {
   sent = [];
+  patched = [];
   // These assertions read the Indonesian copy; English has its own App-level coverage.
   setLocale("id");
   replies = {
@@ -64,6 +66,7 @@ beforeEach(() => {
     const method = typeof request === "string" ? (init?.method ?? "GET") : request.method;
     const path = url.pathname;
     sent.push({ method, path });
+    if (method === "PATCH" && typeof request !== "string") patched.push(await request.clone().json());
     const key = `${method} ${path}${url.search}`;
     const reply = replies[key] ?? replies[`${method} ${path}`];
     if (reply === undefined) {
@@ -233,6 +236,30 @@ describe("Visual Asset Studio", () => {
     expect(screen.getByRole("link", { name: "Permintaan Aset" }).getAttribute("href")).toBe(
       "#/visual-assets/demands",
     );
+  });
+
+  it("edits the details of an asset and sends only what changed", async () => {
+    const asset = { id: "a-2", slug: "botol", name: "Botol", category: "prop", description: null, tags: ["kaca", "botol"], formats: [], versions: 0, latest_version: null, version_list: [], created_at: NOW, updated_at: NOW };
+    const path = "/api/v1/owner/visual-assets/a-2";
+    replies[`GET ${path}`] = asset;
+    replies[`PATCH ${path}`] = json({ error: { code: "validation.failed", message: "Nama terlalu panjang" } }, 422);
+    render(<VisualAssets route={["visual-assets", "assets", "a-2"]} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit detail aset" }));
+    fireEvent.change(screen.getByLabelText("Nama"), { target: { value: "Botol kaca" } });
+    fireEvent.change(screen.getByLabelText(/^Tag/), { target: { value: "kaca, minuman ,," } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan perubahan" }));
+    // A refused change keeps the form and what was typed.
+    expect((await screen.findByRole("alert")).textContent).toContain("Nama terlalu panjang");
+    expect((screen.getByLabelText("Nama") as HTMLInputElement).value).toBe("Botol kaca");
+
+    const saved = { ...asset, name: "Botol kaca", tags: ["kaca", "minuman"] };
+    replies[`PATCH ${path}`] = saved;
+    replies[`GET ${path}`] = saved;
+    fireEvent.click(screen.getByRole("button", { name: "Simpan perubahan" }));
+    expect(await screen.findByRole("heading", { name: "Botol kaca" })).toBeTruthy();
+    expect(screen.queryByRole("form", { name: "Edit detail aset" })).toBeNull();
+    expect(patched.at(-1)).toEqual({ name: "Botol kaca", tags: ["kaca", "minuman"] });
   });
 
   it("verifies the source of a manual import with a stated reason", async () => {

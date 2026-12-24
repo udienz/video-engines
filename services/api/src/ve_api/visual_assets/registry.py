@@ -15,11 +15,12 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import Connection, Row, text
+from sqlalchemy import Connection, Row, text, update
 
 from ve_api import sorting
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_persistence import audit
+from ve_persistence.schema import visual_asset
 
 # Which statuses a version may move to. A deprecated version is final; an approved one is
 # withdrawn by quarantine or deprecation, never by returning it to draft.
@@ -79,9 +80,10 @@ def create_asset(
     return asset_id
 
 
-def asset(conn: Connection, asset_id: UUID) -> Row[Any]:
+def asset(conn: Connection, asset_id: UUID, *, lock: bool = False) -> Row[Any]:
+    suffix = " FOR UPDATE" if lock else ""
     row = conn.execute(
-        text(f"SELECT {ASSET_COLUMNS} FROM visual_asset WHERE id = :id"),  # noqa: S608 - fixed list
+        text(f"SELECT {ASSET_COLUMNS} FROM visual_asset WHERE id = :id{suffix}"),  # noqa: S608
         {"id": asset_id},
     ).one_or_none()
     if row is None:
@@ -97,6 +99,13 @@ def asset_by_slug(conn: Connection, slug: str) -> Row[Any]:
     if row is None:
         raise _not_found("asset", slug)
     return row
+
+
+def change_asset(conn: Connection, asset_id: UUID, values: dict[str, Any], now: datetime) -> None:
+    """Write the catalogue details an ``AssetChange`` holds; versions and their bytes stay."""
+    conn.execute(
+        update(visual_asset).where(visual_asset.c.id == asset_id).values(**values, updated_at=now)
+    )
 
 
 def touch_asset(conn: Connection, asset_id: UUID, now: datetime) -> None:

@@ -236,6 +236,12 @@
   font-size: 0.85rem;
 }
 
+.va-form textarea.va-text {
+  min-height: 5rem;
+  font: inherit;
+  font-weight: 400;
+}
+
 .va-upload {
   display: grid;
   gap: 0.4rem;

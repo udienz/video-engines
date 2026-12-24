@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 from test_owner_api import _register_owner_session, _settings
 
 from ve_api.app import create_app
@@ -209,6 +209,62 @@ def test_search_filters_by_text_tag_format_and_status(client: TestClient) -> Non
         assert sorted(walked) == sorted(both) and next_page["next_cursor"] is None, sort
     assert client.get(f"{ROOT}?sort=slug").status_code == 422
     assert client.get(f"{ROOT}?sort=name&cursor=not-a-cursor").status_code == 422
+
+
+def test_the_details_of_an_asset_can_be_corrected_without_touching_its_versions(
+    client: TestClient, engine: Engine
+) -> None:
+    asset = _register(client)
+    path = f"{ROOT}/{asset['id']}"
+
+    def events() -> list[Any]:
+        with engine.connect() as conn:
+            return list(
+                conn.execute(
+                    text(
+                        "SELECT before, after FROM audit_event "
+                        "WHERE action = 'visual_asset.changed' ORDER BY occurred_at"
+                    )
+                )
+            )
+
+    # Only the fields that were sent and differ are written; spaces and repeats are cleaned.
+    changed = client.patch(
+        path,
+        json={"name": "  Buto Ijo ", "tags": ["raksasa", "giant", " raksasa "]},
+        headers=_headers(),
+    )
+    assert changed.status_code == 200, changed.text
+    after = changed.json()
+    assert (after["name"], after["tags"]) == ("Buto Ijo", ["raksasa", "giant"])
+    for field in ("slug", "category", "description", "version_list"):
+        assert after[field] == asset[field]
+    assert client.get(ROOT, params={"tag": "raksasa"}).json()["items"][0]["name"] == "Buto Ijo"
+    assert [tuple(row) for row in events()] == [
+        (
+            {"name": "Forest giant", "tags": ["folklore", "giant"]},
+            {"name": "Buto Ijo", "tags": ["raksasa", "giant"]},
+        )
+    ]
+
+    # The same values again change nothing; a description and the tags can be emptied.
+    assert client.patch(path, json={"name": "Buto Ijo"}, headers=_headers()).status_code == 200
+    assert len(events()) == 1
+    emptied = client.patch(path, json={"description": "", "tags": []}, headers=_headers()).json()
+    assert (emptied["description"], emptied["tags"]) == (None, [])
+
+    for bad in (
+        {"name": "  "},
+        {"name": None},
+        {"category": ""},
+        {"category": "x" * 65},
+        {"tags": None},
+        {"tags": [""]},
+        {"slug": "buto-ijo"},
+    ):
+        assert client.patch(path, json=bad, headers=_headers()).status_code == 422, bad
+    assert client.patch(path, json={"name": "Tanpa CSRF"}).status_code == 401
+    assert client.get(path).json()["name"] == "Buto Ijo"
 
 
 def test_review_moves_only_the_statuses_that_are_open(client: TestClient) -> None:
