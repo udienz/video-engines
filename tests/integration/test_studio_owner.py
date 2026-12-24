@@ -2024,8 +2024,15 @@ def test_the_voice_profile_becomes_a_copy_of_the_render_workflow(flow: Flow) -> 
         flow.engine, "production-render", "owner-sub", long_form=True
     )
     assert long_key and long_key != short_key
+    # The owner's limit goes into the workflow, and another limit is another workflow.
+    with flow.engine.begin() as conn:
+        app_settings.put(conn, app_settings.LONG_LIMIT_KEY, "20", actor=owner)
+    raised_key = production.render_workflow(
+        flow.engine, "production-render", "owner-sub", long_form=True
+    )
+    assert raised_key != long_key
     with flow.engine.connect() as conn:
-        for name, limit in ((short_key, None), (long_key, 600)):
+        for name, limit in ((short_key, None), (long_key, 900), (raised_key, 1200)):
             params = conn.execute(
                 text(
                     "SELECT n.spec->'parameters' FROM workflow_definition w "
@@ -2037,9 +2044,11 @@ def test_the_voice_profile_becomes_a_copy_of_the_render_workflow(flow: Flow) -> 
             assert (params or {}).get("max_seconds") == limit
     render = next(t for t in definition["tasks"] if t["task_type"] == "media.render")
     render["parameters"] = {"max_seconds": 240, "scale": 0.5}
-    limited = production.derived_definition(definition, None, "limited-long", long_form=True)
+    limited = production.derived_definition(definition, None, "limited-long", max_seconds=900)
     assert limited is not None
-    assert limited["tasks"] == definition["tasks"]
+    # The owner's limit wins over the one of the base; its other parameters stay.
+    (changed,) = [t for t in limited["tasks"] if t["task_type"] == "media.render"]
+    assert changed["parameters"] == {"max_seconds": 900, "scale": 0.5}
 
 
 def test_git_draft_rejects_studio_writes_until_adoption(flow: Flow, tmp_path: Path) -> None:

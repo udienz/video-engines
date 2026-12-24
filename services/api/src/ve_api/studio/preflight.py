@@ -14,13 +14,26 @@ from ve_api.studio.materialize import mentioned_skills
 from ve_api.studio.models import StudioRequestV1
 from ve_api.visual_assets.skills import SkillMeta
 from ve_contracts.narration import LIBRA_LANGUAGES
-from ve_orchestrator import destinations
+from ve_orchestrator import app_settings, destinations
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
 from ve_orchestrator.publication import UPLOAD_PLATFORMS
 
 # What a format may run for. The renderer still enforces its own limit; this stops the obvious
-# mistake before a runner spends an hour on a video that cannot be made.
-DURATION_BOUNDS: dict[str, tuple[int, int]] = {"short": (15, 180), "long": (60, 3600)}
+# mistake before a runner spends an hour on a video that cannot be made. The upper bound of a long
+# video is the owner's setting (``app_settings.LONG_LIMIT_KEY``), the same one the render gets.
+SHORT_BOUNDS = (15, 180)
+LONG_MIN_SECONDS = 60
+# Where the owner changes the upper bound, in Indonesian and English.
+LONG_LIMIT_HELP = (
+    "Batas video panjang diatur di Pengaturan > Produksi.",
+    "The long video limit is in Settings > Production.",
+)
+
+
+def duration_bounds(conn: Connection, video_format: str) -> tuple[int, int]:
+    if video_format == "long":
+        return LONG_MIN_SECONDS, app_settings.long_limit_seconds(conn)
+    return SHORT_BOUNDS
 
 
 class VisualPlan(BaseModel):
@@ -116,6 +129,8 @@ def preset_defaults(conn: Connection, body: StudioRequestV1) -> dict[str, Any]:
     ).one_or_none()
     if row is None:
         raise NotFoundError("No active preset with this key", code="studio.preset_not_found")
+    # The format bounds the duration; the rest is what the preset asks for.
+    limits = {"_bounds": duration_bounds(conn, row.format), "_format": row.format}
     destination_id = (body.overrides or {}).get("destination_id")
     if destination_id is not None:
         destination = next(
@@ -134,9 +149,8 @@ def preset_defaults(conn: Connection, body: StudioRequestV1) -> dict[str, Any]:
                 "Select a ready destination for this preset's brand",
                 code="studio.destination_unavailable",
             )
-        return {**row.defaults, "_format": row.format, "_target_platform": destination.platform}
-    # The format bounds the duration; the rest is what the preset asks for.
-    return {**cast(dict[str, Any], row.defaults), "_format": row.format}
+        return {**row.defaults, **limits, "_target_platform": destination.platform}
+    return {**cast(dict[str, Any], row.defaults), **limits}
 
 
 def inspect_request(
@@ -161,13 +175,16 @@ def inspect_request(
         )
     options = body.overrides or {}
     seconds = options.get("target_duration_seconds", defaults["target_seconds"])
-    low, high = DURATION_BOUNDS.get(str(defaults.get("_format")), (5, 3600))
+    low, high = defaults.get("_bounds", (5, 3600))
     blockers: list[str] = []
     if type(seconds) is not int or not low <= seconds <= high:
+        long_form = defaults.get("_format") == "long"
         blockers.append(
             say(
-                f"Durasi harus {low} sampai {high} detik untuk format ini.",
-                f"Duration must be {low} to {high} seconds for this format.",
+                f"Durasi harus {low} sampai {high} detik untuk format ini."
+                + (f" {LONG_LIMIT_HELP[0]}" if long_form else ""),
+                f"Duration must be {low} to {high} seconds for this format."
+                + (f" {LONG_LIMIT_HELP[1]}" if long_form else ""),
             )
         )
         seconds = defaults["target_seconds"]

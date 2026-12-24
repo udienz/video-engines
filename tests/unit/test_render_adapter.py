@@ -222,6 +222,8 @@ def test_animation_worker_reports_story_required_for_chase_template(tmp_path: Pa
         ("kill -9 $$", {}, {}, "render.killed"),
         ("exit 0", {"scale": 4.0}, {}, "render.invalid_parameters"),
         ("exit 0", {"max_seconds": 1.0}, {}, "render.too_long"),
+        ("exit 0", {"max_seconds": 3600}, {}, "render.output_invalid"),  # accepted, then drawn
+        ("exit 0", {"max_seconds": 3601}, {}, "render.invalid_parameters"),
         ("exit 0", {"max_seconds": 1.0}, {"width": 1920, "height": 1080}, "render.too_long"),
         ("exit 0", {}, {"scenes": []}, "render.bundle_invalid"),
     ],
@@ -233,6 +235,8 @@ def test_failures_have_stable_reason_codes(
     with pytest.raises(TaskFailureError) as failure:
         adapter(tmp_path, script).execute(ctx)
     assert failure.value.reason_code == reason
+    if reason == "render.too_long":
+        assert (failure.value.detail or {})["max_seconds"] == 1.0
 
 
 def test_cancelling_stops_the_renderer_and_its_children(tmp_path: Path) -> None:

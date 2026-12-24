@@ -609,6 +609,31 @@ def test_animation_setting_api_default_update_validate_and_reset(
         assert app_settings.animation_2d_enabled(conn, True) is True
 
 
+def test_the_long_video_limit_has_a_default_and_takes_only_a_listed_value(
+    client: TestClient, engine: Engine
+) -> None:
+    key = app_settings.LONG_LIMIT_KEY
+    path = f"/v1/owner/managed-settings/{key}"
+
+    def row() -> Any:
+        return next(r for r in client.get("/v1/owner/managed-settings").json() if r["key"] == key)
+
+    def seconds() -> int:
+        with engine.connect() as conn:
+            return app_settings.long_limit_seconds(conn)
+
+    assert (row()["stored"], row()["effective"], seconds()) == (None, "15", 900)
+    assert row()["allowed_values"] == ["10", "15", "20"]
+    for bad in ("12", "0", "15.5", "banyak"):
+        refused = client.put(path, json={"value": bad}, headers=WRITE)
+        assert refused.status_code == 422
+        assert refused.json()["error"]["code"] == "setting.invalid"
+    assert client.put(path, json={"value": "20"}, headers=WRITE).status_code == 204
+    assert (row()["stored"], seconds()) == ("20", 1200)
+    assert client.put(path, json={"value": None}, headers=WRITE).status_code == 204
+    assert (row()["stored"], seconds()) == (None, 900)
+
+
 def test_without_a_key_the_vault_is_reported_unavailable_and_credentials_are_refused(
     fresh_database_url: str, engine: Engine, tmp_path: Path
 ) -> None:

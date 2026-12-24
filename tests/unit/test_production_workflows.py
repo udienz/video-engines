@@ -51,7 +51,7 @@ def test_qc_of_a_derived_workflow_judges_the_size_the_bundle_declares(
     qc_before = next(t for t in payload["tasks"] if t["id"] == "check")["parameters"]
     needs_copy = production.qc_size_differs(payload, size)
     assert needs_copy == ((qc_before["width"], qc_before["height"]) != size or size[0] > size[1])
-    derived = production.derived_definition(payload, None, "derived", long_form=False, size=size)
+    derived = production.derived_definition(payload, None, "derived", size=size)
     assert derived is not None
     assert validate_definition(derived) == []
     params = next(t for t in derived["tasks"] if t["id"] == "check")["parameters"]

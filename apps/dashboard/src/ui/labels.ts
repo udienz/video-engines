@@ -87,6 +87,7 @@ const REASONS: Record<string, string> = {
   "approval.override_reason_required": "Isi alasan untuk override QC",
   "approval.qc_override_invalid": "Override QC hanya berlaku untuk persetujuan",
   "approval.qc_override_unneeded": "QC sudah lolos; override tidak diperlukan",
+  "render.too_long": "Narasi lebih panjang dari batas render. Naikkan batas durasi video panjang di Pengaturan > Produksi, lalu pakai Render ulang di tab Produksi Video; mengulang task ini tetap memakai batas lama.",
   "tts.engine_unavailable": "Mesin selain Libra tidak didukung. Pilih Libra; pastikan kapabilitas worker TTS tervalidasi sebelum mengulang task narasi.",
   "tts.language_unsupported": "Bahasa naskah tidak didukung model Libra. Pilih bahasa dari model yang terpasang (termasuk id atau en), periksa log worker, lalu ulangi task narasi.",
   "tts.model_mismatch": "Model task tidak cocok dengan worker Libra. Atur model ke Libra-TTS dan terbitkan versi workflow yang diperbarui sebelum mencoba lagi.",
@@ -365,6 +366,14 @@ const SETTING_TEXT: Record<string, [string, string]> = {
   "studio.session.limit_minutes": [
     "Batas waktu sesi penulisan Studio (menit): develop, revisi, terjemahan",
     "Pilih jumlah menit yang tersedia",
+  ],
+  "studio.render.long_limit_minutes": [
+    "Batas durasi video panjang (menit narasi)",
+    "Berlaku untuk paket berikutnya. Batas waktu render ikut menyesuaikan",
+  ],
+  "exec.timeout.render": [
+    "Batas waktu task kelas render (detik)",
+    "untuk video sampai 10 menit; video lebih panjang mendapat waktu yang sebanding",
   ],
   "visual.acquire.router_model": [
     "Model yang diminta job akuisisi",
