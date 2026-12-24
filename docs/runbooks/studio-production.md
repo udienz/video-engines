@@ -21,13 +21,11 @@ How Video Studio was put on the production control plane on the Dell (2026-12-12
 - Periksa aset JavaScript yang disajikan dashboard. Bundle harus memuat teks **Task hold tanpa Video**.
 - Jika owner mengizinkan retry terpisah, cari task `61a362b0-e07e-4c1a-8f41-2ea10f0d8e66` dan pastikan statusnya masih `hold` serta handoff dapat berjalan tanpa destinasi publikasi. Buka task pada daftar **Task hold tanpa Video** atau halaman Video terkait. Pilih **Coba lagi**, isi alasan `compose@1 deployed (#412)`, lalu konfirmasi sekali. Pastikan task masuk antrean dan pantau task yang sama.
 
-## 2. Presets, legacy import, adoption
+## 2. Presets
 
-Run these in the `api` image with the editorial checkout mounted read-only (`-v <checkout>:/ed:ro`), from the `origin/main` commit:
+Run this in the `api` image with a video-engines checkout mounted read-only (`-v <checkout>:/ve:ro`), from the `origin/main` commit:
 
-- `python -m ve_api.studio.presets sync --from /ed/config/presets --sha <sha>`
-- `python -m ve_api.studio.legacy import --repo /ed --sha <sha> [--dry-run]` imports every Video of the repository with `owner = git`. The dry run needs the presets first (`no preset ... for this brand and format` otherwise).
-- `python -m ve_api.studio.legacy adopt --repo /ed --sha <sha> --video <id>` hands one Video to Studio. Then add its ID to `config/studio-owned.txt` in video-editorial through a pull request.
+- `python -m ve_api.studio.presets sync --from /ve/runner/config/presets --sha <sha>`
 
 ## 3. Credentials Studio needs
 

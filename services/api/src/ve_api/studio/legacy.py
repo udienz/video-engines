@@ -1,23 +1,19 @@
-"""Read-only import of the Videos that live in video-editorial's Git, so Studio can show them.
+"""Import of Videos from a video-editorial checkout, with ``owner = git``.
 
-    python -m ve_api.studio.legacy import --repo <checkout> --sha <commit> \
-        [--dry-run] [--report <file>]
+PROD's catalogue was imported once; those rows are a read-only archive and there is no command
+for this any more. The tests use these functions to build such Videos.
 
-Nothing is guessed. A Video whose files do not say what Studio needs (front matter, a known status,
-a preset for its brand and format) is skipped and listed in the report with the reason. The import
-is idempotent: a document gets a new version only when its content changed, an asset is stored once
-per content, and a Video already owned by Studio is never touched. Records made here have
-``owner = git``; ``adopt`` is what hands one to Studio.
+Nothing is guessed: a Video whose files do not say what Studio needs is skipped with the reason,
+the import is idempotent, and a Video owned by Studio is never touched. ``adopt`` hands one
+Video to Studio.
 """
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import logging
 import mimetypes
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -31,10 +27,6 @@ from ve_api.studio.workflow import latest_video_documents
 from ve_orchestrator import artifacts
 from ve_orchestrator.artifacts import StorageSettings
 from ve_persistence import audit
-from ve_persistence.db import make_engine
-from ve_shared.config import DatabaseSettings, load_settings
-from ve_shared.errors import ConfigurationError
-from ve_shared.logging import configure_logging
 
 log = logging.getLogger(SERVICE_NAME)
 SYSTEM = audit.Actor("system", "studio-legacy-import")
@@ -454,41 +446,3 @@ def adopt(
             after={"sha": sha},
         )
     return {"video_id": video_id, "owner": "studio", "sha": sha}
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m ve_api.studio.legacy")
-    sub = parser.add_subparsers(dest="command", required=True)
-    run = sub.add_parser("import", help="import the Videos of a video-editorial checkout")
-    run.add_argument("--repo", required=True, type=Path)
-    run.add_argument("--sha", required=True, help="the commit the checkout is at")
-    run.add_argument("--dry-run", action="store_true")
-    run.add_argument("--report", type=Path, help="also write the report here as JSON")
-    take = sub.add_parser("adopt", help="hand one imported Video to Studio")
-    take.add_argument("--repo", required=True, type=Path)
-    take.add_argument("--sha", required=True)
-    take.add_argument("--video", required=True)
-    args = parser.parse_args(argv)
-    configure_logging(SERVICE_NAME)
-    try:
-        engine = make_engine(load_settings(DatabaseSettings).database_url.get_secret_value())
-        settings = load_settings(StorageSettings)
-    except ConfigurationError as exc:
-        log.error(exc.message, extra={"fields": {"code": exc.code, **exc.details}})
-        return 2
-    if args.command == "adopt":
-        done = adopt(engine, settings.store(), settings, args.repo, args.sha, args.video)
-        print(json.dumps(done))
-        return 0
-    result = import_repo(
-        engine, settings.store(), settings, args.repo, args.sha, dry_run=args.dry_run
-    ).as_dict()
-    text_out = json.dumps(result, indent=2, ensure_ascii=False)
-    if args.report:
-        args.report.write_text(text_out + "\n", encoding="utf-8")
-    print(text_out)
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

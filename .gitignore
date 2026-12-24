@@ -35,3 +35,6 @@ dump.rdb
 /secrets-visual-lab/
 # Visual Lab backups (make visual-lab-backup)
 /backups/visual-lab/
+
+# Local work of the video skills when run from a checkout
+runner/content/work/
