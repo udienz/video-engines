@@ -100,7 +100,8 @@ def sidecar(
         text(
             "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, media_type, "
             "body, body_sha256, created_by) VALUES ('video', :v, 'visual-requirements.json', "
-            "1, 'visual_requirements', 'application/json', :b, encode(sha256(convert_to(:b, 'UTF8')), 'hex'), 'system:studio')"
+            "(SELECT coalesce(max(version), 0) + 1 FROM studio_document WHERE scope_id = :v "
+            "AND path = 'visual-requirements.json'), 'visual_requirements', 'application/json', :b, encode(sha256(convert_to(:b, 'UTF8')), 'hex'), 'system:studio')"
         ),
         {"v": video_id, "b": body},
     )
@@ -508,6 +509,16 @@ def test_bindings_freeze_the_exact_version_and_its_files(conn: Connection) -> No
     (binding,) = visuals.bindings(conn, VIDEO, 1)
     assert binding.sha256 == f"{7:064d}" and binding.files[0]["bytes"] == 7
     assert visuals.verify(conn, VIDEO, 1) == []
+    # A revision that asks for something else replaces the pin; the same words keep it.
+    _, other = asset(
+        conn, "timun-lain", tags=["green dress", "red scarf"], manifest={"actions": ["run"]}, size=8
+    )
+    for features, expected in ((["green dress"], version), (["red scarf"], other)):
+        sidecar(conn, VIDEO, [timun(features)])
+        visuals.sync_requirements(conn, VIDEO, utcnow())
+        visuals.freeze(conn, VIDEO, 1, utcnow())
+        (binding,) = visuals.bindings(conn, VIDEO, 1)
+        assert binding.version_id == expected
     body = conn.execute(
         text(
             "SELECT body FROM studio_document WHERE scope_id = :v AND path = 'visual-bindings.json'"

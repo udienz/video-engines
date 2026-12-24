@@ -459,7 +459,36 @@ def sync_requirements(conn: Connection, video_id: str, now: datetime) -> dict[st
         if resolution == "demand":
             demands += 1
         resolved += 1
+    _release_replaced(conn, video_id, revision)
     return {"requirements": len(facts), "resolved": resolved, "demands": demands}
+
+
+def _release_replaced(conn: Connection, video_id: str, revision: int) -> None:
+    """Unpin a version that the session's new words no longer ask for.
+
+    A Video that passed by itself keeps its revision number when it is revised, so the pin of the
+    earlier package would outlive a correction such as "the globe, not the rock". A need that still
+    resolves to its pinned version keeps it.
+    """
+    for row in conn.execute(
+        text(
+            "DELETE FROM visual_binding b USING visual_requirement r "
+            "WHERE b.video_id = :v AND b.video_revision = :r AND r.video_id = b.video_id "
+            "AND r.video_revision = b.video_revision AND r.requirement_key = b.requirement_key "
+            "AND r.resolved_version_id <> b.version_id "
+            "RETURNING b.requirement_key, b.version_id, r.resolved_version_id"
+        ),
+        {"v": video_id, "r": revision},
+    ).all():
+        audit.record(
+            conn,
+            actor=ACTOR,
+            action="studio.visual_binding.replaced",
+            entity_type="studio_video",
+            entity_id=video_id,
+            before={"requirement_key": row.requirement_key, "version_id": str(row.version_id)},
+            after={"version_id": str(row.resolved_version_id)},
+        )
 
 
 # --- the resolver ---------------------------------------------------------------------------------
