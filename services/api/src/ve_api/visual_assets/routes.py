@@ -432,7 +432,11 @@ def _asset_detail(request: Request, asset_id: UUID) -> AssetDetail:
             status=latest.status if latest else None,
             formats=formats,
             thumbnail_artifact_id=thumbnail,
-            **_science(latest.manifest.get("science") if latest else None),
+            **_science(
+                (latest.manifest.get("science") or latest.manifest.get("generated"))
+                if latest
+                else None
+            ),
         )
         return AssetDetail(
             **summary.model_dump(),

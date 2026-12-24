@@ -29,7 +29,7 @@ on by default). It adds one missing entry per pass:
 
 A source that is down or changed is logged as `science.source_changed` or a download code, and tried
 again an hour later. The other entries do not wait, and no video waits for the library. An entry the
-owner quarantines or deprecates is not added again.
+owner quarantines or deprecates is not added again. A running preview does not hold the import back.
 
 Each 3D model also gets a turntable preview from the render worker. These previews start with LOW
 priority, so a waiting video always goes first; ageing cannot lift them to NORMAL.
@@ -78,6 +78,29 @@ words; the session draws the complete scene, adds `model_sizes`, and asks for th
 approved models answer to the same words, the one whose name the `concept` contains is chosen.
 Packaging then puts the GLB in the place of the drawn object. When it cannot, the drawing stays, so
 the narration and the labels of a scene must be true for the drawing too.
+
+## AI pictures Studio already made
+
+`generated.adopt_one` runs in the same quiet passes, after the catalogue. It imports one AI picture per
+pass from the Videos that are approved, handed off or on hold, also from every Video approved later.
+It only imports files that exist and match their digest. It never asks a model for a picture.
+
+The manifest has a `generated` object (model, prompt, date, Video, scene) and the kind is `ai_image`,
+"Ilustrasi AI" in the library. The risks we decided to guard against:
+
+| Risk | Guard |
+| --- | --- |
+| Unclear rights | `generated.RIGHTS` lists the models whose terms we have read: FLUX.1 [schnell] (Apache-2.0) and Stable Diffusion 1.5 (CreativeML OpenRAIL-M). A picture of any other model stays a draft without a licence and is not offered. Seedream comes through a reseller and its terms are not settled, so it is not listed. |
+| Taken for evidence | They are never in `library_pictures`, never answer a visual requirement, and the credit stays "gambar buatan AI". |
+| Wrong person, place or story | Only tags that name the Video's own subject become keywords. The session looks at the file before it uses it. |
+| A channel that repeats itself | A picture seen in three Videos is not offered again (`visuals.ILLUSTRATION_VIDEOS`), and the least used come first. |
+| A picture that was rejected | One its Video does not show, or whose Video is on hold, stays a draft. |
+
+A develop task in auto style receives up to eight as `library_illustrations`, with their files. The
+session names one in `visual.library_picture`, and `runner/scripts/scene_images.py` uses that file
+without an image request.
+
+To clear a model, read its terms and add it to `RIGHTS`. Pictures imported before that keep their draft.
 
 ## Adding an entry
 

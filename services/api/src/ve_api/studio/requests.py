@@ -124,7 +124,7 @@ def create_request(
         ).one()
         return _replay(existing, digest)
 
-    from ve_api.studio.visuals import library_pictures, planning_assets
+    from ve_api.studio.visuals import library_illustrations, library_pictures, planning_assets
 
     shortlist = planning_assets(conn, body.input_text, plan.style)
     projection = {
@@ -133,6 +133,9 @@ def create_request(
     offers = {
         # Pictures only where a scene may show one; drawings wherever a scene is drawn by code.
         "library_pictures": library_pictures(conn, body.input_text) if projection is None else [],
+        "library_illustrations": library_illustrations(conn, body.input_text)
+        if projection is None
+        else [],
         "science_templates": science_templates.find(body.input_text, projection),
     }
     request_id: UUID = row.request_id

@@ -87,6 +87,7 @@ export function VersionPanel({
             </a>,
           ],
           ...scienceRows(version),
+          ...generatedRows(version),
           ...sourceRows(version),
           ...(version.reason ? ([[translate("Alasan"), version.reason]] as [string, string][]) : []),
           ...(version.approved_by
@@ -311,6 +312,47 @@ function scienceRows(version: VersionDetail): [string, ReactNode][] {
     [translate("Batasan"), science.limitations && inLocale(science.limitations)],
   ];
   return rows.filter((row): row is [string, string] => Boolean(row[1]));
+}
+
+type Generated = {
+  type: string;
+  model: string;
+  prompt: string;
+  video_id: string;
+  used: boolean;
+  rights: "clear" | "unclear";
+};
+
+/** An AI picture says so, with what made it and why it may not be offered to a new video. */
+function generatedRows(version: VersionDetail): [string, ReactNode][] {
+  const made = version.manifest?.generated as Generated | undefined;
+  if (!made) return [];
+  return [
+    [translate("Jenis"), scienceLabel(made.type)],
+    [translate("Model AI"), made.model],
+    ...(made.prompt ? ([[translate("Prompt"), made.prompt]] as [string, string][]) : []),
+    [
+      translate("Dibuat untuk"),
+      <a key="video" href={`#/studio/${encodeURIComponent(made.video_id)}`}>
+        {made.video_id}
+      </a>,
+    ],
+    ...(made.rights === "unclear"
+      ? ([
+          [
+            translate("Hak pakai"),
+            translate("Ketentuan model ini belum jelas, jadi gambar ini tidak ditawarkan ke video baru."),
+          ],
+        ] as [string, string][])
+      : !made.used
+        ? ([
+            [
+              translate("Pemakaian"),
+              translate("Tidak dipakai di videonya, jadi tidak ditawarkan ke video baru."),
+            ],
+          ] as [string, string][])
+        : []),
+  ];
 }
 
 const RESULT_LABEL: Record<string, string> = {

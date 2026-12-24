@@ -17,7 +17,7 @@ from sqlalchemy import text
 from test_visual_asset_work import Lab, lab  # noqa: F401
 
 from ve_api.studio import visuals
-from ve_api.visual_assets import discovery, fetch, science
+from ve_api.visual_assets import discovery, fetch, generated, imports, science
 from ve_contracts import model, science_templates
 from ve_contracts.visual_requirements import VisualRequirementsV1
 
@@ -206,6 +206,115 @@ def test_an_offered_model_can_be_asked_for_in_the_words_of_the_offer(library: La
         found = visuals.find_reusable(conn, visuals.spec_of(asked.requirements[0]))
     assert offer["category"] == "chemistry.molecules"
     assert found is not None and found.row.format == "glb"
+
+
+def _studio_picture(library: Lab, name: str, model: str, *, scene: str = "S1") -> str:
+    """One AI picture of the Video ``bulan-sabit``, stored the way an accepted task stores it."""
+    body = _photo(108, 192)
+    stored = imports.store_bytes(library.deps, body, media_type="image/jpeg", actor=generated.SEED)
+    video = "bulan-sabit_id_short_std"
+    with library.deps.engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO studio_asset (scope_type, scope_id, asset_id, artifact_id, path, role, "
+                "scene_id, provenance) VALUES ('video', :v, :a, :x, :p, 'asset', :s, "
+                "CAST(:made AS jsonb))"
+            ),
+            {
+                "v": video, "a": name, "x": stored.artifact_id, "s": scene,
+                "p": f"videos/{video}/assets/{name}.jpg",
+                "made": json.dumps({"generator": "ai", "model": model, "prompt": "A crescent"}),
+            },
+        )  # fmt: skip
+    return stored.sha256
+
+
+def test_existing_ai_pictures_join_the_library_and_only_safe_ones_are_offered(
+    library: Lab,
+) -> None:
+    # Nothing covered this: AI pictures reach the library from finished Videos, without an owner.
+    video, clear = "bulan-sabit_id_short_std", "sd15-local"
+    documents = {
+        "scenes.json": {
+            "publish": {"tags": ["astronomi", "bulan"]},
+            "scenes": [{"id": "S1", "assets": ["AST-AI-S1", "AST-AI-S2"]}],
+        }
+    }
+    with library.deps.engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO studio_preset (preset_key, title, brand_id, format, defaults, "
+                "source_sha) VALUES ('p', 'P', 'science', 'short', '{}'::jsonb, 'x') "
+                "ON CONFLICT DO NOTHING"
+            )
+        )
+        conn.execute(
+            text("INSERT INTO studio_family (family_id, family_slug, title) VALUES ('f', 'f', 'T')")
+        )
+        conn.execute(
+            text(
+                "INSERT INTO studio_video (video_id, family_id, language, format, edition, "
+                "preset_key, mode, editorial_status) VALUES (:v, 'f', 'id', 'short', 'std', "
+                "'p', 'automatic', 'draft')"
+            ),
+            {"v": video},
+        )
+    used, unclear, unused = (
+        _studio_picture(library, name, model)
+        for name, model in (("one", clear), ("two", "a/reseller"), ("three", clear))
+    )
+    rows = "".join(
+        f"| {ref} | `x.jpg` | 1 | `{sha}` | gambar buatan AI | ilustratif | S1 |\n"
+        for ref, sha in (("AST-AI-S1", used), ("AST-AI-S2", unclear), ("AST-AI-S3", unused))
+    )
+    bodies = {"scenes.json": json.dumps(documents["scenes.json"]), "assets/ASSET-MANIFEST.md": rows}
+    with library.deps.engine.begin() as conn:
+        for path, body in bodies.items():
+            conn.execute(
+                text(
+                    "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, "
+                    "media_type, body, body_sha256, created_by) VALUES ('video', :v, :p, 1, "
+                    "'scenes', 'text/plain', :b, :h, 'test')"
+                ),
+                {
+                    "v": video,
+                    "p": f"videos/{video}/{path}",
+                    "b": body,
+                    "h": hashlib.sha256(body.encode()).hexdigest(),
+                },
+            )
+    assert generated.adopt_one(library.deps) is None  # the Video is not approved yet
+    with library.deps.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_video SET editorial_status = 'approved'"))
+    assert {generated.adopt_one(library.deps) for _ in range(4)} == {used, unclear, unused, None}
+
+    with library.deps.engine.connect() as conn:
+        status = {
+            row.sha256: row.status
+            for row in conn.execute(text("SELECT sha256, status FROM visual_asset_version"))
+        }
+        assert status == {used: "approved", unclear: "draft", unused: "draft"}
+        (offer,) = visuals.library_illustrations(conn, "Kenapa bulan sabit miring?")
+        assert (offer["sha256"], offer["shows"], offer["width"]) == (used, "A crescent", 108)
+        # The field of a Video says nothing about what its picture shows.
+        assert visuals.library_illustrations(conn, "Sejarah astronomi") == []
+        # Never a photo of the library, a requirement's asset, or a planning subject.
+        assert visuals.library_pictures(conn, "Kenapa bulan sabit miring?") == []
+        assert visuals._approved_versions(conn, generated.CATEGORY) == []
+        assert visuals.planning_assets(conn, "Bulan sabit", "cartoon-2d") == []
+    assert len(_search(library, kind="ai_image")) == 3
+    assert "ai_image" in library.client.get(f"{ROOT}/choices").json()["kinds"]
+
+    with library.deps.engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO studio_asset (scope_type, scope_id, asset_id, artifact_id, path, role) "
+                "SELECT 'video', 'later-' || n, 'x', id, 'x.jpg', 'asset' "
+                "FROM artifact, generate_series(1, 2) n WHERE sha256 = :s"
+            ),
+            {"s": used},
+        )
+        assert visuals.library_illustrations(conn, "Bulan sabit") == []  # seen often enough
 
 
 def test_the_shipped_catalogue_is_complete_and_licensed() -> None:

@@ -112,7 +112,14 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
     if skill_name and skill_digest and skill_version:
         files += _skill_files(conn, skill_name, skill_digest, int(skill_version))
     if task.kind == "develop":
-        files += _library_pictures(conn, (task.input or {}).get("library_pictures") or [])
+        offers = task.input or {}
+        files += _library_pictures(
+            conn,
+            [
+                *(offers.get("library_pictures") or []),
+                *(offers.get("library_illustrations") or []),
+            ],
+        )
     if task.video_id is None:
         return files
     scopes = conn.execute(

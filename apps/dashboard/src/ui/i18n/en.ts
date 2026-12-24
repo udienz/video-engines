@@ -2323,4 +2323,12 @@ export const en: Record<string, string> = {
   "Skema, tidak berskala": "Schematic, not to scale",
   "Berkas asli": "Original file",
   "Versi untuk render": "Version for rendering",
+  "Ilustrasi AI": "AI illustration",
+  "Model AI": "AI model",
+  "Prompt": "Prompt",
+  "Dibuat untuk": "Made for",
+  "Hak pakai": "Usage rights",
+  "Ketentuan model ini belum jelas, jadi gambar ini tidak ditawarkan ke video baru.": "The terms of this model are unclear, so this picture is not offered to new videos.",
+  "Pemakaian": "Use",
+  "Tidak dipakai di videonya, jadi tidak ditawarkan ke video baru.": "Its video does not show it, so it is not offered to new videos.",
 };
