@@ -121,6 +121,15 @@ def _is_fresh(conn: Connection, placed: Placed) -> bool:
     )
 
 
+def _document_exists(conn: Connection, path: str) -> bool:
+    return (
+        conn.execute(
+            text("SELECT 1 FROM studio_document WHERE path = :p LIMIT 1"), {"p": path}
+        ).first()
+        is not None
+    )
+
+
 def existing_slugs(conn: Connection, *, limit: int = SLUG_LIMIT) -> list[str]:
     """Every Family slug and Video id a new Video must not reuse, bounded and in a stable order."""
     rows = conn.execute(
@@ -229,8 +238,14 @@ def ingest_files(
     actor: audit.Actor,
     only_video: str | None = None,
     unrestricted: bool = False,
+    join_topic: bool = False,
 ) -> dict[str, int]:
-    """Store the changed files. Returns how many documents and assets were new."""
+    """Store the changed files. Returns how many documents and assets were new.
+
+    ``join_topic`` (a develop task without a Video) lets a new Family join a Topic Studio already
+    knows: a topic-level document that exists stays exactly as it is, because other Videos were
+    made from it, and only a path that does not exist yet is stored.
+    """
     counts = {"documents": 0, "assets": 0, "unchanged": 0}
     seen: set[str] = set()
     placements: list[tuple[StudioCompleteFile, Placed]] = []
@@ -241,7 +256,12 @@ def ingest_files(
         if entry.path.rsplit("/", 1)[-1] in IGNORED_NAMES or entry.path in IGNORED_PATHS:
             continue  # empty folder markers and the shared topics README are not Studio records
         placed = place(entry.path)
-        check_scope(conn, video_id, placed, only_video, unrestricted=unrestricted)
+        if join_topic and not unrestricted and placed.scope_type == "topic":
+            if _document_exists(conn, entry.path):
+                counts["unchanged"] += 1
+                continue
+        else:
+            check_scope(conn, video_id, placed, only_video, unrestricted=unrestricted)
         placements.append((entry, placed))
     if video_id is None and not unrestricted:
         scopes = {(p.scope_type, p.scope_id) for _, p in placements}

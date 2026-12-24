@@ -530,6 +530,44 @@ def test_a_develop_that_reuses_an_existing_slug_is_retried_once_then_held(flow: 
     assert reasons == "studio.duplicate_slug,studio.duplicate_slug"
 
 
+def test_a_second_video_on_a_known_topic_joins_it_and_changes_nothing_else(flow: Flow) -> None:
+    """Issue 638: another angle on a known subject writes the Topic document again."""
+    finish_develop(flow)
+    records = (
+        "SELECT string_agg(concat_ws('|', path, version, body_sha256), ',' ORDER BY path, version) "
+        "FROM studio_document WHERE scope_id NOT LIKE 'nyala-lilin%'"
+    )
+    first_video = f"SELECT to_jsonb(v)::text FROM studio_video v WHERE video_id = '{VIDEO}'"
+    before = flow.one(records), flow.one(first_video)
+    topic, research = "topics/TOP-API-001-api-lilin.md", "research/briefs/nyala-lilin.md"
+    slug, family_id = "nyala-lilin", FAMILY_ID[:-1] + "1"
+    files = [
+        _doc(
+            f["path"] if f["path"] == topic else f["path"].replace(SLUG, slug),
+            f["body"]
+            .replace(SLUG, slug)
+            .replace(FAMILY_ID, family_id)
+            .replace("DEL-API-001", "DEL-API-002")
+            + ("Another angle.\n" if f["path"] == topic else ""),
+        )
+        for f in develop_files()
+    ]
+    flow.request(key="k2")
+    done = flow.complete(flow.claim("develop"), [*files, _doc(research, "# Sources\n")])
+    assert done.status_code == 200, done.text
+    video = VIDEO.replace(SLUG, slug)
+    assert done.json()["unchanged"] == 1
+    assert flow.one("SELECT count(*) FROM studio_family WHERE topic_id = 'TOP-API-001'") == 2
+    assert flow.one("SELECT count(*) FROM studio_topic") == 1
+    # The first Video, its Family and the Topic document are byte for byte what they were.
+    assert (flow.one(records), flow.one(first_video)) == before
+    assert flow.one(f"SELECT count(*) FROM studio_document WHERE path = '{research}'") == 1
+    # The package task of the new Video still gets the Topic document it shares.
+    claims = [flow.claim("package"), flow.claim("package")]
+    claim = next(c for c in claims if c["video_id"] == video)
+    assert topic in {f["path"] for f in claim["materialize"]}
+
+
 def test_a_video_id_already_known_to_intake_is_refused(flow: Flow) -> None:
     with flow.engine.begin() as conn:
         conn.execute(
