@@ -877,7 +877,7 @@ def test_a_bound_alias_only_accepts_an_image_and_names_the_gap(conn: Connection)
     assert blocked[0]["capability_gap"]["needed"] == ["png", "jpg", "jpeg", "webp"]
     with pytest.raises(UnprocessableError) as caught:
         visuals.attach_candidate(conn, row.demand_id, model, visuals.ACTOR, utcnow())
-    assert "format:png,jpg,webp" in str(caught.value)
+    assert "format:png,jpg,jpeg,webp" in str(caught.value)
 
 
 def test_a_requirement_a_shot_binds_stays_required_and_holds_the_package(
