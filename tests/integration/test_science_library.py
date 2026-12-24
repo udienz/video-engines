@@ -73,7 +73,12 @@ def library(lab: Lab, monkeypatch: pytest.MonkeyPatch) -> Lab:  # noqa: F811
     )  # fmt: skip
     bodies = {"https://example.org/big.jpg": big, "https://example.org/changed.jpg": changed}
     monkeypatch.setattr(science, "catalogue", lambda: entries)
-    monkeypatch.setattr(fetch, "download", lambda url, **_: bodies[url])
+
+    def download(url: str, *, user_agent: str, **_: Any) -> fetch.Document:
+        assert "+https://" in user_agent  # Wikimedia answers 429 to a client without a contact
+        return fetch.Document(bodies[url], url, "image/jpeg", None)
+
+    monkeypatch.setattr(fetch, "download_document", download)
     monkeypatch.setattr(science, "_retry", {})
     return lab
 

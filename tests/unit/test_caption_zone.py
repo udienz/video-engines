@@ -68,6 +68,18 @@ def test_names_what_the_caption_covers(
     assert caption_zone.covered(scene, *size) == names
 
 
+def test_a_subject_with_a_model_elsewhere_is_not_a_plain_shape() -> None:
+    """Io and Jupiter were globes in one scene and circles in the next, under other ids."""
+    globe = {"compose": drawing(dot(0, id="io")), "model_sizes": {"io": 1.0, "jupiter": 2.0}}
+    circle = {"id": "bulge", "kind": "circle", "radius": 0.6, "position": [0, 2, 0]}
+    label = {"id": "n", "kind": "label", "text": "Io", "font_size": 0.4, "position": [1, 2, 0]}
+    scenes = [{"id": "S1"}, {"id": "S2"}, {"id": "S3"}]
+    plain = {"compose": drawing(circle, label)}
+    other = {"compose": drawing(circle)}
+    assert caption_zone.redrawn(scenes, [globe, plain, other]) == {"S2": ["io"]}
+    assert caption_zone.redrawn(scenes, [globe, globe, None]) == {}
+
+
 def test_bands_match_the_renderers() -> None:
     """The caption box is drawn by two renderers; the numbers here must follow them."""
     remotion = (ROOT / "workers/render/remotion/src/index.tsx").read_text()

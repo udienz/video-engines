@@ -1435,7 +1435,9 @@ def freeze(conn: Connection, video_id: str, revision: int, now: datetime) -> lis
                 "continuity_key) VALUES (:video, :rev, :key, :demand, :asset, :version, :artifact, "
                 ":sha, :size, :format, CAST(:files AS jsonb), :scenes, :continuity) "
                 "ON CONFLICT (video_id, video_revision, requirement_key) DO UPDATE SET "
-                "files = EXCLUDED.files, sha256 = EXCLUDED.sha256, updated_at = now() "
+                "files = EXCLUDED.files, sha256 = EXCLUDED.sha256, "
+                # A revision may show the same subject in more scenes: they get the asset too.
+                "scene_ids = EXCLUDED.scene_ids, updated_at = now() "
                 "WHERE visual_binding.version_id = EXCLUDED.version_id"
             ),
             {

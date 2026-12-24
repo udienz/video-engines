@@ -28,7 +28,8 @@ conservative default and note it in the QA note.
    For cartoon-2d and cartoon-2.5d, draw every scene with code; no scene gets an AI picture.
    For auto, choose per scene what the viewer should see and record it in `scenes.json` as
    `"visual": {"type": "photo" | "ai_image" | "drawing", "reason": "<one short line>"}`:
-   - `drawing`: a mechanism, process, scale, number or exact label. `flat` for diagrams, `layered`
+   - `drawing`: a mechanism, process, scale, number or exact label. `flat` for diagrams
+     without a subject that has a library model, `layered`
      for depth, `perspective` for objects that turn or fit together. Scenes may differ.
    - `photo`: a real object, place, organism or event. This comes first for a real subject. Add
      `"search_terms"`: one to five English phrases of what the photo must show. A scene that
@@ -44,6 +45,12 @@ conservative default and note it in the QA note.
    `model_sizes` entry and requirement as described for full-3d. Packaging then uses the model.
    When several entries share a word, start the requirement's `concept` with the `name` of the one
    that is the subject ("Moon globe with craters", never a "Moon-like rock").
+   A subject that has an approved library asset is never drawn as a plain shape. This holds for every
+   object (a planet, a rock, a tool, a molecule, a building) and every scene that shows it, also a
+   schematic, comparison or not-to-scale scene: make that scene `perspective` and use the same model,
+   with a `model_sizes` entry and the scene in its `scene_ids`. Show what a model cannot do (stretch,
+   force, flow) with arrows and labels around it. Only what the library lacks, a cross-section and
+   a view of the inside are drawn from shapes.
    A catalog model never turns a `photo` scene into a drawing, and a generic model (some tower,
    some statue) never stands in for a specific named object or place.
    For a science subject, start from the ready scene families before drawing one by hand:

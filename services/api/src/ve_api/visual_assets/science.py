@@ -110,12 +110,13 @@ def _products(deps: imports.Deps, entry: dict[str, Any]) -> list[Product]:
     name = entry["name"]["en"]
 
     def get(url: str) -> bytes:
-        return fetch.download(
+        return fetch.download_document(
             url,
             limit=deps.settings.max_item_bytes,
             timeout=deps.settings.download_timeout_seconds,
             max_redirects=deps.settings.download_max_redirects,
-        )
+            user_agent=sources.USER_AGENT,  # Wikimedia answers 429 to a client without a contact
+        ).body
 
     match entry["kind"]:
         case "image":
