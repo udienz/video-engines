@@ -439,7 +439,8 @@ video { max-width: 100%; }
 .tab-mark { display: inline-flex; align-items: center; gap: 0.25rem; margin-left: 0.4rem; font-size: 0.75rem; color: var(--muted); }
 .tab-mark.alert { color: var(--warn); }
 @media (max-width: 768px) {
-  .tabs .tab-strip { flex-wrap: nowrap; overflow-x: auto; }
+  /* Relative, so the hidden text of a tab mark scrolls with the strip instead of widening the page. */
+  .tabs .tab-strip { position: relative; flex-wrap: nowrap; overflow-x: auto; }
   .tab-group { flex: 0 0 auto; }
 }
 .tabs [role="tab"] {
