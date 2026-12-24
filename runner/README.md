@@ -53,6 +53,10 @@ when a provider refuses before any work started. When the last route reports a u
 quota, the task is held with `opencode.budget_exhausted` instead of retried. With no route saved, the task is held with
 `opencode.route_unconfigured`; the host has no fallback engine, endpoint, model or key.
 
+Every route is declared to the CLI as text-only, so a picture the agent opens is not sent to the
+model. Text models refuse such a request, which used to end the session with
+`opencode.invalid_result` after all the writing was done.
+
 Keys are written to private files outside the worktree and only a file reference goes into the CLI
 configuration. Skill examples use `CLAUDE_SKILL_DIR` relative to each trusted skill. Offline CLI
 tests verify the launch contract, not the model's editorial quality.
