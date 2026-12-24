@@ -205,7 +205,9 @@ Trust boundary: the editorial gate outcome comes from the runner, which runs the
 
 `progress` on each row and on the Video's detail says where the Video stands: a `step` (`script`, `visual`, `package`, `render`, `qc`, `publish`), a `state` (`queued`, `working`, `waiting_owner`, `held`, `failed`, `rejected` when the owner refused the finished video), the worker's `phase` while it narrates or renders, and `elapsed_seconds` since the state began. It is null once the Video is published or closed. `ve_api.studio.progress` derives it from the open task, else the pending gate, else the production of the latest package. There is no percentage because no worker measures one for these steps. `GET /v1/owner/studio/in-progress` lists at most 20 pieces of Studio work that are not an engine job yet, including a request whose Video does not exist until its first script is written (`video_id` null); such a row carries the `task_id` to cancel it with. The answer also has `runner` (`last_seen_at`, `silent`): the runner's claim and heartbeat calls are recorded, and it is silent after 600 seconds without one.
 
-`GET /v1/owner/studio/held-tasks` leaves out held tasks that a newer task or revision replaced.
+`GET /v1/owner/studio/held-tasks` leaves out held tasks that a newer task or revision replaced. It takes `page_size` up to 200.
+
+The Studio page has four tabs, kept in the address as `?tab=`: `video` (the default, with the requests still being written), `tertahan` (held tasks that never became a Video), `produksi` and `biaya`.
 
 Every status change is reported to the inventory as producer `studio` (same authority as `video_editorial`; migration `0014`), when an inventory credential named `studio` exists. `GET /v1/owner/studio/videos/{video_id}` shows the Video, its gates, tasks, latest documents, and the production status read from the same function as `GET /v1/videos/{id}`.
 
@@ -695,7 +697,7 @@ The live title check still covers other schedules even when their records fall o
 
 ## K01: production evidence per Video
 
-The Studio list shows, under AI cost, what each Video's production took
+The Produksi tab of the Studio page shows what each Video's production took
 (`ve_api.studio.production_view`, read-only, no new table). Editorial stages come from
 `studio_task` and its attempts, media stages from the task attempts of the workflows that intake
 started for the Video's packages, money from `studio_cost` only, and recovery from

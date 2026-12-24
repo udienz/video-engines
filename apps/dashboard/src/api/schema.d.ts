@@ -11816,6 +11816,7 @@ export interface operations {
             query?: {
                 without_video?: boolean;
                 page?: number;
+                page_size?: number;
             };
             header?: {
                 origin?: string | null;
@@ -11961,6 +11962,9 @@ export interface operations {
                 model?: string | null;
                 from_date?: string | null;
                 to_date?: string | null;
+                page_size?: number;
+                sort?: "title" | "started";
+                order?: "asc" | "desc";
             };
             header?: {
                 origin?: string | null;
@@ -14855,7 +14859,7 @@ export interface operations {
                 "cf-access-jwt-assertion"?: string | null;
             };
             path: {
-                view: "studio_videos" | "inventory" | "inventory_videos" | "demands" | "jobs" | "artifacts" | "visual_assets" | "visual_queue" | "calendar_events" | "calendar_schedules" | "calendar_fired" | "calendar_manual" | "calendar_publications";
+                view: "studio_videos" | "inventory" | "inventory_videos" | "demands" | "jobs" | "artifacts" | "visual_assets" | "visual_queue" | "calendar_events" | "calendar_schedules" | "calendar_fired" | "calendar_manual" | "calendar_publications" | "studio_held" | "studio_production" | "studio_cost_days" | "studio_cost_presets";
             };
             cookie?: never;
         };

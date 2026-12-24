@@ -3,13 +3,17 @@ import { api, unwrap } from "../../api/client";
 import { dollars } from "../format";
 import { useResource } from "../hooks";
 import { translate } from "../i18n";
-import { Loaded, Table } from "../parts";
+import { DataTable } from "../DataTable";
+import { Loaded } from "../parts";
+
+/** Fixed decimals, so amounts sort by size. */
+const sortable = (usd: number) => usd.toFixed(6);
 
 /** Today's AI spend against the limits, the last days, and today's spend per preset. */
 export function StudioCosts() {
   const costs = useResource(useCallback(() => unwrap(api.GET("/v1/owner/studio/costs")), []));
   return (
-    <section aria-labelledby="studio-costs-h" className="panel">
+    <section aria-labelledby="studio-costs-h">
       <h2 id="studio-costs-h">{translate("Biaya AI")}</h2>
       <Loaded resource={costs} what={translate("biaya")}>
         {(data) => {
@@ -31,22 +35,32 @@ export function StudioCosts() {
                 {data.limits.video_usd !== null &&
                   translate(" Per Video: {amount}.", { amount: dollars(data.limits.video_usd) })}
               </p>
-              <Table
-                caption={translate("Biaya AI per hari")}
-                columns={[translate("Hari"), translate("Biaya")]}
+              <h3>{translate("Biaya AI per hari")}</h3>
+              <DataTable
+                short
+                id="studio_cost_days"
+                name={translate("Biaya AI per hari")}
+                columns={[{ key: "day", label: translate("Hari") }, { key: "usd", label: translate("Biaya") }]}
+                first={{ key: "day", order: "desc" }}
                 empty={translate("Belum ada biaya tercatat.")}
-                rows={data.days.map((d) => ({ key: d.day, cells: [d.day, dollars(d.usd)] }))}
+                rows={data.days.map((d) => ({ key: d.day, cells: [d.day, dollars(d.usd)], values: [d.day, sortable(d.usd)] }))}
               />
               {data.presets.length > 0 && (
-                <Table
-                  caption={translate("Biaya hari ini per preset")}
-                  columns={[translate("Preset"), translate("Biaya")]}
-                  empty=""
-                  rows={data.presets.map((p) => ({
-                    key: p.preset_key || "-",
-                    cells: [p.preset_key || translate("tanpa preset"), dollars(p.usd)],
-                  }))}
-                />
+                <>
+                  <h3>{translate("Biaya hari ini per preset")}</h3>
+                  <DataTable
+                    short
+                    id="studio_cost_presets"
+                    name={translate("Biaya hari ini per preset")}
+                    columns={[{ key: "preset", label: translate("Preset") }, { key: "usd", label: translate("Biaya") }]}
+                    first={{ key: "usd", order: "desc" }}
+                    empty=""
+                    rows={data.presets.map((p) => {
+                      const preset = p.preset_key || translate("tanpa preset");
+                      return { key: p.preset_key || "-", cells: [preset, dollars(p.usd)], values: [preset, sortable(p.usd)] };
+                    })}
+                  />
+                </>
               )}
             </>
           );

@@ -274,6 +274,9 @@ def list_production(
     model: Annotated[str | None, Query(max_length=200)] = None,
     from_date: date | None = None,
     to_date: date | None = None,
+    page_size: Annotated[int, Query(ge=1, le=100)] = PAGE_SIZE,
+    sort: Literal["title", "started"] = "started",
+    order: Literal["asc", "desc"] = "desc",
 ) -> production_view.ProductionList:
     """Duration, attempts, models, tokens and cost per Video, from the recorded rows."""
     if from_date and to_date and from_date > to_date:
@@ -290,6 +293,9 @@ def list_production(
             model=model,
             from_date=from_date,
             to_date=to_date,
+            page_size=page_size,
+            sort=sort,
+            order=order,
         )
 
 
@@ -380,11 +386,12 @@ def list_held_tasks(
     who: CurrentOwner,
     without_video: bool = False,
     page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=200)] = PAGE_SIZE,
 ) -> StudioHeldTaskList:
     params = {
         "without_video": without_video,
-        "limit": PAGE_SIZE,
-        "offset": (page - 1) * PAGE_SIZE,
+        "limit": page_size,
+        "offset": (page - 1) * page_size,
     }
     with request.app.state.engine.connect() as conn:
         total = conn.execute(

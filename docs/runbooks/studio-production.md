@@ -17,7 +17,7 @@ How Video Studio was put on the production control plane on the Dell (2026-12-12
 ### Checklist penerimaan setelah deploy #415
 
 - Pastikan `GET /readyz` mengembalikan HTTP 200.
-- Buka `/openapi.json` pada API yang berjalan. Pastikan ada operasi `GET /v1/owner/studio/held-tasks`. Dengan sesi owner, buka daftar Studio dan pastikan daftar task bisa dimuat.
+- Buka `/openapi.json` pada API yang berjalan. Pastikan ada operasi `GET /v1/owner/studio/held-tasks`. Dengan sesi owner, buka tab Tertahan di halaman Studio dan pastikan daftar task bisa dimuat.
 - Periksa aset JavaScript yang disajikan dashboard. Bundle harus memuat teks **Task hold tanpa Video**.
 - Jika owner mengizinkan retry terpisah, cari task `61a362b0-e07e-4c1a-8f41-2ea10f0d8e66` dan pastikan statusnya masih `hold` serta handoff dapat berjalan tanpa destinasi publikasi. Buka task pada daftar **Task hold tanpa Video** atau halaman Video terkait. Pilih **Coba lagi**, isi alasan `compose@1 deployed (#412)`, lalu konfirmasi sekali. Pastikan task masuk antrean dan pantau task yang sama.
 

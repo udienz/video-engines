@@ -519,6 +519,15 @@ def test_owner_lists_held_tasks_without_a_video(flow: Flow) -> None:
     assert task["created_at"]
     assert flow.api.get(path, params={"without_video": True}).json() == result
     assert flow.api.get(path, params={"page": 2}).json() == {"items": [], "total": 1, "page": 2}
+    # The dashboard asks for them all at once: it searches and sorts what it holds.
+    flow.request(key="also-held")
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_task SET status = 'hold'"))
+    everything = flow.api.get(path, params={"page_size": 200}).json()
+    assert len(everything["items"]) == everything["total"] == 3
+    one = flow.api.get(path, params={"page_size": 1, "page": 3}).json()
+    assert one["items"] == everything["items"][2:]
+    assert flow.api.get(path, params={"page_size": 201}).status_code == 422
 
 
 def test_retry_and_cancel_only_apply_to_the_right_tasks(flow: Flow) -> None:

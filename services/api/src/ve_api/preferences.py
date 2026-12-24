@@ -122,6 +122,10 @@ ViewId = Literal[
     "calendar_fired",
     "calendar_manual",
     "calendar_publications",
+    "studio_held",
+    "studio_production",
+    "studio_cost_days",
+    "studio_cost_presets",
 ]
 PageSize = Literal[25, 50, 100]
 PAGE_SIZES: tuple[int, ...] = (25, 50, 100)

@@ -149,7 +149,7 @@ export function AttentionPanel({
               <Icon name="pause" size={22} />
               <div>
                 <p>
-                  <a href={task.video_id ? `#/studio/${encodeURIComponent(task.video_id)}` : "#/studio"}>
+                  <a href={task.video_id ? `#/studio/${encodeURIComponent(task.video_id)}` : "#/studio?tab=tertahan"}>
                     {translate("Studio: {kind}", { kind: kindLabel(task.kind) })}
                     {task.video_id ? ` (${task.video_id})` : ""}
                   </a>
