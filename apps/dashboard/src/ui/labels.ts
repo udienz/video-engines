@@ -250,6 +250,8 @@ export function describeEvent(event: Event): { text: string; icon: string; tone:
       return { text: translate("Versi aset lolos validasi"), icon: "shield", tone: "good" };
     case "visual_asset.version.approved":
       return { text: translate("Versi aset disetujui"), icon: "check", tone: "good" };
+    case "visual_asset.changed":
+      return { text: translate("Detail aset diubah"), icon: "frame", tone: "plain" };
     case "visual_asset.version.created":
     case "visual_asset.imported":
       return { text: translate("Versi aset dibuat"), icon: "frame", tone: "plain" };

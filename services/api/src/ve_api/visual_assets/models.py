@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 ASSET_ROLES = (
     "source",
@@ -101,6 +101,46 @@ class AssetRegistration(BaseModel):
     category: Annotated[str, Field(min_length=1, max_length=64)]
     tags: list[str] = Field(default_factory=list)
     version: VersionRegistration | None = None
+
+
+class AssetChange(BaseModel):
+    """New catalogue details of an asset. A field left out stays; only the description may be null.
+
+    The slug is not here: Videos, packages and imports address the asset by it.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+        | None
+    ) = None
+    description: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)] | None
+    ) = None
+    category: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)] | None
+    ) = None
+    tags: (
+        list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]]
+        | None
+    ) = Field(default=None, max_length=50)
+
+    @model_validator(mode="after")
+    def _only_the_description_is_optional(self) -> AssetChange:
+        for field in self.model_fields_set - {"description"}:
+            if getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be empty")
+        return self
+
+    def values(self) -> dict[str, Any]:
+        """The fields the caller sent, with repeated tags dropped and an empty text as null."""
+        sent = self.model_dump(exclude_unset=True)
+        if "tags" in sent:
+            sent["tags"] = list(dict.fromkeys(sent["tags"]))
+        if "description" in sent:
+            sent["description"] = sent["description"] or None
+        return sent
 
 
 class VersionReview(BaseModel):

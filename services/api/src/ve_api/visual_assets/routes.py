@@ -25,6 +25,7 @@ from ve_api import sorting
 from ve_api.owner_auth import CurrentOwner, Owner
 from ve_api.visual_assets import discovery, registry, storage
 from ve_api.visual_assets.models import (
+    AssetChange,
     AssetDetail,
     AssetPage,
     AssetRegistration,
@@ -336,6 +337,29 @@ def register_asset(
 
 @router.get("/{asset_id}", response_model=AssetDetail)
 def asset_detail(request: Request, asset_id: UUID, _: CurrentOwner) -> AssetDetail:
+    return _asset_detail(request, asset_id)
+
+
+@router.patch("/{asset_id}", response_model=AssetDetail)
+def change_asset(
+    request: Request, asset_id: UUID, who: CurrentOwner, body: AssetChange
+) -> AssetDetail:
+    """Correct the name, description, category or tags. Versions and their approval stay."""
+    with request.app.state.engine.begin() as conn:
+        current = registry.asset(conn, asset_id, lock=True)
+        before = {field: getattr(current, field) for field in body.values()}
+        changed = {key: value for key, value in body.values().items() if before[key] != value}
+        if changed:
+            registry.change_asset(conn, asset_id, changed, datetime.now(UTC))
+            audit.record(
+                conn,
+                actor=who.actor,
+                action="visual_asset.changed",
+                entity_type="visual_asset",
+                entity_id=asset_id,
+                before={key: before[key] for key in changed},
+                after=changed,
+            )
     return _asset_detail(request, asset_id)
 
 

@@ -45,8 +45,8 @@ function Nav({ section }: { section: string }) {
 }
 
 export function VisualAssets({ route }: { route: string[] }) {
-  const status = useStatus();
   const section = route[1] ?? "";
+  const status = useStatus(section);
   const rest = route.slice(2);
 
   return (

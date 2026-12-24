@@ -3580,7 +3580,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change Asset
+         * @description Correct the name, description, category or tags. Versions and their approval stay.
+         */
+        patch: operations["change_asset_v1_owner_visual_assets__asset_id__patch"];
         trace?: never;
     };
     "/v1/owner/visual-assets/{asset_id}/versions": {
@@ -4141,6 +4145,22 @@ export interface components {
             items: components["schemas"]["Artifact"][];
             /** Next */
             next: string | null;
+        };
+        /**
+         * AssetChange
+         * @description New catalogue details of an asset. A field left out stays; only the description may be null.
+         *
+         *     The slug is not here: Videos, packages and imports address the asset by it.
+         */
+        AssetChange: {
+            /** Category */
+            category?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Tags */
+            tags?: string[] | null;
         };
         /** AssetDetail */
         AssetDetail: {
@@ -16919,6 +16939,45 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_asset_v1_owner_visual_assets__asset_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetChange"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

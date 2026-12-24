@@ -1,9 +1,12 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { api, unwrap } from "../../api/client";
-import { useHashQuery } from "../hooks";
+import { useHashQuery, useReturnFocus } from "../hooks";
 import { translate } from "../i18n";
-import { Code, Loaded, Panel } from "../parts";
+import { Code, Failure, Loaded, Panel } from "../parts";
+import { useAct } from "../useAct";
 import { when } from "../format";
 import {
   formatLabel,
@@ -92,8 +95,81 @@ function CompareFigure({ versionId }: { versionId: string }) {
   );
 }
 
+const splitTags = (value: string) => value.split(",").map((tag) => tag.trim()).filter(Boolean);
+
+/** Name, category, tags and description of one asset. Only what changed is sent. */
+function DetailsForm({ asset, saved, cancel }: { asset: AssetDetail; saved: () => void; cancel: () => void }) {
+  const act = useAct(saved);
+
+  function submit(form: HTMLFormElement) {
+    const data = new FormData(form);
+    const value = (name: string) => String(data.get(name) ?? "").trim();
+    const tags = splitTags(value("tags"));
+    const body = {
+      ...(value("name") !== asset.name && { name: value("name") }),
+      ...(value("category") !== asset.category && { category: value("category") }),
+      ...(value("description") !== (asset.description ?? "") && { description: value("description") || null }),
+      ...(tags.join() !== asset.tags.join() && { tags }),
+    };
+    void act.run(() =>
+      unwrap(
+        api.PATCH("/v1/owner/visual-assets/{asset_id}", {
+          params: { path: { asset_id: asset.id } },
+          body,
+        }),
+      ),
+    );
+  }
+
+  return (
+    <form
+      className="va-form"
+      aria-label={translate("Edit detail aset")}
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit(event.currentTarget);
+      }}
+    >
+      <label>
+        <span>{translate("Nama")}</span>
+        <Input name="name" defaultValue={asset.name} maxLength={200} required autoFocus />
+      </label>
+      <label>
+        <span>{translate("Kategori")}</span>
+        <Input name="category" defaultValue={asset.category} maxLength={64} required />
+      </label>
+      <label className="wide">
+        <span>{translate("Tag (pisahkan dengan koma)")}</span>
+        <Input name="tags" defaultValue={asset.tags.join(", ")} />
+      </label>
+      <label className="wide">
+        <span>{translate("Deskripsi")}</span>
+        <Textarea name="description" className="va-text" rows={3} maxLength={4000} defaultValue={asset.description ?? ""} />
+      </label>
+      <p className="wide muted">
+        {translate("Nama, kategori, dan tag dipakai untuk mencocokkan aset dengan kebutuhan Video berikutnya. Slug, berkas, dan status versi tidak berubah.")}
+      </p>
+      <div className="wide actions">
+        <Button type="submit" disabled={act.busy}>
+          {act.busy ? translate("Menyimpan…") : translate("Simpan perubahan")}
+        </Button>
+        <Button type="button" variant="outline" disabled={act.busy} onClick={cancel}>
+          {translate("Batalkan")}
+        </Button>
+      </div>
+      {act.error && (
+        <div className="wide">
+          <Failure error={act.error} />
+        </div>
+      )}
+    </form>
+  );
+}
+
 export function AssetPage({ assetId }: { assetId: string }) {
   const [query, setQuery] = useHashQuery();
+  const [editing, setEditing] = useState(false);
+  const editButton = useReturnFocus(editing);
   const asset = useOnce(
     useCallback(
       () =>
@@ -127,23 +203,46 @@ export function AssetPage({ assetId }: { assetId: string }) {
               }
               link={{ href: "#/visual-assets/library", label: translate("Asset Library") }}
             >
-              <Facts
-                rows={[
-                  [translate("Slug"), <Code key="slug">{detail.slug}</Code>],
-                  [translate("Kategori"), detail.category],
-                  [
-                    translate("Format"),
-                    (detail.formats ?? []).map(formatLabel).join(", ") || translate("belum ada"),
-                  ],
-                  [translate("Tag"), detail.tags.length ? detail.tags.join(", ") : "—"],
-                  [translate("Dibuat"), when(detail.created_at)],
-                  [translate("Diperbarui"), when(detail.updated_at)],
-                  [
-                    translate("Versi terbaru"),
-                    latest ? translate("Versi {version}", { version: latest.version }) : translate("belum ada"),
-                  ],
-                ]}
-              />
+              {editing ? (
+                <DetailsForm
+                  asset={detail}
+                  saved={() => {
+                    setEditing(false);
+                    changed();
+                  }}
+                  cancel={() => setEditing(false)}
+                />
+              ) : (
+                <>
+                  <Facts
+                    rows={[
+                      [translate("Slug"), <Code key="slug">{detail.slug}</Code>],
+                      [translate("Kategori"), detail.category],
+                      [
+                        translate("Format"),
+                        (detail.formats ?? []).map(formatLabel).join(", ") || translate("belum ada"),
+                      ],
+                      [translate("Tag"), detail.tags.length ? detail.tags.join(", ") : "—"],
+                      [translate("Dibuat"), when(detail.created_at)],
+                      [translate("Diperbarui"), when(detail.updated_at)],
+                      [
+                        translate("Versi terbaru"),
+                        latest ? translate("Versi {version}", { version: latest.version }) : translate("belum ada"),
+                      ],
+                    ]}
+                  />
+                  <div className="actions">
+                    <Button
+                      ref={editButton}
+                      type="button"
+                      variant="outline"
+                      onClick={() => setEditing(true)}
+                    >
+                      {translate("Edit detail aset")}
+                    </Button>
+                  </div>
+                </>
+              )}
             </Panel>
 
             <Panel

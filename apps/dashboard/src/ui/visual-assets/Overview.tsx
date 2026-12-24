@@ -11,6 +11,7 @@ import {
   jobTone,
   kindLabel,
   useOnce,
+  type AssetPage,
   type Batch,
   type Job,
   type Status,
@@ -21,18 +22,48 @@ const PAGES = [
   ["#/visual-assets/library", "Pustaka Aset", "Semua aset terdaftar beserta status versi terbarunya."],
   ["#/visual-assets/import", "Impor Aset", "Unggah berkas, tarik dari URL, atau jalankan manifest batch."],
   ["#/visual-assets/playground", "Playground", "Render pratinjau satu versi lewat worker produksi."],
+  ["#/visual-assets/demands", "Permintaan Aset", "Kebutuhan visual dari Video yang belum punya aset."],
   ["#/visual-assets/queue", "Antrean Render", "Antrean job: jeda, lanjut, ulangi, batalkan, dan log."],
   ["#/visual-assets/review", "Tinjauan Mutu", "Putuskan draf dan versi karantina dengan alasan."],
   ["#/visual-assets/schedules", "Jadwal", "Pekerjaan berkala dengan cron Asia/Jakarta."],
   ["#/visual-assets/settings", "Pengaturan", "Batas teknis, gerbang resource, dan keadaan koordinator."],
 ];
 
-function Count({ label, value, tone }: { label: string; value: number; tone: string }) {
+function Count({ label, value, tone, href }: { label: string; value: number; tone: string; href: string }) {
   return (
-    <li className={`kpi ${tone}`}>
-      <span className="kpi-label">{label}</span>
-      <strong>{value}</strong>
+    <li>
+      <a className={`kpi va-count ${tone}`} href={href}>
+        <span className="kpi-label">{label}</span>
+        <strong>{value}</strong>
+      </a>
     </li>
+  );
+}
+
+/** The assets that wait for the owner, by name; nothing when none does. */
+function Waiting({ drafts }: { drafts: Resource<AssetPage> }) {
+  if (drafts.error) return <Failure error={drafts.error} onRetry={drafts.reload} />;
+  if (!drafts.data?.items.length) return null;
+  return (
+    <Panel
+      icon="shield"
+      title={translate("Menunggu tinjauan")}
+      note={translate("Aset ini baru bisa dipakai setelah versinya Anda setujui.")}
+      link={{ href: "#/visual-assets/review", label: translate("Tinjauan Mutu") }}
+    >
+      <ul className="va-list">
+        {drafts.data.items.map((asset) => (
+          <li key={asset.id} className="va-row">
+            <strong>
+              <a href={`#/visual-assets/assets/${asset.id}`}>{asset.name}</a>
+            </strong>
+            <span className="muted">
+              {asset.category} · {when(asset.updated_at)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
 
@@ -42,6 +73,12 @@ export function Overview({ status }: { status: Resource<Status> }) {
   );
   const batches = useOnce(
     useCallback(() => unwrap(api.GET("/v1/owner/visual-assets/work/imports")), []),
+  );
+  const drafts = useOnce(
+    useCallback(
+      () => unwrap(api.GET("/v1/owner/visual-assets", { params: { query: { status: "draft", limit: 5 } } })),
+      [],
+    ),
   );
   const data = status.data;
   const [gateMessage, gateTone] = data
@@ -65,10 +102,10 @@ export function Overview({ status }: { status: Resource<Status> }) {
         {data && (
           <>
             <ul className="kpis">
-              <Count label={translate("Aset")} value={data.counts.assets} tone="blue" />
-              <Count label={translate("Menunggu tinjauan")} value={data.counts.draft} tone="amber" />
-              <Count label={translate("Disetujui")} value={data.counts.approved} tone="green" />
-              <Count label={translate("Karantina")} value={data.counts.quarantined} tone="teal" />
+              <Count label={translate("Aset")} value={data.counts.assets} tone="blue" href="#/visual-assets/library" />
+              <Count label={translate("Menunggu tinjauan")} value={data.counts.draft} tone="amber" href="#/visual-assets/review" />
+              <Count label={translate("Disetujui")} value={data.counts.approved} tone="green" href="#/visual-assets/library?status=approved" />
+              <Count label={translate("Karantina")} value={data.counts.quarantined} tone="teal" href="#/visual-assets/review?state=quarantined" />
             </ul>
             <div className="va-row">
               <VaBadge label={gateMessage} tone={gateTone} />
@@ -96,12 +133,15 @@ export function Overview({ status }: { status: Resource<Status> }) {
                   status.reload();
                   jobs.reload();
                   batches.reload();
+                  drafts.reload();
                 }}
               />
             </div>
           </>
         )}
       </Panel>
+
+      <Waiting drafts={drafts} />
 
       <Panel
         icon="list"
@@ -172,12 +212,6 @@ export function Overview({ status }: { status: Resource<Status> }) {
           )}
         </Panel>
       </div>
-
-      <Panel icon="info" title="Asset Demands" note={translate("Halaman ini belum tersedia.")}>
-        <p className="muted m-0">
-          {translate("Permintaan aset dari alur editorial belum punya halaman sendiri. Pekerjaan itu masuk ke wave berikutnya; daftar aset yang ada tetap bisa diperiksa di Asset Library.")}
-        </p>
-      </Panel>
 
     </div>
   );

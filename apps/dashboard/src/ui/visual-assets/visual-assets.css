@@ -207,6 +207,23 @@
   font-weight: 700;
 }
 
+/* --- counts ---------------------------------------------------------------------------------- */
+
+.va-count {
+  height: 100%;
+  justify-content: space-between;
+}
+
+/* Two columns on a phone leave no room for a word and a number side by side. */
+@media (max-width: 900px) {
+  .va-count {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0.2rem;
+  }
+}
+
 /* --- forms ---------------------------------------------------------------------------------- */
 
 .va-form {
@@ -234,6 +251,12 @@
   min-height: 9rem;
   font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
   font-size: 0.85rem;
+}
+
+.va-form textarea.va-text {
+  min-height: 5rem;
+  font: inherit;
+  font-weight: 400;
 }
 
 .va-upload {
