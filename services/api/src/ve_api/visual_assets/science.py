@@ -115,6 +115,7 @@ def _products(deps: imports.Deps, entry: dict[str, Any]) -> list[Product]:
             limit=deps.settings.max_item_bytes,
             timeout=deps.settings.download_timeout_seconds,
             max_redirects=deps.settings.download_max_redirects,
+            user_agent=sources.USER_AGENT,  # Wikimedia answers 429 to a client without a contact
         )
 
     match entry["kind"]:
