@@ -17,15 +17,15 @@ otherwise read only the convention sections relevant to qa.
 
 ```bash
 python3 "${CLAUDE_SKILL_DIR}/scripts/qa.py" '<video.mp4>' \
-  --handoff '<PH-ID>' --editorial-root '<path to repos/video-editorial>' \
+  --handoff '<PH-ID>' --workspace '<workspace>' \
   --contact-sheet '<sheet.png>' --json '<report.json>'
 ```
 
 Needs `ffmpeg` and `ffprobe`; the script uses only the Python standard library
 and takes about one second for a 10-second clip.
 
-- `--handoff` reads the expected size, fps, and duration range through
-  video-editorial's own loader (`scripts/build_bundle.py`, used in place).
+- `--handoff` reads the expected size, fps, and duration range from the workspace
+  (the folder with `videos/` and `scripts/`) through `scripts/build_bundle.py`.
   Without a handoff, pass `--size 1080x1920 --fps 30 --duration-range 90-120`
   yourself; anything not given is not checked.
 - `--no-audio-expected` for a silent video. `--duration-target`, `--lufs-target`,

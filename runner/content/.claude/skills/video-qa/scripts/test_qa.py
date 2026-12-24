@@ -114,7 +114,7 @@ class QaTest(unittest.TestCase):
             "def handoff(root, handoff_id):\n"
             "    return ({'width': 320, 'height': 568, 'fps': 30},\n"
             "            {'duration_range_seconds': '5-7', 'duration_target_seconds': '6', 'frame_rate': '25'})\n")
-        code, status = self.check(self.good, "--handoff", "PH-TEST-001", "--editorial-root", str(root),
+        code, status = self.check(self.good, "--handoff", "PH-TEST-001", "--workspace", str(root),
                                   "--lufs-tolerance", "40")
         self.assertEqual(code, 0, status)
         self.assertEqual((status["size"], status["frame-rate"], status["duration"]), ("PASS", "PASS", "PASS"))

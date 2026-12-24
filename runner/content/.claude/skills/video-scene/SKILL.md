@@ -23,7 +23,7 @@ render inputs.
 ## Tasks
 
 1. Write `videos/<video_id>/scenes.json` following
-   `repos/video-editorial/docs/workflows/berkas-adegan.md`: the required fields
+   `${CLAUDE_SKILL_DIR}/references/scene-file.md`: the required fields
    do not change, 30 fps, size by video type. Extra notes go only in the
    optional `video` key, which never reaches `bundle.json`.
    Also write the `publish` block (`description`, `tags`, `license`,
@@ -37,14 +37,14 @@ render inputs.
 2. The narration of each scene must match the quote in the Deliverable Brief
    exactly.
 3. Build the render plan with
-   `python3 "${CLAUDE_SKILL_DIR}/scripts/make_plan.py" '<X.scenes.json>' --voice-dir '<audio>' --editorial-root '<repos/video-editorial>' --out '<plan>'`.
+   `python3 "${CLAUDE_SKILL_DIR}/scripts/make_plan.py" '<X.scenes.json>' --voice-dir '<audio>' --workspace '<workspace>' --out '<plan>'`.
    It checks each asset against its manifest checksum, refuses a voice made at another
    fps, writes `plan.json` (start frame, frames, images, screen text, caption words in
    frames, a hash per scene), `voice-all.wav`, and `assets/`. Scene code for a renderer
-   lives in the video-engines repository (`repos/video-engines/workers/render/local/`); it reads only `plan.json`
+   lives in the video-engines repository (`workers/render/local/`); it reads only `plan.json`
    and paints the result of `shared/frame-state.js`.
 4. Split a long video by chapter so it can be rendered and resumed per chapter.
-5. Plan the shots before building scene code: `python3 repos/video-editorial/scripts/plan_visuals.py '<X.scenes.json>' --profile science|storytelling|documentary [--voice-dir '<audio>'] --write`
+5. Plan the shots before building scene code: `python3 scripts/plan_visuals.py '<X.scenes.json>' --profile science|storytelling|documentary [--voice-dir '<audio>'] --write`
    writes `video.visual_plan` (shot kinds, durations, transitions). Run it again with `--voice-dir` once the
    voice exists so boundaries lock to words. Search terms must describe visible subjects, not narration fragments.
    Use `scripts/discover_footage.py` only for Openverse, Wikimedia Commons, NASA, and curated local folders.
@@ -75,7 +75,7 @@ render inputs.
    `scripts/visual_plan.py '<X.scenes.json>'` lists rule violations and metrics.
    The planner and footage tools are optional. The planner output is a draft: give each `UNASSIGNED` claim a source or drop the shot's claim, produce the animation
    shots from `animation_requests`, and fix anything the rules report. The `visual_plan` gate holds the
-   handoff until every shot asset is resolved. Design: `repos/video-editorial/docs/architecture/visual-density-rhythm-planner.md`.
+   handoff until every shot asset is resolved.
 
 ## Scene code rules
 

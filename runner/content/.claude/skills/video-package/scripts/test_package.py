@@ -37,14 +37,14 @@ class PackageTest(unittest.TestCase):
         (self.tmp / "qa").mkdir()
         (self.tmp / "qa/report.json").write_text(json.dumps({"checks": [{"check": "size", "status": "FAIL", "detail": "x"}]}))
         with contextlib.redirect_stderr(io.StringIO()) as err:
-            code = pk.main([str(self.master), "--handoff", "PH-X", "--editorial-root", str(self.tmp)])
+            code = pk.main([str(self.master), "--handoff", "PH-X", "--workspace", str(self.tmp)])
         self.assertEqual(code, 3)
         self.assertIn("size: x", err.getvalue())
         self.assertFalse((self.tmp / "package").exists())
 
     def test_a_missing_qa_report_stops_packaging(self):
         with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(pk.main([str(self.master), "--handoff", "PH-X", "--editorial-root", str(self.tmp)]), 3)
+            self.assertEqual(pk.main([str(self.master), "--handoff", "PH-X", "--workspace", str(self.tmp)]), 3)
 
     def test_master_send_delegates_to_canonical_sender_and_uses_intake_ledger(self):
         (self.tmp / "qa").mkdir()
@@ -75,7 +75,7 @@ class PackageTest(unittest.TestCase):
 
         with mock.patch.object(pk, "load", side_effect=[evaluator, builder, sender]):
             code = pk.main([
-                str(self.master), "--handoff", "PH-X", "--editorial-root", str(self.tmp),
+                str(self.master), "--handoff", "PH-X", "--workspace", str(self.tmp),
                 "--url", "https://engine.example/api", "--token-file", str(token),
             ])
 
@@ -83,7 +83,7 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(json.loads((self.tmp / "package/intake-response.json").read_text()), {"http_status": 201})
         with mock.patch.object(pk, "load", side_effect=[evaluator, builder, sender]):
             self.assertEqual(pk.main([
-                str(self.master), "--handoff", "PH-X", "--editorial-root", str(self.tmp),
+                str(self.master), "--handoff", "PH-X", "--workspace", str(self.tmp),
                 "--url", "https://engine.example/api", "--token-file", str(token),
             ]), 3)
         sender.main.assert_called_once()
@@ -126,7 +126,7 @@ class PackageTest(unittest.TestCase):
 
         with mock.patch.object(pk, "load", side_effect=[evaluator, builder, sender]):
             code = pk.main([
-                str(self.master), "--handoff", "PH-X", "--editorial-root", str(self.tmp),
+                str(self.master), "--handoff", "PH-X", "--workspace", str(self.tmp),
                 "--url", "https://engine.example/api", "--token-file", str(token),
             ])
 

@@ -18,7 +18,7 @@ otherwise read only the convention sections relevant to audio.
 ## Commands
 
 - `setup`: run `bash "${CLAUDE_SKILL_DIR}/setup.sh"`. It creates `work/venv`
-  (`VE_EDITORIAL_WORK`, default `<repository>/work`, gitignored), installs the
+  (`VE_EDITORIAL_WORK`, default `work/` beside `.claude`, gitignored), installs the
   pinned packages from `requirements.txt`, downloads the faster-whisper `small`
   model and the Piper draft voice into `work/models/`, and checks that they load.
   It also builds the F5 virtualenv (`requirements-f5.txt`, CPU torch) for local

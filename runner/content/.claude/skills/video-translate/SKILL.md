@@ -15,8 +15,11 @@ argument-hint: "<source video_id> <target language, BCP 47>"
 Read `${CLAUDE_SKILL_DIR}/../video/references/konvensi.md` first; it applies here.
 Resolve `${CLAUDE_SKILL_DIR}` as an absolute path and reject any path that is not absolute.
 
+**Outside a Studio task** (no `.studio/task.json`), do not write files: the user presses "Tambah
+bahasa" on the Video in the dashboard (`#/studio`).
+
 A language variant is a new Video of the same Family (`video_id =
-<family_slug>_<lang>_<format>_<edition>`, see `docs/video-layout.md`). The source
+<family_slug>_<lang>_<format>_<edition>`). The source
 Video is never changed, so its final state and its published video stay as they are.
 
 ## Steps
@@ -42,25 +45,20 @@ Video is never changed, so its final state and its published video stay as they 
    `assets/ASSET-MANIFEST.md` with sizes and SHA-256. It stops if a source text is
    missing or a source file no longer matches its manifest. Point `asset_manifest` in
    `scenes.json` at that manifest.
-5. Run `python3 scripts/video_manifest.py validate` and
-   `python3 -m unittest discover -s tests`.
+5. Run `python3 scripts/video_manifest.py validate`.
 6. Check the translation once yourself against the source (meaning, claims, numbers),
-   write the QA note and `storyboard.md` (`video-write` steps 4 and 7), and run
-   `scripts/evaluate_gates.py`.
-7. Voice, render, and QA run through the usual stages (`video-audio`, `video-render`,
-   `video-qa`) with the target language; they are not part of this skill.
+   and write the QA note and `storyboard.md` (`video-write` steps 4 and 7).
+7. Voice and render are done by Video Engines.
 
 ## Build status
 
-Steps 1 to 6 are built (`scripts/localize_assets.py` and its tests); the first use is
-`langit-kenapa-langit-biru_en_short_std`. Not built: a text-to-speech voice and word alignment
-for languages other than Indonesian, and a machine check that a translation keeps every claim
-(the author does it by reading). A variant is not sent to intake until it has a master
-render, and it is never published without the owner's permission.
+Steps 1 to 6 are built (`scripts/localize_assets.py`). Not built: a machine check that a
+translation keeps every claim (the author does it by reading). A variant is never published
+without the owner's permission.
 
 ## Studio mode
 
-Active when `.studio/task.json` exists. Skip branches, commits, pull requests, and sending: a runner
+Active when `.studio/task.json` exists. No branches, commits, pull requests, or sending: a runner
 collects the files. The task prompt is `prompts/studio-translate.md`.
 
 1. Read `.studio/task.json`: `video_id` is the source Video and `input.language` the target. The
@@ -74,6 +72,6 @@ collects the files. The task prompt is `prompts/studio-translate.md`.
 4. Copy language-free assets byte for byte. Studio stores files by hash, so an unchanged copy makes
    no new picture. Make a new file only for an asset with text in it (`localize_assets.py`), and
    never ask for a new picture of a scene (`scene_visual` is not part of a translation).
-5. Skip step 5 and the gates script of step 6: the script gate of Studio comes next.
+5. Skip step 5: the script gate of Studio comes next.
 6. Write `.studio/result.json`: `{"outcome": "done", "reason": "..."}`, or `needs_human` when a claim
    cannot be translated without changing its meaning.

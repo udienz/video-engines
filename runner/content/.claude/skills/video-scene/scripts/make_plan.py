@@ -1,6 +1,6 @@
 """Build the render plan for a video from a scenes file and its voice.
 
-Usage: make_plan.py SCENES.json --voice-dir DIR --editorial-root DIR --out DIR
+Usage: make_plan.py SCENES.json --voice-dir DIR --workspace DIR --out DIR
 
 Reads the output of `video-audio` (voice.json, words.json, one wav per scene),
 resolves each scene's assets through the asset manifest named in the scenes
@@ -151,11 +151,11 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("scenes", type=Path)
     parser.add_argument("--voice-dir", type=Path, required=True)
-    parser.add_argument("--editorial-root", type=Path, required=True)
+    parser.add_argument("--workspace", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        plan = build(args.scenes, args.voice_dir, args.editorial_root, args.out)
+        plan = build(args.scenes, args.voice_dir, args.workspace, args.out)
     except (PlanError, OSError, KeyError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

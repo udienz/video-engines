@@ -1,7 +1,7 @@
 # Shared conventions for the /video skill
 
 Applies to the router and every sub-skill. If it differs from the older design
-document (`docs/video-skill-design.md`), this file and DEC-2026-12-10-002 win.
+document, this file wins.
 
 The file name `konvensi.md` is kept because other files link to it.
 
@@ -24,7 +24,7 @@ The file name `konvensi.md` is kept because other files link to it.
 
 Skill and agent files are written in English (rule recorded 2026-12-04). The
 language of the video itself follows the handoff `language` field (default
-`id-ID`), and the field names and fixed labels in video-editorial files stay as
+`id-ID`), and the field names and fixed labels in Video files stay as
 they are (for example the review-note labels `Tanggal` and `terpisah`).
 
 ## Video types
@@ -40,41 +40,21 @@ metadata field names of the handoff and package are not changed.
 
 ## Work locations
 
-- Editorial artifacts (Topic, research, Concept, Treatment, Deliverable,
-  Handoff, review notes) are written to `repos/video-editorial` in its current
-  folder structure. That structure is not changed. Existing scripts
-  (`evaluate_gates.py`, `build_bundle.py`, `send_handoff.py`,
-  `submit_handoff.py`) are used in place, not copied.
-- This repository stands alone (decided 2026-12-08): no script looks for a workspace folder, a root
-  virtualenv, or a sibling checkout. Large media (MP4, WAV, frames, models, virtualenvs) goes in
-  `VE_EDITORIAL_WORK`, default `<repository>/work` (gitignored). The renderer scripts of
-  Video Engines are found only through `VE_ENGINES_DIR`, set explicitly.
+- Video files (`videos/`, `families/`, `topics/`) exist only in a Studio workspace; Video
+  Studio keeps the record. The scripts are in `scripts/` of the workspace (`runner/scripts`
+  in a `video-engines` checkout).
+- Large media (MP4, WAV, frames, models, virtualenvs) goes in `VE_EDITORIAL_WORK`, default
+  `work/` beside the `.claude` folder (gitignored).
 - Production audio is made once, by Video Engines (`media.tts`, Libra, the only engine it
-  offers), and arrives as the
-  `audio.narration` artifact.
+  offers), and arrives as the `audio.narration` artifact.
 
 ## Output layout
 
-Follows Video Engines (`docs/inputs-and-outputs.md`: durable artifacts live in
-Artifact Storage, the local SSD is only scratch, a local path is never an
-artifact identity, no media bytes in Git) and video-editorial (media is not
-stored in that repo; assets are named by `AST-...` IDs). Neither defines a
-folder layout for this skill, so we decided one (2026-12-04):
-
-- **Durable home:** Artifact Storage, registered by `submit_handoff.py`. The
-  master asset ID is `AST-<DELIVERABLE-ID>-MASTER` (for example
-  `AST-DEL-FRACTAL-001-001-MASTER`), role `master`, following the existing
-  `AST-DEMO-MASTER` pattern. Cite assets by this ID, never by a path.
-- **Local scratch (gitignored):**
-  `<work>/<DELIVERABLE-ID>/r<revision>/` holds `audio/` (voice,
-  `voice.json`, `words.json`, `captions.srt`), `plan/` (`plan.json`, joined voice,
-  assets), and one folder per engine, `<engine>/`, with `shots/` (one MP4 per scene,
-  named by scene hash), `master.mp4`, `qa/` (`report.json`, `contact-sheet.png`), and
-  `package/` (the handoff JSON and the intake answer). A new revision gets a new folder;
-  an old one is never overwritten.
-- **Editorial text** (scenes file, review notes, handoff) stays in
-  `repos/video-editorial` in its existing folders.
-- Models stay in `<work>/models/`.
+Durable artifacts live in Artifact Storage (`docs/inputs-and-outputs.md`); a local path is never
+an artifact identity, and no media bytes go in Git. The master asset ID is
+`AST-<DELIVERABLE-ID>-MASTER`, role `master`. Local scratch for a render:
+`<work>/<DELIVERABLE-ID>/r<revision>/` holds `audio/`, `plan/`, and one folder per engine with
+`shots/`, `master.mp4`, `qa/`, and `package/`. A new revision gets a new folder.
 
 ## Gates
 
@@ -95,8 +75,8 @@ voice no ruling or fatwa as the narrator, and mention differing views.
 - Intermediate output is kept per shot or per chapter so a render can resume.
   Only changed shots are re-rendered.
 - Renderer: HyperFrames (default) or Remotion, chosen with `--engine`. Both paint the
-  same scene from one plan (`workers/render/local/shared/frame-state.js` in `repos/video-engines`) and gave almost the same
-  picture on the same scene (see section 10 of the design document). Remotion is for
+  same scene from one plan (`workers/render/local/shared/frame-state.js`) and gave almost the same
+  picture on the same scene. Remotion is for
   3D shots (react-three-fiber templates, `orbit_object@1`, `exploded_assembly@1`, and `phyllotaxis@1`); HyperFrames
   refuses plans that have them.
 - Output is H.264 and AAC. After a render, read size, fps, and duration with
@@ -148,7 +128,7 @@ voice no ruling or fatwa as the narrator, and mention differing views.
 
 ## Photos and the render bundle
 
-Checked against `repos/video-engines` at `de1056c` (2026-12-12), issue
+Checked at commit `de1056c` (2026-12-12), issue
 `udienz/video-engines#247`; the detail is in its `docs/runbooks/footage-worker.md`.
 
 - A photo stored in Git reaches the render node inside the bundle, and nowhere else.
@@ -171,14 +151,13 @@ Checked against `repos/video-engines` at `de1056c` (2026-12-12), issue
 - Not proven yet: a bundle with a real `.jpg` photo rendered by the worker on the
   target host. Until that run exists, do not write that photos render in production;
   write what was checked.
-- Provider keys stay in Video Engines. Editorial scripts must not read
+- Provider keys stay in Video Engines. Workspace scripts must not read
   `PEXELS_API_KEY` or `PIXABAY_API_KEY` (`tests/test_footage_engine.py` fails if
   they do); Pexels and Pixabay candidates come through the engine only.
 
 ## Limits
 
-- The skill does not commit or push on its own, and never publishes. Changes
-  in `repos/video-editorial` go through a branch and PR per the root rules.
+- The skill does not commit or push, and never publishes.
 - Sending to intake needs `VE_INTAKE_URL` and a token; never guess or print
   them. If they are missing, report it as a technical gate.
 - Do not say a render, QA, or delivery succeeded without command output you

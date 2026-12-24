@@ -1,5 +1,5 @@
 """Run from this folder: python3 -m unittest test_audit_handoff
-Covers the pure checks; the full run needs a video-editorial checkout."""
+Covers the pure checks; the full run needs a Video workspace."""
 import unittest
 from pathlib import Path
 
