@@ -133,11 +133,13 @@ describe("Visual Asset Studio", () => {
     };
     const { rerender } = render(<VisualAssets route={["visual-assets", "import"]} />);
     await screen.findByRole("option", { name: "CC0-1.0" });
-    const options = [...(screen.getByLabelText("Lisensi") as HTMLSelectElement).options];
-    expect(options.map((option) => option.textContent)).toEqual([
+    const license = screen.getByLabelText("Lisensi") as HTMLSelectElement;
+    // Nothing is claimed about the licence until the owner states it.
+    expect(license.value).toBe("");
+    expect([...license.options].map((option) => option.textContent)).toEqual([
+      "Belum diketahui",
       "CC0-1.0",
       "CC-BY-NC-4.0 (tidak bisa dipakai produksi)",
-      "Belum diketahui",
     ]);
 
     rerender(<VisualAssets route={["visual-assets", "queue"]} />);

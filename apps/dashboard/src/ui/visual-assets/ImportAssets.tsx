@@ -233,7 +233,7 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
   const [name, setName] = useState("");
   const [category, setCategory] = useState("prop");
   const [creator, setCreator] = useState("");
-  const [license, setLicense] = useState("CC0-1.0");
+  const [license, setLicense] = useState("");
   const [attribution, setAttribution] = useState("");
   const [tags, setTags] = useState("");
   const [progress, setProgress] = useState<string>();
@@ -374,6 +374,7 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
         <label>
           <span>{translate("Lisensi")}</span>
           <NativeSelect id={ids.license} value={license} onChange={(event) => setLicense(event.target.value)}>
+            <option value="">{translate("Belum diketahui")}</option>
             {licenses.map((option) => (
               <option key={option.id} value={option.id}>
                 {option.reusable
@@ -381,7 +382,6 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
                   : translate("{license} (tidak bisa dipakai produksi)", { license: option.id })}
               </option>
             ))}
-            <option value="">{translate("Belum diketahui")}</option>
           </NativeSelect>
         </label>
         <label className="wide">
