@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # The render worker: Piper narration, Remotion with its headless browser, optionally HyperFrames with
-# its own browser (build argument WITH_HYPERFRAMES=1), the worker SDK, and the render adapter. Build context is the repository root. Everything a render needs is fetched at
+# its own browser (left out with the build argument WITH_HYPERFRAMES=0), the worker SDK, and the render adapter. Build context is the repository root. Everything a render needs is fetched at
 # build time, because the worker runs on a network without a route outside.
 # Python packages come from uv.lock, Node packages from the Remotion project's package-lock.json,
 # and the voice from a pinned revision with checksums.
@@ -74,9 +74,10 @@ COPY workers/render/remotion/src ./src
 # Shared React caption component used by the standard renderer.
 COPY workers/render/local/remotion/src/Caption.tsx /opt/local/remotion/src/Caption.tsx
 COPY workers/render/local/shared/frame-state.js /opt/shared/frame-state.js
-# HyperFrames is a second renderer (docs/architecture/render-bundle.md). Off by default: its browser
-# adds about 150 MB. The browser is fetched now, at build time, to a fixed path, and telemetry is off.
-ARG WITH_HYPERFRAMES=0
+# HyperFrames is a second renderer (docs/architecture/render-bundle.md). In by default, because the
+# production node enables it and an image without it cannot render there; Compose turns it off for
+# development (its browser adds about 150 MB). The browser is fetched now, at build time, to a fixed path, and telemetry is off.
+ARG WITH_HYPERFRAMES=1
 WORKDIR /opt/hyperframes
 COPY workers/render/hyperframes/package.json workers/render/hyperframes/package-lock.json ./
 COPY workers/render/hyperframes/template.html workers/render/hyperframes/scene-state.js ./
