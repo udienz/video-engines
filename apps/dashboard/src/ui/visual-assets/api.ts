@@ -4,6 +4,7 @@ import { useResource, type Resource } from "../hooks";
 import { translate } from "../i18n";
 
 export type Asset = Schemas["AssetSummary"];
+export type AssetPage = Schemas["AssetPage"];
 export type AssetDetail = Schemas["AssetDetail"];
 export type Version = Schemas["VisualVersion"];
 export type VersionDetail = Schemas["VisualVersionDetail"];
@@ -48,9 +49,13 @@ export function useOnce<T>(load: () => Promise<T>): Resource<T> {
 /** The bytes of one object: the API route, under the prefix the ingress keeps for it. */
 const OBJECTS = `/api${ROOT}/objects`;
 
-/** The queue, the resource gate, and the limits one request reads. */
-export function useStatus(): Resource<Status> {
-  return useOnce(useCallback(() => unwrap(api.GET(`${WORK}/status`)), []));
+/**
+ * The queue, the resource gate, and the limits one request reads. It is read again when the owner
+ * opens another section, so a count never shows a decision that was already taken.
+ */
+export function useStatus(section: string): Resource<Status> {
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a new section is a new read
+  return useOnce(useCallback(() => unwrap(api.GET(`${WORK}/status`)), [section]));
 }
 
 /** What each work kind does, in the words the queue shows. */

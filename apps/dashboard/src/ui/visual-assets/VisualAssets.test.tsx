@@ -92,6 +92,24 @@ describe("Visual Asset Studio", () => {
     expect(assets?.textContent).toBe("Aset7");
   });
 
+  it("names the asset that waits for review and forgets it after the decision", async () => {
+    const draft = { id: "a-9", slug: "telur", name: "Telur ceplok", category: "prop", tags: [], versions: 1, latest_version: 1, status: "draft", formats: ["glb"], created_at: NOW, updated_at: NOW };
+    const waiting = "GET /api/v1/owner/visual-assets?status=draft&limit=5";
+    replies[waiting] = { items: [draft], next_cursor: null };
+    const { rerender } = render(<VisualAssets route={["visual-assets"]} />);
+
+    expect((await screen.findByRole("link", { name: "Telur ceplok" })).getAttribute("href")).toBe("#/visual-assets/assets/a-9");
+    expect(screen.getByRole("link", { name: /Menunggu tinjauan ?2/ }).getAttribute("href")).toBe("#/visual-assets/review");
+
+    // The counts are read again when the owner comes back from another section.
+    rerender(<VisualAssets route={["visual-assets", "review"]} />);
+    replies[waiting] = { items: [], next_cursor: null };
+    replies["GET /api/v1/owner/visual-assets/work/status"] = { ...status, counts: { ...status.counts, draft: 0 } };
+    rerender(<VisualAssets route={["visual-assets"]} />);
+    expect(await screen.findByRole("link", { name: /Menunggu tinjauan ?0/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Telur ceplok" })).toBeNull();
+  });
+
   it("pauses a queued job through the work route the API exposes", async () => {
     render(<VisualAssets route={["visual-assets", "queue"]} />);
 

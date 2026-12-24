@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api, unwrap } from "../../api/client";
-import { useHashQuery } from "../hooks";
+import { useHashQuery, useReturnFocus } from "../hooks";
 import { translate } from "../i18n";
 import { Code, Failure, Loaded, Panel } from "../parts";
 import { useAct } from "../useAct";
@@ -168,8 +168,8 @@ function DetailsForm({ asset, saved, cancel }: { asset: AssetDetail; saved: () =
 
 export function AssetPage({ assetId }: { assetId: string }) {
   const [query, setQuery] = useHashQuery();
-  // "closed" gives the focus back to the button the form replaced.
-  const [details, setDetails] = useState<"shown" | "editing" | "closed">("shown");
+  const [editing, setEditing] = useState(false);
+  const editButton = useReturnFocus(editing);
   const asset = useOnce(
     useCallback(
       () =>
@@ -203,14 +203,14 @@ export function AssetPage({ assetId }: { assetId: string }) {
               }
               link={{ href: "#/visual-assets/library", label: translate("Asset Library") }}
             >
-              {details === "editing" ? (
+              {editing ? (
                 <DetailsForm
                   asset={detail}
                   saved={() => {
-                    setDetails("closed");
+                    setEditing(false);
                     changed();
                   }}
-                  cancel={() => setDetails("closed")}
+                  cancel={() => setEditing(false)}
                 />
               ) : (
                 <>
@@ -233,10 +233,10 @@ export function AssetPage({ assetId }: { assetId: string }) {
                   />
                   <div className="actions">
                     <Button
+                      ref={editButton}
                       type="button"
                       variant="outline"
-                      autoFocus={details === "closed"}
-                      onClick={() => setDetails("editing")}
+                      onClick={() => setEditing(true)}
                     >
                       {translate("Edit detail aset")}
                     </Button>

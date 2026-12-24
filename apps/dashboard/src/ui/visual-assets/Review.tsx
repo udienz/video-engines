@@ -1,6 +1,7 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap } from "../../api/client";
+import { useHashQuery } from "../hooks";
 import { translate } from "../i18n";
 import { Failure, Loaded, Panel } from "../parts";
 import { when } from "../format";
@@ -76,7 +77,8 @@ function LatestVersion({ versionId, changed }: { versionId: string; changed: () 
 }
 
 export function Review() {
-  const [state, setState] = useState<"draft" | "quarantined">("draft");
+  const [query, setQuery] = useHashQuery();
+  const state = query.get("state") === "quarantined" ? "quarantined" : "draft";
   const assets = useOnce(
     useCallback(
       () =>
@@ -102,7 +104,7 @@ export function Review() {
             <span className="sr-only">{translate("Status versi terbaru")}</span>
             <NativeSelect
               value={state}
-              onChange={(event) => setState(event.target.value as "draft" | "quarantined")}
+              onChange={(event) => setQuery({ state: event.target.value === "draft" ? undefined : event.target.value })}
             >
               <option value="draft">{translate("Menunggu tinjauan (draf)")}</option>
               <option value="quarantined">{translate("Karantina")}</option>
