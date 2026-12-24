@@ -143,6 +143,8 @@ def acquisition_options(request: Request, _: CurrentOwner) -> AcquireOptions:
                 "derivative_allowed": spec["derivative_allowed"],
                 "redistribution": spec["redistribution"],
                 "reusable": discovery.reuse_verdict(identifier)[0],
+                # Without a written form, only an adapter that checked the source may assign it.
+                "selectable": bool(spec["ids"]),
             }
             for identifier, spec in discovery.LICENSES.items()
         ],

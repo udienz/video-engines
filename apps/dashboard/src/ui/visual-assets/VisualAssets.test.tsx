@@ -122,6 +122,30 @@ describe("Visual Asset Studio", () => {
     );
   });
 
+  it("offers the licences the server lets an owner state, and the job kinds it runs", async () => {
+    replies["GET /api/v1/owner/visual-assets/acquisitions/options"] = {
+      limits: {}, bounds: {}, steps: [], style_parameters: {},
+      licenses: [
+        { id: "CC0-1.0", reusable: true, selectable: true },
+        { id: "CC-BY-NC-4.0", reusable: false, selectable: true },
+        { id: "LicenseRef-NASA-3D-Public-Domain", reusable: true, selectable: false },
+      ],
+    };
+    const { rerender } = render(<VisualAssets route={["visual-assets", "import"]} />);
+    await screen.findByRole("option", { name: "CC0-1.0" });
+    const license = screen.getByLabelText("Lisensi") as HTMLSelectElement;
+    // Nothing is claimed about the licence until the owner states it.
+    expect(license.value).toBe("");
+    expect([...license.options].map((option) => option.textContent)).toEqual([
+      "Belum diketahui",
+      "CC0-1.0",
+      "CC-BY-NC-4.0 (tidak bisa dipakai produksi)",
+    ]);
+
+    rerender(<VisualAssets route={["visual-assets", "queue"]} />);
+    expect(((await screen.findByRole("option", { name: "Akuisisi" })) as HTMLOptionElement).value).toBe("acquire");
+  });
+
   it("uploads bytes under the API prefix the ingress keeps for it", async () => {
     const { uploadObject } = await import("./api");
     replies["PUT /api/v1/owner/visual-assets/objects/abc?content_type=image%2Fpng"] = {
