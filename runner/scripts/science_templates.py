@@ -412,7 +412,7 @@ def volcano(s: Stage, v: Json) -> None:
             s.keys(puff, "scale", (0, 0.3), (0.55 + 0.05 * i, 1.4))
         for side in (-1, 1):
             s.flow(f"lava{'l' if side < 0 else 'r'}", "#ff6b2c", [(side * 0.25, peak), (side * (base * 0.55), ground + (peak - ground) * 0.47), (side * base, ground + 0.05)], 4, 2, 0.1, 5)
-    s.label("chamber", ("Dapur magma", "Magma chamber"), (-s.half * 0.55, -3.0 + 0.45), (-s.half * 0.25, -2.2), 0.2)
+    s.label("chamber", ("Dapur magma", "Magma chamber"), (-s.half * 0.55, -1.02), (-s.half * 0.22, -1.75), 0.2)
     s.label("conduit", ("Saluran magma", "Conduit"), (s.half * 0.62, 1.6 + 0.9), (0.15, 1.1), 0.45)
     s.label("cone", ("Lapisan lava & abu", "Lava & ash layers"), (-s.half * 0.5, 3.4 if v["activity"] == "quiet" else 1.9), (-base * 0.42, 1.0), 0.7)
 
@@ -528,7 +528,7 @@ def plates(s: Stage, v: Json) -> None:
         s.flow("melt", "#ffd34d", [(peak, -1.2), (peak - 0.05, 0.2), (peak, 2.7)], 5, 2, 0.09, 3)
         s.flow("sink", "#b9d2e2", [(-s.half, 0.65), (-0.2 * s.half, 0.62), (reach - 0.4, -2.3)], 5, 2, 0.06, 2)
         s.label("ocean", ("Lempeng samudra", "Oceanic plate"), (-s.half * 0.5, 2.4), (-s.half * 0.6, 0.7), 0.1)
-        s.label("trench", ("Palung", "Trench"), (-s.half * 0.25, 3.3), (-0.09 * s.half, 1.1), 0.35)
+        s.label("trench", ("Palung", "Trench"), (s.half * 0.1, 3.3), (-0.09 * s.half, 1.1), 0.35)
         s.label("arc", ("Busur gunung api", "Volcanic arc"), (s.half * 0.5, 3.85), (peak, 2.85), 0.6)
         s.label("melt", ("Magma naik", "Rising magma"), (-s.half * 0.35, -1.7), (peak, -0.5), 0.8)
     elif kind == "collision":
@@ -706,13 +706,21 @@ def cycle(s: Stage, v: Json) -> None:
     track = ring(c, rx, ry, 16, 90, -360 if v["subject"] != "star" else -360 * (n - 1) / n)
     if v["subject"] != "star":
         track = [*track[:15], track[0]]
+    names = [(spot[0] * (1 if s.wide else 0.92), spot[1] - sizes[i] - s.font * 0.6) for i, spot in enumerate(spots)]
     for i, spot in enumerate(track[:-1]):
-        s.stroke(f"way{i}", s.ink, spot, track[i + 1], -1, "line", 0.03, opacity=0.4)
+        after = track[i + 1]
+        # The line stops at a name instead of running through it.
+        if not any(
+            min(spot[1], after[1]) - s.font * 0.6 < y < max(spot[1], after[1]) + s.font * 0.6
+            and min(spot[0], after[0]) - wide < x < max(spot[0], after[0]) + wide
+            for (x, y), wide in zip(names, [s.font * 0.3 * len(s.text(pair)) for (pair, _) in items], strict=True)
+        ):
+            s.stroke(f"way{i}", s.ink, spot, after, -1, "line", 0.03, opacity=0.4)
     s.flow("go", "#ffd34d", track, 6, 2, 0.07, 1)
     for i, ((name, color), spot) in enumerate(zip(items, spots, strict=True)):
         node = s.ball(f"node{i}", color, spot, sizes[i], 2 + 0.6 * (i % 3))
         s.appear(node, i / n)
-        s.label(f"node{i}", name, (spot[0] * (1 if s.wide else 0.92), spot[1] - sizes[i] - s.font * 0.6), None, i / n)
+        s.label(f"node{i}", name, names[i], None, i / n)
     s.label("title", title, (0, 3.75 if s.wide else 3.9))
 
 
@@ -734,13 +742,13 @@ def water_cycle(s: Stage, v: Json) -> None:
         x = -s.half * (0.75 - 0.25 * i)
         s.flow(f"vapour{i}", "#dff3fb", [(x, -0.8), (x + 0.12, 0.6), (x + 0.3, 2.1)], 4, v["rate"], 0.06, 2)
     for i in range(4):
-        x = s.half * (0.22 + 0.17 * i)
+        x = s.half * (0.16 + 0.13 * i)
         s.flow(f"rain{i}", "#2f7fb5", [(x, 2.3), (x - 0.08, 0.7)], 2, v["rate"] + 2, 0.045, 2)
     s.flow("run", "#7cc4e8", [(s.half * 0.75, 0.8), (s.half * 0.35, 0.2), (s.half * 0.02, -0.85)], 5, v["rate"], 0.07, 2)
     s.flow("seep", "#2f7fb5", [(s.half * 0.95, -0.5), (s.half * 0.5, -1.55), (-s.half * 0.05, -1.7)], 5, 2, 0.06, 2)
     s.label("evap", ("Penguapan", "Evaporation"), (-s.half * 0.5, 1.1), None, 0.1)
     s.label("cond", ("Kondensasi", "Condensation"), (s.half * 0.3, 3.65), None, 0.4)
-    s.label("rain", ("Hujan", "Rain"), (s.half * 0.72, 1.6), None, 0.6)
+    s.label("rain", ("Hujan", "Rain"), (s.half * 0.86, 1.6), None, 0.6)
     s.label("ground", ("Air tanah", "Groundwater"), (s.half * 0.5, -2.1), None, 0.85)
 
 
@@ -751,7 +759,7 @@ def river(s: Stage, v: Json) -> None:
     z = 0
     if kind == "delta":
         s.area("sea", "#2f7fb5", [(-s.half * 1.7, -0.6), *curve(s.half * 1.6, 12, lambda u: -0.5 + 0.1 * math.sin(7 * u)), (s.half * 1.7, -5.9), (-s.half * 1.7, -5.9)], -4)
-        s.stroke("trunk", "#4aa3d6", (0.1, 5.4), (0, 1.8), z, "line", 0.42)
+        s.stroke("trunk", "#4aa3d6", (s.half * 1.3, 3.8), (0, 1.8), z, "line", 0.42)
         n = v["branches"]
         fan = s.area("fan", "#c9b27a", [(0, 1.8), *ring((0, 1.4), s.half * 0.95, 3.4, 9, 205, 130)], -2)
         s.keys(fan, "scale", (0, 0.45), (0.7, 1), (1, 1))
@@ -761,8 +769,8 @@ def river(s: Stage, v: Json) -> None:
             mid = (end[0] * 0.45, 1.8 + (end[1] - 1.8) * 0.5)
             s.stroke(f"arm{i}a", "#4aa3d6", (0, 1.85), mid, z, "line", 0.2)
             s.stroke(f"arm{i}b", "#4aa3d6", mid, end, z, "line", 0.13)
-            s.flow(f"silt{i}", "#e8d39a", [(0.05, 4.4), (0, 1.8), mid, end], 3, 2, 0.055, 2)
-        s.label("river", ("Sungai", "River"), (s.half * 0.5, 3.5), (0.25, 3.3), 0.1)
+            s.flow(f"silt{i}", "#e8d39a", [(s.half * 1.2, 3.65), (0, 1.8), mid, end], 3, 2, 0.055, 2)
+        s.label("river", ("Sungai", "River"), (-s.half * 0.45, 3.6), (s.half * 0.2, 2.2), 0.1)
         s.label("fan", ("Endapan delta", "Delta deposits"), (-s.half * 0.45, 2.3), (-s.half * 0.25, 0.4), 0.5)
         s.label("sea", ("Laut", "Sea"), (s.half * 0.7, -2.3), None, 0.8)
     elif kind == "meander":
@@ -874,9 +882,9 @@ def atmosphere(s: Stage, v: Json) -> None:
     s.move("oscillate", "cloud", property="position", axis="x", amplitude=0.25, period_s=8)
     s.move("oscillate", "cloud2", property="position", axis="x", amplitude=0.25, period_s=8)
     if n >= 3:
-        y = -2.3 + step * 2.4
+        y = -2.3 + step * 2.68
         s.stroke("meteor", "#ffe9a8", (0, 0), (0.45, 0.3), 3, "line", 0.05)
-        s.move("path", "meteor", (0.3, 0.9), points=[[s.half * 0.9, y + 0.7, s.depth(3)], [-s.half * 0.6, y - 0.3, s.depth(3)]])
+        s.move("path", "meteor", (0.3, 0.9), points=[[s.half * 0.9, y - 0.4, s.depth(3)], [-s.half * 0.6, y - 0.75, s.depth(3)]])  # under the name of the layer
 
 
 def island(s: Stage, v: Json) -> None:
@@ -894,8 +902,8 @@ def island(s: Stage, v: Json) -> None:
             at = 0.75 * i / n
             s.keys(part, "position", (0, [0, -3.6, z]), (at, [0, -3.6, z]), (at + 0.75 / n, [0, 0, z]), (1, [0, 0, z]))
     peak = -1.7 + 1.3 + v["height"]
-    s.stroke("pipe", "#ff7a3c", (0, -3.4), (0, peak - 0.1), 1, "line", 0.16)
-    s.flow("magma", "#ffd34d", [(0, -3.4), (0, peak)], 5, 3, 0.09, 2)
+    s.stroke("pipe", "#ff7a3c", (0, -1.95), (0, peak - 0.1), 1, "line", 0.16)
+    s.flow("magma", "#ffd34d", [(0, -1.95), (0, peak)], 5, 3, 0.09, 2)
     for i in range(5):
         puff = s.ball(f"steam{i}", "#dfe5e8", (0, peak), 0.24, 2 + 0.3 * i, opacity=0.8)
         s.move("path", puff, (0.55 + 0.05 * i, 1), points=[[0, peak, s.depth(2 + 0.3 * i)], [0.25 * (i - 2), peak + 0.7 + 0.12 * i, s.depth(2 + 0.3 * i)]])
@@ -997,7 +1005,7 @@ def moon_phases(s: Stage, v: Json) -> None:
     ry = 2.0 if s.wide else 1.85
     s.ball("earth", "#3f86c9", c, 0.5, 0)
     for i in range(6):
-        y = 3.4 - 1.05 * i
+        y = 3.2 - 1.15 * i
         s.stroke(f"ray{i}", "#ffd34d", (s.half * 1.0, y), (s.half * 0.82, y), 5, width=0.05)
     spots = [(c[0] + r, c[1]), (c[0], c[1] + ry), (c[0] - r, c[1]), (c[0], c[1] - ry)]
     for i, at in enumerate(spots):
@@ -1036,14 +1044,15 @@ def eclipse(s: Stage, v: Json) -> None:
     s.ball("earth", "#3f86c9", earth, large, 1)
     s.ball("moon", "#c9c6bd", moon, small, 3)
     z = s.depth(3)
-    start, end = across(moon, -1.5), across(moon, 1.5)
+    reach = 1.5 if s.wide else 1.2
+    start, end = across(moon, -reach), across(moon, reach)
     s.keys("moon", "position", (0, [*_r(start), z]), (0.45, [*_r(moon), z]), (0.62, [*_r(moon), z]), (1, [*_r(end), z]))
     if not solar:
         s.keys("moon", "color", (0, "#c9c6bd"), (0.3, "#c9c6bd"), (0.45, "#a8452f"), (0.62, "#a8452f"), (0.8, "#c9c6bd"), (1, "#c9c6bd"))
     for side in (-1, 1):
         s.stroke(f"edge{'l' if side < 0 else 'r'}", "#ffe9a8", across(sun, side * rs), across(near, side * a), -0.5, "line", 0.025, opacity=0.6)
     s.label("sun", ("Matahari", "Sun"), (sun[0], sun[1] - rs - 0.45) if s.wide else (1.75, 3.3))
-    s.label("moon", ("Bulan", "Moon"), (moon[0], moon[1] - 2.0) if s.wide else (-1.7, moon[1]))
+    s.label("moon", ("Bulan", "Moon"), (moon[0], moon[1] - 2.0) if s.wide else (-2.1, moon[1]))
     s.label("earth", ("Bumi", "Earth"), (earth[0], earth[1] - 1.1) if s.wide else (1.7, earth[1]))
     s.label("umbra", ("Umbra", "Umbra"), ((near[0] + far[0]) / 2, 2.3) if s.wide else (1.7, (near[1] + far[1]) / 2), ((near[0] + far[0]) / 2, 0.8) if s.wide else (0.05, (near[1] + far[1]) / 2), 0.9)
 
