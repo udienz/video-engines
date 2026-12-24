@@ -83,8 +83,17 @@ def _encode_cursor(created_at: datetime, asset_id: UUID) -> str:
     return base64.urlsafe_b64encode(f"{created_at.isoformat()}|{asset_id}".encode()).decode()
 
 
+def _science(manifest: dict[str, Any] | None) -> dict[str, Any]:
+    """The summary fields a scientific library entry adds; empty for every other asset."""
+    science = manifest or {}
+    return {
+        "names": science.get("name"),
+        "descriptions": science.get("description"),
+        "kind": science.get("type"),
+    }
+
+
 def _summary(row: Any) -> AssetSummary:
-    science = row.science or {}
     return AssetSummary(
         id=row.id,
         slug=row.slug,
@@ -101,8 +110,7 @@ def _summary(row: Any) -> AssetSummary:
         thumbnail_artifact_id=row.thumbnail,
         dimension=row.dimension,
         license_id=row.license_id,
-        names=science.get("name"),
-        kind=science.get("type"),
+        **_science(row.science),
     )
 
 
@@ -424,6 +432,7 @@ def _asset_detail(request: Request, asset_id: UUID) -> AssetDetail:
             status=latest.status if latest else None,
             formats=formats,
             thumbnail_artifact_id=thumbnail,
+            **_science(latest.manifest.get("science") if latest else None),
         )
         return AssetDetail(
             **summary.model_dump(),

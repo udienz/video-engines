@@ -652,6 +652,16 @@
             ],
             "title": "Description"
           },
+          "descriptions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BilingualText"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "dimension": {
             "anyOf": [
               {
@@ -1014,6 +1024,16 @@
               }
             ],
             "title": "Description"
+          },
+          "descriptions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BilingualText"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "dimension": {
             "anyOf": [

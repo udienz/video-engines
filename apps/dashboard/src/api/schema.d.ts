@@ -4193,6 +4193,7 @@ export interface components {
             created_at: string;
             /** Description */
             description?: string | null;
+            descriptions?: components["schemas"]["BilingualText"] | null;
             /** Dimension */
             dimension?: ("2d" | "3d") | null;
             /** Formats */
@@ -4327,6 +4328,7 @@ export interface components {
             created_at: string;
             /** Description */
             description?: string | null;
+            descriptions?: components["schemas"]["BilingualText"] | null;
             /** Dimension */
             dimension?: ("2d" | "3d") | null;
             /** Formats */

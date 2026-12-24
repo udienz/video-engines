@@ -232,6 +232,7 @@ class AssetSummary(BaseModel):
     names: BilingualText | None = Field(
         default=None, description="The name in both languages, for a scientific library entry"
     )
+    descriptions: BilingualText | None = None
     kind: str | None = Field(default=None, description="photo, map, diagram, globe, terrain, …")
 
 

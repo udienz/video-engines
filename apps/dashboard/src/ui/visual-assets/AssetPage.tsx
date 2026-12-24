@@ -10,6 +10,7 @@ import { useAct } from "../useAct";
 import { when } from "../format";
 import {
   formatLabel,
+  inLocale,
   useOnce,
   type AssetDetail,
 } from "./api";
@@ -193,9 +194,9 @@ export function AssetPage({ assetId }: { assetId: string }) {
           <div className="grid gap-3">
             <Panel
               icon="inbox"
-              title={detail.name}
+              title={detail.names ? inLocale(detail.names) : detail.name}
               note={
-                detail.description ??
+                (detail.descriptions ? inLocale(detail.descriptions) : detail.description) ??
                 translate("{category} · {count} versi", {
                   category: detail.category,
                   count: detail.versions,

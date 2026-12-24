@@ -130,6 +130,9 @@ def test_the_library_is_searched_in_both_languages_and_filtered(library: Lab) ->
     assert photo["names"]["id"] == "eruption dari dekat"
     assert (photo["license_id"], bool(photo["thumbnail_artifact_id"])) == ("CC0-1.0", True)
 
+    detail = library.client.get(f"{ROOT}/{photo['id']}").json()
+    assert detail["descriptions"]["id"] == "Entri uji."
+
     choices = library.client.get(f"{ROOT}/choices").json()
     assert choices["kinds"] == ["molecule", "photo"]
     assert {"geology", "chemistry", "physics"} <= set(choices["domains"])
