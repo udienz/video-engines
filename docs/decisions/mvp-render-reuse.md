@@ -1,6 +1,6 @@
 # MVP Render Reuse by Fingerprint
 
-Status: proposal, not confirmed by the owner. Date: 2026-12-09. Plan item: T11 part B (DM8) of the [video domain model plan](https://github.com/udienz/claude-project/blob/main/docs/superpowers/plans/2026-12-09-video-domain-model.md).
+Status: not doing (2026-12-24). We keep rendering again (option 3): option 2 as written conflicts with the unique constraints on `artifact` and `qc_result`, see [#265](https://github.com/udienz/video-engines/issues/265). Date: 2026-12-09. Plan item: T11 part B (DM8) of the [video domain model plan](https://github.com/udienz/claude-project/blob/main/docs/superpowers/plans/2026-12-09-video-domain-model.md).
 
 ## Context
 

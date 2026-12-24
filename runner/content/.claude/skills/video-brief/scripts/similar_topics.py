@@ -1,6 +1,6 @@
 """List existing Topics, Concepts, and Deliverables that overlap a candidate topic.
 
-Usage: similar_topics.py --editorial-root DIR 'candidate title or angle' [--json]
+Usage: similar_topics.py --workspace DIR 'candidate title or angle' [--json]
 
 Read-only. Scores each existing item by the share of the candidate's words that
 also appear in the item's title, angle, central question, and file name
@@ -61,11 +61,11 @@ def find(root: Path, candidate: str) -> list[dict]:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("candidate")
-    parser.add_argument("--editorial-root", type=Path, required=True)
+    parser.add_argument("--workspace", type=Path, required=True)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     try:
-        found = find(args.editorial_root, args.candidate)
+        found = find(args.workspace, args.candidate)
     except (ValueError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2

@@ -1,6 +1,6 @@
 """Build the intake package for a rendered master MP4, and send it when asked to.
 
-Usage: package.py MASTER.mp4 --handoff PH-ID --editorial-root DIR [--qa-report FILE]
+Usage: package.py MASTER.mp4 --handoff PH-ID --workspace DIR [--qa-report FILE]
                   [--url URL --token-file FILE [--ca-file FILE]] [--out DIR]
 
 Refuses unless evaluate_gates.py says AUTO_ACCEPT and the QA report has no FAIL.
@@ -48,14 +48,14 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("master", type=Path)
     parser.add_argument("--handoff", required=True)
-    parser.add_argument("--editorial-root", type=Path, required=True)
+    parser.add_argument("--workspace", type=Path, required=True)
     parser.add_argument("--qa-report", type=Path)
     parser.add_argument("--url")
     parser.add_argument("--token-file", type=Path)
     parser.add_argument("--ca-file")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
-    root = args.editorial_root.resolve()
+    root = args.workspace.resolve()
     if not args.master.is_file():
         print(f"error: {args.master} is not a file", file=sys.stderr)
         return 1

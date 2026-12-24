@@ -18,7 +18,7 @@ otherwise read only the convention sections relevant to render.
 
 ```bash
 VE_ENGINES_DIR='<checkout of video-engines>' python3 "${CLAUDE_SKILL_DIR}/scripts/render.py" '<X.scenes.json>' \
-  --handoff '<PH-ID>' --editorial-root '<this repository>' --narration '<audio.narration zip from Video Engines>' \
+  --handoff '<PH-ID>' --workspace '<workspace>' --narration '<audio.narration zip from Video Engines>' \
   [--engine hyperframes|remotion] [--only S1,S2]
 ```
 
@@ -42,7 +42,7 @@ Use the Python of the video-audio setup (`work/venv`). The script does the steps
 6. **QA.** Runs `video-qa/scripts/qa.py` with the handoff's expectations and writes
    `qa/report.json` and `qa/contact-sheet.png`. Exit code 1 if it has a FAIL.
 
-Output: `<work>/<engine>/master.mp4`, with `<work>` = `$VE_EDITORIAL_WORK` (else `<repository>/work`)`/<DELIVERABLE-ID>/r<revision>/`.
+Output: `<work>/<engine>/master.mp4`, with `<work>` = `$VE_EDITORIAL_WORK` (else `work/` beside `.claude`)`/<DELIVERABLE-ID>/r<revision>/`.
 Then `video-package`.
 
 ## Engines
@@ -66,7 +66,6 @@ shots are redone.
 
 ## Build status
 
-Built and run on `DEL-FRACTAL-001-002` (see the numbers in section 10 of the design
-document). Four 3D scene templates are available; `solar_system@1` was bundled and rendered for visual inspection on Dell's production worker. Landscape layouts checked by eye (the layout is
+Built and run on `DEL-FRACTAL-001-002`. Four 3D scene templates are available; `solar_system@1` was bundled and rendered for visual inspection on Dell's production worker. Landscape layouts checked by eye (the layout is
 computed for 1920x1080 but never rendered), and the effect proof. Nothing was timed on
 the 2-core machine, so its speed is unknown.

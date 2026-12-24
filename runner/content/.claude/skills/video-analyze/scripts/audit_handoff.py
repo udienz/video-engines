@@ -1,13 +1,13 @@
-"""Re-check existing handoff packages in video-editorial with the /video skill's rules.
+"""Re-check existing handoff packages in a Video workspace with the /video skill's rules.
 
-Usage: audit_handoff.py --editorial-root DIR [PH-ID ...] [--json FILE]
+Usage: audit_handoff.py --workspace DIR [PH-ID ...] [--json FILE]
 
 Works without any MP4. For each handoff it runs the editorial gates, builds the
 intake bundle in a temp folder (review note, narration quotes, asset
 checksums), estimates the narration length from the word count, and looks for
 overlap with the other handoffs. It never speaks the narration: production audio
 is made once, by the Video Engines TTS task (F5), and an audit must not make a
-second voice. Read-only for the editorial repo.
+second voice. Read-only for the workspace.
 Exit code: 0 no FAIL, 1 any FAIL, 2 bad input. Limits are our own defaults.
 """
 import argparse
@@ -139,12 +139,12 @@ NOT_CHECKED = [
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("handoffs", nargs="*")
-    parser.add_argument("--editorial-root", type=Path, required=True)
+    parser.add_argument("--workspace", type=Path, required=True)
     parser.add_argument("--json", type=Path, dest="json_out")
     args = parser.parse_args(argv)
-    root = args.editorial_root.resolve()
+    root = args.workspace.resolve()
     if not (root / "scripts/build_bundle.py").is_file():
-        print(f"error: {root} is not a video-editorial checkout", file=sys.stderr)
+        print(f"error: {root} is not a Video workspace (no scripts/build_bundle.py)", file=sys.stderr)
         return 2
     bb = load("build_bundle", root / "scripts/build_bundle.py")
     similar = load("similar_topics", SKILLS / "video-brief/scripts/similar_topics.py")

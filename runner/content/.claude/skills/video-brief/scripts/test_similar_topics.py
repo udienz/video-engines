@@ -26,7 +26,7 @@ class SimilarTest(unittest.TestCase):
 
     def run_cli(self, text):
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            code = st.main([text, "--editorial-root", str(self.root)])
+            code = st.main([text, "--workspace", str(self.root)])
         return code, out.getvalue()
 
     def test_a_reworded_copy_of_an_old_topic_is_an_overlap(self):
@@ -48,7 +48,7 @@ class SimilarTest(unittest.TestCase):
 
     def test_empty_or_stopword_input_is_an_error(self):
         with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(st.main(["yang dan", "--editorial-root", str(self.root)]), 2)
+            self.assertEqual(st.main(["yang dan", "--workspace", str(self.root)]), 2)
 
 
 if __name__ == "__main__":

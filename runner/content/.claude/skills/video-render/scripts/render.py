@@ -1,6 +1,6 @@
 """Final render of one handoff to MP4: gates, voice, plan, per-scene shots, join, QA.
 
-Usage: render.py SCENES.json --handoff PH-ID --editorial-root DIR [--engine hyperframes|remotion]
+Usage: render.py SCENES.json --handoff PH-ID --workspace DIR [--engine hyperframes|remotion]
                  [--work DIR] [--only S1,S2] (--narration NARRATION.zip | --local-draft [--redo-voice])
 
 The voice is not made here. Production audio is made once by Video Engines (media.tts, F5); pass its
@@ -101,7 +101,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("scenes", type=Path)
     parser.add_argument("--handoff", required=True)
-    parser.add_argument("--editorial-root", type=Path, required=True)
+    parser.add_argument("--workspace", type=Path, required=True)
     parser.add_argument("--engine", choices=("hyperframes", "remotion"), default="hyperframes")
     parser.add_argument("--work", type=Path)
     parser.add_argument("--only", default="", help="render only these scene ids (shots of others stay as they are)")
@@ -113,7 +113,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     if bool(args.narration) == args.local_draft:
         parser.error("give exactly one of --narration NARRATION.zip or --local-draft")
-    root = args.editorial_root.resolve()
+    root = args.workspace.resolve()
 
     problem = gate(root, args.handoff)
     if problem:
@@ -136,7 +136,7 @@ def main(argv=None) -> int:
                      "--out", audio, "--engine", args.voice_engine, "--local-draft"], "voice (local draft)")
             run([sys.executable, "-W", "ignore", SKILLS / "video-audio/scripts/audio.py", "align", args.scenes, "--voice-dir", audio], "align")
         run([sys.executable, SKILLS / "video-scene/scripts/make_plan.py", args.scenes, "--voice-dir", audio,
-             "--editorial-root", root, "--out", plan_dir], "plan")
+             "--workspace", root, "--out", plan_dir], "plan")
         plan = json.loads((plan_dir / "plan.json").read_text(encoding="utf-8"))
         shots(args.engine, plan_dir / "plan.json", out / "shots", args.only)
         if args.only:
@@ -145,7 +145,7 @@ def main(argv=None) -> int:
         join(plan, plan_dir, out / "shots", out / "master.mp4")
         (out / "qa").mkdir(exist_ok=True)
         done = subprocess.run([sys.executable, SKILLS / "video-qa/scripts/qa.py", out / "master.mp4", "--handoff", args.handoff,
-                               "--editorial-root", root, "--contact-sheet", out / "qa/contact-sheet.png",
+                               "--workspace", root, "--contact-sheet", out / "qa/contact-sheet.png",
                                "--json", out / "qa/report.json"])
     except SystemExit as stop:
         print(f"render stopped: {stop}", file=sys.stderr)

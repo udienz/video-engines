@@ -436,7 +436,7 @@ Three managed settings (group Studio) hold the limits, all empty by default: `st
 
 ## Built in S12: closing the Git write path (code only)
 
-`video-editorial` `config/studio-only.json` holds `new_videos_via_git` (now `true`). While `true` nothing changes. When it is `false`, the `/video` router sends `write`, `science`, `repurpose`, and `translate` outside a Studio task to `studio_client.py request`. `studio_client.py request` posts a Studio request with a request token. The flag, the old scheduler timer, and the sender that serves Git Videos are the owner's to turn off after 30 days without a new Video in `videos/`; none of that is done.
+Video Studio is the only way to make a Video (2026-12-24). The `/video` skills need only a video-engines checkout or the runner bundle: outside a Studio task they make a Studio request (`studio_client.py request`, a token with scope `request`), and inside one they write the Video files in the task workspace.
 
 ## After S12: speaking only the changed scenes, and background music
 

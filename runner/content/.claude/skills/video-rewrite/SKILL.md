@@ -16,20 +16,19 @@ Read `${CLAUDE_SKILL_DIR}/../video/references/konvensi.md` first; it applies
 here. Resolve `${CLAUDE_SKILL_DIR}` as an absolute path and reject any path that
 is not absolute.
 
+**Outside a Studio task** (no `.studio/task.json`), do not edit files: the user asks for changes
+on the Video in the dashboard (`#/studio`), which starts a `revise` task.
+
 ## Steps
 
-1. Read the project, the Deliverable, and the latest QA note.
+1. Read the Video, its Deliverable, the latest QA note, and the owner's notes.
 2. Decide which shots the change affects. Other shots are not touched.
-3. Produce a new revision following `docs/identifier-and-versioning.md` in
-   `repos/video-editorial`; the old revision is not overwritten.
-4. Redo the voice only for the affected shots (`video-audio`), then
-   `video-scene` and `video-qa` for those shots.
-5. One light QA of the changed shots and a new QA note (`video-write` step 7),
-   then deliver (steps 8 and 9).
+3. Raise `video_revision` and the `handoff.md` revision; keep the scene IDs.
+4. One light QA of the changed shots and a new QA note (`video-write` step 7).
 
 ## Studio mode
 
-Active when `.studio/task.json` exists. Skip branches, commits, pull requests, and sending: a runner
+No branches, commits, pull requests, or sending: a runner
 collects the files. Read the owner's notes in `videos/<video_id>/metadata/review-notes.md`, change
 only what they ask for, keep scene IDs, and never reuse the ID of a removed scene. End by writing
 `.studio/result.json`. The task prompt is `prompts/studio-revise.md`.
@@ -46,14 +45,7 @@ revision matching the `handoff.md` front matter; it starts with `- **Decision ID
 `- **Tanggal:** <YYYY-MM-DD>` and `- **QA:** PASS`, and a scene whose picture could not be replaced
 is a finding in it. Missing note or a non-PASS line holds the task.
 
-Step 5 of the steps above says "then deliver"; in a Studio task that part is not yours. Do not run
+Sending is not yours. Do not run
 `video-package` and do not create or change anything under `videos/<video_id>/package/`: Studio sends
 the `package` task after the revision is accepted, and the runner holds a `revise` attempt that
 writes there with `only a package task writes package files`.
-## Build status
-
-Built from other parts: steps 2 to 5 use `video-audio`, `video-scene`
-(`make_plan.py`), `video-render` (`render.py` re-renders only scenes whose hash changed), and
-`video-repair/scripts/shot_diff.py` to confirm only the intended scenes changed. Not built:
-working out the affected scenes automatically (do it by reading the diff of the scenes file)
-and a script that creates the new revision files under `docs/identifier-and-versioning.md`.

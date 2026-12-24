@@ -20,8 +20,7 @@ argument-hint: "[science short|science long|write|rewrite|repurpose|translate|br
 Status: partly built (2026-12-04). The router and sub-skills exist; each one
 says which parts are not built yet. `video-qa` and `video-analyze` have a
 working media check (`video-qa/scripts/qa.py`). Do not claim a stage that is
-not built has run. The full design is in `docs/video-skill-design.md` at the
-repo root (Indonesian); the work order is in section 6.
+not built has run.
 
 Bundle paths below are resolved with `${CLAUDE_SKILL_DIR}` (a Markdown
 substitution done by the host, not a shell variable). Resolve it before use,
@@ -40,21 +39,29 @@ section of `references/science-documentary.md` is optional help, not a gate.
 Preserve any format already given; otherwise default to a vertical Short and use
 landscape only when asked.
 
-## New Videos: Studio or Git
+## Where a Video lives: Video Studio
 
-Read `config/studio-only.json`. When `new_videos_via_git` is `true`, the commands below work as
-described. When it is `false` and `.studio/task.json` does not exist (so this is not a Studio
-task), `write`, `science short`, `science long`, `repurpose`, and `translate` must not write a new
-Video in Git. Stop and make a Studio request instead, then tell the user the request ID and that
-the Video appears in the dashboard (`#/studio`):
+Video Studio (in Video Engines) keeps the record of every Video. These skills need only a
+`video-engines` checkout or the runner bundle; they use no other repository.
+
+**Inside a Studio task** (`.studio/task.json` exists) the working folder is the workspace: it
+holds `scripts/`, `schemas/`, `config/`, `templates/`, and the Video files the task wrote there.
+
+**Outside a Studio task**, never write Video files or open a pull request. A new Video
+(`write`, `science short`, `science long`, `repurpose`) is a Studio request. Run it from the
+`video-engines` checkout that holds this skill:
 
 ```bash
-python3 scripts/studio_client.py request --preset <preset_key> --text "<brief>" [--mode assisted]
+ENGINE="$(realpath "${CLAUDE_SKILL_DIR}/../../../../..")"
+uv run --project "$ENGINE" python "$ENGINE/runner/scripts/studio_client.py" request \
+  --preset <preset_key> --text '<brief>' [--mode automatic|assisted|manual]
 ```
 
-It needs `VE_STUDIO_URL` and `VE_STUDIO_TOKEN_FILE` (a request token). For a translation, use the
-"Tambah bahasa" form on the Video in the dashboard. `rewrite`, `analyze`, `audio`, and `render`
-still work on a Git Video until it is adopted or final. Inside a Studio task none of this applies.
+It needs `VE_STUDIO_URL` and `VE_STUDIO_TOKEN_FILE` (a Studio token with scope `request`). If
+either is missing, say so and point the user to the dashboard (`#/studio`); never guess or print
+a token. Tell the user the request ID. To change a Video (`rewrite`) or translate it
+(`translate`, "Tambah bahasa"), the user does that on the Video in the dashboard. `analyze`,
+`audio`, and `render` work on files the user gives.
 
 ## Commands
 

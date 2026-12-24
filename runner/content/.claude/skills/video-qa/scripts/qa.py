@@ -243,9 +243,9 @@ def contact_sheet(path: Path, duration: float, target: Path) -> dict:
 
 
 def handoff_expectations(root: Path, handoff_id: str) -> tuple[dict, list[str]]:
-    """Read size, fps and duration targets for a handoff with video-editorial's own loader."""
+    """Read size, fps and duration targets for a handoff with the workspace's build_bundle."""
     sys.path.insert(0, str(root / "scripts"))
-    import build_bundle  # type: ignore  # lives in the editorial repo, used in place
+    import build_bundle  # type: ignore  # lives in the workspace's scripts/
 
     scenes, front = build_bundle.handoff(root, handoff_id)
     expect: dict = {"size": (int(scenes["width"]), int(scenes["height"])), "fps": float(scenes["fps"])}
@@ -268,8 +268,8 @@ def parse_range(text: str) -> tuple[float, float]:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("video", type=Path)
-    parser.add_argument("--handoff", help="handoff id, e.g. PH-FRACTAL-004-001; reads expectations from the editorial repo")
-    parser.add_argument("--editorial-root", type=Path, help="path to the video-editorial checkout (with --handoff)")
+    parser.add_argument("--handoff", help="handoff id, e.g. PH-FRACTAL-004-001; reads expectations from the workspace")
+    parser.add_argument("--workspace", type=Path, help="path to the Video workspace (with --handoff)")
     parser.add_argument("--size", help="expected WIDTHxHEIGHT")
     parser.add_argument("--fps", type=float)
     parser.add_argument("--duration-range", help="accepted duration, e.g. 90-120")
@@ -290,9 +290,9 @@ def main(argv=None) -> int:
     notes: list[str] = []
     try:
         if args.handoff:
-            if not args.editorial_root:
-                parser.error("--handoff needs --editorial-root")
-            expect, notes = handoff_expectations(args.editorial_root, args.handoff)
+            if not args.workspace:
+                parser.error("--handoff needs --workspace")
+            expect, notes = handoff_expectations(args.workspace, args.handoff)
         if args.size:
             width, _, height = args.size.lower().partition("x")
             expect["size"] = (int(width), int(height))

@@ -23,7 +23,7 @@ or `translate` session must not call it: the runner refuses an attempt of anothe
 
 ```bash
 python3 "${CLAUDE_SKILL_DIR}/scripts/package.py" '<master.mp4>' --handoff '<PH-ID>' \
-  --editorial-root '<path to repos/video-editorial>' [--url '<URL>' --token-file '<FILE>' [--ca-file '<FILE>']]
+  --workspace '<workspace>' [--url '<URL>' --token-file '<FILE>' [--ca-file '<FILE>']]
 ```
 
 1. Refuses (exit 3) without a QA report next to the master (`qa/report.json`), with any

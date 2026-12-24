@@ -19,7 +19,7 @@ is not absolute.
 
 1. Read the project or MP4. No file is changed.
 2. Find the expectations. If the video belongs to a handoff, use
-   `--handoff <PH-ID> --editorial-root <repos/video-editorial>` so size, fps, and
+   `--handoff <PH-ID> --workspace <workspace>` so size, fps, and
    duration come from the handoff and its scenes file. Otherwise state the
    defaults you used (Short: 1080x1920, 30 fps).
 3. Run `${CLAUDE_SKILL_DIR}/../video-qa/scripts/qa.py` on the video (see
@@ -38,12 +38,11 @@ their own list.
 
 ## Auditing existing handoffs (no MP4 needed)
 
-For handoff packages already in `repos/video-editorial` (for example ones made
-before this skill existed), run the audit with Python:
+For handoff packages in a workspace, run the audit with Python:
 
 ```bash
 python3 "${CLAUDE_SKILL_DIR}/scripts/audit_handoff.py" \
-  --editorial-root '<path to repos/video-editorial>' [PH-ID ...] --json '<report.json>'
+  --workspace '<workspace>' [PH-ID ...] --json '<report.json>'
 ```
 
 With no IDs it audits every Video (`videos/*/handoff.md`). Per handoff it:
@@ -62,7 +61,7 @@ With no IDs it audits every Video (`videos/*/handoff.md`). Per handoff it:
 - runs `check_slop.py` on the narration (set `VE_SLOP_CHECK` to its path; otherwise NOT_CHECKED) and compares titles across handoffs for
   overlap (WARN, a hint to read both, not proof of a duplicate).
 
-It never changes the editorial repo. Always list the checks it cannot make:
+It never changes the workspace. Always list the checks it cannot make:
 claims against sources (the factcheck stage is not built), voice quality, and what the assets look like. An all-PASS audit means the
 package is internally consistent, not that its claims are true.
 Tests: `cd scripts && python3 -m unittest test_audit_handoff`.
@@ -74,5 +73,5 @@ completed and recorded here. Until then report the `video-qa` result as it is
 and do not give a numeric score.
 
 When the user asks to check the videos behind handoffs, first confirm that the
-MP4 files are reachable. They are not stored in `repos/video-editorial`; they
+MP4 files are reachable. They are not stored with the Video files; they
 live in Video Engines or Artifact Storage, or on the user's machine.

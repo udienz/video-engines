@@ -16,6 +16,9 @@ Read `${CLAUDE_SKILL_DIR}/../video/references/konvensi.md` first; it applies
 here. Resolve `${CLAUDE_SKILL_DIR}` as an absolute path and reject any path that
 is not absolute.
 
+**Outside a Studio task** (no `.studio/task.json`), do not write files: make one Studio request
+per new Video as the router says ("Where a Video lives").
+
 ## Steps
 
 1. Read the project's Concept and Treatment. One Concept may produce several
