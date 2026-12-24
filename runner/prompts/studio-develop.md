@@ -133,10 +133,10 @@ conservative default and note it in the QA note.
    start it with the plain name of the thing ("wall clock with ..."). Use the category `prop` for
    one rigid object, `character` for a person or an animal with a role, and otherwise the word
    that fits (`place`, `diagram`, `texture`).
-4. Check that the Topic has an active primary domain, themes and editorial lenses from the
-   taxonomy registry. Check the requested target platforms and all publish fields. Run
-   `scripts/send_handoff.py`'s local `incomplete_fields(root, video_id)` helper before completing.
-   Correct missing fields from the brief and sources. Never submit or upload from this session.
+4. `templates/studio-files.md` shows every file in the shape the checks accept, with a complete
+   example. Read it once before writing. Then run `python3 scripts/studio_check.py <video_id>`: it
+   lists every problem at once, also in the Topic, the publish fields and the gates. Fix them all
+   and repeat until it prints OK. Never submit or upload from this session.
    Never write anything under `videos/<video_id>/package/`: only the package task does, and the runner
    drops what a develop or revise writes there.
 5. Finish by writing `.studio/result.json`: `{"outcome": "done", "reason": "<one line>"}`, or

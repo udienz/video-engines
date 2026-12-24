@@ -49,7 +49,7 @@
     "content/.claude/skills/video/references/science-documentary.md": "1a5712fac6cfb78345770d5270e4d2286fd78dd758544388b3a50993052cc63d",
     "prompts/README.md": "749367e6c63c35fb0ff0012357ecc6cc70907a39532c82d0c7e77a4c341433b6",
     "prompts/editorial-intake.md": "cf78fb2c3fbc38a04827d732bf58cb2de28c5a453fd439bb07e1bd725abe65c4",
-    "prompts/studio-develop.md": "0469f58b96b820a8ee401207007b8521ec702560cf7b47af74612c35a219f827",
+    "prompts/studio-develop.md": "e81c00e13ab82185c3979d26a79cde5214e0466935d53056b1d85298d89da7cd",
     "prompts/studio-discover.md": "6d7bfa94fb8480bd0a3c9acc3c345fed6031a40664d1814bf90e8777214528b7",
     "prompts/studio-revise.md": "dc9e82c371f04ed50bd09a82813fd1df92119955a82e5d7c376f01243c3842a9",
     "prompts/studio-scene_visual.md": "c8da8b931ace319c101e67e3e5203aec81e79c8fa3a1bc4512acaacbaa2999b6",
@@ -97,6 +97,7 @@
     "scripts/science_scene.py": "1bf1dd69f23ce2f5805cb27b7c65546d297d8548a4a48eaffb660de258b8da10",
     "scripts/science_templates.py": "b1085aded775427a23918da6ec07544092d9255c14b23abfc854a7d505857b20",
     "scripts/send_handoff.py": "da44c4ad81d71ce9b4d0e34a0bffab7413e7d0b9957040ad10fdff154b5eb87f",
+    "scripts/studio_check.py": "301df0b3d7da60df9f837211b1fa87c82cadd7b4e4dbbe6428d2e2d08a4c0e38",
     "scripts/studio_client.py": "b1023551bf491abc4178a650276cff57253c420f4b8d6dab4822dc796d5432c7",
     "scripts/studio_package.py": "7e05a9dbde3019e084bb881297ce25176475e469d9c2ea1e900ca2cdbf541938",
     "scripts/submit_handoff.py": "87c3b32b305d36c51021c620a87adaf78c320ab0d2090524c90c7d33b37738f9",
@@ -135,6 +136,7 @@
     "templates/scene-3d/terrain_cross_section/template.json": "ede2d17b2680892797923be28ea53a8532be62c17445543b0bed55784af43783",
     "templates/scene-3d/wave_field/template.json": "d8df5f5483bd7931ee1b24ea9628328bc903f21ad67247bc259f647f9da46424",
     "templates/story-treatment.md": "99b82a86d817285e8e44ae8eba22280d7038618f3e49a13457ec19873efb0118",
+    "templates/studio-files.md": "659e7083ceaf68d6ec903539dc7ad1b005c2e047d921dbfd5abdec9e42d8ba7c",
     "templates/topic.md": "619eb254d423fb9d3ab59542eab16074e3744e7e4cb5a1bf75b6d892b9096626"
   },
   "host_only": [

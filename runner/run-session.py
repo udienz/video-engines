@@ -120,6 +120,20 @@ def decode(output, status):
     return f"exit_{status}" if status else "invalid_result", report
 
 
+# Half of what a session sent to the model was script source it had opened to learn the file
+# formats (measured on 2026-12-24). The scripts still run; the last matching rule wins, so writing a
+# note that names a script stays allowed.
+SHELL_RULES = {
+    "*": "allow",
+    **{
+        f"{tool} *scripts/*.py*": "deny"
+        for tool in ("cat", "sed", "head", "tail", "less", "nl", "awk", "grep", "rg")
+    },
+    "cat >*": "allow",
+    "cat <<*": "allow",
+}
+
+
 def main():
     root = Path(sys.argv[1]).resolve()
     claim_file = root / "claim.json"
@@ -174,8 +188,11 @@ def main():
     if timed:
         instructions += (
             f"\nThis session is stopped after {int(sys.argv[3]) // 60} minutes. Work from the "
-            "skills, the template READMEs and the validator messages; do not read engine or "
-            "renderer source and do not search outside this worktree. Write the documents "
+            "skills, templates/studio-files.md, the template READMEs and the validator messages. "
+            "Reading scripts/*.py is refused: run them, with --help or no arguments for usage. "
+            "studio_check.py runs every check in one go. Every output you print is paid for "
+            "again at each later step, so read a file once and only the part you need. "
+            "Do not search outside this worktree. Write the documents "
             "early. As soon as they validate and the gates accept, write .studio/result.json "
             "and stop, without further visual polishing."
         )
@@ -200,7 +217,15 @@ def main():
         model = "ninerouter/" + route["model"]
         config = {
             # Standalone sessions cannot answer interactive web-search permission prompts.
-            "permission": {"websearch": "deny", "question": "deny"},
+            "permission": {
+                "websearch": "deny",
+                "question": "deny",
+                "read": {"*": "allow", "*scripts/*.py": "deny"},
+                "bash": SHELL_RULES,
+            },
+            # Everything a tool prints is sent again with each later step. The CLI keeps the full
+            # output in a file and names it.
+            "tool_output": {"max_lines": 400, "max_bytes": 16_000},
             "provider": {
                 "ninerouter": {
                     "npm": "@ai-sdk/openai-compatible",
