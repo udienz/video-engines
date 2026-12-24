@@ -40,6 +40,7 @@ PALETTES = {
     "paper": ("#f3ecdc", "#2a2622"),
 }
 MAX_OVERRIDES = 60
+FLAT_KINDS = ("polygon", "rect", "circle", "sphere", "ellipse")
 CAMERA_Z = 12.0  # where a layered scene is seen from
 
 
@@ -169,7 +170,7 @@ class Stage:
         half = len(text) * self.font * 0.27
         limit = max(0.0, self.half + 0.1 - half)
         x = max(-limit, min(limit, at[0]))
-        at = (x, max(at[1], -2.95 if self.wide else -2.45))  # the caption sits below this
+        at = (x, max(at[1], -2.95 if self.wide else -2.3))  # the caption sits below this
         if self.solid:  # under the note
             at = (x, min(at[1], self.dist * (0.3 if self.wide else 0.335) + self.look - 1.5 * self.font))
         front: Json = {"z": 0} if self.solid else {}
@@ -256,6 +257,27 @@ class Stage:
                 for key in motion["keys"]:
                     key["value"] = at(key["value"])
 
+    def legible(self) -> None:
+        """Give each name the ink that reads on the part it lies over, not on the background."""
+        inks = [self.ink, *(ink for _, ink in PALETTES.values())]
+        for obj in self.objects:
+            if obj["id"].endswith("-txt"):
+                at = obj["position"]
+            elif obj["id"].endswith("-ptr"):
+                at = obj["from"]
+            else:
+                continue
+            under = self.back
+            top = -math.inf
+            for part in self.objects:
+                if "parent" in part or part["kind"] not in FLAT_KINDS:
+                    continue
+                z = part["position"][2]
+                if top <= z < at[2] and _covers(part, at):
+                    under, top = part["color"], z
+            if _contrast(self.ink, under) < 4.5:
+                obj["color"] = max(inks, key=lambda ink: _contrast(ink, under))
+
     def scene(self) -> Json:
         if self.v["note"] == "on" and not self.solid:
             at = (0, 4.5) if not self.wide else (0, 4.55)
@@ -265,6 +287,8 @@ class Stage:
             top = self.dist * (0.3 if self.wide else 0.335) + self.look
             self.add("note-txt", "label", self.ink, (0, top), z=0, opacity=0.75, font_size=self.font,
                      text=self.text(("Skema, tidak berskala", "Schematic, not to scale")))  # fmt: skip
+        if not self.solid:
+            self.legible()
         if self.projection == "layered":
             self.settle()
         out: Json = {
@@ -273,10 +297,10 @@ class Stage:
             "objects": self.objects,
             "motions": self.motions,
         }
-        mode = self.v["camera"]
+        mode = self.v["camera"]  # a push ends at the resting frame, so it never cuts a label off
         if self.projection == "flat":
             if mode == "push":
-                out["camera"] = {"move": "zoom", "from": {"center": [0, 0], "zoom": 1}, "to": {"center": [0, 0.3], "zoom": 1.12}}
+                out["camera"] = {"move": "zoom", "from": {"center": [0, 0], "zoom": 0.9}, "to": {"center": [0, 0], "zoom": 1}}
         elif self.projection == "layered":
             near = {"pos": [0, 0, 12], "target": [0, 0, 0], "fov": 45}
             if mode == "drift":
@@ -286,21 +310,52 @@ class Stage:
                     "to": {**near, "pos": [0.65, 0.05, 11.95]},
                 }
             elif mode == "push":
-                out["camera"] = {"move": "dolly", "from": near, "to": {**near, "pos": [0, 0.2, 10.8]}}
+                out["camera"] = {"move": "dolly", "from": {**near, "pos": [0, 0, 13.3]}, "to": near}
         else:
             pose = {"dist": self.dist, "height": self.height, "target": [0, self.look, 0], "fov": 40}
             turn = {"drift": 0.32, "push": 0.0, "still": 0.0}[mode]
-            closer = 0.86 if mode == "push" else 1
+            away = 1.16 if mode == "push" else 1
             out["camera"] = {
                 "move": "orbit",
-                "from": {**pose, "angle": -turn},
-                "to": {**pose, "angle": turn, "dist": self.dist * closer},
+                "from": {**pose, "angle": -turn, "dist": self.dist * away},
+                "to": {**pose, "angle": turn},
             }
         return out
 
 
 def _times(value: Any, k: float) -> Any:
     return [_times(v, k) for v in value] if isinstance(value, list) else round(value * k, 4)
+
+
+def _contrast(one: str, two: str) -> float:
+    """The WCAG contrast ratio of two #rrggbb colours."""
+
+    def light(color: str) -> float:
+        parts = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        red, green, blue = (c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in parts)
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    low, high = sorted((light(one), light(two)))
+    return (high + 0.05) / (low + 0.05)
+
+
+def _covers(part: Json, at: list[float]) -> bool:
+    """Whether a flat part lies behind this point."""
+    x, y = at[0] - part["position"][0], at[1] - part["position"][1]
+    kind = part["kind"]
+    if kind == "polygon":
+        inside = False
+        points = part["points"]
+        for (ax, ay), (bx, by) in zip(points, [*points[1:], points[0]], strict=True):
+            if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+                inside = not inside
+        return inside
+    if kind == "rect":
+        return bool(abs(x) <= part["size"][0] / 2 and abs(y) <= part["size"][1] / 2)
+    if kind in ("circle", "sphere"):
+        return math.hypot(x, y) <= float(part["radius"])
+    rx, ry = part["radius"]
+    return bool((x / rx) ** 2 + (y / ry) ** 2 <= 1)
 
 
 def _r(point: XY) -> list[float]:

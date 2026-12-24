@@ -32,6 +32,21 @@ def test_a_family_draws_a_valid_scene_in_every_form(name: str) -> None:
             assert scene == st.expand(name, values)
 
 
+def test_a_name_over_dark_rock_is_light_and_a_push_never_crops_it() -> None:
+    """A brown ground on a pale sky hid "Dapur magma", and a push cut "Saluran magma" off."""
+    for projection in ("flat", "layered"):
+        values = {"projection": projection, "palette": "sky", "camera": "push"}
+        scene = st.expand("volcano", values)
+        ink = {o["id"]: o["color"] for o in scene["objects"]}
+        assert st._contrast(ink["chamber-txt"], ink["deep"]) >= 4.5
+        assert ink["conduit-txt"] == st.PALETTES["sky"][1]
+        assert scene["camera"]["from"] != scene["camera"]["to"]
+        rest = st.expand("volcano", {**values, "camera": "still"})
+        assert scene["objects"] == rest["objects"]
+        end = scene["camera"]["to"]
+        assert end.get("zoom", 1) == 1 and end.get("pos", [0, 0, 12.0]) == [0, 0, 12.0]
+
+
 def test_a_wrong_value_is_refused_with_its_name() -> None:
     with pytest.raises(ValueError, match="planets"):
         st.expand("orbits", {"planets": 99})
