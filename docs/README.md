@@ -28,6 +28,7 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
 
 - [Arsitektur](architecture/): desain sistem dan batas domain.
   - [Akuisisi aset visual (F01–F02)](architecture/visual-acquire.md)
+  - [Scientific visual library](architecture/science-library.md)
 - [Keputusan](decisions/): keputusan MVP, proposal, dan keputusan yang digantikan.
   - [Sculta authoring and rollout](decisions/sculta.md)
   - [Humanoid Low Poly v1 characters](../assets/humanoid/README.md)

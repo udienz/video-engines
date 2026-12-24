@@ -8,7 +8,11 @@ import { Code, Failure, ReasonAction } from "../parts";
 import { useAct } from "../useAct";
 import { size, when } from "../format";
 import {
+  artifactUrl,
   contentTypeOf,
+  dimensionLabel,
+  inLocale,
+  scienceLabel,
   sha256Of,
   uploadObject,
   versionContentUrl,
@@ -82,6 +86,7 @@ export function VersionPanel({
               {translate("Unduh {format}", { format: formatLabelOf(version.format) })}
             </a>,
           ],
+          ...scienceRows(version),
           ...sourceRows(version),
           ...(version.reason ? ([[translate("Alasan"), version.reason]] as [string, string][]) : []),
           ...(version.approved_by
@@ -115,9 +120,11 @@ export function VersionPanel({
                 <tbody>
                   {shown.map((file) => (
                     <tr key={file.artifact_id}>
-                      <td>{file.role}</td>
+                      <td>{translate(FILE_ROLE[file.role] ?? file.role)}</td>
                       <td>
-                        <Code>{file.relative_path}</Code>
+                        <a href={artifactUrl(file.artifact_id)} target="_blank" rel="noreferrer">
+                          <Code>{file.relative_path}</Code>
+                        </a>
                       </td>
                       <td>{size(file.bytes)}</td>
                       <td>
@@ -234,6 +241,13 @@ export function VersionPanel({
   );
 }
 
+const FILE_ROLE: Record<string, string> = {
+  source: "Berkas asli",
+  model: "Versi untuk render",
+  image: "Versi untuk render",
+  preview: "Pratinjau",
+};
+
 const SOURCE_STATUS: Record<string, string> = {
   verified: "Terverifikasi",
   unverified: "Belum diverifikasi",
@@ -256,12 +270,47 @@ function sourceRows(version: VersionDetail): [string, ReactNode][] {
         (url ?? source.creator ?? translate("Tidak dicatat"))
       ),
     ],
-    [translate("Lisensi"), source.license_id ?? translate("Tidak dicatat")],
+    ...(source.creator && url ? ([[translate("Pembuat"), source.creator]] as [string, string][]) : []),
+    [
+      translate("Lisensi"),
+      source.license_url?.startsWith("https://") ? (
+        <a key="license" href={source.license_url} target="_blank" rel="noreferrer">
+          {source.license_id ?? source.license_url}
+        </a>
+      ) : (
+        (source.license_id ?? translate("Tidak dicatat"))
+      ),
+    ],
+    ...(source.attribution
+      ? ([[translate("Atribusi"), source.attribution]] as [string, string][])
+      : []),
     [
       translate("Status sumber"),
       translate(SOURCE_STATUS[source.verification_status] ?? source.verification_status),
     ],
   ];
+}
+
+type Science = {
+  domain?: string;
+  dimension?: string;
+  type?: string;
+  accuracy?: string;
+  limitations?: { id: string; en: string };
+};
+
+/** What the scientific library says about its entry: subject, how true it is, and its limits. */
+function scienceRows(version: VersionDetail): [string, ReactNode][] {
+  const science = version.manifest?.science as Science | undefined;
+  if (!science) return [];
+  const rows: [string, string | undefined][] = [
+    [translate("Bidang"), science.domain && scienceLabel(science.domain)],
+    [translate("Jenis"), science.type && scienceLabel(science.type)],
+    [translate("Dimensi"), science.dimension && dimensionLabel(science.dimension)],
+    [translate("Akurasi"), science.accuracy && scienceLabel(science.accuracy)],
+    [translate("Batasan"), science.limitations && inLocale(science.limitations)],
+  ];
+  return rows.filter((row): row is [string, string] => Boolean(row[1]));
 }
 
 const RESULT_LABEL: Record<string, string> = {

@@ -753,7 +753,7 @@ def library_pictures(conn: Connection, brief: str) -> list[dict[str, Any]]:
                 "name": row.name,
                 "keywords": list(row.tags),
                 "accuracy": row.science.get("accuracy"),
-                "limitations": row.science.get("limitations"),
+                "limitations": (row.science.get("limitations") or {}).get("en"),
                 "source_url": row.source_url,
                 "holder": row.creator,
                 "license": row.license_id,

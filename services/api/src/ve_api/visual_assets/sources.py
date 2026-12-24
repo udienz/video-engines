@@ -596,6 +596,23 @@ def _quaternius_resolve(url: str, limits: Any, get: Getter) -> Resolved:
 NASA_CREDIT = "NASA 3D Resources (nasa.gov), NASA media guidelines"
 NASA_REPO = "nasa/NASA-3D-Resources"
 
+# The public-domain statement of the release holds for these models only after each was viewed: no
+# agency insignia, no third-party mark, and a file the renderer's contract accepts.
+NASA_REVIEWED = frozenset(
+    f"3D Models/{path}.glb"
+    for path in (
+        "70-meter Dish/70 meter dish",
+        "1999 RQ36 asteroid/1999 RQ36 asteroid",
+        "Active Cavity Irradiance Monitor Satellite (AcrimSAT) (A)/"
+        "Active Cavity Irradiance Monitor Satellite (AcrimSAT) (A)",
+        "Advanced Composition Explorer/Advanced Composition Explorer",
+        "Ice, Clouds, and Land Elevation Satellite (ICESat) (A)/"
+        "Ice, Clouds, and Land Elevation Satellite (ICESat) (A)",
+        "Space Shuttle Parts/External tank",
+        "Space Shuttle Parts/Solid Rocket Booster",
+    )
+)
+
 
 def _nasa_browse(brief: str, limits: Any, get: Getter) -> list[Offering]:
     tree = _json(
@@ -635,9 +652,9 @@ def _nasa_browse(brief: str, limits: Any, get: Getter) -> list[Offering]:
 def _nasa_resolve(url: str, limits: Any, get: Getter) -> Resolved:
     from urllib.parse import unquote
 
-    # Limit the public-domain determination to reviewed, unbranded science models.
-    path = "3D Models/70-meter Dish/70 meter dish.glb"
-    if unquote(url) != f"https://github.com/{NASA_REPO}/blob/master/{path}":
+    prefix = f"https://github.com/{NASA_REPO}/blob/master/3D Models/"
+    path = f"3D Models/{unquote(url).removeprefix(prefix)}"
+    if not unquote(url).startswith(prefix) or path not in NASA_REVIEWED:
         raise SourceError("source.rights_unverified", "No rights review for this NASA model")
     revision = _json(
         get(f"https://api.github.com/repos/{NASA_REPO}/commits/master"),

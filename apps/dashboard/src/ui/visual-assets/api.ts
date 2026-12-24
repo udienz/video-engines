@@ -1,9 +1,11 @@
+import { readLocale } from "../preferences";
 import { useCallback } from "react";
 import { api, ApiError, csrf, unwrap, type Schemas } from "../../api/client";
 import { useResource, type Resource } from "../hooks";
 import { translate } from "../i18n";
 
 export type Asset = Schemas["AssetSummary"];
+export type ScienceTemplate = Schemas["ScienceTemplate"];
 export type AssetPage = Schemas["AssetPage"];
 export type AssetDetail = Schemas["AssetDetail"];
 export type Version = Schemas["VisualVersion"];
@@ -305,3 +307,35 @@ export function gateText(gate: Status["gate"]): [string, string] {
     return [translate("Produksi sedang berjalan; pekerjaan ditunda"), "warn"];
   return [code ? translate("Ditahan: {code}", { code }) : translate("Ditahan"), "bad"];
 }
+
+/** What the server's subject, kind and accuracy words are called on screen. */
+export const SCIENCE_LABEL: Record<string, string> = {
+  geology: "Geologi",
+  geography: "Geografi",
+  astronomy: "Astronomi",
+  physics: "Fisika",
+  chemistry: "Kimia",
+  biology: "Biologi",
+  photo: "Foto",
+  imagery: "Citra satelit atau teleskop",
+  map: "Peta",
+  diagram: "Diagram",
+  globe: "Bola planet",
+  terrain: "Medan nyata",
+  model: "Model objek",
+  molecule: "Molekul dan kristal",
+  measured: "Dari pengukuran atau pengamatan",
+  computed: "Dihitung dari data",
+  schematic: "Skema, tidak berskala",
+};
+
+/** A word the dashboard does not know is shown as the server wrote it. */
+export const scienceLabel = (word: string) =>
+  SCIENCE_LABEL[word] ? translate(SCIENCE_LABEL[word]) : word.replaceAll("_", " ");
+
+export const dimensionLabel = (dimension: string) =>
+  dimension.toUpperCase().replace(".", readLocale() === "en" ? "." : ",");
+
+/** The half of a bilingual text the reader's language asks for. */
+export const inLocale = (value: { id: string; en: string }) =>
+  readLocale() === "en" ? value.en : value.id;

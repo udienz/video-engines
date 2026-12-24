@@ -2828,6 +2828,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/visual-assets/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Library Choices
+         * @description The filters of the library and the scene templates that ship with this release.
+         */
+        get: operations["library_choices_v1_owner_visual_assets_choices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/visual-assets/demands": {
         parameters: {
             query?: never;
@@ -4173,6 +4193,8 @@ export interface components {
             created_at: string;
             /** Description */
             description?: string | null;
+            /** Dimension */
+            dimension?: ("2d" | "3d") | null;
             /** Formats */
             formats?: string[];
             /**
@@ -4180,10 +4202,22 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Kind
+             * @description photo, map, diagram, globe, terrain, …
+             */
+            kind?: string | null;
             /** Latest Version */
             latest_version?: number | null;
+            /**
+             * License Id
+             * @description The latest version's licence
+             */
+            license_id?: string | null;
             /** Name */
             name: string;
+            /** @description The name in both languages, for a scientific library entry */
+            names?: components["schemas"]["BilingualText"] | null;
             /** Slug */
             slug: string;
             /**
@@ -4293,6 +4327,8 @@ export interface components {
             created_at: string;
             /** Description */
             description?: string | null;
+            /** Dimension */
+            dimension?: ("2d" | "3d") | null;
             /** Formats */
             formats?: string[];
             /**
@@ -4300,10 +4336,22 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Kind
+             * @description photo, map, diagram, globe, terrain, …
+             */
+            kind?: string | null;
             /** Latest Version */
             latest_version?: number | null;
+            /**
+             * License Id
+             * @description The latest version's licence
+             */
+            license_id?: string | null;
             /** Name */
             name: string;
+            /** @description The name in both languages, for a scientific library entry */
+            names?: components["schemas"]["BilingualText"] | null;
             /** Slug */
             slug: string;
             /**
@@ -4535,6 +4583,13 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** BilingualText */
+        BilingualText: {
+            /** En */
+            en: string;
+            /** Id */
+            id: string;
         };
         /**
          * BlockedVisual
@@ -6141,6 +6196,18 @@ export interface components {
             /** Version */
             version: number;
         };
+        /**
+         * LibraryChoices
+         * @description What the library can be filtered by, and the templates beside its assets.
+         */
+        LibraryChoices: {
+            /** Domains */
+            domains: string[];
+            /** Kinds */
+            kinds: string[];
+            /** Templates */
+            templates: components["schemas"]["ScienceTemplate"][];
+        };
         /** LinkCode */
         LinkCode: {
             /** Code */
@@ -7518,6 +7585,31 @@ export interface components {
             params?: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * ScienceTemplate
+         * @description A parametric scene family a script can be drawn with, from the shipped registry.
+         */
+        ScienceTemplate: {
+            /** Accuracy */
+            accuracy: string;
+            /** Dimensions */
+            dimensions: string[];
+            /** Domain */
+            domain: string;
+            /** Id */
+            id: string;
+            /** Keywords */
+            keywords: string[];
+            /** Params */
+            params: {
+                [key: string]: unknown;
+            };
+            /** Projections */
+            projections: string[];
+            /** Purpose */
+            purpose: string;
+            title: components["schemas"]["BilingualText"];
         };
         /** ScriptDecision */
         ScriptDecision: {
@@ -14921,6 +15013,9 @@ export interface operations {
                 limit?: number;
                 sort?: ("name" | "category" | "status" | "versions" | "created" | "updated") | null;
                 order?: "asc" | "desc";
+                domain?: string | null;
+                dimension?: ("2d" | "3d") | null;
+                kind?: string | null;
             };
             header?: {
                 origin?: string | null;
@@ -15298,6 +15393,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AcquireView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    library_choices_v1_owner_visual_assets_choices_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryChoices"];
                 };
             };
             /** @description Validation Error */

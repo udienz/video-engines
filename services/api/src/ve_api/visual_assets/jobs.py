@@ -890,7 +890,8 @@ def tick(deps: Deps, *, storage_dir: Path | None = None) -> int:
                     settings=deps.settings,
                 )
     demand_search.search_one(deps, now)  # one demand a pass keeps the catalogs unhurried
-    science.seed_one(deps)  # one entry a pass, for the same reason
+    if not claims:  # the owner's own work goes first; the library fills in the quiet passes
+        science.seed_one(deps)
     return ran
 
 

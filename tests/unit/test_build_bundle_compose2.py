@@ -30,11 +30,11 @@ GLB = b"glTF\x02\x00\x00\x00bound model"
 MODEL_DIGEST = hashlib.sha256(GLB).hexdigest()
 
 
-def package(root: Path, files: dict[str, bytes] | None = None) -> Path:
+def package(root: Path, files: dict[str, bytes] | None = None, suffix: str = "png") -> Path:
     """A package as Studio materializes it: the bindings manifest and the frozen asset bytes."""
     (root / ".studio/visual-assets/organel").mkdir(parents=True)
     data = PNG if files is None else files.get("bytes", PNG)
-    (root / ".studio/visual-assets/organel/organel.png").write_bytes(data)
+    (root / ".studio/visual-assets/organel" / f"organel.{suffix}").write_bytes(data)
     (root / ".studio/visual-assets/kapal").mkdir(parents=True)
     (root / ".studio/visual-assets/kapal/kapal.glb").write_bytes(GLB)
     manifest = {
@@ -44,11 +44,11 @@ def package(root: Path, files: dict[str, bytes] | None = None) -> Path:
                 "requirement_key": "organel",
                 "version_id": "v1",
                 "sha256": DIGEST,
-                "format": "png",
+                "format": suffix,
                 "scene_ids": ["s1"],
                 "files": [
                     {
-                        "path": "organel.png",
+                        "path": f"organel.{suffix}",
                         "sha256": DIGEST,
                         "bytes": len(PNG),
                         "artifact_id": "a",
@@ -85,8 +85,12 @@ def scene() -> dict[str, Any]:
     return raw
 
 
-def test_an_alias_becomes_the_digest_of_its_frozen_file(tmp_path: Path) -> None:
-    package(tmp_path)
+# The registry records a JPEG as "jpeg"; the workers read it as ".jpg".
+@pytest.mark.parametrize(("suffix", "bundled"), [("png", "png"), ("jpeg", "jpg")])
+def test_an_alias_becomes_the_digest_of_its_frozen_file(
+    tmp_path: Path, suffix: str, bundled: str
+) -> None:
+    package(tmp_path, suffix=suffix)
     files: dict[str, bytes] = {}
     shot = build_bundle._compose2_shot(
         tmp_path,
@@ -99,7 +103,7 @@ def test_an_alias_becomes_the_digest_of_its_frozen_file(tmp_path: Path) -> None:
     assert shot["assets"] == [DIGEST]
     sprites = [obj for obj in shot["params"]["objects"] if obj["kind"] == "sprite"]
     assert {obj["asset"] for obj in sprites} == {DIGEST}
-    assert files == {f"assets/{DIGEST}.png": PNG}
+    assert files == {f"assets/{DIGEST}.{bundled}": PNG}
 
 
 def test_an_unbound_alias_is_refused(tmp_path: Path) -> None:

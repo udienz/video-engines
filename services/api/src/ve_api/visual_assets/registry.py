@@ -145,10 +145,16 @@ _SEARCH = """
                        (SELECT array_agg(DISTINCT fx.format) FROM visual_asset_version fx
                          WHERE fx.asset_id = a.id) AS formats,
                        (SELECT ff.artifact_id FROM visual_asset_file ff
-                         WHERE ff.version_id = lv.id AND ff.role = 'preview' LIMIT 1) AS thumbnail
+                         WHERE ff.version_id = lv.id AND ff.role = 'preview' LIMIT 1) AS thumbnail,
+                       lv.science, lv.license_id,
+                       CASE WHEN lv.format IN ('glb', 'gltf') THEN '3d'
+                            WHEN lv.format IS NOT NULL THEN '2d' END AS dimension
                   FROM visual_asset a
                   LEFT JOIN LATERAL (
-                      SELECT v.id, v.version, v.status FROM visual_asset_version v
+                      SELECT v.id, v.version, v.status, v.format, v.manifest->'science' AS science,
+                             s.license_id
+                        FROM visual_asset_version v
+                        LEFT JOIN visual_asset_source s ON s.id = v.source_id
                        WHERE v.asset_id = a.id ORDER BY v.version DESC LIMIT 1
                   ) lv ON true
 """
@@ -176,6 +182,9 @@ def search(
     sort: str | None = None,
     descending: bool = True,
     after: UUID | None = None,
+    domain: str | None = None,
+    dimension: str | None = None,
+    kind: str | None = None,
 ) -> tuple[list[Row[Any]], bool]:
     """One page of assets, newest first. Returns the rows and whether another page follows.
 
@@ -183,10 +192,17 @@ def search(
     ever concatenated into it.
     """
     where = """
-                 WHERE (CAST(:q AS text) IS NULL
-                        OR a.name ILIKE :like
-                        OR a.slug ILIKE :like
-                        OR coalesce(a.description, '') ILIKE :like)
+                 WHERE (CAST(:words AS text[]) IS NULL
+                        OR concat_ws(' ', a.name, a.slug, a.description, a.category,
+                                     array_to_string(a.tags, ' '),
+                                     lv.science->'name'->>'id', lv.science->'name'->>'en',
+                                     lv.science->'description'->>'id')
+                           ILIKE ALL (CAST(:words AS text[])))
+                   AND (CAST(:domain AS text) IS NULL
+                        OR split_part(a.category, '.', 1) = :domain)
+                   AND (CAST(:dimension AS text) IS NULL
+                        OR (lv.format IN ('glb', 'gltf')) = (:dimension = '3d'))
+                   AND (CAST(:kind AS text) IS NULL OR lv.science->>'type' = :kind)
                    AND (CAST(:category AS text) IS NULL OR a.category = :category)
                    AND (CAST(:tag AS text) IS NULL OR :tag = ANY(a.tags))
                    AND (CAST(:format AS text) IS NULL
@@ -218,8 +234,11 @@ def search(
             text(query),
             {
                 "before": after,
-                "q": q,
-                "like": f"%{q}%" if q else None,
+                # Every word must appear, in any order and in either language.
+                "words": [f"%{word}%" for word in q.split()] or None if q else None,
+                "domain": domain,
+                "dimension": dimension,
+                "kind": kind,
                 "category": category,
                 "tag": tag,
                 "format": format_,
@@ -232,6 +251,20 @@ def search(
     )
     more = len(rows) > limit
     return rows[:limit], more
+
+
+def choices(conn: Connection) -> tuple[list[str], list[str]]:
+    """The domains and the kinds of picture or model the library holds, for its filters."""
+    domains = conn.execute(
+        text("SELECT DISTINCT split_part(category, '.', 1) FROM visual_asset ORDER BY 1 LIMIT 200")
+    ).scalars()
+    kinds = conn.execute(
+        text(
+            "SELECT DISTINCT manifest->'science'->>'type' FROM visual_asset_version "
+            "WHERE manifest->'science' ? 'type' ORDER BY 1 LIMIT 50"
+        )
+    ).scalars()
+    return list(domains), list(kinds)
 
 
 # --- versions ----------------------------------------------------------------------------------

@@ -350,4 +350,34 @@ describe("Characters", () => {
     fireEvent.click(save);
     await vi.waitFor(() => expect(sent).toContainEqual({ method: "PUT", path: `${PATH}/man` }));
   });
+
+  it("finds science pictures and scene templates by subject and dimension, in the reader's language", async () => {
+    const eruption = { id: "a-1", slug: "erupsi", name: "Eruption column", names: { id: "Kolom erupsi", en: "Eruption column" }, category: "geology.volcanology", tags: [], versions: 1, latest_version: 1, status: "approved", formats: ["jpeg"], kind: "photo", dimension: "2d", license_id: "CC-BY-2.0", created_at: NOW, updated_at: NOW };
+    const template = (id: string, domain: string, title: string, dimensions: string[]) => ({
+      id, domain, title: { id: title, en: id }, purpose: "process", accuracy: "schematic", keywords: [id], projections: [], dimensions, params: {},
+    });
+    replies["GET /api/v1/owner/visual-assets"] = { items: [eruption], next_cursor: null };
+    replies["GET /api/v1/owner/visual-assets/choices"] = {
+      domains: ["geology", "physics"],
+      kinds: ["photo"],
+      templates: [
+        template("volcano", "geology", "Penampang gunung api", ["2.5d", "2d"]),
+        template("gravity_well", "physics", "Kelengkungan ruang-waktu", ["3d"]),
+      ],
+    };
+    window.location.hash = "#/visual-assets/library?dimension=2.5d";
+    const { unmount } = render(<VisualAssets route={["visual-assets", "library"]} />);
+
+    expect(await screen.findByText("Penampang gunung api")).toBeTruthy();
+    expect(screen.queryByText("Kelengkungan ruang-waktu")).toBeNull();
+    expect(screen.queryByText("Kolom erupsi")).toBeNull();
+    unmount();
+
+    window.location.hash = "#/visual-assets/library?domain=geology";
+    render(<VisualAssets route={["visual-assets", "library"]} />);
+    expect(await screen.findByText("Kolom erupsi")).toBeTruthy();
+    expect(screen.getByText("Foto · 2D · JPEG")).toBeTruthy();
+    expect(screen.getByText("Lisensi: CC-BY-2.0")).toBeTruthy();
+    expect(screen.queryByText("Kelengkungan ruang-waktu")).toBeNull();
+  });
 });

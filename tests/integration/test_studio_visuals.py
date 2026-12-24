@@ -874,7 +874,7 @@ def test_a_bound_alias_only_accepts_an_image_and_names_the_gap(conn: Connection)
     ready, blocked = visuals.gate(conn, VIDEO, 1)
     assert ready is False
     assert blocked[0]["capability_gap"]["channel"] == "format"
-    assert blocked[0]["capability_gap"]["needed"] == ["png", "jpg", "webp"]
+    assert blocked[0]["capability_gap"]["needed"] == ["png", "jpg", "jpeg", "webp"]
     with pytest.raises(UnprocessableError) as caught:
         visuals.attach_candidate(conn, row.demand_id, model, visuals.ACTOR, utcnow())
     assert "format:png,jpg,webp" in str(caught.value)

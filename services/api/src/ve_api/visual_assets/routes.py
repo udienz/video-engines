@@ -31,6 +31,8 @@ from ve_api.visual_assets.models import (
     AssetRegistration,
     AssetSummary,
     ChecksumResult,
+    LibraryChoices,
+    ScienceTemplate,
     SourceVerification,
     SourceView,
     UploadedObject,
@@ -41,6 +43,7 @@ from ve_api.visual_assets.models import (
     VisualVersion,
     VisualVersionDetail,
 )
+from ve_contracts import science_templates
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
 from ve_persistence import audit
 
@@ -49,6 +52,9 @@ router = APIRouter(prefix="/v1/owner/visual-assets", tags=["visual-assets"])
 SHA256_PATH = r"^[0-9a-f]{64}$"
 DEFAULT_PAGE = 24
 MAX_PAGE = 100
+_TEMPLATE_FIELDS = (
+    "id", "title", "purpose", "accuracy", "keywords", "projections", "dimensions", "params",
+)  # fmt: skip
 CHECKSUM_VALIDATOR = "visual-assets.checksum@1"
 
 
@@ -78,6 +84,7 @@ def _encode_cursor(created_at: datetime, asset_id: UUID) -> str:
 
 
 def _summary(row: Any) -> AssetSummary:
+    science = row.science or {}
     return AssetSummary(
         id=row.id,
         slug=row.slug,
@@ -92,6 +99,10 @@ def _summary(row: Any) -> AssetSummary:
         status=row.latest_status,
         formats=sorted(row.formats or []),
         thumbnail_artifact_id=row.thumbnail,
+        dimension=row.dimension,
+        license_id=row.license_id,
+        names=science.get("name"),
+        kind=science.get("type"),
     )
 
 
@@ -277,6 +288,9 @@ def search_assets(
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE)] = DEFAULT_PAGE,
     sort: Literal["name", "category", "status", "versions", "created", "updated"] | None = None,
     order: sorting.SortOrder = "desc",
+    domain: Annotated[str | None, Query(max_length=64)] = None,
+    dimension: Literal["2d", "3d"] | None = None,
+    kind: Annotated[str | None, Query(max_length=64)] = None,
 ) -> AssetPage:
     with request.app.state.engine.connect() as conn:
         rows, more = registry.search(
@@ -291,6 +305,9 @@ def search_assets(
             sort=sort,
             descending=order == "desc",
             after=_sorted_cursor(cursor) if cursor and sort is not None else None,
+            domain=domain,
+            dimension=dimension,
+            kind=kind,
         )
         items = [_summary(row) for row in rows]
     next_cursor = None
@@ -298,6 +315,24 @@ def search_assets(
         last = rows[-1]
         next_cursor = str(last.id) if sort else _encode_cursor(last.created_at, last.id)
     return AssetPage(items=items, next_cursor=next_cursor)
+
+
+def _template(manifest: dict[str, Any]) -> ScienceTemplate:
+    domain = manifest["category"].removeprefix("science.").split(".")[0]
+    return ScienceTemplate(domain=domain, **{k: manifest[k] for k in _TEMPLATE_FIELDS})
+
+
+@router.get("/choices", response_model=LibraryChoices)
+def library_choices(request: Request, _: CurrentOwner) -> LibraryChoices:
+    """The filters of the library and the scene templates that ship with this release."""
+    templates = [_template(f.manifest()) for f in science_templates.FAMILIES.values()]
+    with request.app.state.engine.connect() as conn:
+        domains, kinds = registry.choices(conn)
+    return LibraryChoices(
+        domains=sorted({*domains, *(t.domain for t in templates)}),
+        kinds=kinds,
+        templates=templates,
+    )
 
 
 @router.post("", response_model=AssetDetail, status_code=201)
