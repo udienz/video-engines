@@ -38,7 +38,7 @@ def _entry(ident: str, kind: str, **more: Any) -> dict[str, Any]:
         "category": "geology.volcanology",
         "name": {"en": f"{ident} in English", "id": f"{ident} dari dekat"},
         "description": {"en": "A test entry.", "id": "Entri uji."},
-        "keywords": ["gunung api", "volcano"],
+        "keywords": ["gunung api", "volcano", "indonesia"],
         "dimension": "2d",
         "type": "photo",
         "accuracy": "measured",
@@ -144,6 +144,14 @@ def test_a_brief_is_offered_the_pictures_it_names_until_they_are_withdrawn(libra
     with library.deps.engine.begin() as conn:
         (offer,) = visuals.library_pictures(conn, "Bagaimana gunung api terbentuk?")
         assert visuals.library_pictures(conn, "Sejarah kopi") == []
+        # The language of the narration is not a place.
+        assert visuals.library_pictures(conn, "Sejarah kopi. Narasi bahasa Indonesia.") == []
+        assert len(visuals.library_pictures(conn, "Kopi dari Indonesia")) == 1
+        # A word every picture has counts for less than one only a few have.
+        weight = visuals.rarity(
+            [["bulan"], ["indonesia"], ["indonesia"], ["indonesia", "jawa barat"]]
+        )
+        assert weight["jawa barat"] > weight["bulan"] > weight["indonesia"]
         assert (offer["license"], offer["file"][-4:]) == ("CC0-1.0", ".jpg")
         assert offer["limitations"] == "Seen from one side."
         conn.execute(

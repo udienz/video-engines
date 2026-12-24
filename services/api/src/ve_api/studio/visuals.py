@@ -23,6 +23,8 @@ import hashlib
 import json
 import logging
 import re
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, cast
@@ -97,6 +99,21 @@ def capability_gap(reason: str | None) -> dict[str, Any] | None:
 def normal(value: str) -> str:
     """Case and punctuation folded, so 'Wooden texture' and 'wooden-texture' compare equal."""
     return " ".join(_NORMAL.sub(" ", value.casefold()).split())
+
+
+# "Narasi bahasa Indonesia" names a language; it does not ask for a map of Indonesia.
+_LANGUAGE = re.compile(r"\b(?:ber)?bahasa (?:indonesia|inggris)\b")
+
+
+def subject(brief: str) -> str:
+    """The words of a brief that may name what it is about."""
+    return _LANGUAGE.sub(" ", normal(brief))
+
+
+def rarity(offers: Iterable[Iterable[str]]) -> dict[str, float]:
+    """What each word says about a match: one that many assets share says little."""
+    counts = Counter(word for words in offers for word in set(words))
+    return {word: len(word.split()) / count for word, count in counts.items()}
 
 
 @dataclass(frozen=True)
@@ -634,7 +651,7 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
     cannot choose an arbitrary object-store key.
     """
     projection = {"full-3d": "perspective", "cartoon-2d": "flat", "cartoon-2.5d": "layered"}
-    words = set(normal(brief).split())
+    words = set(subject(brief).split())
     if not words:
         return []
     rows = conn.execute(
@@ -704,7 +721,8 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
             continue
         overlap = len(words & set(normal(row.name).split()))
         catalog.append(((not named, -overlap), {**entry, "name": row.name}))
-    matches.sort(key=lambda item: -len(item["features"]))
+    weight = rarity(item["features"] for item in matches)
+    matches.sort(key=lambda item: -sum(weight[word] for word in item["features"]))
     catalog.sort(key=lambda item: item[0])
     return (matches[:12] + [entry for _, entry in catalog])[:24]
 
@@ -720,7 +738,7 @@ def library_pictures(conn: Connection, brief: str) -> list[dict[str, Any]]:
     The same brief over the same registry gives the same list. The session looks at the files
     before it searches elsewhere, and is free to use none of them.
     """
-    plain = f" {normal(brief)} "
+    plain = f" {subject(brief)} "
     rows = conn.execute(
         text(
             "SELECT v.id AS version_id, v.artifact_id, v.sha256, v.format, v.manifest->'science' "
@@ -739,14 +757,14 @@ def library_pictures(conn: Connection, brief: str) -> list[dict[str, Any]]:
         ),
         {"formats": [name for name in COMPOSE2_IMAGE_FORMATS if name != "webp"]},
     )
-    found: dict[str, tuple[int, dict[str, Any]]] = {}
+    found: dict[str, tuple[list[str], dict[str, Any]]] = {}
     for row in rows:
         hits = [tag for tag in row.tags if f" {normal(tag)} " in plain]
         if not hits or row.slug in found:
             continue
         suffix = "jpg" if row.format == "jpeg" else row.format
         found[row.slug] = (
-            sum(len(tag.split()) for tag in hits),  # a phrase says more than one of its words
+            hits,
             {
                 "version_id": str(row.version_id),
                 "file": f"{LIBRARY_DIR}/{row.slug}.{suffix}",
@@ -761,7 +779,10 @@ def library_pictures(conn: Connection, brief: str) -> list[dict[str, Any]]:
                 "sha256": row.sha256,
             },
         )
-    ranked = sorted(found.items(), key=lambda item: (-item[1][0], item[0]))
+    weight = rarity(hits for hits, _ in found.values())
+    ranked = sorted(
+        found.items(), key=lambda item: (-sum(weight[tag] for tag in item[1][0]), item[0])
+    )
     return [entry for _, (_, entry) in ranked[:LIBRARY_PICTURES]]
 
 
