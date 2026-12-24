@@ -48,6 +48,10 @@ NARRATION_TEXT = "Visual asset preview."
 SCREEN_TEXT_MAX = 120
 FINGERPRINT_VERSION = 1
 PREVIEW_ARTIFACT = "visual.preview"
+# LOW in the execution defaults. A preview the system queued (the shipped library adds one per
+# model) never overtakes a waiting video: ageing adds at most 30, which stays below NORMAL.
+BACKGROUND_PRIORITY = 10
+OWNER_PRIORITY = 50
 # Sentinel owner used only when the API itself has no owner identity (a development stack).
 SYSTEM_OWNER = "visual-asset-studio"
 
@@ -505,7 +509,7 @@ def start(deps: Deps, *, job_id: UUID, actor: audit.Actor, now: Any) -> Started:
     with deps.engine.begin() as conn:
         job = conn.execute(
             text(
-                "SELECT version_id, params FROM visual_asset_job "
+                "SELECT version_id, params, created_by FROM visual_asset_job "
                 "WHERE id = :id AND kind = 'preview' FOR UPDATE"
             ),
             {"id": job_id},
@@ -514,6 +518,7 @@ def start(deps: Deps, *, job_id: UUID, actor: audit.Actor, now: Any) -> Started:
             raise NotFoundError("No such job", code="visual.job_not_found")
         version_id = job.version_id
         params = dict(job.params or {})
+        queued_by_system = str(job.created_by).startswith("system:")
     with deps.engine.connect() as conn:
         source = source_of(conn, deps.store, version_id)
         asset = conn.execute(
@@ -588,6 +593,7 @@ def start(deps: Deps, *, job_id: UUID, actor: audit.Actor, now: Any) -> Started:
                 ),
             ],
             storage_provider=deps.storage.provider,
+            priority=BACKGROUND_PRIORITY if queued_by_system else OWNER_PRIORITY,
         )
         conn.execute(
             text(

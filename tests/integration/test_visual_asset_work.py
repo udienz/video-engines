@@ -939,6 +939,35 @@ def test_a_finished_preview_keeps_its_poster_as_the_asset_thumbnail(lab: Lab) ->
     assert again["thumbnail_artifact_id"] == str(poster.artifact_id)
 
 
+def test_a_preview_the_system_queued_waits_behind_the_videos(lab: Lab) -> None:
+    from uuid import UUID
+
+    version_id = UUID(_imported_version(lab, png(), fmt="png", name="Quiet"))
+    now = datetime.now(UTC)
+    priorities = {}
+    for actor in (audit.Actor("system", "science-catalogue"), audit.Actor("user", "owner")):
+        with lab.engine.begin() as conn:
+            job_id, _ = previews.queue(
+                conn,
+                version_id=version_id,
+                params={},
+                actor=actor,
+                now=now,
+                settings=lab.settings,
+                force=True,
+            )
+        started = previews.start(lab.deps, job_id=job_id, actor=actor, now=now)
+        with lab.engine.connect() as conn:
+            priorities[actor.type] = set(
+                conn.execute(
+                    text("SELECT priority FROM task_instance WHERE workflow_instance_id = :i"),
+                    {"i": started.instance_id},
+                ).scalars()
+            )
+    # Ageing adds at most 30, so 10 never reaches the 50 every video has.
+    assert priorities == {"system": {10}, "user": {50}}
+
+
 def test_both_preview_definitions_pass_the_contract_the_worker_reads(lab: Lab) -> None:
     """A published definition is validated by the orchestrator, not by this module's hopes."""
     from pydantic import ValidationError

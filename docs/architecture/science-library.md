@@ -31,6 +31,9 @@ A source that is down or changed is logged as `science.source_changed` or a down
 again an hour later. The other entries do not wait, and no video waits for the library. An entry the
 owner quarantines or deprecates is not added again.
 
+Each 3D model also gets a turntable preview from the render worker. These previews start with LOW
+priority, so a waiting video always goes first; ageing cannot lift them to NORMAL.
+
 Several pictures come from Wikimedia Commons, which limits downloads of full-size originals. For
 those the entry names a rendition at a size Commons publishes (1920 or 3840 px), and keeps the
 address and the pixel size of the original in `source.original`, `width` and `height`.
