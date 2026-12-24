@@ -39,6 +39,8 @@ class VisualAssetSettings(CommonSettings):
 
     # Register and approve the characters that ship with the release (humanoids.seed) at start.
     seed_humanoids: bool = True
+    # Add the reviewed scientific library (science.seed_one), one entry per coordinator pass.
+    seed_science: bool = True
 
     # Coordinator (execution runbook B03).
     jobs_enabled: bool = False

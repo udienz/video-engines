@@ -11,6 +11,10 @@ unless ``note`` is ``off``. Terrain of a real place comes from ``ve_api.visual_a
 Standard library only: the runner imports a vendored copy beside ``compose_scene.py``.
 """
 
+# Each drawing is a table of coordinates: one object per line reads better than one number per line.
+# ruff: noqa: E501, RUF001
+# fmt: off
+
 from __future__ import annotations
 
 import math
@@ -154,9 +158,8 @@ class Stage:
         width: float = 0.07, **more: Any,
     ) -> str:  # fmt: skip
         z = self.depth(layer)
-        return self.add(
-            name, kind, color, **{"from": [*_r(start), z], "to": [*_r(end), z], "width": width}, **more
-        )
+        ends: Json = {"from": [*_r(start), z], "to": [*_r(end), z], "width": width}
+        return self.add(name, kind, color, **ends, **more)
 
     def label(self, name: str, pair: Pair, at: XY, target: XY | None = None, when: float | None = None) -> None:
         """A name, with an optional pointer from it to the part it explains."""
@@ -168,7 +171,7 @@ class Stage:
         x = max(-limit, min(limit, at[0]))
         at = (x, max(at[1], -2.95 if self.wide else -2.45))  # the caption sits below this
         if self.solid:  # under the note
-            at = (x, min(at[1], self.dist * 0.335 + self.look - 1.5 * self.font))
+            at = (x, min(at[1], self.dist * (0.3 if self.wide else 0.335) + self.look - 1.5 * self.font))
         front: Json = {"z": 0} if self.solid else {}
         ids = []
         if target is not None:
@@ -259,7 +262,7 @@ class Stage:
             self.add("note-txt", "label", self.ink, at, 8, text=self.text(("Skema, tidak berskala", "Schematic, not to scale")),
                      font_size=self.font, opacity=0.75)  # fmt: skip
         if self.solid and self.v["note"] == "on":
-            top = self.dist * 0.335 + self.look
+            top = self.dist * (0.3 if self.wide else 0.335) + self.look
             self.add("note-txt", "label", self.ink, (0, top), z=0, opacity=0.75, font_size=self.font,
                      text=self.text(("Skema, tidak berskala", "Schematic, not to scale")))  # fmt: skip
         if self.projection == "layered":
@@ -375,13 +378,15 @@ def earth_interior(s: Stage, v: Json) -> None:
             s.add(name, "circle", color, center, i * v["explode"], radius=size * share)
         s.appear(name, i * 0.22)
     if v["convection"] == "on":
-        for i, a in enumerate((35, 125, 215, 305)):
-            c = (center[0] + size * 0.75 * math.cos(math.radians(a)), center[1] + size * 0.75 * math.sin(math.radians(a)))
-            loop = ring(c, size * 0.14, size * 0.14, 9, a)
+        for i, turn in enumerate((35, 125, 215, 305)):
+            c = (center[0] + size * 0.75 * math.cos(math.radians(turn)), center[1] + size * 0.75 * math.sin(math.radians(turn)))
+            loop = ring(c, size * 0.14, size * 0.14, 9, turn)
             s.flow(f"cell{i}", "#ffd08a", [*loop, loop[0]], 3, 2, 0.06, 4 * v["explode"] + 1)
     for i, (name, pair, _, share) in enumerate(shells):
         inner = shells[i + 1][3] if i < 3 else 0
         mid = size * (share + inner) / 2
+        x: float
+        y: float
         if s.wide:
             a = math.radians(40 - 22 * i)
             s.label(name, pair, (4.6, 3.2 - 1.45 * i), (center[0] + mid * math.cos(a), center[1] + mid * math.sin(a)), i * 0.22)
@@ -411,8 +416,7 @@ def fault(s: Stage, v: Json) -> None:
                 else:
                     s.add(f"{name}{i}", "rect", color, (side * w / 2, y), i * 0.1, size=[w - 0.04, step * 0.98])
             if root:
-                top = s.add(f"{name}-road", "box", "#e8e2d0", (0, tall + 0.03), z=0, size=[w - 0.04, 0.04, 0.22], parent=root)
-                assert top
+                s.add(f"{name}-road", "box", "#e8e2d0", (0, tall + 0.03), z=0, size=[w - 0.04, 0.04, 0.22], parent=root)
                 rest = [side * w / 2, low, 0.0]
                 if kind == "strike_slip":
                     gone = [rest[0], low, side * slip]
@@ -436,9 +440,8 @@ def fault(s: Stage, v: Json) -> None:
             def edge(y: float) -> float:
                 return -(y - (low + half / 2)) * lean
 
-            foot = s.area(f"foot{i}", color, [(-out, floor), (edge(floor), floor), (edge(y1), y1), (-out, y1)], 0)
+            s.area(f"foot{i}", color, [(-out, floor), (edge(floor), floor), (edge(y1), y1), (-out, y1)], 0)
             wall = s.area(f"hang{i}", color, [(edge(floor), floor), (out, floor), (out, y1), (edge(y1), y1)], 0.5)
-            assert foot
             dy = hang * slip / 2
             z = s.depth(0.5)
             gone = [round(-dy * lean, 3), round(dy, 3), z]
@@ -506,8 +509,11 @@ def folds(s: Stage, v: Json) -> None:
     for i in range(n):
         base = 1.5 - step * i
         z = -n + i
+        def fold(u: float, b: float = base) -> float:
+            return float(b + v["amplitude"] * math.cos(math.pi * turns * u * 1.6))
+
         s.area(f"bed{i}", ROCKS[i % len(ROCKS)], [
-            *curve(w, 20, lambda u, b=base: b + v["amplitude"] * math.cos(math.pi * turns * u * 1.6)), (w, -5.9), (-w, -5.9)], z)  # fmt: skip
+            *curve(w, 20, fold), (w, -5.9), (-w, -5.9)], z)  # fmt: skip
         s.keys(f"bed{i}", "position", (0, [0, -0.25 * i, s.depth(z)]), (0.6, [0, 0, s.depth(z)]), (1, [0, 0, s.depth(z)]))
     for side in (-1, 1):
         s.stroke(f"push{'l' if side < 0 else 'r'}", "#ffd34d", (side * s.half * 0.98, -1.0), (side * s.half * 0.55, -1.0), 6, width=0.13)
@@ -552,7 +558,11 @@ def strata(s: Stage, v: Json) -> None:
         y = -2.6 + step * i
         color = ROCKS[(n - 1 - i) % len(ROCKS)]
         tilt = v["wobble"]
-        top = curve(w, 12, lambda u, y=y, i=i: y + step + tilt * math.sin(3 * u + i * 1.3))
+
+        def rise(u: float, y: float = y, i: int = i, tilt: float = tilt) -> float:
+            return float(y + step + tilt * math.sin(3 * u + i * 1.3))
+
+        top = curve(w, 12, rise)
         floor = -5.8 if i == 0 else y - 0.45
         bed = s.band(f"bed{i}", color, top, floor, n - i)
         z = s.depth(n - i)
@@ -887,7 +897,9 @@ def orbits(s: Stage, v: Json) -> None:
             x, d = r * (math.cos(a) - e), r * math.sqrt(1 - e * e) * math.sin(a)
             path.append([round(c[0] + x, 3), 0.0, round(-d, 3)] if s.solid else [round(c[0] + x, 3), round(c[1] + d * (0.62 if s.wide else 1), 3), s.depth(1)])
         path.append(path[0])
-        if n <= 4:
+        if s.solid and e == 0:
+            s.add(f"o{i}", "torus", s.ink, c, z=0, radius=round(r, 3), tube=0.012, rotation=[-90, 0, 0], opacity=0.35)
+        elif n <= 4:
             for k in range(steps):
                 s.objects.append({"id": f"o{i}s{k}", "kind": "line", "color": s.ink, "from": path[k], "to": path[k + 1], "width": 0.02, "opacity": 0.35})
         size = 0.18 + 0.04 * (i % 3)
@@ -896,8 +908,8 @@ def orbits(s: Stage, v: Json) -> None:
         for turn in range(turns):
             s.move("path", ball, (turn / turns, (turn + 1) / turns), points=path)
         if n <= 4 and s.v["labels"] == "on":
-            tag = s.add(f"tag{i}", "label", s.ink, (path[0][0], path[0][1] + 0.45), z=path[0][2], text=s.text(name), font_size=s.font)
-            s.move("follow", tag, leader=ball, offset=[0, size + 0.25, 0])
+            tag = s.add(f"tag{i}", "label", s.ink, (path[0][0], path[0][1] + (0.45 if i else -0.45)), z=path[0][2], text=s.text(name), font_size=s.font)
+            s.move("follow", tag, leader=ball, offset=[0, (size + 0.25) * (1 if i else -1), 0])  # the first stays clear of the star
 
 
 def compare_planets(s: Stage, v: Json) -> None:
@@ -907,10 +919,10 @@ def compare_planets(s: Stage, v: Json) -> None:
     room = 2.3 if s.wide else 1.75
     for i, (name, color, radius) in enumerate(pair):
         r = max(0.05, room * radius / big)
-        at = ((-3.4, 3.4)[i], 0.6) if s.wide else ((-0.2, 0.2)[i], (2.35, -1.25)[i] + (0 if radius == big else 0))
+        at = ((-3.4, 3.4)[i], 0.6) if s.wide else ((-0.2, 0.2)[i], (2.35, -1.25)[i])
         if not s.wide:
             at = (0, 2.0) if i == 0 else (0, -1.15 if r < 1.3 else -0.95)
-            r = r * (0.78 if big == radius else 0.78)
+            r = r * 0.78
         s.ball(f"body{i}", color, at, r, 2 * i)
         s.keys(f"body{i}", "scale", (0, 0.05), (0.15 + 0.2 * i, 0.05), (0.4 + 0.2 * i, 1), (1, 1))
         side = r + 0.2
@@ -956,7 +968,7 @@ def eclipse(s: Stage, v: Json) -> None:
         axis = 1
     rs = 1.35 if s.wide else 0.85
     small, large = 0.26, 0.62
-    a, b = (small, large) if solar else (large, small)
+    a = small if solar else large
     s.ball("sun", "#ffd34d", sun, rs, 0)
 
     def across(p: XY, d: float) -> XY:
@@ -988,7 +1000,7 @@ def gravity(s: Stage, v: Json) -> None:
     s.look = -0.5
 
     def dip(x: float, z: float) -> float:
-        return -depth / (0.55 + 0.55 * math.hypot(x, z))
+        return -float(depth) / (0.55 + 0.55 * math.hypot(x, z))
 
     count = 0
     for i in range(n):
@@ -1061,7 +1073,8 @@ def atom(s: Stage, v: Json) -> None:
         if s.projection == "flat":
             s.add(f"shell{j}", "circle", "#5fa8cf", c, -4 + j * -1, radius=r, opacity=0.18)
         else:
-            s.add(f"shell{j}", "torus", "#5fa8cf", c, z=0, radius=r, tube=0.02, **({"rotation": [-68, 0, 0]} if s.solid else {}))
+            tilted: Json = {"rotation": [-68, 0, 0]} if s.solid else {}
+            s.add(f"shell{j}", "torus", "#5fa8cf", c, z=0, radius=r, tube=0.02, **tilted)
         for e in range(held):
             if len(s.objects) >= 56:
                 break

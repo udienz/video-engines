@@ -39,9 +39,8 @@ from ve_api.visual_assets.gltf import (
     _uri_path,
     drop_plain_texture_transform,
 )
-from ve_contracts.model import MAX_MODEL_BYTES
+from ve_contracts.model import MAX_MODEL_BYTES, MAX_TEXTURE_EDGE
 
-MAX_IMAGE_EDGE = 1024
 MAX_IMAGES = 8
 MAX_BYTES = MAX_MODEL_BYTES
 
@@ -157,7 +156,7 @@ def _png(raw: bytes) -> bytes:
         with Image.open(io.BytesIO(raw)) as image:
             if image.width * image.height > 4096**2:
                 raise PackError("glb.texture_too_large", "Texture exceeds the decode limit")
-            image.thumbnail((MAX_IMAGE_EDGE, MAX_IMAGE_EDGE), Image.Resampling.LANCZOS)
+            image.thumbnail((MAX_TEXTURE_EDGE, MAX_TEXTURE_EDGE), Image.Resampling.LANCZOS)
             out = io.BytesIO()
             mode = "RGBA" if image.has_transparency_data else "RGB"
             image.convert(mode).save(out, format="PNG", optimize=True)

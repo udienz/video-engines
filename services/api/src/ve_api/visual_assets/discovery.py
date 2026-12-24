@@ -71,6 +71,15 @@ LICENSES: dict[str, dict[str, Any]] = {
         "derivative_allowed": True,
         "redistribution": True,
     },
+    "LicenseRef-Public-Domain": {
+        # Only the Wikimedia Commons adapter and the reviewed catalogue assign this: the file's own
+        # record says why it is in the public domain. A page that merely says so is not enough.
+        "ids": (),
+        "url": "https://creativecommons.org/public-domain/pdm/",
+        "commercial_use": True,
+        "derivative_allowed": True,
+        "redistribution": True,
+    },
     "CC0-1.0": {
         "ids": ("cc0-1.0", "cc0 1.0", "creative commons zero"),
         "url": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -81,6 +90,20 @@ LICENSES: dict[str, dict[str, Any]] = {
     "CC-BY-4.0": {
         "ids": ("cc-by-4.0", "cc by 4.0", "creative commons attribution 4.0"),
         "url": "https://creativecommons.org/licenses/by/4.0/",
+        "commercial_use": True,
+        "derivative_allowed": True,
+        "redistribution": True,
+    },
+    "CC-BY-2.0": {
+        "ids": ("cc-by-2.0", "cc by 2.0"),
+        "url": "https://creativecommons.org/licenses/by/2.0/",
+        "commercial_use": True,
+        "derivative_allowed": True,
+        "redistribution": True,
+    },
+    "CC-BY-2.5": {
+        "ids": ("cc-by-2.5", "cc by 2.5"),
+        "url": "https://creativecommons.org/licenses/by/2.5/",
         "commercial_use": True,
         "derivative_allowed": True,
         "redistribution": True,

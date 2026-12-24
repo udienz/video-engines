@@ -51,6 +51,8 @@ ENV PATH=/opt/venv/bin:${PATH} \
 COPY assets/3d-library/asset-manifest.json /opt/video-engines/assets/3d-library/asset-manifest.json
 # The approved characters the API registers at start (ve_api.visual_assets.humanoids).
 COPY assets/humanoid/manifest.json assets/humanoid/*.glb /opt/video-engines/assets/humanoid/
+# The reviewed list of the scientific visual library (ve_api.visual_assets.science).
+COPY assets/science/catalogue.json /opt/video-engines/assets/science/catalogue.json
 # The verified production skills the Studio discovers and the runner bundle follows. The same
 # files travel in the runner release, pinned by runner/provenance.json.
 COPY runner/content/.claude/skills /opt/video-engines/runner/content/.claude/skills

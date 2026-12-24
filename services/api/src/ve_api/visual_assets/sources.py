@@ -145,8 +145,9 @@ class Source:
 
 PH_API = "https://api.polyhaven.com"
 PH_CREDIT = "Poly Haven (polyhaven.com), CC0"
-# Resolution preference: a 1k texture set fits the render contract's 1024 edge and its 8 MiB cap.
-PH_SIZES = ("1k", "2k")
+# Resolution preference: a 2k set covers a 1080-line frame without scaling a texture up. The 4k set
+# fits the contract too, and is what remains when an entry publishes no 2k one.
+PH_SIZES = ("2k", "4k", "1k")
 
 
 def _ph_browse(brief: str, limits: Any, get: Getter) -> list[Offering]:
@@ -240,8 +241,9 @@ def _ph_resolve(url: str, limits: Any, get: Getter) -> Resolved:
 
 AC_API = "https://ambientcg.com/api/v3"
 AC_CREDIT = "ambientCG (ambientcg.com), CC0"
-# A model pack is published as a quality/resolution/format triple; the smallest one still fits.
-AC_MODEL_ATTRIBUTES = ("LQ-1K-JPG", "LQ-2K-JPG", "SQ-1K-JPG")
+# A model pack is published as a quality/resolution/format triple. The low-polygon mesh fits the
+# static triangle limit; its texture is taken at the resolution a 1080-line frame can show.
+AC_MODEL_ATTRIBUTES = ("LQ-2K-JPG", "LQ-1K-JPG", "SQ-2K-JPG", "SQ-1K-JPG")
 
 
 def _ac_asset(entry: dict[str, Any], kind: str) -> Offering | None:
@@ -311,7 +313,9 @@ def _ac_resolve(url: str, limits: Any, get: Getter) -> Resolved:
     if not downloads:
         raise SourceError("source.no_compatible_file", "This asset publishes no download")
     preferred = (
-        AC_MODEL_ATTRIBUTES if str(entry.get("type")) == "3d-model" else ("1K-JPG", "1K-PNG")
+        AC_MODEL_ATTRIBUTES
+        if str(entry.get("type")) == "3d-model"
+        else ("2K-JPG", "2K-PNG", "1K-JPG")
     )
     chosen = None
     for attribute in preferred:

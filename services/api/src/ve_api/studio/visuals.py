@@ -45,8 +45,9 @@ BINDINGS_PATH = "visual-bindings.json"
 BINDINGS_MATERIAL_PATH = ".studio/visual-bindings.json"
 ASSET_MATERIAL_DIR = ".studio/visual-assets"
 # A compose@2 scene draws images, so a requirement bound as one of its aliases must resolve to a
-# raster: the bundle builder substitutes an alias only for a sprite (`.png`, `.jpg`, `.webp`).
-COMPOSE2_IMAGE_FORMATS = ("png", "jpg", "webp")
+# raster: the bundle builder substitutes an alias only for a sprite. The registry records a JPEG as
+# ``jpeg``; ``jpg`` stays for the assets registered by hand under that name.
+COMPOSE2_IMAGE_FORMATS = ("png", "jpg", "jpeg", "webp")
 
 _RESOLVED = ("reusable", "satisfied")
 # What a package needs no more work for: an approved version, or a scene that draws the need.
@@ -689,6 +690,8 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
         )
         if _incompatible(spec, row, row) is not None:
             continue
+        if style == "auto" and row.format != "glb" and "science" in (row.manifest or {}):
+            continue  # a photograph of the library: ``library_pictures`` offers it as one
         seen.add(row.slug)
         entry = {
             "category": row.category,
@@ -704,6 +707,62 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
     matches.sort(key=lambda item: -len(item["features"]))
     catalog.sort(key=lambda item: item[0])
     return (matches[:12] + [entry for _, entry in catalog])[:24]
+
+
+# Pictures a develop session receives with its task: enough to choose from, small enough to look at.
+LIBRARY_PICTURES = 8
+LIBRARY_DIR = f"{ASSET_MATERIAL_DIR}/library"
+
+
+def library_pictures(conn: Connection, brief: str) -> list[dict[str, Any]]:
+    """Approved pictures of the library whose keywords the brief names, best match first.
+
+    The same brief over the same registry gives the same list. The session looks at the files
+    before it searches elsewhere, and is free to use none of them.
+    """
+    plain = f" {normal(brief)} "
+    rows = conn.execute(
+        text(
+            "SELECT v.id AS version_id, v.artifact_id, v.sha256, v.format, v.manifest->'science' "
+            "AS science, a.slug, a.name, a.tags, s.source_url, s.creator, s.license_id, "
+            "s.attribution, x.size_bytes "
+            "FROM visual_asset_version v JOIN visual_asset a ON a.id = v.asset_id "
+            "JOIN visual_asset_source s ON s.id = v.source_id "
+            "JOIN artifact x ON x.id = v.artifact_id AND x.sha256 = v.sha256 "
+            "AND x.state = 'PROMOTED' "
+            "WHERE v.status = 'approved' AND s.verification_status = 'verified' "
+            "AND s.commercial_use AND s.derivative_allowed AND s.license_id IS NOT NULL "
+            "AND v.manifest ? 'science' AND v.format = ANY(:formats) "
+            "AND NOT EXISTS (SELECT 1 FROM visual_asset_validation t "
+            "WHERE t.version_id = v.id AND t.result = 'fail') "
+            "ORDER BY a.slug, v.version DESC"
+        ),
+        {"formats": [name for name in COMPOSE2_IMAGE_FORMATS if name != "webp"]},
+    )
+    found: dict[str, tuple[int, dict[str, Any]]] = {}
+    for row in rows:
+        hits = [tag for tag in row.tags if f" {normal(tag)} " in plain]
+        if not hits or row.slug in found:
+            continue
+        suffix = "jpg" if row.format == "jpeg" else row.format
+        found[row.slug] = (
+            sum(len(tag.split()) for tag in hits),  # a phrase says more than one of its words
+            {
+                "version_id": str(row.version_id),
+                "file": f"{LIBRARY_DIR}/{row.slug}.{suffix}",
+                "name": row.name,
+                "keywords": list(row.tags),
+                "accuracy": row.science.get("accuracy"),
+                "limitations": row.science.get("limitations"),
+                "source_url": row.source_url,
+                "holder": row.creator,
+                "license": row.license_id,
+                "attribution": row.attribution,
+                "sha256": row.sha256,
+            },
+        )
+    ranked = sorted(found.items(), key=lambda item: (-item[1][0], item[0]))
+    return [entry for _, (_, entry) in ranked[:LIBRARY_PICTURES]]
 
 
 def _names_the_concept(asset: Any, spec: Spec) -> bool:
@@ -1280,7 +1339,9 @@ def freeze(conn: Connection, video_id: str, revision: int, now: datetime) -> lis
             for file in conn.execute(
                 text(
                     "SELECT role, relative_path, artifact_id, sha256, bytes "
-                    "FROM visual_asset_file WHERE version_id = :v AND role <> 'preview' "
+                    "FROM visual_asset_file WHERE version_id = :v "
+                    # An original kept beside its rendition is evidence, not a render input.
+                    "AND role NOT IN ('preview', 'source') "
                     "ORDER BY relative_path"
                 ),
                 {"v": version.id},

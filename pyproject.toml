@@ -81,6 +81,7 @@ files = [
     "runner/scripts/generate_image.py",
     "runner/scripts/lexicon.py",
     "runner/scripts/scene_images.py",
+    "runner/scripts/science_scene.py",
     "runner/scripts/send_handoff.py",
     "runner/scripts/studio_client.py",
     "runner/scripts/studio_package.py",
@@ -90,10 +91,10 @@ files = [
     "runner/python-deps.py",
     "scripts",
 ]
-# The runner loads its scripts as one directory tree, not a package: compose_scene_v2.py uses a
-# relative import that mypy cannot resolve for a target. Its copy in ve_contracts is byte-identical
-# and type-checked there, so this copy is skipped; its callers are checked against that contract.
-exclude = "^runner/scripts/compose_scene_v2\\.py$"
+# The runner loads its scripts as one directory tree, not a package: compose_scene_v2.py and
+# science_templates.py use a relative import that mypy cannot resolve for a target. Their copies in
+# ve_contracts are byte-identical and type-checked there, so these are skipped.
+exclude = "^runner/scripts/(compose_scene_v2|science_templates)\\.py$"
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
@@ -130,13 +131,13 @@ no_implicit_reexport = false
 extra_checks = false
 
 [[tool.mypy.overrides]]
-module = ["compose_scene_v2"]
+module = ["compose_scene_v2", "science_templates"]
 follow_imports = "skip"
 
 [[tool.mypy.overrides]]
 # The runner adds ``compose_scene`` as a top-level module, so the fallback import in the contract
 # package always resolves; the ignore that makes it importable elsewhere reads as unused here.
-module = ["ve_contracts.compose_scene_v2"]
+module = ["ve_contracts.compose_scene_v2", "ve_contracts.science_templates"]
 disable_error_code = ["unused-ignore"]
 
 [tool.pydantic-mypy]

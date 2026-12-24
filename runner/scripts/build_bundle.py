@@ -22,6 +22,7 @@ import casting
 import compose_scene
 import compose_scene_v2
 import music
+import science_scene
 import template_catalog
 import video_manifest
 import visual_plan
@@ -288,7 +289,7 @@ def bound_image(root: Path, requirement_key: str, binding: dict) -> tuple[str, s
         for entry in binding.get("files") or []
         if isinstance(entry, dict)
         and isinstance(entry.get("path"), str)
-        and entry["path"].lower().endswith(SPRITE_SUFFIXES)
+        and entry["path"].lower().endswith((*SPRITE_SUFFIXES, ".jpeg"))
     ]
     if len(files) != 1:
         raise BundleError(
@@ -305,7 +306,8 @@ def bound_image(root: Path, requirement_key: str, binding: dict) -> tuple[str, s
     data = source.read_bytes()
     if hashlib.sha256(data).hexdigest() != digest:
         raise BundleError(f"{requirement_key}: {entry['path']} no longer matches its hash")
-    suffix = Path(entry["path"]).suffix.lower()
+    # The registry records a JPEG as ``jpeg``; a bundle names it the one way the workers read.
+    suffix = Path(entry["path"]).suffix.lower().replace(".jpeg", ".jpg")
     return digest, f"assets/{digest}{suffix}", data
 
 
@@ -705,6 +707,13 @@ def studio_story_document(
         raise BundleError(f"renderer tidak dikenal: {renderer!r}")
     if not isinstance(storyboard, list) or len(storyboard) != len(scenes["scenes"]):
         raise BundleError("Studio storyboard must have one story entry per scene")
+    for scene, entry in zip(scenes["scenes"], storyboard, strict=True):
+        # A science family the session named and did not expand (scripts/science_scene.py apply).
+        if isinstance(entry, dict) and science_scene.named(entry.get("compose")):
+            try:
+                entry["compose"] = science_scene.drawn(entry["compose"], scenes, style)
+            except (ValueError, KeyError, TypeError) as exc:
+                raise BundleError(f"{scene['id']}: {exc}") from None
 
     if style == "auto" and files is not None:
         storyboard = chosen_visuals(storyboard, scenes)

@@ -20,13 +20,13 @@ from typing import Any
 
 from PIL import Image
 
-from ve_contracts.model import MAX_MODEL_BYTES
+from ve_contracts.model import MAX_MODEL_BYTES, MAX_TEXTURE_EDGE
 
 GLB_MAGIC = b"glTF"
 JSON_CHUNK = 0x4E4F534A
 BIN_CHUNK = 0x004E4942
 MAX_IMAGES = 8
-MAX_IMAGE_EDGE = 1024
+MAX_IMAGE_EDGE = MAX_TEXTURE_EDGE
 MAX_BYTES = MAX_MODEL_BYTES
 # Sections a static triangle model may not carry: an animation or a skin would need a rig the
 # renderer does not run, and an extension would add behaviour the contract does not read.

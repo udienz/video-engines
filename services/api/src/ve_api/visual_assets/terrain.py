@@ -12,15 +12,15 @@ from __future__ import annotations
 
 import hashlib
 import io
-import json
 import math
-import struct
 from array import array
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from itertools import pairwise
 
 from PIL import Image
+
+from ve_api.visual_assets import solids
 
 TILES = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium"
 TILE = 256
@@ -35,7 +35,7 @@ SOURCES = {
 GRID = 150  # most cells along the longer side: at most 45,000 surface triangles
 MAX_TILES = 64
 SIZE = 2.0  # the longer side of the model
-SIDE = (96, 74, 62)
+SIDE = "#604a3e"
 RAMP = (
     (-7000, (8, 24, 58)), (-4000, (14, 50, 104)), (-2000, (24, 84, 146)), (-200, (66, 143, 190)),
     (0, (142, 201, 221)), (1, (104, 148, 88)), (300, (139, 168, 98)), (900, (196, 184, 124)),
@@ -54,7 +54,7 @@ class Area:
     def pixels(self) -> tuple[int, int, int, int]:
         """Left, top, right, bottom in the pixel grid of the zoom level."""
         west, south, east, north = self.bbox
-        size = TILE * 2**self.zoom
+        size = TILE << self.zoom
 
         def across(lon: float) -> int:
             return round((lon + 180) / 360 * size)
@@ -82,7 +82,7 @@ class Area:
     def metres(self) -> float:
         """Ground size of one pixel at the middle latitude."""
         middle = math.radians((self.bbox[1] + self.bbox[3]) / 2)
-        return EARTH / (TILE * 2**self.zoom) * math.cos(middle)
+        return EARTH / (TILE << self.zoom) * math.cos(middle)
 
 
 def digest(tiles: list[bytes]) -> str:
@@ -121,14 +121,17 @@ def read(area: Area, tiles: list[bytes]) -> Heights:
 
 
 def despike(heights: Heights, metres: float) -> Heights:
-    """Replace the few isolated samples a radar void left far above or below all their neighbours."""
+    """Replace the few samples a radar void left far above or below all their neighbours."""
     limit = max(150.0, 3 * metres)
     fixed = array("f", heights.values)
     around = [(x, y) for x in (-3, 0, 3) for y in (-3, 0, 3) if x or y]
     for y in range(heights.height):
         for x in range(heights.width):
             value = heights.at(x, y)
-            if abs(value - heights.at(x - 3, y)) <= limit or abs(value - heights.at(x + 3, y)) <= limit:
+            if (
+                abs(value - heights.at(x - 3, y)) <= limit
+                or abs(value - heights.at(x + 3, y)) <= limit
+            ):
                 continue
             near = sorted(heights.at(x + i, y + j) for i, j in around)
             if not near[0] - limit <= value <= near[-1] + limit:
@@ -139,7 +142,7 @@ def despike(heights: Heights, metres: float) -> Heights:
 def _colour(metres: float) -> tuple[float, float, float]:
     if metres <= RAMP[0][0]:
         return RAMP[0][1]
-    for (low, a), (high, b) in zip(RAMP, RAMP[1:], strict=False):
+    for (low, a), (high, b) in pairwise(RAMP):
         if metres < high:
             k = (metres - low) / (high - low)
             return a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k
@@ -179,13 +182,9 @@ def model(area: Area, heights: Heights, picture: bytes) -> bytes:
     half_x, half_z = width * area.metres() * unit / 2, height * area.metres() * unit / 2
     low = min(heights.values)
     base = -0.06 * SIZE
-    grid = [
-        [
-            (heights.at(round(c * (width - 1) / (columns - 1)), round(r * (height - 1) / (rows - 1))) - low) * lift
-            for c in range(columns)
-        ]
-        for r in range(rows)
-    ]  # fmt: skip
+    xs = [round(c * (width - 1) / (columns - 1)) for c in range(columns)]
+    ys = [round(r * (height - 1) / (rows - 1)) for r in range(rows)]
+    grid = [[(heights.at(x, y) - low) * lift for x in xs] for y in ys]
     points, normals, uvs = array("f"), array("f"), array("f")
     index = array("I")
 
@@ -231,67 +230,29 @@ def model(area: Area, heights: Heights, picture: bytes) -> bytes:
         normals.extend((0, -1, 0))
         uvs.extend((0, 0))
     index.extend((start, start + 1, start + 2, start, start + 2, start + 3))
-    return _glb(points, normals, uvs, index, surface, picture)
-
-
-def _glb(
-    points: array[float], normals: array[float], uvs: array[float], index: array[int],
-    surface: int, picture: bytes,
-) -> bytes:  # fmt: skip
-    views: list[dict[str, Any]] = []
-    body = bytearray()
-
-    def view(data: bytes, target: int | None = None) -> int:
-        body.extend(b"\0" * (-len(body) % 4))
-        entry = {"buffer": 0, "byteOffset": len(body), "byteLength": len(data)}
-        views.append(entry if target is None else {**entry, "target": target})
-        body.extend(data)
-        return len(views) - 1
-
-    count = len(points) // 3
-    axes = [points[i::3] for i in range(3)]
-    indices = view(index.tobytes(), 34963)
-    accessors = [
-        {"bufferView": view(points.tobytes(), 34962), "componentType": 5126, "count": count,
-         "type": "VEC3", "min": [min(a) for a in axes], "max": [max(a) for a in axes]},
-        {"bufferView": view(normals.tobytes(), 34962), "componentType": 5126, "count": count, "type": "VEC3"},
-        {"bufferView": view(uvs.tobytes(), 34962), "componentType": 5126, "count": count, "type": "VEC2"},
-        {"bufferView": indices, "componentType": 5125, "count": surface, "type": "SCALAR"},
-        {"bufferView": indices, "byteOffset": surface * 4, "componentType": 5125,
-         "count": len(index) - surface, "type": "SCALAR"},
+    writer = solids.Writer("terrain")
+    attributes = {
+        "POSITION": writer.accessor(points, "VEC3", bounds=True),
+        "NORMAL": writer.accessor(normals, "VEC3"),
+        "TEXCOORD_0": writer.accessor(uvs, "VEC2"),
+    }
+    # The surface and the cut share their vertices: the block has no seam along its edge.
+    for material, part in enumerate((index[:surface], index[surface:])):
+        writer.primitives.append(
+            {"attributes": attributes, "indices": writer.accessor(part, "SCALAR"),
+             "material": material}
+        )  # fmt: skip
+    writer.materials = [
+        {"name": "surface", "pbrMetallicRoughness": {
+            "baseColorTexture": {"index": 0}, "metallicFactor": 0, "roughnessFactor": 1}},
+        {"name": "cut", **solids.paint(SIDE)},
     ]  # fmt: skip
-    image = view(picture)
-    attributes = {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2}
-    rough = {"metallicFactor": 0, "roughnessFactor": 1}
-    document = {
-        "asset": {"version": "2.0", "generator": "video-engines terrain"},
-        "scene": 0,
-        "scenes": [{"nodes": [0]}],
-        "nodes": [{"mesh": 0, "name": "terrain"}],
-        "meshes": [{"primitives": [
-            {"attributes": attributes, "indices": 3, "material": 0},
-            {"attributes": attributes, "indices": 4, "material": 1},
-        ]}],
-        "materials": [
-            {"name": "surface", "pbrMetallicRoughness": {**rough, "baseColorTexture": {"index": 0}}},
-            {"name": "cut", "pbrMetallicRoughness": {
-                **rough, "baseColorFactor": [*((part / 255) ** 2.2 for part in SIDE), 1]}},
-        ],
+    writer.extra = {
         "textures": [{"source": 0, "sampler": 0}],
         "samplers": [{"wrapS": 33071, "wrapT": 33071}],
-        "images": [{"bufferView": image, "mimeType": "image/png"}],
-        "accessors": accessors,
-        "bufferViews": views,
-        "buffers": [{"byteLength": len(body)}],
-    }  # fmt: skip
-    text = json.dumps(document, separators=(",", ":")).encode()
-    text += b" " * (-len(text) % 4)
-    body.extend(b"\0" * (-len(body) % 4))
-    head = struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(body))
-    return b"".join(
-        (head, struct.pack("<II", len(text), 0x4E4F534A), text,
-         struct.pack("<II", len(body), 0x004E4942), bytes(body))
-    )  # fmt: skip
+        "images": [{"bufferView": writer.view(picture), "mimeType": "image/png"}],
+    }
+    return writer.finish()
 
 
 def build(area: Area, expected: str, fetch: Callable[[str], bytes]) -> tuple[bytes, bytes]:

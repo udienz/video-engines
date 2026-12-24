@@ -111,6 +111,8 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
     skill_name, skill_digest, skill_version = _chosen_skill(task)
     if skill_name and skill_digest and skill_version:
         files += _skill_files(conn, skill_name, skill_digest, int(skill_version))
+    if task.kind == "develop":
+        files += _library_pictures(conn, (task.input or {}).get("library_pictures") or [])
     if task.video_id is None:
         return files
     scopes = conn.execute(
@@ -296,6 +298,26 @@ def _visual_bindings(conn: Connection, task_id: UUID, video_id: str | None) -> l
         )
     )
     return files
+
+
+def _library_pictures(conn: Connection, offered: list[dict[str, Any]]) -> list[MaterialFile]:
+    """The library pictures this task was offered, as long as their version is still approved."""
+    rows = {
+        str(row.id): row
+        for row in conn.execute(
+            text(
+                "SELECT v.id, v.sha256, x.size_bytes, x.object_key FROM visual_asset_version v "
+                "JOIN artifact x ON x.id = v.artifact_id AND x.state = 'PROMOTED' "
+                "WHERE v.id = ANY(:ids) AND v.status = 'approved'"
+            ),
+            {"ids": [UUID(entry["version_id"]) for entry in offered]},
+        )
+    }
+    return [
+        MaterialFile(entry["file"], row.sha256, row.size_bytes, "asset", object_key=row.object_key)
+        for entry in offered
+        if (row := rows.get(entry["version_id"])) is not None and row.sha256 == entry["sha256"]
+    ]
 
 
 def _topic_documents(conn: Connection, video_id: str) -> list[MaterialFile]:

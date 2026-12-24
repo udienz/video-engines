@@ -16,6 +16,7 @@ from ve_api.studio import profiles as studio_profiles
 from ve_api.studio.models import RequestOutcome, StudioRequestV1
 from ve_api.studio.preflight import inspect_request, preset_defaults
 from ve_api.visual_assets.skills import SkillMeta
+from ve_contracts import science_templates
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_persistence import audit
 from ve_shared.tokens import hash_token
@@ -123,9 +124,17 @@ def create_request(
         ).one()
         return _replay(existing, digest)
 
-    from ve_api.studio.visuals import planning_assets
+    from ve_api.studio.visuals import library_pictures, planning_assets
 
     shortlist = planning_assets(conn, body.input_text, plan.style)
+    projection = {
+        "full-3d": "perspective", "cartoon-2d": "flat", "cartoon-2.5d": "layered",
+    }.get(plan.style)  # fmt: skip
+    offers = {
+        # Pictures only where a scene may show one; drawings wherever a scene is drawn by code.
+        "library_pictures": library_pictures(conn, body.input_text) if projection is None else [],
+        "science_templates": science_templates.find(body.input_text, projection),
+    }
     request_id: UUID = row.request_id
     conn.execute(
         text(
@@ -139,6 +148,7 @@ def create_request(
                     "request_id": str(request_id),
                     "input_type": body.input_type,
                     "local_visuals": shortlist,
+                    **{key: offered for key, offered in offers.items() if offered},
                     # The names a new Video must not reuse. The server owns this list: a session
                     # cannot discover it from its own folder, and a repeated slug is refused.
                     "existing_slugs": ingest.existing_slugs(conn),
