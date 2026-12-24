@@ -61,7 +61,9 @@ Each step of a session sends the whole conversation again, so what a tool prints
 times. The session therefore cannot open `scripts/*.py` (running them is allowed), a tool result is
 cut at 400 lines or 16,000 bytes with the full text kept in a file, and
 [`templates/studio-files.md`](templates/studio-files.md) with `scripts/studio_check.py` replaces
-reading the validators to learn the file formats.
+reading the validators to learn the file formats. The CLI's unused tools and the skills of the
+editor's own account are left out of every request, and the CLI summarises the conversation near
+80,000 tokens. The session's full instructions stay in `.studio/instructions.md` for after that.
 
 Keys are written to private files outside the worktree and only a file reference goes into the CLI
 configuration. Skill examples use `CLAUDE_SKILL_DIR` relative to each trusted skill. Offline CLI

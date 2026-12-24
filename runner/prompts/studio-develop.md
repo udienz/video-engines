@@ -137,6 +137,10 @@ conservative default and note it in the QA note.
    example. Read it once before writing. Then run `python3 scripts/studio_check.py <video_id>`: it
    lists every problem at once, also in the Topic, the publish fields and the gates. Fix them all
    and repeat until it prints OK. Never submit or upload from this session.
+   `look:` lines are advice and do not block OK. Correct once what they name in a drawing, then
+   leave them. "kamera tidak diperiksa" needs no change: never change a scene's projection for it.
+   Check every fact before you draw. After OK, only write the QA note and step 5: no new wording,
+   sources or drawings.
    Never write anything under `videos/<video_id>/package/`: only the package task does, and the runner
    drops what a develop or revise writes there.
 5. Finish by writing `.studio/result.json`: `{"outcome": "done", "reason": "<one line>"}`, or
