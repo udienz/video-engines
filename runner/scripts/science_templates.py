@@ -407,14 +407,15 @@ def volcano(s: Stage, v: Json) -> None:
         for i in range(7):
             x = (i - 3) * 0.13
             puff = s.ball(f"ash{i}", "#8f8a8c" if i % 2 else "#a9a3a2", (x, peak + 0.2), 0.34 + 0.05 * (i % 3), 1 + i * 0.2, opacity=0.85)
-            top = (x * 5, peak + 1.0 + 0.22 * (3 - abs(i - 3)))
+            top = (x * 5, peak + 0.75 + 0.15 * (3 - abs(i - 3)))
             s.move("path", puff, (0.03 * i, 0.55 + 0.05 * i), points=[[x, peak + 0.2, s.depth(1 + i * 0.2)], [*_r(top), s.depth(1 + i * 0.2)]], ease="out")
             s.keys(puff, "scale", (0, 0.3), (0.55 + 0.05 * i, 1.4))
         for side in (-1, 1):
             s.flow(f"lava{'l' if side < 0 else 'r'}", "#ff6b2c", [(side * 0.25, peak), (side * (base * 0.55), ground + (peak - ground) * 0.47), (side * base, ground + 0.05)], 4, 2, 0.1, 5)
     s.label("chamber", ("Dapur magma", "Magma chamber"), (-s.half * 0.55, -1.02), (-s.half * 0.22, -1.75), 0.2)
     s.label("conduit", ("Saluran magma", "Conduit"), (s.half * 0.62, 1.6 + 0.9), (0.15, 1.1), 0.45)
-    s.label("cone", ("Lapisan lava & abu", "Lava & ash layers"), (-s.half * 0.5, 3.4 if v["activity"] == "quiet" else 1.9), (-base * 0.42, 1.0), 0.7)
+    if v["activity"] == "quiet":  # an eruption fills that side with ash and lava
+        s.label("cone", ("Lapisan lava & abu", "Lava & ash layers"), (-s.half * 0.5, 3.4), (-base * 0.42, 1.0), 0.7)
 
 
 def earth_interior(s: Stage, v: Json) -> None:
