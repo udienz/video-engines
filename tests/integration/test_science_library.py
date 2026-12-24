@@ -236,7 +236,7 @@ def test_existing_ai_pictures_join_the_library_and_only_safe_ones_are_offered(
     video, clear = "bulan-sabit_id_short_std", "sd15-local"
     documents = {
         "scenes.json": {
-            "publish": {"tags": ["astronomi", "bulan"]},
+            "publish": {"tags": ["what if", "astronomi", "bulan"]},
             "scenes": [{"id": "S1", "assets": ["AST-AI-S1", "AST-AI-S2"]}],
         }
     }
@@ -249,7 +249,9 @@ def test_existing_ai_pictures_join_the_library_and_only_safe_ones_are_offered(
             )
         )
         conn.execute(
-            text("INSERT INTO studio_family (family_id, family_slug, title) VALUES ('f', 'f', 'T')")
+            text(
+                "INSERT INTO studio_family (family_id, family_slug, title) VALUES ('f', 'f', 'What if')"
+            )
         )
         conn.execute(
             text(
@@ -297,7 +299,7 @@ def test_existing_ai_pictures_join_the_library_and_only_safe_ones_are_offered(
         (offer,) = visuals.library_illustrations(conn, "Kenapa bulan sabit miring?")
         assert (offer["sha256"], offer["shows"], offer["width"]) == (used, "A crescent", 108)
         # The field of a Video says nothing about what its picture shows.
-        assert visuals.library_illustrations(conn, "Sejarah astronomi") == []
+        assert visuals.library_illustrations(conn, "What if: sejarah astronomi") == []
         # Never a photo of the library, a requirement's asset, or a planning subject.
         assert visuals.library_pictures(conn, "Kenapa bulan sabit miring?") == []
         assert visuals._approved_versions(conn, generated.CATEGORY) == []

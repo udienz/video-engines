@@ -55,6 +55,8 @@ RIGHTS: dict[str, tuple[str, str, str]] = {
 }
 
 _ROW = re.compile(r"^\|\s*(?P<ref>[^|]+?)\s*\|.*?`(?P<sha>[0-9a-f]{64})`", re.MULTILINE)
+# How a title asks its question; it says nothing about the subject.
+_QUESTIONS = {"bagaimana jika", "what if"}
 _retry: dict[str, float] = {}
 
 # One row per picture file the registry does not hold, the copy in use first.
@@ -90,7 +92,8 @@ def keywords(title: str, tags: list[str]) -> list[str]:
     from ve_api.studio.visuals import normal
 
     words = set(normal(title).split())
-    return [tag for tag in tags if normal(tag) and set(normal(tag).split()) <= words] or tags[:1]
+    named = [tag for tag in tags if normal(tag) and normal(tag) not in _QUESTIONS]
+    return [tag for tag in named if set(normal(tag).split()) <= words] or named[:1]
 
 
 def _facts(conn: Connection, row: Any) -> tuple[list[str], bool]:
