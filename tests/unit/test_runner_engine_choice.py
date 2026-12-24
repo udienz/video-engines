@@ -49,6 +49,7 @@ config = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"])
 assert config["permission"]["websearch"] == config["permission"]["question"] == "deny"
 provider = config["provider"]["ninerouter"]
 assert provider["options"]["apiKey"].startswith("{file:")
+assert provider["models"]["main"]["modalities"] == {"input": ["text"], "output": ["text"]}
 if provider["options"]["baseURL"] == "https://first.invalid/v1":
     print(json.dumps({"type":"error", "error":{"status":422, "message":"m: [422]: Budget has been exceeded! Max budget: 5.0"}}))
     sys.exit(1)
