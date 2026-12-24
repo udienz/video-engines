@@ -218,8 +218,11 @@ def derived_key(
     profile: dict[str, Any] | None,
     render_capability: str | None = None,
     size: tuple[int, int] | None = None,
+    max_seconds: int | None = None,
 ) -> str:
     identity: dict[str, Any] = {"base": base_key, "voice": profile}
+    if max_seconds:
+        identity["max_seconds"] = max_seconds
     if size:
         identity["qc_size"] = list(size)
     if render_capability:
@@ -233,7 +236,7 @@ def derived_definition(
     profile: dict[str, Any] | None,
     key: str,
     *,
-    long_form: bool,
+    max_seconds: int | None = None,
     render_capability: str | None = None,
     size: tuple[int, int] | None = None,
 ) -> dict[str, Any] | None:
@@ -241,6 +244,7 @@ def derived_definition(
 
     ``size`` is the picture size the render bundle declares. The render worker produces exactly
     that, so QC judges exactly that, whatever renderer or default the base workflow carries.
+    ``max_seconds`` is the owner's limit for a long video and replaces the one of the base.
     """
     tasks = base.get("tasks")
     if not isinstance(tasks, list) or not any(
@@ -256,8 +260,8 @@ def derived_definition(
     for task in derived["tasks"]:
         if profile and task.get("task_type") == "media.tts":
             task["parameters"] = dict(profile)
-        if long_form and task.get("task_type") == "media.render":
-            task.setdefault("parameters", {}).setdefault("max_seconds", 600)
+        if max_seconds and task.get("task_type") == "media.render":
+            task.setdefault("parameters", {})["max_seconds"] = max_seconds
         if render_capability and task.get("task_type") == "media.render":
             task.setdefault("requires", {})["capabilities"] = [render_capability]
         if size and task.get("task_type") == "media.qc":
@@ -281,7 +285,7 @@ def render_workflow(
     ``override`` is the Video's own voice choice (``studio_video.tts_override``); it wins over the
     global ``studio.tts.*`` profile.
 
-    Long videos also need their own render budget, even without a voice override.
+    Long videos also carry the owner's length limit, even without a voice override.
     Without an owner subject or a base with a voice task, the base key is
     returned unchanged. A copy that cannot be published is logged and the base is used, so a
     voice setting never stops a package; the Produksi tab then shows the voice the render used.
@@ -290,6 +294,7 @@ def render_workflow(
         return base_key
     with engine.connect() as conn:
         profile = override or voice_profile(app_settings.stored(conn))
+        max_seconds = app_settings.long_limit_seconds(conn) if long_form else None
         if profile is None and not long_form and render_capability is None and size is None:
             return base_key
         payload = conn.execute(
@@ -306,12 +311,14 @@ def render_workflow(
             return base_key
     elif not qc_size_differs(payload, size):
         size = None
-    key = derived_key(base_key, profile, render_capability, size) + ("-long" if long_form else "")
+    key = derived_key(base_key, profile, render_capability, size, max_seconds)
+    if long_form:
+        key += "-long"
     definition = derived_definition(
         payload,
         profile,
         key,
-        long_form=long_form,
+        max_seconds=max_seconds,
         render_capability=render_capability,
         size=size,
     )

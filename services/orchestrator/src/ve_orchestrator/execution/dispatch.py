@@ -19,6 +19,7 @@ from dramatiq.brokers.redis import RedisBroker
 from sqlalchemy import Connection, func, insert, select, text, update
 
 from ve_contracts.models import DispatchMessageV1
+from ve_contracts.render_limits import render_timeout
 from ve_orchestrator import destinations, notifications
 from ve_orchestrator.definitions.projection import check_projection
 from ve_orchestrator.execution.inputs import task_inputs
@@ -204,7 +205,7 @@ def dispatch_ready(
                 )
             log.debug("no eligible worker", extra={"fields": placement.explain()})
             continue
-        _dispatch(conn, task, placement, timeout, settings, now)
+        _dispatch(conn, task, placement, render_timeout(timeout, task.spec), settings, now)
         placement.selected.active += 1  # keep the hard limit honest within this pass
         dispatched += 1
     return dispatched

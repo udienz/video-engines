@@ -35,6 +35,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ve_contracts import humanoid
+from ve_contracts.render_limits import CEILING_SECONDS
 from ve_worker import OutputObject, TaskContext, TaskFailureError, WorkerSettings
 from ve_worker.profile import Profiler
 from ve_worker_render import audio_archive, bundle, hyperframes, music, output
@@ -207,7 +208,9 @@ class RenderParameters(BaseModel):
     scale: float = Field(
         default=1.0, ge=0.25, le=1.0, description="1.0 renders at the bundle resolution"
     )
-    max_seconds: float | None = Field(default=None, gt=0, le=600, description="Longest narration")
+    max_seconds: float | None = Field(
+        default=None, gt=0, le=CEILING_SECONDS, description="Longest narration"
+    )
 
 
 class RenderAdapter:
@@ -620,9 +623,12 @@ class RenderAdapter:
             raise TaskFailureError(
                 "render.bundle_invalid", failure_class="fatal", detail={"issue": str(exc)[:300]}
             ) from None
-        if seconds > (params.max_seconds or bundle.duration_limit()):
+        limit = params.max_seconds or bundle.duration_limit()
+        if seconds > limit:
             raise TaskFailureError(
-                "render.too_long", failure_class="fatal", detail={"seconds": round(seconds, 1)}
+                "render.too_long",
+                failure_class="fatal",
+                detail={"seconds": round(seconds, 1), "max_seconds": limit},
             )
 
         target = ctx.scratch / "output.mp4"

@@ -24,7 +24,9 @@ from ve_api.studio import preflight
 from ve_api.studio.presets import sync_presets
 from ve_api.studio.schedule import fire_due
 from ve_api.visual_assets.skills import SkillMeta
+from ve_orchestrator import app_settings
 from ve_orchestrator.execution.transitions import utcnow
+from ve_persistence import audit
 
 pytestmark = pytest.mark.integration
 
@@ -297,6 +299,33 @@ def test_a_verified_skill_is_stored_and_a_long_preset_takes_long_durations(
     assert documentary.status_code == 201, documentary.text
     assert documentary.json()["target_duration_seconds"] == 600
     assert documentary.json()["width"] == 1920 and documentary.json()["height"] == 1080
+    # A long target is checked against the owner's limit, and the message says where it is.
+    longer = {
+        **PROFILES[1],
+        "title": "Dokumenter 20 menit",
+        "configuration": {**PROFILES[1]["configuration"], "target_duration_seconds": 1200},
+    }
+    refused = _profile(flow, longer)
+    assert refused.status_code == 422
+    assert "60 sampai 900" in refused.json()["error"]["message"]
+    assert "Pengaturan > Produksi" in refused.json()["error"]["message"]
+    with flow.engine.begin() as conn:
+        app_settings.put(
+            conn, app_settings.LONG_LIMIT_KEY, "20", actor=audit.Actor("user", "owner-sub")
+        )
+    allowed = _profile(flow, longer)
+    assert allowed.status_code == 201, allowed.text
+    checked = flow.api.post(
+        f"{PREFIX}/preflight",
+        json={
+            **BODY,
+            "preset_key": PROFILES[1]["preset_key"],
+            "overrides": {"target_duration_seconds": 1201},
+        },
+        headers={"Origin": ORIGIN, "X-CSRF-Token": "owner-csrf"},
+    )
+    assert checked.status_code == 200, checked.text
+    assert any("1200" in message for message in checked.json()["blockers"]), checked.text
 
 
 def test_archiving_keeps_the_row_and_refuses_new_work_until_restored(

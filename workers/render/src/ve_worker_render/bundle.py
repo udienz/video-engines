@@ -33,6 +33,7 @@ from ve_contracts.model import MAX_MODEL_BYTES
 from ve_contracts.model import validate as validate_model
 from ve_contracts.narration import text_sha256
 from ve_contracts.render_bundle import MAX_IMAGES, MAX_SCENES, MAX_SHOTS_PER_SCENE
+from ve_contracts.render_limits import DEFAULT_SECONDS
 from ve_contracts.video_size import landscape
 from ve_worker_render import music
 from ve_worker_render.audio_archive import (
@@ -1298,7 +1299,7 @@ def duration_limit() -> float:
     The same ceiling for portrait and landscape: an approved story is not refused because the
     narration ran past an orientation's budget, and the worker's own deadline still bounds it.
     """
-    return 600.0
+    return float(DEFAULT_SECONDS)
 
 
 def command(

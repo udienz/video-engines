@@ -188,6 +188,11 @@ SESSION_LIMIT_KEY = "studio.session.limit_minutes"
 SESSION_LIMIT_DEFAULT = 60
 # The runner unit stops a pass after two hours, which caps the largest choice.
 SESSION_LIMIT_OPTIONS = (30, 45, 60, 90)
+# Longest narration of a long video. The largest choice keeps its narration inside the default
+# time limit of the tts task class (measured: about 3.6 seconds of work per second of speech).
+LONG_LIMIT_KEY = "studio.render.long_limit_minutes"
+LONG_LIMIT_DEFAULT = 15
+LONG_LIMIT_OPTIONS = (10, 15, 20)
 ACQUIRE_GROUP = "Visual: Akuisisi"
 # A voice value that does not fit the selected production engine.
 TTS_COMBINATION_CODE = "studio.tts_combination_invalid"
@@ -465,6 +470,15 @@ def _definitions() -> dict[str, Definition]:
             allowed_values=tuple(map(str, SESSION_LIMIT_OPTIONS)),
         ),
         Definition(
+            LONG_LIMIT_KEY,
+            "Longest long video a render accepts, in minutes of narration",
+            lambda value: type(value) is int and value in LONG_LIMIT_OPTIONS,
+            "Choose a listed number of minutes; applies to the next package",
+            PRODUCTION_GROUP,
+            "integer",
+            allowed_values=tuple(map(str, LONG_LIMIT_OPTIONS)),
+        ),
+        Definition(
             "visual.acquire.enabled",
             "Let acquisition jobs call the router; off keeps the factory path only",
             lambda value: type(value) is bool,
@@ -576,6 +590,11 @@ def animation_2d_enabled(conn: Connection, environment_default: bool) -> bool:
     """One effective value for all Studio admission paths, with the existing host default."""
     value = stored(conn).get(ANIMATION_2D_KEY)
     return value if isinstance(value, bool) else environment_default
+
+
+def long_limit_seconds(conn: Connection) -> int:
+    """The longest narration of a long video, for the request checks and the render workflow."""
+    return int(stored(conn).get(LONG_LIMIT_KEY) or LONG_LIMIT_DEFAULT) * 60
 
 
 def parse(definition: Definition, raw: str) -> Any:

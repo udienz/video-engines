@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
 from ve_api.studio.models import StudioRequestV1
-from ve_api.studio.preflight import DURATION_BOUNDS
+from ve_api.studio.preflight import LONG_LIMIT_HELP, duration_bounds
 from ve_api.studio.skills import selectable as skill_selectable
 from ve_api.studio.skills import selected as selected_skill
 from ve_api.studio.skills import style_conflict
@@ -178,11 +178,12 @@ def validate(
     """
     values = config.model_dump(exclude_none=True)
     if values.get("target_duration_seconds") is not None:
-        low, high = DURATION_BOUNDS.get(str(preset["format"]), (5, 3600))
+        low, high = duration_bounds(conn, str(preset["format"]))
         seconds = values["target_duration_seconds"]
         if not low <= seconds <= high:
             raise UnprocessableError(
-                f"Durasi harus {low} sampai {high} detik untuk format {preset['format']}.",
+                f"Durasi harus {low} sampai {high} detik untuk format {preset['format']}."
+                + (f" {LONG_LIMIT_HELP[0]}" if preset["format"] == "long" else ""),
                 code="studio.duration_out_of_bounds",
             )
     if values.get("language") is not None:

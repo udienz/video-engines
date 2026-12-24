@@ -6,6 +6,7 @@ from uuid import UUID
 
 import pytest
 
+from ve_contracts.render_limits import render_timeout
 from ve_orchestrator.execution import scheduling as sch
 from ve_orchestrator.execution.attempts import backoff_seconds
 from ve_orchestrator.execution.settings import ExecutionSettings
@@ -177,6 +178,23 @@ def test_defaults_match_the_accepted_decision() -> None:
         0.25,
         0.15,
     )
+
+
+@pytest.mark.parametrize(
+    ("task_type", "parameters", "expected"),
+    [
+        ("media.render", None, 5400),
+        ("media.render", {"max_seconds": 600}, 5400),
+        ("media.render", {"max_seconds": 900}, 8100),
+        ("media.render", {"max_seconds": 1200}, 10800),
+        ("media.tts", {"max_seconds": 1200}, 5400),
+    ],
+)
+def test_a_render_allowed_to_be_longer_gets_more_time(
+    task_type: str, parameters: dict[str, int] | None, expected: int
+) -> None:
+    spec = {"task_type": task_type, "parameters": parameters}
+    assert render_timeout(5400, spec) == expected
 
 
 def test_every_value_can_be_set_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
