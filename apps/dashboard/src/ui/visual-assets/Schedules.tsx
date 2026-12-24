@@ -1,4 +1,3 @@
-import { NativeSelect } from "@/components/ui/native-select";
 import { useCallback, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +8,7 @@ import { Failure, Panel } from "../parts";
 import { when } from "../format";
 import { useAct } from "../useAct";
 import { Confirm } from "../studioActions";
-import { KIND_LABEL, kindLabel, useOnce, type Schedule } from "./api";
+import { kindLabel, useOnce, type Schedule } from "./api";
 import { VaBadge } from "./parts";
 
 function ScheduleRow({ item, changed }: { item: Schedule; changed: () => void }) {
@@ -99,10 +98,9 @@ function ScheduleRow({ item, changed }: { item: Schedule; changed: () => void })
 }
 
 export function Schedules() {
-  const ids = { name: useId(), cron: useId(), kind: useId(), enabled: useId() };
+  const ids = { name: useId(), cron: useId(), enabled: useId() };
   const [name, setName] = useState("");
   const [cron, setCron] = useState("0 2 * * *");
-  const [kind, setKind] = useState<"validate" | "preview" | "import">("validate");
   const [enabled, setEnabled] = useState(false);
   const [error, setError] = useState<Error>();
   const schedules = useOnce(
@@ -129,7 +127,7 @@ export function Schedules() {
             void run(() =>
               unwrap(
                 api.POST("/v1/owner/visual-assets/work/schedules", {
-                  body: { name: name.trim(), cron: cron.trim(), kind, enabled },
+                  body: { name: name.trim(), cron: cron.trim(), kind: "validate", enabled },
                 }),
               ),
             ).then(() => setName(""));
@@ -143,18 +141,11 @@ export function Schedules() {
             <span>cron</span>
             <Input id={ids.cron} value={cron} maxLength={120} required onChange={(event) => setCron(event.target.value)} />
           </label>
-          <label>
-            <span>{translate("Jenis pekerjaan")}</span>
-            <NativeSelect
-              id={ids.kind}
-              value={kind}
-              onChange={(event) => setKind(event.target.value as "validate" | "preview" | "import")}
-            >
-              <option value="validate">{translate("Validasi versi terbaru")}</option>
-              <option value="preview">{translate("Pratinjau versi terbaru")}</option>
-              <option value="import">{translate(KIND_LABEL.import)}</option>
-            </NativeSelect>
-          </label>
+          <div className="grid content-start gap-1">
+            <span className="text-[0.9rem] font-semibold">{translate("Jenis pekerjaan")}</span>
+            {/* The only kind the API lets a schedule fire; the others need an item the owner picks. */}
+            <span>{translate("Validasi versi terbaru")}</span>
+          </div>
           <label>
             <span>{translate("Aktif saat dibuat")}</span>
             <span className="flex items-center gap-2">

@@ -65,12 +65,14 @@ export const KIND_LABEL: Record<string, string> = {
   import: "Impor",
   preview: "Pratinjau",
   validate: "Validasi",
+  acquire: "Akuisisi",
 };
 
 export const KIND_EFFECT: Record<string, string> = {
   import: "Membaca berkas yang sudah diunggah dan mendaftarkannya sebagai aset.",
   preview: "Merender cuplikan pendek memakai worker render yang sama dengan produksi.",
   validate: "Memeriksa ulang berkas teknis: sha256, ukuran, dan batas format.",
+  acquire: "Mencari sumber, memeriksa lisensinya, dan mendaftarkan kandidat aset.",
 };
 
 export const kindLabel = (kind: string): string => translate(KIND_LABEL[kind] ?? kind);

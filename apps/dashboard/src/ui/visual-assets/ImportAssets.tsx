@@ -23,7 +23,8 @@ import {
 } from "./api";
 import { Facts, VaBadge } from "./parts";
 
-const LICENSES = ["CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0", "POWERCLAW-1.0", "PROPRIETARY"];
+/** One licence the server knows, as the acquisition options list it. */
+type License = { id: string; reusable: boolean; selectable: boolean };
 
 function batchTone(status: string) {
   if (status === "succeeded") return "good";
@@ -241,6 +242,10 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error>();
   const { busy: starting, error: startError, start } = useStartBatch(onStarted);
+  const options = useOnce(
+    useCallback(() => unwrap(api.GET("/v1/owner/visual-assets/acquisitions/options")), []),
+  );
+  const licenses = ((options.data?.licenses ?? []) as License[]).filter((option) => option.selectable);
 
   function pickFile(next: File | undefined) {
     setFile(next);
@@ -369,9 +374,11 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
         <label>
           <span>{translate("Lisensi")}</span>
           <NativeSelect id={ids.license} value={license} onChange={(event) => setLicense(event.target.value)}>
-            {LICENSES.map((option) => (
-              <option key={option} value={option}>
-                {option}
+            {licenses.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.reusable
+                  ? option.id
+                  : translate("{license} (tidak bisa dipakai produksi)", { license: option.id })}
               </option>
             ))}
             <option value="">{translate("Belum diketahui")}</option>
@@ -391,7 +398,7 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
           <Input id={ids.tags} value={tags} onChange={(event) => setTags(event.target.value)} />
         </label>
         <div className="wide actions">
-          <Button type="submit" disabled={busy || starting}>
+          <Button type="submit" disabled={busy || starting || !options.data}>
             {busy ? translate("Menyiapkan…") : translate("Preflight")}
           </Button>
           {progress && <span role="status">{progress}</span>}
@@ -408,6 +415,7 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
           )}
         </div>
       </form>
+      {options.error && <Failure error={options.error} onRetry={options.reload} />}
       {error && <Failure error={error} onRetry={() => void build()} />}
       {startError && <Failure error={startError} />}
       {preflight && <PreflightReport result={preflight} />}

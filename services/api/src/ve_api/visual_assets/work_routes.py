@@ -405,7 +405,7 @@ _JOB_KEYS = "SELECT id, created_at, kind, status, attempts FROM visual_asset_job
 def list_jobs(
     request: Request,
     _: CurrentOwner,
-    kind: Annotated[str | None, Query(pattern="^(import|preview|validate)$")] = None,
+    kind: Annotated[str | None, Query(pattern="^(import|preview|validate|acquire)$")] = None,
     status: Annotated[
         str | None,
         Query(

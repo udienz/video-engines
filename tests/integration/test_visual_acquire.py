@@ -806,6 +806,12 @@ def test_acquire_options_come_from_the_server_contract(lab: Lab) -> None:
     reusable = {item["id"]: item["reusable"] for item in body["licenses"]}
     assert reusable["CC0-1.0"] is True
     assert reusable["CC-BY-NC-4.0"] is False
+    # Only the NASA adapter may assign this licence, so a form must not offer it.
+    selectable = {item["id"]: item["selectable"] for item in body["licenses"]}
+    assert selectable["CC-BY-3.0"] and not selectable["LicenseRef-NASA-3D-Public-Domain"]
+    # The queue can be filtered to the jobs this page starts.
+    jobs = lab.client.get("/v1/owner/visual-assets/work/jobs?kind=acquire", headers=HEADERS)
+    assert jobs.status_code == 200, jobs.text
 
 
 def test_a_repository_blob_is_fetched_as_its_own_file() -> None:

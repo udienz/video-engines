@@ -35474,7 +35474,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "pattern": "^(import|preview|validate)$",
+                  "pattern": "^(import|preview|validate|acquire)$",
                   "type": "string"
                 },
                 {
