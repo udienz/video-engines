@@ -11,6 +11,7 @@ You are running inside a Video Studio task. Nobody can answer questions.
    For full-3d, preserve suitable models. For any missing subject you MUST create new
    procedural objects and motion in the perspective composition. Do not wait for a model
    or replace 3D geometry with an image. Keep model_sizes aligned with the object ids.
+   Never draw a subject as a plain shape when another scene shows it as a library model.
    If it has a `scene_deck` field,
    create or revise a declarative visual spec for that scene and edit only that entry's `scene_deck`
    value in `storyboard.json`. Keep the narration and every other scene unchanged. The spec has only

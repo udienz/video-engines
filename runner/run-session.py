@@ -155,7 +155,7 @@ def main():
             "differs from the drawn object (a rough boulder for a cut block) is not used. "
             "To use a model, copy its exact features and "
             "category into one requirement, draw that subject as a procedural compose object "
-            "whose id is the requirement_key, list the scenes in scene_ids, and give that id "
+            "whose id is the requirement_key, list every scene that shows it in scene_ids, and give that id "
             "a model_sizes entry. Every other part of that same subject must set parent to that "
             "id, because the model replaces the object and its parts. Animate whole-object transforms in compose, not as required "
             "model actions. Keep real rig and clip requirements. Preserve procedural "

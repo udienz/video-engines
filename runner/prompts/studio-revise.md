@@ -11,7 +11,14 @@ You are running inside a Video Studio task. Nobody can answer questions.
    model_sizes. For replaceable rigid objects, match the object id to the perspective GLB
    requirement_key and give its size beside compose in model_sizes. Always provide geometry
    without an external binding. Skip all still-image instructions, including those in skills.
-   For cartoon-2d and cartoon-2.5d, revise the drawing; do not make pictures.
+   A subject that has an approved library asset (another scene shows it as a model, or
+   visual-requirements.json asks for its `glb`) is never drawn as a plain shape. This holds for
+   every object (a planet, a rock, a tool, a molecule, a building) and every scene that shows it,
+   also a schematic, comparison or not-to-scale scene: make that scene `perspective` and use the same model,
+   with a `model_sizes` entry and the scene in its `scene_ids`. Show what a model cannot do (stretch,
+   force, flow) with arrows and labels around it. Only what the library lacks, a cross-section and
+   a view of the inside are drawn from shapes.
+   This does not apply to cartoon-2d and cartoon-2.5d: revise the drawing; do not make pictures.
    Keep the `id` and `character` of every person (a biped `figure`) so the same model and colours
    draw them in all scenes; never write `rig`.
    For auto, keep each scene's `visual` in `scenes.json` unless the notes ask for another kind of

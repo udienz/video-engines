@@ -15,7 +15,8 @@ drawing those a polygon covers.
 
 The labels are checked along the whole shot, with its motions and camera: also those a shape touches
 halfway, those smaller than the caption, and those the ground cuts. It names arrows that touch
-nothing, and objects whose ``scale`` keys replace their own ``scale``.
+nothing, and objects whose ``scale`` keys replace their own ``scale``. It names the subjects a scene
+draws as plain shapes although another scene shows them as a library model.
 
 It reports and always exits 0: a covered object never fails the task.
 """
@@ -735,6 +736,24 @@ def along(scene: dict[str, Any], narration: str, width: int, height: int) -> dic
     return out
 
 
+def redrawn(scenes: list[dict[str, Any]], storyboard: list[Any]) -> dict[str, list[str]]:
+    """Per scene, the subjects it names or draws as plain shapes that another scene shows as a model."""
+    entries = [e if isinstance(e, dict) else {} for e in storyboard]
+    models = {key for e in entries for key in e.get("model_sizes") or {}}
+    found = {}
+    for scene, entry in zip(scenes, entries, strict=False):
+        drawing = entry.get("compose") or (entry.get("compose2") or {}).get("scene") or {}
+        objects = drawing.get("objects") or []
+        if any(o.get("kind") in SOLID for o in objects):
+            texts = [t for o in objects for t in (o.get("id"), o.get("text")) if t]
+            words = {tuple(re.findall(r"[a-z0-9]+", str(t).lower())) for t in texts}
+            keys = models - set(entry.get("model_sizes") or {})
+            plain = sorted(k for k in keys if tuple(re.findall(r"[a-z0-9]+", k)) in words)
+            if plain:
+                found[scene["id"]] = plain
+    return found
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print(__doc__)
@@ -789,6 +808,12 @@ def main() -> int:
             if seen.get(kind):
                 clear = False
                 print(f"{scene['id']}: {advice[0]}: {', '.join(seen[kind])}. {advice[1]}")
+    for name, subjects in redrawn(scenes["scenes"], storyboard).items():
+        clear = False
+        print(
+            f"{name}: digambar dengan bentuk sederhana padahal ada modelnya: {', '.join(subjects)}. "
+            "Pakai model yang sama (perspective, model_sizes, scene_ids)"
+        )
     if clear:
         print(
             "caption: tidak ada objek flat atau layered yang tertutup, tidak ada label atau panah yang bermasalah"
