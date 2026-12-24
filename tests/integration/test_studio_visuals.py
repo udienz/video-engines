@@ -529,6 +529,12 @@ def test_bindings_freeze_the_exact_version_and_its_files(conn: Connection) -> No
         visuals.freeze(conn, VIDEO, 1, utcnow())
         (binding,) = visuals.bindings(conn, VIDEO, 1)
         assert binding.version_id == expected
+    # The same subject in one more scene is bound there too, not left as a plain drawing.
+    sidecar(conn, VIDEO, [{**timun(["red scarf"]), "scene_ids": ["S1", "S9"]}])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    visuals.freeze(conn, VIDEO, 1, utcnow())
+    (binding,) = visuals.bindings(conn, VIDEO, 1)
+    assert (binding.version_id, binding.scene_ids) == (other, ["S1", "S9"])
 
 
 def test_a_frozen_binding_carries_the_render_input_and_never_a_preview(conn: Connection) -> None:
