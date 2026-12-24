@@ -186,3 +186,14 @@ def test_a_perspective_arrow_behind_a_sphere_or_outside_the_frame_is_named() -> 
     scene = drawing(ball, behind, front, outside, projection="perspective", camera=camera)
     assert caption_zone.hidden(scene) == ["behind"]
     assert caption_zone.cut_off(scene, *PORTRAIT) == ["outside"]
+
+
+def test_an_orbit_camera_is_checked_like_the_place_it_names() -> None:
+    """An orbit gives an angle and a distance, no ``pos``; the check used to stop on that."""
+    ball = {"id": "ball", "kind": "sphere", "radius": 2.0, "position": [0, 2, 0]}
+    behind = {"id": "behind", "kind": "arrow", "from": [-1, 2, -2.5], "to": [1, 2, -2.5]}
+    pose = {"dist": 10.5, "height": 1.4, "target": [0, 1.8, 0], "fov": 40}
+    camera = {"move": "orbit", "from": {**pose, "angle": 0}, "to": {**pose, "angle": 3.1416}}
+    scene = drawing(ball, behind, projection="perspective", camera=camera)
+    assert caption_zone.hidden(scene) == ["behind"]
+    assert caption_zone.cut_off(scene, *PORTRAIT) == []

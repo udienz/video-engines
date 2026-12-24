@@ -42,7 +42,10 @@ Box = tuple[float, float, float, float]
 FINDINGS = {
     "over": ("label bertumpuk", "Beri jarak vertikal"),
     "struck": ("label dilintasi garis atau bentuk", "Pindahkan salah satunya"),
-    "touched": ("label tersentuh tepi bentuk", "Beri jarak, atau taruh seluruh label di dalam bentuk"),
+    "touched": (
+        "label tersentuh tepi bentuk",
+        "Beri jarak, atau taruh seluruh label di dalam bentuk",
+    ),
     "small": ("label lebih kecil dari caption", "Perbesar font_size atau ringkas teksnya"),
     "above": ("label terpotong tepi atas", "Turunkan label atau jauhkan kamera"),
     "sunk": ("label tenggelam di tanah", "Naikkan y sampai seluruh huruf di atas y = 0"),
@@ -198,7 +201,9 @@ def label_box(points: list[list[float]], camera: dict[str, Any], aspect: float) 
     flat = math.hypot(fx, fz) or 1
     right = (-fz / flat, 0.0, fx / flat)
     up = (-right[2] * fy, right[2] * fx - right[0] * fz, right[0] * fy)
-    rel = [sum(axis) / len(points) - p for axis, p in zip(zip(*points, strict=True), pos, strict=True)]
+    rel = [
+        sum(axis) / len(points) - p for axis, p in zip(zip(*points, strict=True), pos, strict=True)
+    ]
     depth = max(0.1, rel[0] * fx + rel[1] * fy + rel[2] * fz)
     half = depth * math.tan(math.radians(camera.get("fov", 45) / 2))
     x = 0.5 + sum(a * b for a, b in zip(rel, right, strict=True)) / (2 * half * aspect)
@@ -210,9 +215,9 @@ def label_box(points: list[list[float]], camera: dict[str, Any], aspect: float) 
 
 def stacked(scene: dict[str, Any], width: int, height: int) -> list[str]:
     """Pairs of labels that are written over each other where they rest."""
-    camera, aspect = scene.get("camera") or {}, width / height
+    aspect = width / height
     if scene["projection"] == "perspective":
-        stops: list[Any] = [camera[k] for k in ("from", "to") if k in camera]
+        stops: list[Any] = camera_ends(scene)
     else:
         stops = views(scene) or []
     labels = [o for o in scene["objects"] if o["kind"] == "label" and o.get("opacity", 1) > 0]
@@ -249,9 +254,9 @@ def inside(point: tuple[float, float], corners: list[tuple[float, float]]) -> bo
 
 def crossed(scene: dict[str, Any], width: int, height: int) -> list[str]:
     """Labels that a line, arrow, rod or, in a flat or layered drawing, a polygon on top runs through."""
-    camera, aspect = scene.get("camera") or {}, width / height
+    aspect = width / height
     perspective = scene["projection"] == "perspective"
-    stops: list[Any] = [camera[k] for k in ("from", "to") if k in camera] if perspective else [None]
+    stops: list[Any] = camera_ends(scene) if perspective else [None]
 
     def corners(obj: dict[str, Any]) -> list[list[float]]:
         return world(scene, obj, obj.get("position", [0, 0, 0]))
@@ -304,7 +309,7 @@ def crossed(scene: dict[str, Any], width: int, height: int) -> list[str]:
 
 def cut_off(scene: dict[str, Any], width: int, height: int) -> list[str]:
     """IDs of the labels, and in perspective the strokes, that leave the frame sideways."""
-    camera, aspect, names = scene.get("camera") or {}, width / height, []
+    aspect, names = width / height, []
     for obj in scene["objects"]:
         perspective = scene["projection"] == "perspective"
         if obj["kind"] != "label" and not (perspective and obj["kind"] in STROKES):
@@ -312,7 +317,7 @@ def cut_off(scene: dict[str, Any], width: int, height: int) -> list[str]:
         for place in places(scene, obj["id"]):
             points = world(scene, obj, place)
             if scene["projection"] == "perspective":
-                stops = [camera[k] for k in ("from", "to") if k in camera]
+                stops = camera_ends(scene)
                 parts = [points] if obj["kind"] == "label" else [[point] for point in points]
                 sides = [depth_box(part, stop, aspect) for part in parts for stop in stops]
             else:
@@ -350,7 +355,7 @@ def hidden(scene: dict[str, Any]) -> list[str]:
     """IDs of the labels and strokes of a perspective drawing that are mostly behind a sphere or box."""
     if scene["projection"] != "perspective":
         return []
-    camera, solids, names = scene.get("camera") or {}, [], []
+    solids, names = [], []
     for obj in scene["objects"]:
         if obj["kind"] in ("sphere", "box") and obj.get("opacity", 1) >= 0.5:
             points = world(scene, obj, obj.get("position", [0, 0, 0]))
@@ -367,10 +372,8 @@ def hidden(scene: dict[str, Any]) -> list[str]:
             ends = [min(points), max(points)] if obj["kind"] == "label" else points
             samples = [[a + (b - a) * i / 4 for a, b in zip(*ends, strict=True)] for i in range(5)]
             if any(
-                sum(any(blocks(camera[k]["pos"], p, *solid) for solid in solids) for p in samples)
-                >= 3
-                for k in ("from", "to")
-                if k in camera
+                sum(any(blocks(camera["pos"], p, *solid) for solid in solids) for p in samples) >= 3
+                for camera in camera_ends(scene)
             ):
                 names.append(obj["id"])
                 break
@@ -420,6 +423,14 @@ def camera_at(scene: dict[str, Any], t: float) -> dict[str, Any] | None:
     else:
         pos = value("pos", [0, 0, 8])
     return {"from": {"pos": pos, "target": target, "fov": start.get("fov", 32)}}
+
+
+def camera_ends(scene: dict[str, Any]) -> list[dict[str, Any]]:
+    """The poses a perspective camera starts and ends in; an orbit names an angle, not a place."""
+    camera = scene.get("camera") or {}
+    if camera.get("move") == "orbit":
+        return [pose["from"] for t in (0, 1) if (pose := camera_at(scene, t))]
+    return [camera[k] for k in ("from", "to") if k in camera]
 
 
 def frozen(scene: dict[str, Any], narration: str, t: float) -> dict[str, Any]:
@@ -584,9 +595,7 @@ class Screen:
             tall = obj["height"] / 2
             if kind == "capsule":
                 high, tall = low, tall + low
-            loops = [
-                [[x, y, z] for r, y in ((low, -tall), (high, tall)) for x, z, _ in ring(r, r)]
-            ]
+            loops = [[[x, y, z] for r, y in ((low, -tall), (high, tall)) for x, z, _ in ring(r, r)]]
         elif kind == "box":
             w, h, d = (v / 2 for v in obj["size"])
             loops = [[[x, y, z] for x in (-w, w) for y in (-h, h) for z in (-d, d)]]
@@ -605,7 +614,8 @@ def touched(scene: dict[str, Any], width: int, height: int) -> list[str]:
     solid = [
         (o["id"], screen.shapes(o))
         for o in scene["objects"]
-        if o["kind"] not in ("line", "rod", "label", "character", "figure") and o.get("opacity", 1) > 0.3
+        if o["kind"] not in ("line", "rod", "label", "character", "figure")
+        and o.get("opacity", 1) > 0.3
     ]
     for label in scene["objects"]:
         if label["kind"] != "label" or label.get("opacity", 1) < 0.3:
@@ -620,9 +630,7 @@ def touched(scene: dict[str, Any], width: int, height: int) -> list[str]:
             xs = [x for x, _ in shape]
             if max(xs) - min(xs) >= SCENERY and not hole:
                 continue
-            under = sum(
-                inside(p, shape) and not (hole and inside(p, hole[0])) for p in inner
-            )
+            under = sum(inside(p, shape) and not (hole and inside(p, hole[0])) for p in inner)
             if 2 <= under < 0.97 * len(inner):
                 names.append(f"{label['id']} + {name}")
     return names
@@ -633,9 +641,7 @@ def small(scene: dict[str, Any], width: int, height: int) -> list[str]:
     screen = Screen(scene, width, height)
     least = 0.9 * CAPTION_FONT["landscape" if width > height else "portrait"]
     return [
-        o["id"]
-        for o in scene["objects"]
-        if o["kind"] == "label" and screen.label(o)[1] < least
+        o["id"] for o in scene["objects"] if o["kind"] == "label" and screen.label(o)[1] < least
     ]
 
 
@@ -776,7 +782,9 @@ def main() -> int:
             )
         if behind:
             clear = False
-            print(f"{scene['id']}: tertutup objek: {', '.join(behind)}. Geser ke depan atau ke samping objek")
+            print(
+                f"{scene['id']}: tertutup objek: {', '.join(behind)}. Geser ke depan atau ke samping objek"
+            )
         for kind, advice in FINDINGS.items():
             if seen.get(kind):
                 clear = False

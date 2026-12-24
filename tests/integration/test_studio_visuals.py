@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from dataclasses import replace
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
@@ -99,7 +100,8 @@ def sidecar(
         text(
             "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, media_type, "
             "body, body_sha256, created_by) VALUES ('video', :v, 'visual-requirements.json', "
-            "1, 'visual_requirements', 'application/json', :b, encode(sha256(convert_to(:b, 'UTF8')), 'hex'), 'system:studio')"
+            "(SELECT coalesce(max(version), 0) + 1 FROM studio_document WHERE scope_id = :v "
+            "AND path = 'visual-requirements.json'), 'visual_requirements', 'application/json', :b, encode(sha256(convert_to(:b, 'UTF8')), 'hex'), 'system:studio')"
         ),
         {"v": video_id, "b": body},
     )
@@ -368,6 +370,18 @@ def test_a_requirement_that_names_no_feature_never_binds_an_unrelated_model(
     visuals.sync_requirements(conn, OTHER, utcnow())
     (other,) = requirements(conn, OTHER)
     assert other.resolution == "reusable" and other.resolved_version_id is not None
+    # Two models answer to one word: the one the concept names wins over the older one, so a
+    # "Moon globe" is not drawn as the first "Moon-like rock" of the registry.
+    asset(conn, "batu-mirip-bulan", category="astronomy", tags=["bulan"], size=21)
+    _, globe = asset(conn, "bola-bulan", category="astronomy", tags=["bulan"], size=22)
+    named = visuals.spec_of(
+        SimpleNamespace(
+            concept="Bola bulan dengan kawah", category="astronomy", projection="perspective",
+            style=None, features=["bulan"], actions=[], factuality="any", preferred_formats=["glb"],
+        )
+    )  # fmt: skip
+    found = visuals.find_reusable(conn, named)
+    assert found is not None and found.row.version_id == globe
 
 
 def test_a_draft_version_is_never_used(conn: Connection) -> None:
@@ -505,6 +519,16 @@ def test_bindings_freeze_the_exact_version_and_its_files(conn: Connection) -> No
     # a second freeze of the same revision is a no-op, not a second binding
     visuals.freeze(conn, VIDEO, 1, utcnow())
     assert len(visuals.bindings(conn, VIDEO, 1)) == 1
+    # A revision that asks for something else replaces the pin; the same words keep it.
+    _, other = asset(
+        conn, "timun-lain", tags=["green dress", "red scarf"], manifest={"actions": ["run"]}, size=8
+    )
+    for features, expected in ((["green dress"], version), (["red scarf"], other)):
+        sidecar(conn, VIDEO, [timun(features)])
+        visuals.sync_requirements(conn, VIDEO, utcnow())
+        visuals.freeze(conn, VIDEO, 1, utcnow())
+        (binding,) = visuals.bindings(conn, VIDEO, 1)
+        assert binding.version_id == expected
 
 
 def test_a_frozen_binding_carries_the_render_input_and_never_a_preview(conn: Connection) -> None:
@@ -874,10 +898,10 @@ def test_a_bound_alias_only_accepts_an_image_and_names_the_gap(conn: Connection)
     ready, blocked = visuals.gate(conn, VIDEO, 1)
     assert ready is False
     assert blocked[0]["capability_gap"]["channel"] == "format"
-    assert blocked[0]["capability_gap"]["needed"] == ["png", "jpg", "webp"]
+    assert blocked[0]["capability_gap"]["needed"] == ["png", "jpg", "jpeg", "webp"]
     with pytest.raises(UnprocessableError) as caught:
         visuals.attach_candidate(conn, row.demand_id, model, visuals.ACTOR, utcnow())
-    assert "format:png,jpg,webp" in str(caught.value)
+    assert "format:png,jpg,jpeg,webp" in str(caught.value)
 
 
 def test_a_requirement_a_shot_binds_stays_required_and_holds_the_package(

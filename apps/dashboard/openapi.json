@@ -652,6 +652,31 @@
             ],
             "title": "Description"
           },
+          "descriptions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BilingualText"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dimension": {
+            "anyOf": [
+              {
+                "enum": [
+                  "2d",
+                  "3d"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dimension"
+          },
           "formats": {
             "items": {
               "type": "string"
@@ -664,6 +689,18 @@
             "title": "Id",
             "type": "string"
           },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "photo, map, diagram, globe, terrain, \u2026",
+            "title": "Kind"
+          },
           "latest_version": {
             "anyOf": [
               {
@@ -675,9 +712,32 @@
             ],
             "title": "Latest Version"
           },
+          "license_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest version's licence",
+            "title": "License Id"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "names": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BilingualText"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name in both languages, for a scientific library entry"
           },
           "slug": {
             "title": "Slug",
@@ -965,6 +1025,31 @@
             ],
             "title": "Description"
           },
+          "descriptions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BilingualText"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dimension": {
+            "anyOf": [
+              {
+                "enum": [
+                  "2d",
+                  "3d"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dimension"
+          },
           "formats": {
             "items": {
               "type": "string"
@@ -977,6 +1062,18 @@
             "title": "Id",
             "type": "string"
           },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "photo, map, diagram, globe, terrain, \u2026",
+            "title": "Kind"
+          },
           "latest_version": {
             "anyOf": [
               {
@@ -988,9 +1085,32 @@
             ],
             "title": "Latest Version"
           },
+          "license_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest version's licence",
+            "title": "License Id"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "names": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BilingualText"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name in both languages, for a scientific library entry"
           },
           "slug": {
             "title": "Slug",
@@ -1703,6 +1823,24 @@
           "updated_at"
         ],
         "title": "BatchView",
+        "type": "object"
+      },
+      "BilingualText": {
+        "properties": {
+          "en": {
+            "title": "En",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "en"
+        ],
+        "title": "BilingualText",
         "type": "object"
       },
       "BlockedVisual": {
@@ -6469,6 +6607,39 @@
         "title": "LexiconView",
         "type": "object"
       },
+      "LibraryChoices": {
+        "description": "What the library can be filtered by, and the templates beside its assets.",
+        "properties": {
+          "domains": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Domains",
+            "type": "array"
+          },
+          "kinds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/ScienceTemplate"
+            },
+            "title": "Templates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "domains",
+          "kinds",
+          "templates"
+        ],
+        "title": "LibraryChoices",
+        "type": "object"
+      },
       "LinkCode": {
         "properties": {
           "code": {
@@ -10593,6 +10764,69 @@
           "created_at"
         ],
         "title": "ScheduleView",
+        "type": "object"
+      },
+      "ScienceTemplate": {
+        "description": "A parametric scene family a script can be drawn with, from the shipped registry.",
+        "properties": {
+          "accuracy": {
+            "title": "Accuracy",
+            "type": "string"
+          },
+          "dimensions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dimensions",
+            "type": "array"
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "keywords": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Keywords",
+            "type": "array"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "projections": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Projections",
+            "type": "array"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "title": {
+            "$ref": "#/components/schemas/BilingualText"
+          }
+        },
+        "required": [
+          "id",
+          "domain",
+          "title",
+          "purpose",
+          "accuracy",
+          "keywords",
+          "projections",
+          "dimensions",
+          "params"
+        ],
+        "title": "ScienceTemplate",
         "type": "object"
       },
       "ScriptDecision": {
@@ -31228,6 +31462,60 @@
             }
           },
           {
+            "in": "query",
+            "name": "domain",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Domain"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dimension",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "2d",
+                    "3d"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dimension"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
             "in": "header",
             "name": "origin",
             "required": false,
@@ -32241,6 +32529,88 @@
         "summary": "Retry Acquisition",
         "tags": [
           "visual-assets-acquire"
+        ]
+      }
+    },
+    "/v1/owner/visual-assets/choices": {
+      "get": {
+        "description": "The filters of the library and the scene templates that ship with this release.",
+        "operationId": "library_choices_v1_owner_visual_assets_choices_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryChoices"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Library Choices",
+        "tags": [
+          "visual-assets"
         ]
       }
     },

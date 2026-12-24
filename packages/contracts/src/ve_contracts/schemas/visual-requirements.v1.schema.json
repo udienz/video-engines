@@ -48,7 +48,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 64,
-          "pattern": "^[a-z][a-z0-9 _-]{0,63}$",
+          "pattern": "^[a-z][a-z0-9 ._-]{0,63}$",
           "description": "character, prop, place, material, diagram, ... Not a closed list."
         },
         "scene_ids": {

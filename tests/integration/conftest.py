@@ -46,6 +46,12 @@ def worker_number() -> int | None:
     return int(worker.removeprefix("gw")) if worker.startswith("gw") else None
 
 
+@pytest.fixture(autouse=True)
+def no_shipped_library(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A coordinator pass in a test never downloads the scientific library that ships with it."""
+    monkeypatch.setattr("ve_api.visual_assets.science.catalogue", tuple)
+
+
 @pytest.fixture
 def database_url() -> str:
     return require_env("VE_TEST_DATABASE_URL")

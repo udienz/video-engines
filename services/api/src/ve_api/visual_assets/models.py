@@ -205,6 +205,11 @@ class VisualVersionDetail(VisualVersion):
     validations: list[VisualValidation] = Field(default_factory=list)
 
 
+class BilingualText(BaseModel):
+    id: str
+    en: str
+
+
 class AssetSummary(BaseModel):
     id: UUID
     slug: str
@@ -222,6 +227,35 @@ class AssetSummary(BaseModel):
         default=None,
         description="The preview file of the latest version, when it has one",
     )
+    dimension: Literal["2d", "3d"] | None = None
+    license_id: str | None = Field(default=None, description="The latest version's licence")
+    names: BilingualText | None = Field(
+        default=None, description="The name in both languages, for a scientific library entry"
+    )
+    descriptions: BilingualText | None = None
+    kind: str | None = Field(default=None, description="photo, map, diagram, globe, terrain, …")
+
+
+class ScienceTemplate(BaseModel):
+    """A parametric scene family a script can be drawn with, from the shipped registry."""
+
+    id: str
+    domain: str
+    title: BilingualText
+    purpose: str
+    accuracy: str
+    keywords: list[str]
+    projections: list[str]
+    dimensions: list[str]
+    params: dict[str, Any]
+
+
+class LibraryChoices(BaseModel):
+    """What the library can be filtered by, and the templates beside its assets."""
+
+    domains: list[str]
+    kinds: list[str]
+    templates: list[ScienceTemplate]
 
 
 class AssetDetail(AssetSummary):

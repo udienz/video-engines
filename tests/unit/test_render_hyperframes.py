@@ -279,6 +279,9 @@ def test_a_compose_project_carries_the_page_its_three_and_its_verified_images(
     assert '<canvas id="three"' in html
     assert '"three": "./vendor/three.module.js"' in html
     assert '"three/addons/": "./vendor/addons/"' in html
+    # The canvas lies over the pictures: left on, a photo scene kept the drawing before it.
+    assert "canvas.style.display = shot && !deckShot && !storyShot ? 'block' : 'none';" in html
+    assert html.count("canvas.style.display") == 1
 
 
 def test_a_clip_shot_carries_its_mp4_and_a_layer_to_seek(tmp_path: Path) -> None:

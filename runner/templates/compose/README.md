@@ -33,6 +33,16 @@ Use world coordinates with y up and degrees for rotations. Flat and layered fram
 
 Base keyframes on the same target and property cannot overlap. Follow cannot overlap orbit or path on the same target. Use zero-duration cuts. The validator reports an invalid field by path.
 
+## Science families
+
+`python3 scripts/science_scene.py list` names ready families for geology, geography, astronomy, physics, chemistry and biology, `show <template>` their parameters and object ids. A storyboard entry names one instead of a scene:
+
+```json
+{"narration": "...", "compose": {"template": "volcano", "values": {"activity": "eruption", "steepness": 2.0}, "hide": ["deep"], "overrides": {"chamber-txt": {"text": "Dapur magma"}}}}
+```
+
+`python3 scripts/science_scene.py apply videos/<video_id>` replaces it with the compose@1 scene it stands for; language, orientation and projection come from the Video. The package step expands any that are left. Every family is schematic and draws a "not to scale" note.
+
 ## People
 
 A biped figure is a person. Set `character` to `man`, `woman`, `boy` or `girl`; the package step draws it with the 3D model the owner chose in Visual Asset Studio, in every projection. Without it the words of the `id` decide, and an unnamed person is a man.

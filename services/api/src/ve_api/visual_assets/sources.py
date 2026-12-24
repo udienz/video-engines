@@ -145,8 +145,9 @@ class Source:
 
 PH_API = "https://api.polyhaven.com"
 PH_CREDIT = "Poly Haven (polyhaven.com), CC0"
-# Resolution preference: a 1k texture set fits the render contract's 1024 edge and its 8 MiB cap.
-PH_SIZES = ("1k", "2k")
+# Resolution preference: a 2k set covers a 1080-line frame without scaling a texture up. The 4k set
+# fits the contract too, and is what remains when an entry publishes no 2k one.
+PH_SIZES = ("2k", "4k", "1k")
 
 
 def _ph_browse(brief: str, limits: Any, get: Getter) -> list[Offering]:
@@ -240,8 +241,9 @@ def _ph_resolve(url: str, limits: Any, get: Getter) -> Resolved:
 
 AC_API = "https://ambientcg.com/api/v3"
 AC_CREDIT = "ambientCG (ambientcg.com), CC0"
-# A model pack is published as a quality/resolution/format triple; the smallest one still fits.
-AC_MODEL_ATTRIBUTES = ("LQ-1K-JPG", "LQ-2K-JPG", "SQ-1K-JPG")
+# A model pack is published as a quality/resolution/format triple. The low-polygon mesh fits the
+# static triangle limit; its texture is taken at the resolution a 1080-line frame can show.
+AC_MODEL_ATTRIBUTES = ("LQ-2K-JPG", "LQ-1K-JPG", "SQ-2K-JPG", "SQ-1K-JPG")
 
 
 def _ac_asset(entry: dict[str, Any], kind: str) -> Offering | None:
@@ -311,7 +313,9 @@ def _ac_resolve(url: str, limits: Any, get: Getter) -> Resolved:
     if not downloads:
         raise SourceError("source.no_compatible_file", "This asset publishes no download")
     preferred = (
-        AC_MODEL_ATTRIBUTES if str(entry.get("type")) == "3d-model" else ("1K-JPG", "1K-PNG")
+        AC_MODEL_ATTRIBUTES
+        if str(entry.get("type")) == "3d-model"
+        else ("2K-JPG", "2K-PNG", "1K-JPG")
     )
     chosen = None
     for attribute in preferred:
@@ -592,6 +596,23 @@ def _quaternius_resolve(url: str, limits: Any, get: Getter) -> Resolved:
 NASA_CREDIT = "NASA 3D Resources (nasa.gov), NASA media guidelines"
 NASA_REPO = "nasa/NASA-3D-Resources"
 
+# The public-domain statement of the release holds for these models only after each was viewed: no
+# agency insignia, no third-party mark, and a file the renderer's contract accepts.
+NASA_REVIEWED = frozenset(
+    f"3D Models/{path}.glb"
+    for path in (
+        "70-meter Dish/70 meter dish",
+        "1999 RQ36 asteroid/1999 RQ36 asteroid",
+        "Active Cavity Irradiance Monitor Satellite (AcrimSAT) (A)/"
+        "Active Cavity Irradiance Monitor Satellite (AcrimSAT) (A)",
+        "Advanced Composition Explorer/Advanced Composition Explorer",
+        "Ice, Clouds, and Land Elevation Satellite (ICESat) (A)/"
+        "Ice, Clouds, and Land Elevation Satellite (ICESat) (A)",
+        "Space Shuttle Parts/External tank",
+        "Space Shuttle Parts/Solid Rocket Booster",
+    )
+)
+
 
 def _nasa_browse(brief: str, limits: Any, get: Getter) -> list[Offering]:
     tree = _json(
@@ -631,9 +652,9 @@ def _nasa_browse(brief: str, limits: Any, get: Getter) -> list[Offering]:
 def _nasa_resolve(url: str, limits: Any, get: Getter) -> Resolved:
     from urllib.parse import unquote
 
-    # Limit the public-domain determination to reviewed, unbranded science models.
-    path = "3D Models/70-meter Dish/70 meter dish.glb"
-    if unquote(url) != f"https://github.com/{NASA_REPO}/blob/master/{path}":
+    prefix = f"https://github.com/{NASA_REPO}/blob/master/3D Models/"
+    path = f"3D Models/{unquote(url).removeprefix(prefix)}"
+    if not unquote(url).startswith(prefix) or path not in NASA_REVIEWED:
         raise SourceError("source.rights_unverified", "No rights review for this NASA model")
     revision = _json(
         get(f"https://api.github.com/repos/{NASA_REPO}/commits/master"),

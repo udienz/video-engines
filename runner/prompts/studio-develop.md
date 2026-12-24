@@ -42,8 +42,19 @@ conservative default and note it in the QA note.
    When `input.local_visuals` offers an approved `glb` for a subject that a scene draws, make
    that scene a `perspective` drawing with the complete procedural object, and add its
    `model_sizes` entry and requirement as described for full-3d. Packaging then uses the model.
+   When several entries share a word, start the requirement's `concept` with the `name` of the one
+   that is the subject ("Moon globe with craters", never a "Moon-like rock").
    A catalog model never turns a `photo` scene into a drawing, and a generic model (some tower,
    some statue) never stands in for a specific named object or place.
+   For a science subject, start from the ready scene families before drawing one by hand:
+   `input.science_templates` lists those the brief matches, `python3 scripts/science_scene.py list
+   <words>` finds more, and `show <template>` gives the parameters and object ids. Name one in the
+   storyboard as `"compose": {"template": "volcano", "values": {"activity": "eruption"}}` with the values this
+   scene's narration needs, then run `python3 scripts/science_scene.py apply videos/<video_id>`. It
+   writes the ordinary compose scene, which you may edit. Use a family only when it shows what the
+   scene says; two scenes on one family need different values. Its note "not to scale" stays on.
+   A place in `input.local_visuals` with a terrain model is measured ground: use it for that place,
+   and never call a drawn landscape a real one.
    There is no quota per type; one type throughout is fine when the reasons hold. In auto, write
    a `compose` or `compose2` entry for every scene without `assets`, never `scene_deck` or actors:
    it is what renders when a picture cannot be made. Put on-screen text of a drawing in a `label`
@@ -58,6 +69,8 @@ conservative default and note it in the QA note.
    explains a part ends on that part, with its label next to its tail.
    Then, before any AI picture, run `python3 scripts/scene_photos.py search videos/<video_id>`.
    Open every candidate file it lists and judge the picture itself: a matching title is not enough.
+   Pictures of the approved library come first (`input.library_pictures`); choose one of them when it
+   shows the subject as well as a new one would.
    Run `python3 scripts/scene_photos.py choose videos/<video_id> S1=2 S4=none` with your answers.
    It registers the photo and its credit; keep the credit lines when you edit
    `publish.description`. For `none`, keep `photo` with its drawing, or set `ai_image` when the
@@ -70,7 +83,7 @@ conservative default and note it in the QA note.
    scene's `assets` and run the script once more; keep the second picture and say so in the QA note.
    Run it before the QA note and report its output. A scene whose picture it could not make keeps its drawing;
    name it and the reason in the QA note. A failed picture never fails the task or asks a human.
-   Choose a reviewed template only when it fits every scene. Otherwise write every scene as `compose@1` (see `templates/compose/README.md`): `flat` for cartoon-2d, `layered` for cartoon-2.5d, `perspective` for full-3d, any of them for auto. Use characters only when explicitly requested or necessary to the scene's narrative or educational purpose. Never add generic figures, mascots, or human presenters as decoration, filler, or default scale references. For science scenes, depict the actual subject, its mechanism, particles, diagrams, or other relevant objects; keep a deliberately requested character or one that helps explain the subject. Draw a necessary person as a biped `figure` with `character` set to `man`, `woman`, `boy` or `girl`: the package step gives it the owner's registered 3D model. Keep one `id` per person across every scene, set `appearance` only when the story names a colour, and never write `rig`. Never return `needs_human` because a template, actor, action, environment, or technique is missing; compose it. Never replace requested motion with stills.
+   Choose a reviewed animation template only when it fits every scene. Otherwise write every scene as `compose@1` (see `templates/compose/README.md`): `flat` for cartoon-2d, `layered` for cartoon-2.5d, `perspective` for full-3d, any of them for auto. Use characters only when explicitly requested or necessary to the scene's narrative or educational purpose. Never add generic figures, mascots, or human presenters as decoration, filler, or default scale references. For science scenes, depict the actual subject, its mechanism, particles, diagrams, or other relevant objects; keep a deliberately requested character or one that helps explain the subject. Draw a necessary person as a biped `figure` with `character` set to `man`, `woman`, `boy` or `girl`: the package step gives it the owner's registered 3D model. Keep one `id` per person across every scene, set `appearance` only when the story names a colour, and never write `rig`. Never return `needs_human` because a template, actor, action, environment, or technique is missing; compose it. Never replace requested motion with stills.
    For other styles without the router, draw diagrams with code as above; search stock only when
    `VE_IMAGE_STRATEGY` is `stock_first`.
    A compose storyboard entry has `narration` and `compose`. Keep narration aligned with

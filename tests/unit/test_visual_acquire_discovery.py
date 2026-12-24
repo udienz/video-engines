@@ -298,8 +298,12 @@ def test_catalogue_rights_require_media_evidence() -> None:
         assert refused.value.code == "source.license_not_cc0"
 
 
-def test_nasa_dish_requires_release_evidence_and_pins_revision() -> None:
-    url = "https://github.com/nasa/NASA-3D-Resources/blob/master/3D%20Models/70-meter%20Dish/70%20meter%20dish.glb"
+@pytest.mark.parametrize(
+    "path", ["70-meter%20Dish/70%20meter%20dish.glb", "Space%20Shuttle%20Parts/External%20tank.glb"]
+)
+def test_a_nasa_model_requires_release_evidence_and_pins_revision(path: str) -> None:
+    root = "https://github.com/nasa/NASA-3D-Resources/blob/master/3D%20Models"
+    url = f"{root}/{path}"
     sha = "a" * 40
     base = f"https://raw.githubusercontent.com/nasa/NASA-3D-Resources/{sha}"
     pages = {
@@ -315,6 +319,11 @@ def test_nasa_dish_requires_release_evidence_and_pins_revision() -> None:
     result = discovery.discover(url, limits=LIMITS, fetch_document=_fetcher(pages))
     assert result.candidates[0].license_id == "LicenseRef-NASA-3D-Public-Domain"
     assert sha in str(result.candidates[0].note)
+    with pytest.raises(discovery.DiscoveryError) as unreviewed:
+        discovery.discover(
+            f"{root}/Hubble/Hubble.glb", limits=LIMITS, fetch_document=_fetcher(pages)
+        )
+    assert unreviewed.value.code == "source.rights_unverified"
 
 
 def test_licence_verdict_refuses_non_commercial_and_unknown() -> None:

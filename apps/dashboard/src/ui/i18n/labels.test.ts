@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { en } from "./en";
 import { ROLES, STATUSES } from "../views/Users";
 import { TABS } from "../views/Settings";
+import { SCIENCE_LABEL } from "../visual-assets/api";
 
 function missing(labels: readonly string[]): string[] {
   return labels.filter((label) => !(label in en));
@@ -21,5 +22,9 @@ describe("label tables reach the English catalog", () => {
 
   it("translates every settings tab label", () => {
     expect(missing(TABS.map(([, label]) => label))).toEqual([]);
+  });
+
+  it("translates the subjects, kinds and accuracy of the scientific library", () => {
+    expect(missing(Object.values(SCIENCE_LABEL))).toEqual([]);
   });
 });

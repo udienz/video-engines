@@ -4,7 +4,8 @@
     python3 scripts/scene_photos.py search videos/<video_id>
     python3 scripts/scene_photos.py choose videos/<video_id> S1=2 S4=none
 
-``search`` downloads up to three candidates per photo scene without ``assets`` to
+``search`` lists the approved library pictures Studio sent with the task, then downloads up to
+three candidates per photo scene without ``assets`` to
 ``.studio/photos/<scene_id>/`` and prints them. The session looks at the files, because a matching
 title does not show that the picture is right. ``choose`` registers the chosen file, names it in the
 scene's ``assets``, drops the scene's drawing and adds the credit to ``publish.description``.
@@ -19,8 +20,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -101,6 +104,35 @@ def fetch(candidates: list[dict], folder: Path, size: tuple[int, int], cfg: dict
     return kept
 
 
+def library(root: Path, terms: list[str], size: tuple[int, int]) -> list[dict[str, Any]]:
+    """The approved library pictures Studio sent with this task that match a scene, best first."""
+    try:
+        task = json.loads((root / ".studio" / "task.json").read_text(encoding="utf-8"))
+        offered = (task.get("input") or {}).get("library_pictures") or []
+    except (OSError, ValueError, AttributeError):
+        return []
+    wanted = set(re.findall(r"[a-z0-9]{3,}", " ".join(terms).casefold()))
+    area, limit = picture_area(*size), vp.load_config()["judging"]
+    ranked = []
+    for item in offered:
+        words = set(re.findall(r"[a-z0-9]{3,}", " ".join([item["name"], *item["keywords"]]).casefold()))
+        path = root / item["file"]
+        if not wanted & words or not path.is_file():
+            continue
+        width, height, _ = probe_candidate(path)
+        gap = (width / height) / (area[0] / area[1])
+        if width < limit["min_width"] or not 1 / limit["max_aspect_gap"] <= gap <= limit["max_aspect_gap"]:
+            continue
+        ranked.append((-len(wanted & words), item["name"], {
+            "id": f"library-{item['sha256'][:16]}", "provider": "library", "media_type": "photo",
+            "source_url": item["source_url"], "holder": item["holder"], "license": item["license"],
+            "attribution": item["attribution"], "access_date": date.today().isoformat(), "rights_notes": [],
+            "limitations": item.get("limitations"), "sha256": item["sha256"],
+            "folder": str(path.parent), "file": path.name, "width": width, "height": height,
+        }))  # fmt: skip
+    return [entry[2] for entry in sorted(ranked, key=lambda entry: entry[:2])][:KEEP]
+
+
 def credit(item: dict) -> str:
     who = item.get("attribution") or item.get("holder") or "pembuat tidak diketahui"
     return f"Foto: {who} ({item.get('license') or 'lisensi tidak disebutkan'}), {item['source_url']}"
@@ -119,12 +151,16 @@ def search(video_dir: Path, photos: Path, providers: list) -> int:
             terms = []
             errors.append(str(exc))
         folder = photos / scene["id"]
-        kept = fetch(found(terms, providers, cfg, errors), folder, size, cfg, errors)
+        # What the library holds is reviewed already, so it is looked at before anything new.
+        kept = library(photos.parent.parent, terms, size)
+        kept += fetch(found(terms, providers, cfg, errors), folder, size, cfg, errors)
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "candidates.json").write_text(json.dumps(kept, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"{scene['id']}: {len(kept)} candidates for {', '.join(terms) or 'no search_terms'}")
         for number, item in enumerate(kept, 1):
-            print(f"  {number}. {folder / item['file']} | {item['width']}x{item['height']} | {credit(item)}")
+            print(f"  {number}. {Path(item['folder']) / item['file']} | {item['width']}x{item['height']} | {credit(item)}")
+            if item.get("limitations"):
+                print(f"     say or show this limit: {item['limitations']}")
         for problem in errors[:6]:
             print(f"  skipped: {problem}", file=sys.stderr)
     print("Open each file. Choose only a photo that shows the subject itself; otherwise answer none.")

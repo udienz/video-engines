@@ -74,7 +74,6 @@
     if (!three) {
       const { Scene3D } = await import('./scene-3d-page.js');
       three = new Scene3D(canvas, width, height);
-      canvas.style.display = 'block';
     }
     return three;
   };
@@ -234,6 +233,9 @@
     templateLayer.style.display = deckShot || storyShot ? 'block' : 'none';
     stage.style.display = deckShot ? 'block' : 'none';
     storyLayer.style.display = storyShot ? 'block' : 'none';
+    // The canvas lies over the pictures, so it shows only in its own shots: left on, a photo scene
+    // after a drawing kept the last frame of that drawing.
+    canvas.style.display = shot && !deckShot && !storyShot ? 'block' : 'none';
     if (deckShot) {
       templateLayer.style.transform = zoom;
       drawDeck(shot, scene, state.shotFrame);

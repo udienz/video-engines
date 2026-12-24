@@ -23,6 +23,8 @@ import hashlib
 import json
 import logging
 import re
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, cast
@@ -45,8 +47,9 @@ BINDINGS_PATH = "visual-bindings.json"
 BINDINGS_MATERIAL_PATH = ".studio/visual-bindings.json"
 ASSET_MATERIAL_DIR = ".studio/visual-assets"
 # A compose@2 scene draws images, so a requirement bound as one of its aliases must resolve to a
-# raster: the bundle builder substitutes an alias only for a sprite (`.png`, `.jpg`, `.webp`).
-COMPOSE2_IMAGE_FORMATS = ("png", "jpg", "webp")
+# raster: the bundle builder substitutes an alias only for a sprite. The registry records a JPEG as
+# ``jpeg``; ``jpg`` stays for the assets registered by hand under that name.
+COMPOSE2_IMAGE_FORMATS = ("png", "jpg", "jpeg", "webp")
 
 _RESOLVED = ("reusable", "satisfied")
 # What a package needs no more work for: an approved version, or a scene that draws the need.
@@ -96,6 +99,21 @@ def capability_gap(reason: str | None) -> dict[str, Any] | None:
 def normal(value: str) -> str:
     """Case and punctuation folded, so 'Wooden texture' and 'wooden-texture' compare equal."""
     return " ".join(_NORMAL.sub(" ", value.casefold()).split())
+
+
+# "Narasi bahasa Indonesia" names a language; it does not ask for a map of Indonesia.
+_LANGUAGE = re.compile(r"\b(?:ber)?bahasa (?:indonesia|inggris)\b")
+
+
+def subject(brief: str) -> str:
+    """The words of a brief that may name what it is about."""
+    return _LANGUAGE.sub(" ", normal(brief))
+
+
+def rarity(offers: Iterable[Iterable[str]]) -> dict[str, float]:
+    """What each word says about a match: one that many assets share says little."""
+    counts = Counter(word for words in offers for word in set(words))
+    return {word: len(word.split()) / count for word, count in counts.items()}
 
 
 @dataclass(frozen=True)
@@ -441,7 +459,36 @@ def sync_requirements(conn: Connection, video_id: str, now: datetime) -> dict[st
         if resolution == "demand":
             demands += 1
         resolved += 1
+    _release_replaced(conn, video_id, revision)
     return {"requirements": len(facts), "resolved": resolved, "demands": demands}
+
+
+def _release_replaced(conn: Connection, video_id: str, revision: int) -> None:
+    """Unpin a version that the session's new words no longer ask for.
+
+    A Video that passed by itself keeps its revision number when it is revised, so the pin of the
+    earlier package would outlive a correction such as "the globe, not the rock". A need that still
+    resolves to its pinned version keeps it.
+    """
+    for row in conn.execute(
+        text(
+            "DELETE FROM visual_binding b USING visual_requirement r "
+            "WHERE b.video_id = :v AND b.video_revision = :r AND r.video_id = b.video_id "
+            "AND r.video_revision = b.video_revision AND r.requirement_key = b.requirement_key "
+            "AND r.resolved_version_id <> b.version_id "
+            "RETURNING b.requirement_key, b.version_id, r.resolved_version_id"
+        ),
+        {"v": video_id, "r": revision},
+    ).all():
+        audit.record(
+            conn,
+            actor=ACTOR,
+            action="studio.visual_binding.replaced",
+            entity_type="studio_video",
+            entity_id=video_id,
+            before={"requirement_key": row.requirement_key, "version_id": str(row.version_id)},
+            after={"version_id": str(row.resolved_version_id)},
+        )
 
 
 # --- the resolver ---------------------------------------------------------------------------------
@@ -595,6 +642,9 @@ def _score(spec: Spec, asset: Any, version: Any, position: int) -> Candidate:
     score += 10 * len(spec.actions)
     if spec.preferred_formats and version.format in spec.preferred_formats:
         score += 10 * (len(spec.preferred_formats) - spec.preferred_formats.index(version.format))
+    # Several models share a word: "Moon globe with craters" is the globe, not a "Moon-like rock".
+    name = set(normal(asset.name or "").split())
+    score += round(50 * len(name & set(normal(spec.concept).split())) / max(1, len(name)))
     exact = all(
         contains({normal(tag) for tag in asset.tags or []}, feature) for feature in spec.features
     )
@@ -633,7 +683,7 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
     cannot choose an arbitrary object-store key.
     """
     projection = {"full-3d": "perspective", "cartoon-2d": "flat", "cartoon-2.5d": "layered"}
-    words = set(normal(brief).split())
+    words = set(subject(brief).split())
     if not words:
         return []
     rows = conn.execute(
@@ -689,6 +739,8 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
         )
         if _incompatible(spec, row, row) is not None:
             continue
+        if style == "auto" and row.format != "glb" and "science" in (row.manifest or {}):
+            continue  # a photograph of the library: ``library_pictures`` offers it as one
         seen.add(row.slug)
         entry = {
             "category": row.category,
@@ -697,13 +749,74 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
             "projection": spec.projection,
         }
         if not by_name:
-            matches.append(entry)
+            # The name tells apart models that answer to the same word.
+            matches.append({**entry, "name": row.name})
             continue
         overlap = len(words & set(normal(row.name).split()))
         catalog.append(((not named, -overlap), {**entry, "name": row.name}))
-    matches.sort(key=lambda item: -len(item["features"]))
+    weight = rarity(item["features"] for item in matches)
+    matches.sort(key=lambda item: -sum(weight[word] for word in item["features"]))
     catalog.sort(key=lambda item: item[0])
     return (matches[:12] + [entry for _, entry in catalog])[:24]
+
+
+# Pictures a develop session receives with its task: enough to choose from, small enough to look at.
+LIBRARY_PICTURES = 8
+LIBRARY_DIR = f"{ASSET_MATERIAL_DIR}/library"
+
+
+def library_pictures(conn: Connection, brief: str) -> list[dict[str, Any]]:
+    """Approved pictures of the library whose keywords the brief names, best match first.
+
+    The same brief over the same registry gives the same list. The session looks at the files
+    before it searches elsewhere, and is free to use none of them.
+    """
+    plain = f" {subject(brief)} "
+    rows = conn.execute(
+        text(
+            "SELECT v.id AS version_id, v.artifact_id, v.sha256, v.format, v.manifest->'science' "
+            "AS science, a.slug, a.name, a.tags, s.source_url, s.creator, s.license_id, "
+            "s.attribution, x.size_bytes "
+            "FROM visual_asset_version v JOIN visual_asset a ON a.id = v.asset_id "
+            "JOIN visual_asset_source s ON s.id = v.source_id "
+            "JOIN artifact x ON x.id = v.artifact_id AND x.sha256 = v.sha256 "
+            "AND x.state = 'PROMOTED' "
+            "WHERE v.status = 'approved' AND s.verification_status = 'verified' "
+            "AND s.commercial_use AND s.derivative_allowed AND s.license_id IS NOT NULL "
+            "AND v.manifest ? 'science' AND v.format = ANY(:formats) "
+            "AND NOT EXISTS (SELECT 1 FROM visual_asset_validation t "
+            "WHERE t.version_id = v.id AND t.result = 'fail') "
+            "ORDER BY a.slug, v.version DESC"
+        ),
+        {"formats": [name for name in COMPOSE2_IMAGE_FORMATS if name != "webp"]},
+    )
+    found: dict[str, tuple[list[str], dict[str, Any]]] = {}
+    for row in rows:
+        hits = [tag for tag in row.tags if f" {normal(tag)} " in plain]
+        if not hits or row.slug in found:
+            continue
+        suffix = "jpg" if row.format == "jpeg" else row.format
+        found[row.slug] = (
+            hits,
+            {
+                "version_id": str(row.version_id),
+                "file": f"{LIBRARY_DIR}/{row.slug}.{suffix}",
+                "name": row.name,
+                "keywords": list(row.tags),
+                "accuracy": row.science.get("accuracy"),
+                "limitations": (row.science.get("limitations") or {}).get("en"),
+                "source_url": row.source_url,
+                "holder": row.creator,
+                "license": row.license_id,
+                "attribution": row.attribution,
+                "sha256": row.sha256,
+            },
+        )
+    weight = rarity(hits for hits, _ in found.values())
+    ranked = sorted(
+        found.items(), key=lambda item: (-sum(weight[tag] for tag in item[1][0]), item[0])
+    )
+    return [entry for _, (_, entry) in ranked[:LIBRARY_PICTURES]]
 
 
 def _names_the_concept(asset: Any, spec: Spec) -> bool:
@@ -1280,7 +1393,9 @@ def freeze(conn: Connection, video_id: str, revision: int, now: datetime) -> lis
             for file in conn.execute(
                 text(
                     "SELECT role, relative_path, artifact_id, sha256, bytes "
-                    "FROM visual_asset_file WHERE version_id = :v AND role <> 'preview' "
+                    "FROM visual_asset_file WHERE version_id = :v "
+                    # An original kept beside its rendition is evidence, not a render input.
+                    "AND role NOT IN ('preview', 'source') "
                     "ORDER BY relative_path"
                 ),
                 {"v": version.id},
