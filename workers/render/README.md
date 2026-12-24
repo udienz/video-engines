@@ -107,7 +107,21 @@ scenes with the real renderer and records what each run measured.
 
 ## Resources
 
-Not measured on a target host yet. What we know:
+Production on the Dell 5070, successful attempts up to 2026-12-24 (`task_attempt`):
+
+| Class | Attempts | Median | p95 | Longest | Timeout |
+|---|---|---|---|---|---|
+| `render` | 124 | 350 s | 988 s | 3925 s | 5400 s, longer for long videos |
+| `tts` (all engines) | 109 | 318 s | 2541 s | 4052 s | 5400 s |
+| `qc` | 124 | 5 s | 13 s | 23 s | 900 s |
+| `ffmpeg` | 5 | 20 s | 26 s | 27 s | 1800 s |
+
+Libra narration took at most 4.1 times the audio length (85 uncached runs, longest audio 727 s),
+so 900 s of narration stays under the `tts` timeout. We kept every default: nothing measured calls
+for another value. Two tasks on one worker, iGPU rendering and the placement weights (only one
+worker per capability) are not measured.
+
+Before production we knew:
 
 | Run | Result |
 |---|---|

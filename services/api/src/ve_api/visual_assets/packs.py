@@ -24,6 +24,7 @@ from ve_api.visual_assets.gltf import PackError as PackError
 from ve_contracts import model
 
 MODEL_SUFFIXES = (".glb", ".gltf", ".obj")
+MODEL_PARTS = (*MODEL_SUFFIXES, ".mtl")
 # Members a pack needs to describe itself; every other file in the archive is skipped.
 IGNORED_SUFFIXES = (".usdc", ".usd", ".blend", ".fbx", ".lwo", ".3ds", ".stl", ".pdf", ".txt")
 MAX_EXPANDED_BYTES = 128 * 1024 * 1024  # room for one model at its limit

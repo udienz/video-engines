@@ -380,7 +380,7 @@ export function StudioCreate() {
       <Loaded resource={presets} what={translate("preset")}>
         {(items) =>
           items.length === 0 ? (
-            <p className="empty">{translate("Belum ada preset aktif. Sinkronkan preset dari repositori editorial.")}</p>
+            <p className="empty">{translate("Belum ada preset aktif. Jalankan sinkronisasi preset di server.")}</p>
           ) : (
             <Form presets={items} />
           )

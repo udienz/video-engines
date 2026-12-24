@@ -79,12 +79,18 @@ class Resolved:
     attribution: str | None
     note: str | None
     sha256: dict[str, str] = field(default_factory=dict)
+    # What identifies a file whose address is signed again on every request.
+    pinned: dict[str, str] | None = None
 
     def manifest_bytes(self) -> bytes:
         """Stable discovery identity, separate from the downloaded media digests."""
         from dataclasses import asdict
 
-        return json.dumps(asdict(self), sort_keys=True, separators=(",", ":")).encode()
+        stated = asdict(self)
+        pinned = stated.pop("pinned")
+        if pinned is not None:
+            stated["files"] = pinned
+        return json.dumps(stated, sort_keys=True, separators=(",", ":")).encode()
 
 
 Getter = Callable[[str], fetch.Document]
@@ -417,6 +423,7 @@ def _kenney_resolve(url: str, limits: Any, get: Getter) -> Resolved:
         license_url="https://creativecommons.org/publicdomain/zero/1.0/",
         attribution=KENNEY_CREDIT,
         note=f"Kenney {slug} archive",
+        pinned={name: f"{KENNEY_LINK}/{encoded}"},
     )
 
 

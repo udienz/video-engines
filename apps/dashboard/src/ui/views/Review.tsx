@@ -84,30 +84,6 @@ function qcFailureLines(item: Item): string[] {
   return lines;
 }
 
-function correctionIssueUrl(item: Item, failures: string[]): string {
-  const title = translate("Koreksi QC {package} r{revision}", {
-    package: item.package_id ?? "",
-    revision: item.package_revision ?? "?",
-  });
-  const body = [
-    translate("Video Engines menemukan kegagalan QC pada hasil produksi ini."),
-    "",
-    `Package: ${item.package_id}`,
-    `Package revision: ${item.package_revision ?? "unknown"}`,
-    `Artifact: ${item.artifact.id}`,
-    `Workflow: ${item.workflow_instance_id}`,
-    "",
-    translate("Temuan QC:"),
-    ...failures.map((failure) => `- ${failure}`),
-    "",
-    translate(
-      "Mohon koreksi sumber video dan kirim package revision baru melalui Editorial Intake. Artifact dan hasil QC lama tetap menjadi riwayat.",
-    ),
-  ].join("\n");
-  const query = new URLSearchParams({ title, body });
-  return `https://github.com/udienz/video-editorial/issues/new?${query}`;
-}
-
 const EMPTY = "–";
 
 /** A decision that cannot be taken back is asked about first, naming what and where. */
@@ -360,27 +336,10 @@ function Output({
                   {translate("Buka koreksi di Studio")}
                 </a>
               </p>
-            ) : item.package_id ? (
-              <p>
-                <a
-                  href={`https://github.com/udienz/video-editorial/tree/main/videos/${encodeURIComponent(item.package_id)}`}
-                  rel="noreferrer noopener"
-                  target="_blank"
-                >
-                  {translate("Buka sumber Editorial")}
-                </a>{" "}
-                <a
-                  href={correctionIssueUrl(item, qcFailures)}
-                  rel="noreferrer noopener"
-                  target="_blank"
-                >
-                  {translate("Buat permintaan koreksi dengan rincian QC")}
-                </a>
-              </p>
             ) : (
               <p>
                 {translate(
-                  "Sumber koreksi tidak tercatat untuk artifact ini. Gunakan ID artifact saat meminta bantuan.",
+                  "Artifact ini tidak punya Video di Studio. Perbaiki dengan membuat Video baru di Studio.",
                 )}
               </p>
             )}

@@ -268,15 +268,12 @@ describe("Inventaris per Video", () => {
 describe("Langkah berikutnya di Inventaris", () => {
   const draft = { ...item, package_id: "matahari-lenyap_id_short_std", editorial_status: "draft", engine: null };
 
-  it("tells a Git draft where its next step happens", async () => {
+  it("tells that a Git draft is a read-only archive", async () => {
     replies["GET /api/v1/owner/inventory/matahari-lenyap_id_short_std/1.0"] = { item: draft, timeline: [] };
     window.location.hash = "#/inventaris/matahari-lenyap_id_short_std/1.0";
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Langkah berikutnya" })).toBeTruthy();
-    expect(screen.getByText(/dikerjakan di repositori video-editorial/)).toBeTruthy();
-    expect(screen.getByText("Video Editorial (Git)")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Buka sumber di Video Editorial" }).getAttribute("href"))
-      .toBe("https://github.com/udienz/video-editorial/tree/main/videos/matahari-lenyap_id_short_std");
+    expect(screen.getByText(/Video arsip dari katalog Git lama/)).toBeTruthy();
     expect(posted).toEqual([]);
   });
 
@@ -287,7 +284,7 @@ describe("Langkah berikutnya di Inventaris", () => {
     window.location.hash = "#/inventaris/matahari-lenyap_id_short_std/1.0";
     render(<App />);
     expect(await screen.findByText("service.unavailable")).toBeTruthy();
-    expect(screen.queryByText("Video Editorial (Git)")).toBeNull();
+    expect(screen.queryByText(/Video arsip dari katalog Git lama/)).toBeNull();
     replies[path] = {
       video_id: "matahari-lenyap_id_short_std",
       owner: "studio",

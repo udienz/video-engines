@@ -706,7 +706,10 @@ def _step_payload(step: str, claim: Any, result: dict[str, Any]) -> dict[str, An
                 "license_id": item.get("license_id"),
             }
             for item in (result.get("discovery") or {}).get("candidates", [])
-        ][: limits_candidates(claim)]
+        ]
+        # The models of one pack are names only and all of them are needed to pick the right one.
+        if not all(c["kind"] == "source-entry" for c in base["candidates"]):
+            base["candidates"] = base["candidates"][: limits_candidates(claim)]
     elif step == "map_style":
         base["selected"] = steps.get("pick_resource", {}).get("output")
         base["parameter_schema"] = (claim.params or {}).get("compose_parameters", {})
@@ -946,12 +949,14 @@ def _materialize_entry(
             "source.too_many_files", "The entry names more files than one import accepts"
         )
     files: dict[str, bytes] = {}
-    if (resolved.main, resolved.license_id, resolved.license_url, resolved.attribution) != (
-        candidate.get("path"),
+    # In a pack the candidate names one model inside the archive the entry publishes.
+    chosen = str(candidate.get("path") or "")
+    member = resolved.main.lower().endswith(".zip") and chosen != resolved.main
+    if (resolved.license_id, resolved.license_url, resolved.attribution) != (
         candidate.get("license_id"),
         candidate.get("license_url"),
         candidate.get("attribution"),
-    ):
+    ) or (not member and chosen != resolved.main):
         raise AcquireError("visual.source_changed", "The selected entry or its rights changed")
     remaining = limits.max_download_bytes
     for path, target in resolved.files.items():
@@ -967,10 +972,19 @@ def _materialize_entry(
             )
         files[path] = document.body
     try:
-        packed = packs.build(files, resolved.main)
+        packed = packs.build(files, chosen if member else resolved.main)
     except packs.PackError as exc:
         raise AcquireError(exc.code, exc.message, exc.detail) from exc
     dependencies = list(packed.dependencies)
+    if member:
+        # The pack's other models are not parts of this one; its folder's textures are.
+        folder = chosen.rpartition("/")[0]
+        dependencies = [
+            d
+            for d in dependencies
+            if d["path"] == chosen
+            or (d["path"].startswith(f"{folder}/") and not d["path"].endswith(packs.MODEL_PARTS))
+        ]
     if resolved.main.lower().endswith(".zip"):
         archive = files[resolved.main]
         dependencies.append(

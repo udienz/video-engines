@@ -589,12 +589,12 @@ def test_import_from_zip_and_update_from_url(
     assert {item["path"] for item in detail["files"]} == {"SKILL.md", "references/notes.md"}
 
     malformed = (
-        "---\nname: hero-doc\ndescription: Hero object. Good for: explainers.\n---\nShow it."
+        "---\nname: hero-doc\ndescription: 2.5D hero object. Good for: explainers.\n---\nShow it."
     )
     repaired = client.post(f"{PREFIX}/import", json={"skill_md": malformed}, headers=HEADERS)
     assert repaired.status_code == 201 and repaired.json()["enabled"], repaired.text
     assert (
-        'description: "Hero object. Good for: explainers."'
+        'description: "2.5D hero object. Good for: explainers."'
         in repaired.json()["files"][0]["content"]
     )
 

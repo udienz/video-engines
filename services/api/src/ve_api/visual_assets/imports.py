@@ -635,6 +635,12 @@ def _materialize(
             timeout=deps.settings.download_timeout_seconds,
             max_redirects=deps.settings.download_max_redirects,
         )
+        if body[:512].lstrip().lower().startswith((b"<!doctype html", b"<html")):
+            raise UnprocessableError(
+                "The address is a web page, not a file. Use Acquire Resources for a page, "
+                "or give the file's direct download address",
+                code="visual.url_is_page",
+            )
         path = scratch / "download"
         path.write_bytes(body)
         sha256, size = storage.measure(path)
@@ -818,7 +824,8 @@ def _record(
     verified_catalog: bool = False,
 ) -> Outcome:
     """Write the version, its file, its source and its validation, or reuse what exists."""
-    fmt = check.format or (item.format or "bin").lower().lstrip(".")
+    declared = (item.format or "").lower().lstrip(".")
+    fmt = check.format or (declared if declared in validation.FORMATS else "bin")
     media_type = check.media_type
     family = validation.FORMATS.get(fmt, ("", "document"))[1]
     role = ROLE_BY_FAMILY.get(family, "document")

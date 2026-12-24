@@ -83,15 +83,11 @@ def check_provenance() -> dict[str, object]:
     return doc
 
 
-def manifest(version: str, provenance: dict[str, object], files: list[Path]) -> dict[str, object]:
+def manifest(version: str, files: list[Path]) -> dict[str, object]:
     return {
         "schema_version": 1,
         "bundle_version": version,
         "engine_commit": engine_commit(),
-        "content_source": {
-            "repository": provenance.get("source_repository"),
-            "commit": provenance.get("source_commit"),
-        },
         "needs": {"python": ">=3.11", "packages": ["jsonschema", "PyYAML"]},
         "files": {str(p.relative_to(BUNDLE)): sha256(p.read_bytes()) for p in files},
     }
@@ -129,10 +125,10 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    provenance = check_provenance()
+    check_provenance()
     files = bundle_files()
     version = args.version or engine_commit()[:12]
-    doc = manifest(version, provenance, files)
+    doc = manifest(version, files)
     manifest_bytes = (json.dumps(doc, indent=2, sort_keys=True) + "\n").encode()
 
     out_dir = Path(args.out)
@@ -145,7 +141,6 @@ def main() -> int:
     print(f"sha256    {digest}")
     print(f"files     {len(files)}")
     print(f"engine    {doc['engine_commit']}")
-    print(f"content   {provenance.get('source_commit')}")
     return 0
 
 

@@ -255,13 +255,11 @@ describe("Buat Video", () => {
 });
 
 describe("Detail Video", () => {
-  it("keeps an imported draft in Git until a maintainer confirms adoption", async () => {
+  it("keeps an imported draft read-only", async () => {
     replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({ owner: "git", editorial_status: "draft", gates: [] });
     window.location.hash = `#/studio/${VIDEO}`;
     render(<App />);
-    expect((await screen.findByRole("link", { name: "Buka sumber di Video Editorial" })).getAttribute("href"))
-      .toBe(`https://github.com/udienz/video-editorial/tree/main/videos/${VIDEO}`);
-    expect(screen.getByRole("link", { name: "Minta adopsi lewat GitHub" }).getAttribute("href")).toContain(VIDEO);
+    expect(await screen.findByText(/Video arsip dari katalog Git lama/)).toBeTruthy();
     expect(screen.queryByText("Hentikan Video ini")).toBeNull();
     expect(screen.queryByText("Simpan preset")).toBeNull();
     expect(posts).toEqual([]);

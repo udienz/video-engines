@@ -28,7 +28,7 @@ from sqlalchemy import Engine, text
 from test_owner_api import _register_owner_session, _settings
 
 from ve_api.app import create_app
-from ve_api.visual_assets import jobs, previews
+from ve_api.visual_assets import fetch, jobs, previews
 from ve_api.visual_assets.imports import Deps
 from ve_api.visual_assets.settings import VisualAssetSettings
 from ve_artifacts import FilesystemStore
@@ -309,6 +309,27 @@ def test_preflight_names_the_problems_before_any_bytes_are_read(lab: Lab) -> Non
     assert body["ok"] is False
     codes = {issue["code"] for issue in body["issues"]}
     assert {"item.key_duplicate", "source.bytes_missing", "visual.url_scheme"} <= codes
+
+
+def test_a_web_page_given_as_a_file_says_so(lab: Lab, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fetch, "download", lambda *a, **k: b"<!DOCTYPE html><html></html>")
+    batch = _batch(
+        lab,
+        [
+            _item(
+                "page",
+                "",
+                format="nl/asset",
+                source={"kind": "url", "url": "https://example.test/assets/food-kit"},
+            )
+        ],
+    )
+
+    _drain(lab)
+
+    item = lab.client.get(f"{WORK}/imports/{batch['id']}", headers=_headers()).json()["items"][0]
+    assert item["error_code"] == "visual.url_is_page", item
+    assert "Acquire Resources" in item["error_detail"]["message"]
 
 
 def test_an_import_idempotency_key_returns_the_same_batch(lab: Lab) -> None:

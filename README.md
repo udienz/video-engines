@@ -35,7 +35,7 @@ Video Engines mengelola:
 - Quality control (QC), integrasi persetujuan, dan adaptor publikasi.
 - Deployment, observabilitas, backup, pemulihan, dan runbook operasional.
 
-Video dapat dimiliki Studio (`owner = studio`) atau katalog Git Video Editorial (`owner = git`), tidak keduanya sekaligus. Studio menyediakan jalur mandiri untuk membuat dan mengelola Video tanpa checkout atau layanan dari repositori lain. Jalur Git memakai kontrak dan referensi untuk integrasi dengan [udienz/video-editorial](https://github.com/udienz/video-editorial); jangan membuat salinan kedua untuk Video yang sama.
+Video dibuat dan dikelola di Studio (`owner = studio`), tanpa checkout atau layanan dari repositori lain. Video lama dengan `owner = git` adalah arsip yang hanya bisa dibaca.
 
 ## Peta repositori
 
@@ -90,5 +90,4 @@ Jika dokumen bertentangan, ikuti hierarki sumber kebenaran di Implementation Gui
 
 ## Repositori terkait
 
-- [Video Editorial](https://github.com/udienz/video-editorial): katalog sumber untuk Video dengan `owner = git`; bukan prasyarat bagi Video yang dimiliki Studio.
 - [udienz/auth](https://github.com/udienz/auth): layanan identitas authentik OIDC.

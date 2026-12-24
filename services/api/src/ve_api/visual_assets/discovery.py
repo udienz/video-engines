@@ -22,7 +22,7 @@ import re
 import tarfile
 import zipfile
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 from typing import Any
@@ -463,6 +463,23 @@ def _github_target(url: str) -> tuple[str, str, str] | None:
     return owner, repo, ref or ""
 
 
+MAX_PACK_MODELS = 400
+
+
+def _pack_models(archive: bytes) -> list[str]:
+    """The models of a pack, shortest name first: the order packs.build would choose in."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive)) as opened:
+            names = [n for n in opened.namelist() if not _entry_refusal(n, 0)]
+    except zipfile.BadZipFile as exc:
+        raise DiscoveryError("visual.archive_unreadable", "The archive cannot be read") from exc
+    for suffix in (".glb", ".gltf", ".obj"):
+        found = [n for n in names if n.lower().endswith(suffix)]
+        if found:
+            return sorted(found, key=lambda n: (n.count("/"), len(n), n))[:MAX_PACK_MODELS]
+    raise DiscoveryError("visual.discover_empty", "The pack carries no model file")
+
+
 def _discover_catalog(url: str, limits: Limits, get: Callable[[str], fetch.Document]) -> Discovery:
     """One built-in source entry: the files its catalogue names, as a single model candidate.
 
@@ -494,6 +511,13 @@ def _discover_catalog(url: str, limits: Limits, get: Callable[[str], fetch.Docum
         attribution=resolved.attribution,
         note=resolved.note,
     )
+    # A pack is one archive of many models: list them so the one the brief asks for can be chosen.
+    members: list[str | None] = [resolved.main]
+    if resolved.main.lower().endswith(".zip"):
+        members = list(_pack_models(get(resolved.files[resolved.main]).body))
+        candidates = [replace(candidate, source_id=_stable_id(url, m), path=m) for m in members]
+    else:
+        candidates = [candidate]
     discovery = Discovery(
         source={
             "url": url,
@@ -508,7 +532,7 @@ def _discover_catalog(url: str, limits: Limits, get: Callable[[str], fetch.Docum
             "ref": resolved.main,
             "files": len(resolved.files),
         },
-        candidates=[candidate],
+        candidates=candidates,
     )
     if stated is not None and resolved.license_id:
         discovery.licenses.append(

@@ -27,7 +27,7 @@ The `production-request` contract that Milestone 3 used was internal and tempora
 
 ## The editorial schema we accept
 
-`schemas/external/video-editorial/production-handoff.schema.json` is an exact copy from `udienz/video-editorial`, which owns it. `registry.py` records its source commit and SHA-256, and a contract test fails when the copy and the pin differ. `intake-request` v1 refers to it for the `package` object; v2 defines its own `package` until `video-editorial` publishes a v2 schema. Its model allows the extra fields that schema allows.
+`schemas/production-handoff.v1.schema.json` is the handoff package schema. `registry.py` records its SHA-256, and a contract test fails when the file and the pin differ, so a change is deliberate. `intake-request` v1 refers to it for the `package` object; v2 defines its own `package`. Its model allows the extra fields that schema allows.
 
 ## Rules
 

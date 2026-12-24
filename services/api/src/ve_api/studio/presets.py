@@ -1,6 +1,6 @@
-"""Sync format presets from video-editorial into Studio.
+"""Sync format presets from ``runner/config/presets`` into Studio.
 
-    python -m ve_api.studio.presets sync --from <dir of *.json> --sha <editorial commit>
+    python -m ve_api.studio.presets sync --from <dir of *.json> --sha <engine commit>
 
 Every file must satisfy ``studio-preset.v1``. Repeating the sync with the same files changes
 nothing. A preset whose file is gone becomes inactive; it is never deleted.
@@ -107,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     sync = sub.add_parser("sync", help="load presets from a directory")
     sync.add_argument("--from", dest="source", required=True, type=Path)
-    sync.add_argument("--sha", required=True, help="the video-editorial commit of the files")
+    sync.add_argument("--sha", required=True, help="the engine commit of the files")
     args = parser.parse_args(argv)
     configure_logging(SERVICE_NAME)
     try:

@@ -86,7 +86,7 @@ export function Languages({ video, reloadVideo }: { video: Detail; reloadVideo: 
       ) : (
         <p className="muted">
           {video.owner === "git"
-            ? translate("Kelola bahasa di Video Editorial.")
+            ? translate("Video arsip hanya bisa dibaca.")
             : translate("Bahasa baru bisa ditambah setelah Video disetujui.")}
         </p>
       )}

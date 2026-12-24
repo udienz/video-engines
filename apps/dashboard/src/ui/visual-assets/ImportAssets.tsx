@@ -58,7 +58,15 @@ function ItemRow({ item }: { item: BatchItem }) {
       </div>
       {item.error_code && (
         <p className="failure" role="alert">
-          {item.error_code}
+          {item.error_code === "visual.url_is_page" ? (
+            <>
+              {translate("Alamat ini halaman web, bukan berkas. Untuk halaman, pakai Ambil Sumber; atau beri alamat unduhan berkasnya langsung.")}{" "}
+              <a href="#/visual-assets/acquire">{translate("Ambil Sumber")}</a>
+            </>
+          ) : (
+            String(item.error_detail?.message ?? "")
+          )}{" "}
+          <Code>{item.error_code}</Code>
           {item.error_detail && Object.keys(item.error_detail).length > 0 && (
             <details>
               <summary>{translate("Rincian teknis")}</summary>
@@ -265,7 +273,8 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
         const uploaded = await uploadObject(file, sha256, contentTypeOf(file.name, format ?? "bin"));
         source = { kind: "upload", artifact_id: uploaded.artifact_id, sha256: uploaded.sha256, expected_sha256: uploaded.sha256, expected_bytes: uploaded.bytes };
       } else {
-        format = url.split(".").pop()?.split(/[?#]/)[0]?.toLowerCase().slice(0, 8);
+        // Only the file name can carry an extension; a page address has none to declare.
+        format = /\/[^/]+\.([a-z0-9]{1,8})(?:[?#]|$)/i.exec(url.trim().replace(/^https:\/\/[^/]*/i, ""))?.[1]?.toLowerCase();
         source = { kind: "url", url: url.trim() };
       }
       const item: ImportItem = {
