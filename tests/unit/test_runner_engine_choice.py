@@ -50,7 +50,7 @@ assert config["permission"]["websearch"] == config["permission"]["question"] == 
 provider = config["provider"]["ninerouter"]
 assert provider["options"]["apiKey"].startswith("{file:")
 if provider["options"]["baseURL"] == "https://first.invalid/v1":
-    print(json.dumps({"type":"error", "error":{"data":{"statusCode":503}}}))
+    print(json.dumps({"type":"error", "error":{"status":422, "message":"m: [422]: Budget has been exceeded! Max budget: 5.0"}}))
     sys.exit(1)
 assert provider["options"]["baseURL"] == "https://router.example/v1"
 assert sys.argv[1:-1] == ["run", "--standalone", "--auto", "--format", "json", "--model", "ninerouter/main"]
@@ -84,7 +84,10 @@ sys.exit(124 if task["kind"] in ("develop", "translate") else 0)
     assert usage["engine"] == "opencode" and usage["cost_basis"] == "unknown"
     assert usage["usage"]["agents"][0]["model"] == "ninerouter/main"
     if kind == "translate":
-        assert [a["outcome"] for a in usage["usage"]["agents"]] == ["provider", "timeout"]
+        assert [a["outcome"] for a in usage["usage"]["agents"]] == [
+            "budget_exhausted",
+            "timeout",
+        ]
         assert "synthetic-only" not in json.dumps(usage)
 
 
@@ -158,12 +161,31 @@ def test_opencode_step_finish_zero_cost_stays_unknown() -> None:
 
 
 @pytest.mark.parametrize(
-    "message,started", [("503 policy refusal", False), ("503", True), ("401", False)]
+    "error,reason",
+    [
+        ({"data": {"statusCode": 503}}, "provider"),
+        ({"status": 503, "message": "Service unavailable"}, "provider"),
+        ({"status": 422, "message": "[422]: Budget has been exceeded!"}, "budget_exhausted"),
+        ({"status": 422, "message": "Unknown field"}, "invalid_result"),
+    ],
+)
+def test_opencode_names_a_provider_failure(error: dict[str, object], reason: str) -> None:
+    assert session.decode(json.dumps({"type": "error", "error": error}), 1)[0] == reason
+
+
+@pytest.mark.parametrize(
+    "message,started",
+    [
+        ("503 policy refusal", False),
+        ("503", True),
+        ("401", False),
+        ("Budget has been exceeded", True),
+    ],
 )
 def test_opencode_does_not_switch_after_tool_use_or_refusal(message: str, started: bool) -> None:
     output = json.dumps({"type": "tool_use"}) + "\n" if started else ""
     output += json.dumps({"type": "error", "error": {"message": message}})
-    assert session.decode(output, 1)[0] != "provider"
+    assert session.decode(output, 1)[0] not in ("provider", "budget_exhausted")
 
 
 def test_without_a_chat_route_no_agent_starts(

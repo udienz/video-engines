@@ -251,6 +251,8 @@ if ! "$PYTHON" "$SESSION" "$RUN_DIR" "$PROMPT_FILE" "$TIMEOUT" "${IMAGE_ENV[@]}"
   [[ "$reason" =~ ^(agent|opencode)\.[a-z0-9_]+$ ]] || reason=agent.error
   if [ "$reason" = opencode.route_unconfigured ]; then
     fail input "$reason" "No chat router is saved. Add one in Settings > Production, then retry."
+  elif [ "$reason" = opencode.budget_exhausted ]; then
+    fail input "$reason" "The chat router's budget or quota is used up. Top it up or put another model first in the router, then retry."
   else
     fail retryable "$reason" "Studio session failed: $reason"
   fi
