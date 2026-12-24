@@ -22581,6 +22581,18 @@
             }
           },
           {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
             "in": "header",
             "name": "origin",
             "required": false,
@@ -23031,6 +23043,46 @@
                 }
               ],
               "title": "To Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "started",
+              "enum": [
+                "title",
+                "started"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Order",
+              "type": "string"
             }
           },
           {
@@ -30859,7 +30911,11 @@
                 "calendar_schedules",
                 "calendar_fired",
                 "calendar_manual",
-                "calendar_publications"
+                "calendar_publications",
+                "studio_held",
+                "studio_production",
+                "studio_cost_days",
+                "studio_cost_presets"
               ],
               "title": "View",
               "type": "string"

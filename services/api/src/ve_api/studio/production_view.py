@@ -492,8 +492,11 @@ def list_production(
     model: str | None = None,
     from_date: date | None = None,
     to_date: date | None = None,
+    page_size: int = PAGE_SIZE,
+    sort: Literal["title", "started"] = "started",
+    order: Literal["asc", "desc"] = "desc",
 ) -> ProductionList:
-    """Videos by when their production started, newest first. Dates are whole UTC days."""
+    """Videos, by default the latest production first. Dates are whole UTC days."""
     where = ["TRUE"]
     params: dict[str, Any] = {}
     started = (
@@ -531,16 +534,17 @@ def list_production(
     source = "FROM studio_video v JOIN studio_family f USING (family_id) WHERE " + " AND ".join(
         where
     )
+    by = "lower(f.title)" if sort == "title" else started
     total = conn.execute(text(f"SELECT count(*) {source}"), params).scalar_one()
     ids = [
         r.video_id
         for r in _rows(
             conn,
-            f"SELECT v.video_id {source} ORDER BY {started} DESC, v.video_id "
+            f"SELECT v.video_id {source} ORDER BY {by} {order.upper()}, v.video_id "
             "LIMIT :limit OFFSET :offset",
             **params,
-            limit=PAGE_SIZE,
-            offset=(page - 1) * PAGE_SIZE,
+            limit=page_size,
+            offset=(page - 1) * page_size,
         )
     ]
     evidence = _Evidence(conn, ids)
@@ -565,7 +569,7 @@ def list_production(
         items=[evidence.row(video_id) for video_id in ids],
         total=total,
         page=page,
-        page_size=PAGE_SIZE,
+        page_size=page_size,
         schedules=[ProductionScheduleOption(**r._mapping) for r in schedules],
         models=[r.model for r in models],
     )

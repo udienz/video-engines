@@ -285,7 +285,7 @@ describe("dashboard", () => {
     const numbers = await screen.findByRole("list", { name: "Ringkasan angka" });
     // Held Studio tasks count as work that needs the owner, and each one links to Studio.
     await waitFor(() => expect(within(numbers).getByText(String(summary.held_tasks + 2))).toBeTruthy());
-    expect((await screen.findByRole("link", { name: "Studio: Menulis naskah" })).getAttribute("href")).toBe("#/studio");
+    expect((await screen.findByRole("link", { name: "Studio: Menulis naskah" })).getAttribute("href")).toBe("#/studio?tab=tertahan");
     await waitFor(() => expect(within(numbers).getByText("3/4")).toBeTruthy());
     expect(screen.getByText("Control Plane sehat")).toBeTruthy();
     // A request without a Video yet is listed with its step and how long it has been running.

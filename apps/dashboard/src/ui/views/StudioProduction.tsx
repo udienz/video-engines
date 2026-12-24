@@ -1,14 +1,18 @@
-import { useCallback, useId, type FormEvent } from "react";
+import { useCallback, useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap, type Schemas } from "../../api/client";
-import { dollars, duration, size, when } from "../format";
+import { dollars, duration, recent, size, when } from "../format";
 import { useHashQuery, useResource } from "../hooks";
 import { translate, useT } from "../i18n";
 import { editorialLabel, editorialTone } from "../labels";
+import { Icon } from "../icons";
+import { PagerBar } from "../Paged";
 import { Code, Loaded, Table } from "../parts";
 import { kindLabel } from "../studioLabels";
+import { sortChoices, ViewOptions } from "../tableView";
+import { useView, useWhenReady } from "../useView";
 
 type Row = Schemas["ProductionRow"];
 type Model = Schemas["ProductionModelUse"];
@@ -87,7 +91,9 @@ function Detail({ videoId, onClose }: { videoId: string; onClose: () => void }) 
       <Loaded resource={found} what={t("rincian produksi")}>
         {(data) => (
           <>
+            <h4>{t("Durasi per tahap pada revisi saat ini")}</h4>
             <Table
+              cards
               caption={t("Durasi per tahap pada revisi saat ini")}
               columns={[t("Tahap"), t("Percobaan"), t("Ulang"), t("Waktu kerja")]}
               empty={t("Belum ada tahap pada revisi saat ini.")}
@@ -106,7 +112,9 @@ function Detail({ videoId, onClose }: { videoId: string; onClose: () => void }) 
                 ],
               }))}
             />
+            <h4>{t("Riwayat percobaan")}</h4>
             <Table
+              cards
               caption={t("Riwayat percobaan")}
               columns={[t("Kapan"), t("Tahap"), t("Hasil"), t("Waktu kerja"), t("Model")]}
               empty={t("Belum ada percobaan.")}
@@ -127,7 +135,9 @@ function Detail({ videoId, onClose }: { videoId: string; onClose: () => void }) 
                 ],
               }))}
             />
+            <h4>{t("Kejadian pemulihan")}</h4>
             <Table
+              cards
               caption={t("Kejadian pemulihan")}
               columns={[t("Kapan"), t("Kejadian"), t("Alasan")]}
               empty={t("Tidak ada kejadian pemulihan.")}
@@ -136,7 +146,9 @@ function Detail({ videoId, onClose }: { videoId: string; onClose: () => void }) 
                 cells: [when(e.at), <code translate="no">{e.action}</code>, e.reason_code ? <Code>{e.reason_code}</Code> : "—"],
               }))}
             />
+            <h4>{t("Berkas hasil")}</h4>
             <Table
+              cards
               caption={t("Berkas hasil")}
               columns={[t("Jenis"), t("Revisi"), t("Status"), t("Ukuran")]}
               empty={t("Belum ada berkas hasil.")}
@@ -152,6 +164,19 @@ function Detail({ videoId, onClose }: { videoId: string; onClose: () => void }) 
   );
 }
 
+/** key, header, the server's sort name */
+const COLUMNS = [
+  ["video", "Video", "title"],
+  ["started", "Mulai", "started"],
+  ["duration", "Durasi produksi", undefined],
+  ["attempts", "Percobaan", undefined],
+  ["model", "Model", undefined],
+  ["tokens", "Token", undefined],
+  ["cost", "Biaya", undefined],
+  ["detail", "Rincian", undefined],
+] as const;
+const SORTS = ["title", "started"] as const;
+
 /** Duration, attempts, models, tokens and cost of each Video, filtered by the server. */
 export function StudioProduction() {
   const t = useT();
@@ -162,89 +187,121 @@ export function StudioProduction() {
   const model = query.get("pm") ?? "";
   const from = query.get("pf") ?? "";
   const to = query.get("pt") ?? "";
-  const page = Math.max(1, Number(query.get("pp")) || 1);
+  const page = Math.max(1, Number(query.get("page")) || 1);
+  const view = useView("studio_production", { pageSize: 25, sorts: [...SORTS] });
+  const sort = SORTS.find((value) => value === view.sort);
+  const { order, pageSize } = view;
+  const [opened, setOpened] = useState<boolean>();
+  // A link that filters opens the filters, so what narrows the list is in sight.
+  const active = [schedule, model, from, to].filter(Boolean).length;
+  const filtersOpen = opened ?? active > 0;
   const open = query.get("rincian") ?? "";
-  const list = useResource(
-    useCallback(
-      () =>
-        unwrap(
-          api.GET("/v1/owner/studio/production", {
-            params: {
-              query: {
-                page,
-                video: video || undefined,
-                schedule_key: schedule || undefined,
-                model: model || undefined,
-                from_date: from || undefined,
-                to_date: to || undefined,
-              },
+  const load = useCallback(
+    () =>
+      unwrap(
+        api.GET("/v1/owner/studio/production", {
+          params: {
+            query: {
+              page,
+              page_size: pageSize,
+              sort,
+              order,
+              video: video || undefined,
+              schedule_key: schedule || undefined,
+              model: model || undefined,
+              from_date: from || undefined,
+              to_date: to || undefined,
             },
-          }),
-        ),
-      [page, video, schedule, model, from, to],
-    ),
+          },
+        }),
+      ),
+    [page, pageSize, sort, order, video, schedule, model, from, to],
   );
+  const list = useResource(useWhenReady(view.ready, load));
 
   const apply = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const value = (name: string) => String(form.get(name) ?? "").trim();
-    setQuery({ pv: value("pv"), ps: value("ps"), pm: value("pm"), pf: value("pf"), pt: value("pt"), pp: undefined });
+    setQuery({ pv: value("pv"), ps: value("ps"), pm: value("pm"), pf: value("pf"), pt: value("pt"), page: undefined });
   };
 
   return (
-    <section aria-labelledby="studio-production-h" className="panel">
-      <header className="panel-head">
-        <div>
-          <h2 id="studio-production-h">{t("Produksi per Video")}</h2>
-          <p>{t("Waktu, percobaan, model, token, dan biaya dari catatan yang ada. Periode memakai tanggal UTC mulai produksi.")}</p>
+    <section aria-labelledby="studio-production-h">
+      <h2 id="studio-production-h">{t("Produksi per Video")}</h2>
+      <p className="muted">{t("Waktu, percobaan, model, token, dan biaya dari catatan yang ada. Periode memakai tanggal UTC mulai produksi.")}</p>
+      <form onSubmit={apply} role="search" key={[video, schedule, model, from, to].join("|")}>
+        <div className="mb-3 flex flex-wrap gap-2">
+          <Input
+            name="pv"
+            type="search"
+            className="min-w-0 flex-1 basis-48"
+            defaultValue={video}
+            maxLength={100}
+            aria-label={t("Cari di {name}", { name: t("Produksi per Video") })}
+            placeholder={t("Judul atau ID")}
+          />
+          <Button type="submit" variant="outline">
+            {t("Cari")}
+          </Button>
+          <Button type="button" variant="outline" aria-expanded={filtersOpen} aria-controls={ids[4]} onClick={() => setOpened(!filtersOpen)}>
+            <Icon name="sliders" size={16} /> {active ? t("Filter ({count})", { count: active }) : t("Filter")}
+          </Button>
         </div>
-      </header>
-      <form onSubmit={apply} role="search" className="filter" key={[video, schedule, model, from, to].join("|")}>
-        <label htmlFor={ids[0]}>{t("Video")}</label>
-        <Input id={ids[0]} name="pv" defaultValue={video} maxLength={100} placeholder={t("Judul atau ID")} />
-        <label htmlFor={ids[1]}>{t("Jadwal")}</label>
-        <NativeSelect id={ids[1]} name="ps" defaultValue={schedule}>
-          <option value="">{t("Semua")}</option>
-          {schedule && !list.data?.schedules.some((s) => s.schedule_key === schedule) && <option value={schedule}>{schedule}</option>}
-          {list.data?.schedules.map((s) => (
-            <option key={s.schedule_key} value={s.schedule_key}>
-              {s.display_name ?? s.schedule_key}
-            </option>
-          ))}
-        </NativeSelect>
-        <label htmlFor={ids[2]}>{t("Model")}</label>
-        <NativeSelect id={ids[2]} name="pm" defaultValue={model}>
-          <option value="">{t("Semua")}</option>
-          {model && !list.data?.models.includes(model) && <option value={model}>{model}</option>}
-          {list.data?.models.map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </NativeSelect>
-        <label htmlFor={ids[3]}>{t("Dari tanggal")}</label>
-        <Input id={ids[3]} name="pf" type="date" defaultValue={from} />
-        <label htmlFor={ids[4]}>{t("Sampai tanggal")}</label>
-        <Input id={ids[4]} name="pt" type="date" defaultValue={to} />
-        <Button type="submit" variant="outline">
-          {t("Terapkan")}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setQuery({ pv: undefined, ps: undefined, pm: undefined, pf: undefined, pt: undefined, pp: undefined })}
-        >
-          {t("Atur ulang")}
-        </Button>
+        <div className="filter" id={ids[4]} hidden={!filtersOpen}>
+          <label htmlFor={ids[0]}>{t("Jadwal")}</label>
+          <NativeSelect id={ids[0]} name="ps" defaultValue={schedule}>
+            <option value="">{t("Semua")}</option>
+            {schedule && !list.data?.schedules.some((s) => s.schedule_key === schedule) && <option value={schedule}>{schedule}</option>}
+            {list.data?.schedules.map((s) => (
+              <option key={s.schedule_key} value={s.schedule_key}>
+                {s.display_name ?? s.schedule_key}
+              </option>
+            ))}
+          </NativeSelect>
+          <label htmlFor={ids[1]}>{t("Model")}</label>
+          <NativeSelect id={ids[1]} name="pm" defaultValue={model}>
+            <option value="">{t("Semua")}</option>
+            {model && !list.data?.models.includes(model) && <option value={model}>{model}</option>}
+            {list.data?.models.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </NativeSelect>
+          <label htmlFor={ids[2]}>{t("Dari tanggal")}</label>
+          <Input id={ids[2]} name="pf" type="date" defaultValue={from} />
+          <label htmlFor={ids[3]}>{t("Sampai tanggal")}</label>
+          <Input id={ids[3]} name="pt" type="date" defaultValue={to} />
+          <Button type="submit" variant="outline">
+            {t("Terapkan")}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setQuery({ pv: undefined, ps: undefined, pm: undefined, pf: undefined, pt: undefined, page: undefined })}
+          >
+            {t("Atur ulang")}
+          </Button>
+        </div>
       </form>
+      <ViewOptions
+        view={view}
+        sorts={sortChoices([{ key: "title", label: t("Video") }, { key: "started", label: t("Mulai"), time: true }])}
+        columns={COLUMNS.slice(1, -1).map(([key, label]) => [key, t(label)])}
+      />
       <Loaded resource={list} what={t("data produksi")}>
         {(data) => (
           <>
             <Table
               paged={false}
+              cards
+              // The server's own order, shown on its header until the account chooses one.
+              view={{ ...view, sort: sort ?? "started", order: sort ? order : "desc" }}
+              sorts={COLUMNS.map(([, , by]) => by)}
+              hidden={COLUMNS.flatMap(([key], index) => (view.hidden.has(key) ? [index] : []))}
               caption={t("Produksi per Video")}
-              columns={[t("Video"), t("Durasi produksi"), t("Percobaan"), t("Model"), t("Token"), t("Biaya"), t("Rincian")]}
+              columns={COLUMNS.map(([, label]) => t(label))}
               empty={
                 video || schedule || model || from || to
                   ? t("Tidak ada Video yang cocok dengan filter ini.")
@@ -260,10 +317,8 @@ export function StudioProduction() {
                     </small>
                     <span className={`badge ${editorialTone(row.editorial_status)}`}>{editorialLabel(row.editorial_status)}</span>
                   </>,
-                  <>
-                    {row.production_seconds === null ? t("belum selesai") : seconds(row.production_seconds)}
-                    <small className="block muted">{when(row.started_at)}</small>
-                  </>,
+                  recent(row.started_at),
+                  row.production_seconds === null ? t("belum selesai") : seconds(row.production_seconds),
                   <>
                     {row.attempts}
                     <small className="block muted">
@@ -285,21 +340,7 @@ export function StudioProduction() {
                 ],
               }))}
             />
-            <p className="muted">
-              {t("{total} Video, halaman {page} dari {pages}", {
-                total: data.total,
-                page: data.page,
-                pages: Math.max(1, Math.ceil(data.total / data.page_size)),
-              })}
-            </p>
-            <nav className="pages" aria-label={t("Halaman produksi")}>
-              <Button type="button" variant="outline" disabled={page <= 1} onClick={() => setQuery({ pp: String(page - 1) })}>
-                {t("Sebelumnya")}
-              </Button>
-              <Button type="button" variant="outline" disabled={page * data.page_size >= data.total} onClick={() => setQuery({ pp: String(page + 1) })}>
-                {t("Berikutnya")}
-              </Button>
-            </nav>
+            <PagerBar page={page} size={data.page_size} total={data.total} onChange={(next) => setQuery({ page: String(next) })} />
           </>
         )}
       </Loaded>

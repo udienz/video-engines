@@ -8,7 +8,7 @@ import { useHashQuery } from "./hooks";
  * with its defaults when nothing is stored or the store cannot be read.
  */
 type Settings = Partial<Schemas["ViewSettings"]>;
-type ViewId =
+export type ViewId =
   | "studio_videos"
   | "inventory"
   | "inventory_videos"
@@ -21,7 +21,11 @@ type ViewId =
   | "calendar_schedules"
   | "calendar_fired"
   | "calendar_manual"
-  | "calendar_publications";
+  | "calendar_publications"
+  | "studio_held"
+  | "studio_production"
+  | "studio_cost_days"
+  | "studio_cost_presets";
 
 type Store = { views: Record<string, Settings>; sizes: number[]; failed: boolean };
 let store: Store | undefined;

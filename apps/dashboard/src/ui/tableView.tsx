@@ -101,6 +101,13 @@ export function ViewOptions({
   );
 }
 
+/** Both directions of every sortable column, for the dropdown a phone needs instead of headers. */
+export const sortChoices = (columns: { key: string; label: string; time?: boolean; amount?: boolean }[]) =>
+  columns.flatMap(({ key, label: name, time, amount }): [string, string][] => [
+    [`${key}:asc`, translate(time ? "{name} (terlama)" : amount ? "{name} (terkecil)" : "{name} A–Z", { name })],
+    [`${key}:desc`, translate(time ? "{name} (terbaru)" : amount ? "{name} (terbesar)" : "{name} Z–A", { name })],
+  ]);
+
 /** A column header that sorts the whole list on the server, not only the page on screen. */
 export function SortHead({ view, sort, label }: { view: View; sort?: string; label: string }) {
   if (!sort) return <TableHead scope="col">{label}</TableHead>;

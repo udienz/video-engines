@@ -1,7 +1,9 @@
-import { useCallback, useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useId, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap, type Schemas } from "../../api/client";
+import { DataTable } from "../DataTable";
+import { HashTabs, useHashTab } from "../HashTabs";
 import { useHashQuery, useResource } from "../hooks";
 import { useT } from "../i18n";
 import { editorialLabel, editorialTone } from "../labels";
@@ -9,7 +11,6 @@ import { Icon } from "../icons";
 import { Loaded } from "../parts";
 import { intlLocale } from "../preferences";
 import { modeLabel, taskStatusLabel } from "../studioLabels";
-import { CalendarTable } from "./CalendarTable";
 
 type Calendar = Schemas["StudioCalendarView"];
 type Fired = Schemas["CalendarFired"];
@@ -160,48 +161,19 @@ const TABS = [
 
 function CalendarTabs({ data, anchor, mode }: { data: Calendar; anchor: Date; mode: ViewMode }) {
   const t = useT();
-  const base = useId();
-  const [query, setQuery] = useHashQuery();
-  const open = TABS.find((tab) => tab.key === query.get("tab")) ?? TABS[2];
+  const open = useHashTab(TABS, TABS[2]);
   const built = TABS.map((tab) => ({ ...tab, ...tab.build(data, anchor, mode, t) }));
   const shown = built[TABS.indexOf(open)];
-  const move = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-    if (!step) return;
-    event.preventDefault();
-    const next = TABS[(index + step + TABS.length) % TABS.length].key;
-    setQuery({ tab: next });
-    document.getElementById(`${base}-${next}`)?.focus();
-  };
   return (
-    <section className="panel tabs calendar-tabs">
-      <div role="tablist" aria-label={t("Isi kalender")}>
-        {built.map((tab, index) => (
-          <button
-            key={tab.key}
-            id={`${base}-${tab.key}`}
-            type="button"
-            role="tab"
-            aria-selected={tab.key === open.key}
-            aria-controls={`${base}-panel`}
-            tabIndex={tab.key === open.key ? 0 : -1}
-            onClick={() => setQuery({ tab: tab.key })}
-            onKeyDown={(event) => move(event, index)}
-          >
-            {t(tab.label)} <span className="badge plain">{tab.rows.length}</span>
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-${open.key}`}>
-        <p className="muted">{t(shown.note)}</p>
-        {shown.cut.length > 0 && (
-          <p className="text-warn font-bold" role="status">
-            {t("Daftar ini dipotong di {limit} baris. Persempit periodenya untuk melihat sisanya.", { limit: data.occurrence_limit })}
-          </p>
-        )}
-        <CalendarTable key={open.key} id={open.view} name={t(open.label)} columns={shown.columns} rows={shown.rows} first={shown.first} empty={shown.empty} />
-      </div>
-    </section>
+    <HashTabs label={t("Isi kalender")} open={open.key} tabs={built.map((tab) => ({ key: tab.key, label: t(tab.label), count: tab.rows.length }))}>
+      <p className="muted">{t(shown.note)}</p>
+      {shown.cut.length > 0 && (
+        <p className="text-warn font-bold" role="status">
+          {t("Daftar ini dipotong di {limit} baris. Persempit periodenya untuk melihat sisanya.", { limit: data.occurrence_limit })}
+        </p>
+      )}
+      <DataTable key={open.key} id={open.view} name={t(open.label)} columns={shown.columns} rows={shown.rows} first={shown.first} empty={shown.empty} />
+    </HashTabs>
   );
 }
 

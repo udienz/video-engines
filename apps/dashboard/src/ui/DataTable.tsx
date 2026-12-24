@@ -1,19 +1,23 @@
 import { useState, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
-import { useT } from "../i18n";
-import { Paged } from "../Paged";
-import { SortHead, ViewOptions } from "../tableView";
-import { useView } from "../useView";
+import { useT } from "./i18n";
+import { Paged } from "./Paged";
+import { SortHead, sortChoices, ViewOptions } from "./tableView";
+import { useView, type ViewId } from "./useView";
 
-export interface CalendarColumn {
+export interface DataColumn {
   key: string;
   label: string;
   /** A time sorts oldest or newest first rather than A to Z. */
   time?: boolean;
+  /** An amount sorts smallest or largest first. Its sort values must be comparable as text with numbers. */
+  amount?: boolean;
+  /** Buttons rather than data: always shown, and nothing to sort by. */
+  action?: boolean;
 }
 
-export interface CalendarRow {
+export interface DataRow {
   key: string;
   cells: ReactNode[];
   /** One sortable value per column; together they are what the search looks in. */
@@ -23,27 +27,30 @@ export interface CalendarRow {
 }
 
 /**
- * One tab of the calendar. The page holds the whole period, so search, order and paging happen
- * here; order, columns and rows per page are kept on the account like every other list.
+ * A table whose rows the page already holds, so search, order and paging happen here; order,
+ * columns and rows per page are kept on the account like every other list.
  */
-export function CalendarTable({
+export function DataTable({
   id,
   name,
   columns,
   rows,
   first,
   empty,
+  short = false,
 }: {
-  id: "calendar_events" | "calendar_schedules" | "calendar_fired" | "calendar_manual" | "calendar_publications";
+  id: ViewId;
   name: string;
-  columns: CalendarColumn[];
-  rows: CalendarRow[];
+  columns: DataColumn[];
+  rows: DataRow[];
   /** The order before the account chooses one. */
   first: { key: string; order: "asc" | "desc" };
   empty: string;
+  /** For a list of a few rows by design: sorted by its headers, without search and options. */
+  short?: boolean;
 }) {
   const t = useT();
-  const view = useView(id, { pageSize: 25, sorts: columns.map((column) => column.key) });
+  const view = useView(id, { pageSize: 25, sorts: columns.filter((column) => !column.action).map((column) => column.key) });
   const [search, setSearch] = useState("");
   const sort = view.sort ?? first.key;
   const order = view.sort ? view.order : first.order;
@@ -55,25 +62,25 @@ export function CalendarTable({
     .sort((a, b) => a.values[at].localeCompare(b.values[at], undefined, { numeric: true }) * (order === "asc" ? 1 : -1));
   const visible = columns.flatMap((column, index) => (view.hidden.has(column.key) ? [] : [index]));
   const headers = { ...view, sort, order };
-  const sorts = columns.flatMap((column): [string, string][] => [
-    [`${column.key}:asc`, t(column.time ? "{name} (terlama)" : "{name} A–Z", { name: column.label })],
-    [`${column.key}:desc`, t(column.time ? "{name} (terbaru)" : "{name} Z–A", { name: column.label })],
-  ]);
   return (
     <>
-      <Input
-        type="search"
-        className="mb-3"
-        value={search}
-        aria-label={t("Cari di {name}", { name })}
-        placeholder={t("Cari di {name}", { name })}
-        onChange={(event) => setSearch(event.target.value)}
-      />
-      <ViewOptions
-        view={view}
-        sorts={sorts}
-        columns={columns.slice(1).map((column): [string, string] => [column.key, column.label])}
-      />
+      {!short && (
+        <>
+          <Input
+            type="search"
+            className="mb-3"
+            value={search}
+            aria-label={t("Cari di {name}", { name })}
+            placeholder={t("Cari di {name}", { name })}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <ViewOptions
+            view={view}
+            sorts={sortChoices(columns.filter((column) => !column.action))}
+            columns={columns.slice(1).flatMap((column): [string, string][] => (column.action ? [] : [[column.key, column.label]]))}
+          />
+        </>
+      )}
       {found.length === 0 ? (
         <p className="empty">{needle ? t("Tidak ada baris yang cocok dengan pencarian ini.") : empty}</p>
       ) : (
@@ -89,7 +96,7 @@ export function CalendarTable({
                       <SortHead
                         key={columns[index].key}
                         view={headers}
-                        sort={columns[index].key}
+                        sort={columns[index].action ? undefined : columns[index].key}
                         label={columns[index].label}
                       />
                     ))}

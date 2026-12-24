@@ -154,6 +154,7 @@ export function Table({
   view,
   sorts = [],
   paged = true,
+  cards = false,
 }: {
   caption: string;
   columns: string[];
@@ -166,11 +167,13 @@ export function Table({
   sorts?: (string | undefined)[];
   /** False when the server already pages this list. */
   paged?: boolean;
+  /** One card a row on a phone instead of a table that scrolls sideways. */
+  cards?: boolean;
 }) {
   if (rows.length === 0) return <p className="empty">{empty}</p>;
   const table = (shown: typeof rows) => (
     // Focusable so a keyboard user can scroll a wide table.
-    <div className="scroll" role="region" aria-label={caption} tabIndex={0}>
+    <div className={cards ? "scroll cards-sm" : "scroll"} role="region" aria-label={caption} tabIndex={0}>
       <table className="w-full text-sm">
         <caption className="visually-hidden">{caption}</caption>
         <TableHeader>
@@ -192,7 +195,7 @@ export function Table({
           {shown.map((row) => (
             <TableRow key={row.key}>
               {row.cells.map((cell, index) =>
-                hidden.includes(index) ? null : <TableCell key={columns[index]}>{cell}</TableCell>,
+                hidden.includes(index) ? null : <TableCell key={columns[index]} data-label={columns[index]}>{cell}</TableCell>,
               )}
             </TableRow>
           ))}

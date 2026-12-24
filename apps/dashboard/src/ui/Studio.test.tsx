@@ -582,8 +582,16 @@ describe("Task hold tanpa Video", () => {
     // A request no runner has taken is listed with a warning and can be cancelled.
     expect(await screen.findByText(/Belum ada runner yang pernah mengambil pekerjaan/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Batalkan Kenapa langit biru?" })).toBeTruthy();
+    // The Video tab says how many tasks are held; their table is one tab away.
+    expect(screen.queryByText("Provider unavailable")).toBeNull();
+    expect(await screen.findByText(/2 task tertahan sebelum menjadi Video/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Tertahan 2" }));
     expect(await screen.findByRole("heading", { name: "Task hold tanpa Video" })).toBeTruthy();
+    expect(window.location.hash).toBe("#/studio?tab=tertahan");
     expect(await screen.findByText("Provider unavailable")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "cancelled" } });
+    expect(screen.queryByText("Provider unavailable")).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
     expect(urls.some((url) => new URL(url).pathname === path && new URL(url).searchParams.get("without_video") === "true")).toBe(true);
     const cancelLabel = `Batalkan Riset topik (${cancelledId})`;
     const cancelTask = await screen.findByRole("button", { name: cancelLabel });
@@ -598,10 +606,8 @@ describe("Task hold tanpa Video", () => {
     fireEvent.change(screen.getByLabelText(/Alasan untuk coba lagi/), { target: { value: "Provider recovered" } });
     replies[`GET ${path}`] = { items: [], total: 0, page: 1 };
     fireEvent.click(screen.getByRole("button", { name: "Konfirmasi coba lagi" }));
-    // An empty queue disappears instead of leaving a panel that says it is empty (F10).
-    await waitFor(() =>
-      expect(screen.queryByRole("heading", { name: "Task hold tanpa Video" })).toBeNull(),
-    );
+    expect(await screen.findByText("Tidak ada task hold tanpa Video.")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Tertahan 0" })).toBeTruthy();
     expect(posts.find((post) => post.path === retryPath)?.body).toEqual({ reason: "Provider recovered" });
   });
 });
@@ -617,7 +623,7 @@ describe("Biaya", () => {
   it("shows today's spend against the limit and warns in words when it is reached", async () => {
     replies["GET /api/v1/owner/studio/videos"] = { items: [], total: 0, page: 1 };
     replies["GET /api/v1/owner/studio/costs"] = costs(5, 5);
-    window.location.hash = "#/studio";
+    window.location.hash = "#/studio?tab=biaya";
     render(<App />);
     expect(await screen.findByText(/dari batas \$5.00/)).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toMatch(/Batas tercapai/);
@@ -627,7 +633,7 @@ describe("Biaya", () => {
   it("says there is no limit when none is set, and shows a Video's cost", async () => {
     replies["GET /api/v1/owner/studio/videos"] = { items: [], total: 0, page: 1 };
     replies["GET /api/v1/owner/studio/costs"] = costs(0.5, null);
-    window.location.hash = "#/studio";
+    window.location.hash = "#/studio?tab=biaya";
     render(<App />);
     expect(await screen.findByText(/tanpa batas harian/)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -660,10 +666,17 @@ describe("Biaya", () => {
     };
     replies["GET /api/v1/owner/studio/production"] = { items: [row], total: 1, page: 1, page_size: 25, schedules: [], models: [] };
     replies[`GET /api/v1/owner/studio/production/${VIDEO}`] = { video: row, stages: [], attempts: [], recovery: [], outputs: [] };
-    window.location.hash = "#/studio";
+    window.location.hash = "#/studio?tab=produksi";
     render(<App />);
     expect(await screen.findByText("2 percobaan tanpa biaya tercatat")).toBeTruthy();
     expect(screen.queryByText("Aktual $0.00")).toBeNull();
+    // The newest production comes first until the account chooses another order.
+    expect(screen.getByRole("columnheader", { name: "Mulai" }).getAttribute("aria-sort")).toBe("descending");
+    fireEvent.click(screen.getByRole("button", { name: "Video" }));
+    await waitFor(() =>
+      expect(urls.some((url) => url.includes("/studio/production?") && url.includes("sort=title") && url.includes("order=asc"))).toBe(true),
+    );
+    expect(await screen.findByText("2 percobaan tanpa biaya tercatat")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: `Rincian ${VIDEO}` }));
     expect(await screen.findByText("Tidak ada kejadian pemulihan.")).toBeTruthy();
   });

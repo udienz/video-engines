@@ -562,6 +562,19 @@ def test_a_second_video_on_a_known_topic_joins_it_and_changes_nothing_else(flow:
     # The first Video, its Family and the Topic document are byte for byte what they were.
     assert (flow.one(records), flow.one(first_video)) == before
     assert flow.one(f"SELECT count(*) FROM studio_document WHERE path = '{research}'") == 1
+    # The production list has both, newest first unless the owner sorts it by title.
+    _register_owner_session(flow.engine, "owner-token", "owner-csrf")
+    flow.api.cookies.set("ve_owner_session", "owner-token", domain="lan.internal", path="/")
+    url = "/v1/owner/studio/production"
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_family SET title = upper(title) || family_slug"))
+    shown = [r["video_id"] for r in flow.api.get(url).json()["items"]]
+    assert shown == [video, VIDEO]
+    titles = {"sort": "title", "order": "asc", "page_size": 1}
+    assert [
+        flow.api.get(url, params={**titles, "page": n}).json()["items"][0]["video_id"]
+        for n in (1, 2)
+    ] == [VIDEO, video]
     # The package task of the new Video still gets the Topic document it shares.
     claims = [flow.claim("package"), flow.claim("package")]
     claim = next(c for c in claims if c["video_id"] == video)
