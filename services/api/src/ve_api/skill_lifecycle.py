@@ -449,7 +449,7 @@ def quote_description(raw: bytes) -> bytes:
     if not delimiter:
         return raw
     fixed = re.sub(
-        rb"(?m)^description: ([A-Za-z][^\r\n#]*: [^\r\n#]*)$",
+        rb"(?m)^description: ([A-Za-z0-9][^\r\n#]*: [^\r\n#]*)$",
         lambda match: b"description: " + json.dumps(match[1].decode("utf-8", "replace")).encode(),
         head,
         count=1,

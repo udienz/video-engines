@@ -82,6 +82,15 @@ def download(
 
 
 DEFAULT_USER_AGENT = "video-engines-visual-assets/1"
+# Kenney answers its download endpoint with 403 unless the request names the page it came from.
+REFERERS = {"https://kenney.nl/download-link/": "https://kenney.nl/"}
+
+
+def _referer(url: str) -> dict[str, str]:
+    for start, page in REFERERS.items():
+        if url.startswith(start):
+            return {"Referer": page}
+    return {}
 
 
 def download_document(
@@ -119,7 +128,12 @@ def download_document(
             connection.request(
                 "GET",
                 target,
-                headers={"User-Agent": user_agent, "Accept": "*/*", **(headers or {})},
+                headers={
+                    "User-Agent": user_agent,
+                    "Accept": "*/*",
+                    **_referer(current),
+                    **(headers or {}),
+                },
             )
             response = connection.getresponse()
             try:

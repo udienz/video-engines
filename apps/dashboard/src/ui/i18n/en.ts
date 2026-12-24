@@ -1061,6 +1061,7 @@ export const en: Record<string, string> = {
   "Belum ada versi disetujui di kategori ini. Impor atau daftarkan asetnya dulu, lalu kembali ke sini.": "No approved version in this category yet. Import or register the asset first, then come back here.",
   "Belum diketahui": "Unknown",
   "Belum menjadi aset.": "Not an asset yet.",
+  "Alamat ini halaman web, bukan berkas. Untuk halaman, pakai Ambil Sumber; atau beri alamat unduhan berkasnya langsung.": "This address is a web page, not a file. Use Acquire Resources for a page, or give the file's direct download address.",
   "Berkas asli versi {version}": "Original file of version {version}",
   "Berkas dari komputer": "File from this computer",
   "Berkas revisi": "Revision file",
