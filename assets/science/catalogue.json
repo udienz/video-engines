@@ -14457,8 +14457,8 @@
     "resolution_m": 76.2
    },
    "limitations": {
-    "en": "Puncak Jaya is lower than its surveyed 4,884 m because one cell averages its surroundings.",
-    "id": "Puncak Jaya lebih rendah daripada hasil survei 4.884 m karena satu sel merata-ratakan sekitarnya."
+    "en": "The highest cell of the data reads 4,903 m; Puncak Jaya is surveyed at 4,884 m.",
+    "id": "Sel tertinggi dalam data 4.903 m; hasil survei Puncak Jaya 4.884 m."
    }
   },
   {
