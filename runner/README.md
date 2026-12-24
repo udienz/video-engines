@@ -49,7 +49,8 @@ session is built from the bundle itself (its `scripts/`, `schemas/`, `config/`, 
 The session is always the OpenCode CLI (`OPENCODE_BIN`), and its model comes only from the chat
 routes saved in the dashboard (Settings, production), delivered with the claim. The order of models
 behind a route is the router's job (for example an OmniRoute combo). The next route is tried only
-when a provider refuses before any work started. With no route saved, the task is held with
+when a provider refuses before any work started. When the last route reports a used-up budget or
+quota, the task is held with `opencode.budget_exhausted` instead of retried. With no route saved, the task is held with
 `opencode.route_unconfigured`; the host has no fallback engine, endpoint, model or key.
 
 Keys are written to private files outside the worktree and only a file reference goes into the CLI

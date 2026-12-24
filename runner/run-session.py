@@ -15,6 +15,8 @@ PROVIDER = re.compile(
     r"there's an issue with the selected model \(|usage limit reached|claude (?:ai )?usage limit reached)",
     re.IGNORECASE,
 )
+# The router answers but the account behind it has no money or quota left. Waiting does not help.
+BUDGET = re.compile(r"budget has been exceeded|quota is exhausted", re.IGNORECASE)
 
 
 def opencode_step(part):
@@ -78,7 +80,8 @@ def decode(output, status):
         elif event.get("type") == "error":
             detail = event.get("error") or {}
             data = detail.get("data", detail) if isinstance(detail, dict) else {}
-            status_code = data.get("statusCode")
+            # The CLI has reported the HTTP status under both names.
+            status_code = data.get("statusCode", data.get("status"))
             report["provider_status"] = status_code if type(status_code) is int else None
             message = str(data.get("message", ""))
             name = detail.get("name") if isinstance(detail, dict) else None
@@ -101,6 +104,8 @@ def decode(output, status):
                 error = message or "unknown"
             if re.search(r"policy|safety|content.filter|invalid.input|integrity", message, re.I):
                 error = "refused"
+            elif not started and BUDGET.search(message):
+                return "budget_exhausted", report
             if not PROVIDER.match(error.strip()):
                 return "invalid_result", report
     if tokens:
@@ -322,7 +327,7 @@ def main():
             print("repair=full_3d_geometry", flush=True)
         elif (
             not attempts
-            or reason != "provider"
+            or reason not in ("provider", "budget_exhausted")
             or repairing
             or any(
                 os.path.lexists(work / ".studio" / name)
@@ -330,7 +335,7 @@ def main():
             )
         ):
             raise SystemExit(f"opencode.{reason}")
-        if reason == "provider":
+        if reason in ("provider", "budget_exhausted"):
             route_index += 1
         if deadline <= time.monotonic():
             raise SystemExit("agent.timeout")
