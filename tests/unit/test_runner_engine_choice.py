@@ -53,6 +53,11 @@ assert config["tool_output"]["max_bytes"] <= 16_000
 provider = config["provider"]["ninerouter"]
 assert provider["options"]["apiKey"].startswith("{file:")
 assert provider["models"]["main"]["modalities"] == {"input": ["text"], "output": ["text"]}
+assert provider["models"]["main"]["limit"] == {"context": 96_000, "output": 32_000}
+# Denying "execute" alone makes the CLI describe every tool behind it.
+denied = {k for k, v in config["permission"].items() if v == "deny"}
+assert {"execute", "automation_*", "classify", "generate_*", "opencode_*"} <= denied
+assert config["permission"]["skill"]["*"] == "deny"
 if provider["options"]["baseURL"] == "https://first.invalid/v1":
     print(json.dumps({"type":"error", "error":{"status":422, "message":"m: [422]: Budget has been exceeded! Max budget: 5.0"}}))
     sys.exit(1)
@@ -60,6 +65,7 @@ assert provider["options"]["baseURL"] == "https://router.example/v1"
 assert sys.argv[1:-1] == ["run", "--standalone", "--auto", "--format", "json", "--model", "ninerouter/main"]
 assert "CLAUDE_SKILL_DIR" in sys.argv[-1]
 assert ".studio/result.json" in sys.argv[-1]
+assert Path(".studio/instructions.md").read_text() == sys.argv[-1]
 task = json.loads(Path(".studio/task.json").read_text())
 Path(".studio/result.json").write_text(json.dumps({"outcome": "done", "reason": task["preset_key"]}))
 print(json.dumps({"type": "text", "part": {"text": "done"}}))

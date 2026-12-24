@@ -59,6 +59,36 @@ def test_the_documented_example_passes_and_every_problem_is_listed(tmp_path: Pat
     good = run(tmp_path, "studio_check.py", VIDEO)
     assert (good.stdout.strip(), good.returncode) == ("OK", 0), good.stdout + good.stderr
 
+    # A perspective camera is never checked. Counted as a mistake, that advice kept a session going
+    # for 9 million tokens, and it hid the gates.
+    story = json.loads(files["storyboard.json"])
+    story[0]["compose"] |= {
+        "projection": "perspective",
+        "objects": [
+            {
+                "id": "balon",
+                "kind": "sphere",
+                "position": [0, 1, 0],
+                "radius": 1,
+                "color": "#cc3344",
+            }
+        ],
+        "motions": [],
+        "camera": {
+            "move": "static",
+            "from": {"pos": [0, 1, 10], "target": [0, 1, 0], "fov": 40},
+            "to": {"pos": [0, 1, 10], "target": [0, 1, 0], "fov": 40},
+        },
+    }
+    (folder / "storyboard.json").write_text(json.dumps(story))
+    advised = run(tmp_path, "studio_check.py", VIDEO)
+    assert "look: S1: kamera tidak diperiksa" in advised.stdout, advised.stdout
+    assert (advised.stdout.splitlines()[-1], advised.returncode) == ("OK", 0)
+    (folder / "handoff.md").rename(tmp_path / "handoff.md")
+    gated = run(tmp_path, "studio_check.py", VIDEO)
+    assert gated.returncode == 1 and "look: S1" in gated.stdout, gated.stdout + gated.stderr
+    (tmp_path / "handoff.md").rename(folder / "handoff.md")
+
     # Two independent mistakes are both named in one run, so a session does not fix them one by one.
     story = json.loads(files["storyboard.json"])
     story[0]["compose"]["objects"][0]["radius"] = 0

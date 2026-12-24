@@ -3,6 +3,7 @@
 
 Prints one line per problem, for every scene, and ends with OK or the number of problems. It runs
 the same checks as the package step, so a session does not have to read them or repeat them.
+Lines that start with "look:" are advice. They never keep the result from being OK.
 """
 
 from __future__ import annotations
@@ -47,15 +48,17 @@ def drawings(folder: Path, scenes: dict, style: str) -> list[str]:
     return problems
 
 
-def check(root: Path, video_id: str) -> list[str]:
+def check(root: Path, video_id: str) -> tuple[list[str], list[str]]:
+    """What must be fixed, and advice."""
     folder = root / "videos" / video_id
+    advice: list[str] = []
     problems = [f"manifest: {error}" for error in video_manifest.validate(root)]
     try:
         scenes = json.loads((folder / "scenes.json").read_text(encoding="utf-8"))
         build_bundle.validate_scenes(scenes)
         brief = (folder / "deliverable.md").read_text(encoding="utf-8")
     except (OSError, ValueError) as exc:
-        return [*problems, str(exc)]
+        return [*problems, str(exc)], advice
     problems += [
         f"{scene['id']}: deliverable.md lacks the exact narration between “ and ”"
         for scene in scenes["scenes"]
@@ -69,17 +72,18 @@ def check(root: Path, video_id: str) -> list[str]:
             broken = [f"storyboard.json: {exc}"]
         problems += broken
         if not broken:
-            problems += captions(folder)
+            advice = captions(folder)
     if not problems:  # the package checks stop at the first problem, so they come last
         gates = evaluate_gates.evaluate(root, video_id)["gates"]
         problems += [f"{g['gate']}: {g['reason']}" for g in gates if g["result"] != "PASS"]
     if not problems:
         problems += [f"missing: {name}" for name in send_handoff.incomplete_fields(root, video_id)]
-    return problems
+    return problems, advice
 
 
 def captions(folder: Path) -> list[str]:
-    """What caption_zone names. It is advice: an arrow that shows a free flow may stay."""
+    """What caption_zone names. Some of it cannot be fixed: an arrow that shows a free flow may
+    stay, and the camera of a perspective scene is never checked."""
     out, argv = io.StringIO(), sys.argv
     sys.argv = ["caption_zone.py", str(folder)]
     try:
@@ -96,11 +100,10 @@ def main() -> int:
     if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
         print(__doc__)
         return 0
-    problems = check(Path(__file__).resolve().parents[1], sys.argv[1])
-    print("\n".join(problems))
-    hard = [p for p in problems if not p.startswith("look: ")]
+    problems, advice = check(Path(__file__).resolve().parents[1], sys.argv[1])
+    print("\n".join([*problems, *advice]))
     print(f"{len(problems)} to fix" if problems else "OK")
-    return 1 if hard else 0
+    return 1 if problems else 0
 
 
 if __name__ == "__main__":
