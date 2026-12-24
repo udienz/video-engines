@@ -319,6 +319,7 @@ export const SCIENCE_LABEL: Record<string, string> = {
   chemistry: "Kimia",
   biology: "Biologi",
   photo: "Foto",
+  ai_image: "Ilustrasi AI",
   imagery: "Citra satelit atau teleskop",
   map: "Peta",
   diagram: "Diagram",

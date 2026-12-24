@@ -151,7 +151,9 @@ _SEARCH = """
                             WHEN lv.format IS NOT NULL THEN '2d' END AS dimension
                   FROM visual_asset a
                   LEFT JOIN LATERAL (
-                      SELECT v.id, v.version, v.status, v.format, v.manifest->'science' AS science,
+                      SELECT v.id, v.version, v.status, v.format,
+                             COALESCE(v.manifest->'science', v.manifest->'generated')
+                                 AS science,
                              s.license_id
                         FROM visual_asset_version v
                         LEFT JOIN visual_asset_source s ON s.id = v.source_id
@@ -260,8 +262,10 @@ def choices(conn: Connection) -> tuple[list[str], list[str]]:
     ).scalars()
     kinds = conn.execute(
         text(
-            "SELECT DISTINCT manifest->'science'->>'type' FROM visual_asset_version "
-            "WHERE manifest->'science' ? 'type' ORDER BY 1 LIMIT 50"
+            "SELECT DISTINCT COALESCE(manifest->'science', manifest->'generated')->>'type' "
+            "FROM visual_asset_version "
+            "WHERE COALESCE(manifest->'science', manifest->'generated') ? 'type' "
+            "ORDER BY 1 LIMIT 50"
         )
     ).scalars()
     return list(domains), list(kinds)

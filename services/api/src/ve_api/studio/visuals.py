@@ -661,6 +661,8 @@ def _approved_versions(conn: Connection, category: str) -> list[Any]:
             "LEFT JOIN visual_asset_source s ON s.id = v.source_id "
             "JOIN artifact b ON b.id=v.artifact_id AND b.state='PROMOTED' AND b.sha256=v.sha256 "
             "WHERE v.status = 'approved' AND lower(a.category) IN (lower(:category), :catalog) "
+            # An AI picture never answers a requirement: a scene shows it only by choosing it.
+            "AND NOT v.manifest ? 'generated' "
             # A model with a skeleton draws a person (visual_assets.humanoids), never a static prop.
             "AND NOT EXISTS (SELECT 1 FROM visual_asset_validation r "
             "WHERE r.version_id = v.id AND r.detail ? 'humanoid') "
@@ -693,6 +695,7 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
             "JOIN visual_asset_source s ON s.id=v.source_id "
             "JOIN artifact x ON x.id=v.artifact_id AND x.sha256=v.sha256 AND x.state='PROMOTED' "
             "WHERE v.status='approved' AND s.verification_status='verified' "
+            "AND NOT v.manifest ? 'generated' "
             "AND s.commercial_use AND s.derivative_allowed AND s.license_id IS NOT NULL "
             "AND NOT EXISTS (SELECT 1 FROM visual_asset_validation t "
             "WHERE t.version_id=v.id AND (t.result='fail' OR t.detail ? 'humanoid')) "
@@ -817,6 +820,57 @@ def library_pictures(conn: Connection, brief: str) -> list[dict[str, Any]]:
         found.items(), key=lambda item: (-sum(weight[tag] for tag in item[1][0]), item[0])
     )
     return [entry for _, (_, entry) in ranked[:LIBRARY_PICTURES]]
+
+
+# A picture seen in this many Videos is not offered again: a channel must not look repeated.
+ILLUSTRATION_VIDEOS = 3
+
+
+def library_illustrations(conn: Connection, brief: str) -> list[dict[str, Any]]:
+    """AI pictures Studio made before whose subject the brief names, the least used first.
+
+    They are not ``library_pictures``: a scene that shows a real thing must never get one, so the
+    session receives them in a list of their own, with the prompt each was made from.
+    """
+    plain = f" {subject(brief)} "
+    rows = conn.execute(
+        text(
+            "SELECT * FROM (SELECT v.id AS version_id, v.sha256, v.format, "
+            "v.manifest->'generated' AS made, a.slug, a.tags, "
+            "(SELECT count(DISTINCT u.scope_id) FROM studio_asset u "
+            "JOIN artifact y ON y.id = u.artifact_id WHERE y.sha256 = v.sha256 "
+            "AND u.scope_type = 'video' AND u.superseded_by IS NULL) AS videos "
+            "FROM visual_asset_version v JOIN visual_asset a ON a.id = v.asset_id "
+            "JOIN visual_asset_source s ON s.id = v.source_id "
+            "JOIN artifact x ON x.id = v.artifact_id AND x.sha256 = v.sha256 "
+            "AND x.state = 'PROMOTED' "
+            "WHERE v.status = 'approved' AND s.verification_status = 'verified' "
+            "AND s.commercial_use AND s.derivative_allowed AND s.license_id IS NOT NULL "
+            "AND v.manifest ? 'generated' AND v.format = ANY(:formats)) o "
+            "WHERE o.videos < :most ORDER BY o.videos, o.slug"
+        ),
+        {
+            "formats": [name for name in COMPOSE2_IMAGE_FORMATS if name != "webp"],
+            "most": ILLUSTRATION_VIDEOS,
+        },
+    )
+    found = [(row, [tag for tag in row.tags if f" {normal(tag)} " in plain]) for row in rows]
+    weight = rarity(hits for _, hits in found)
+    ranked = sorted(  # a stable sort: the least used stays first among equals
+        (item for item in found if item[1]), key=lambda item: -sum(weight[tag] for tag in item[1])
+    )
+    return [
+        {
+            "version_id": str(row.version_id),
+            "file": f"{LIBRARY_DIR}/{row.slug}.{'jpg' if row.format == 'jpeg' else row.format}",
+            "shows": row.made["prompt"],
+            "model": row.made["model"],
+            "width": row.made["width"],
+            "height": row.made["height"],
+            "sha256": row.sha256,
+        }
+        for row, _ in ranked[:LIBRARY_PICTURES]
+    ]
 
 
 def _names_the_concept(asset: Any, spec: Spec) -> bool:

@@ -5,6 +5,7 @@
 
 Full 3D, cartoon-2d, dan cartoon-2.5d mempertahankan gambar kode setiap adegan tanpa memanggil router.
 Adegan dengan `visual.type` "drawing" atau "photo" juga tidak dibuatkan gambar AI.
+Adegan yang menyebut `visual.library_picture` memakai gambar AI pustaka itu tanpa memanggil router.
 Dipakai di dalam task Studio lain setelah `scenes.json` (dan `storyboard.json` bila ada) ditulis: setiap
 adegan yang belum punya gambar dibuatkan satu gambar lewat `generate_image.py`, dicatat di
 `assets/ASSET-MANIFEST.md`, lalu dirujuk di `assets` adegan itu, dan entri `compose`, `compose2`,
@@ -54,6 +55,29 @@ def wants_ai_picture(scene: dict) -> bool:
     return choice not in ("photo", "drawing")
 
 
+def from_library(scene: dict, offered: dict[str, dict], root: Path, size: tuple[int, int]) -> dict | None:
+    """The AI picture of the library this scene chose in `visual.library_picture`, or None with a reason.
+
+    Only a file Studio sent with the task counts, unchanged and in the shape of the frame.
+    """
+    visual = scene.get("visual")
+    name = visual.get("library_picture") if isinstance(visual, dict) else None
+    if not name:
+        return None
+    item = offered.get(str(name))
+    path = root / str(name)
+    if item is None or not path.is_file():
+        problem = "tidak ada di input.library_illustrations"
+    elif gi.hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]:
+        problem = "isinya berubah"
+    elif not 0.8 <= (item["width"] / item["height"]) / (size[0] / size[1]) <= 1.25:
+        problem = "bentuknya tidak cocok dengan bingkai video"
+    else:
+        return {**item, "path": path}
+    print(f"{scene['id']}: {name} tidak dipakai: {problem}", file=sys.stderr)
+    return None
+
+
 def rewrite_storyboard(path: Path, refs: dict[str, str]) -> bool:
     """Drop the code-drawn picture of every scene that now has one; True when it changed."""
     if not path.is_file():
@@ -99,12 +123,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("video_dir", type=Path, help="videos/<video_id>")
     parser.add_argument("--factuality", choices=("konseptual", "ilustratif"), default="ilustratif")
     args = parser.parse_args(argv)
-    task = args.video_dir.resolve().parent.parent / ".studio/task.json"
-    if task.is_file() and (style := studio_style(json.loads(task.read_text()))) in DRAWN_STYLES:
+    root = args.video_dir.resolve().parent.parent
+    task_path = root / ".studio/task.json"
+    task = json.loads(task_path.read_text()) if task_path.is_file() else {}
+    if task and (style := studio_style(task)) in DRAWN_STYLES:
         print(f"{style}: pertahankan gambar kode, lewati gambar diam")
         return 0
+    offered = {
+        item["file"]: item for item in (task.get("input") or {}).get("library_illustrations") or []
+    }
     configured = image_sources(os.environ)
-    if not configured:
+    if not configured and not offered:
         print("router gambar belum dikonfigurasi; tidak ada gambar dibuat", file=sys.stderr)
         return 0
     sources = []
@@ -118,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"kunci penyedia {source['provider']} tidak terbaca ({exc}); penyedia dilewati",
                 file=sys.stderr,
             )
-    if not sources:
+    if not sources and not offered:
         print("tidak ada penyedia gambar yang siap; tidak ada gambar dibuat", file=sys.stderr)
         return 0
     folder = args.video_dir
@@ -138,8 +167,23 @@ def main(argv: list[str] | None = None) -> int:
     refs: dict[str, str] = {}
     failed: list[str] = []
     scenes = document["scenes"]
-    for index, scene in enumerate(scenes):
+    for scene in scenes:  # a picture that exists costs nothing, so it goes before any new one
         if not wants_ai_picture(scene):
+            continue
+        kept = from_library(scene, offered, root, (width, height))
+        if kept is None:
+            continue
+        offered.pop(kept["file"])  # one scene per picture
+        data = kept["path"].read_bytes()
+        provenance = {"model": kept["model"], "prompt": kept["shows"], "library": kept["file"]}
+        refs[scene["id"]] = gi.record(
+            manifest, scene["id"].lower(), data, args.factuality, scene["id"], provenance
+        )
+        gi.log_provenance(data, kept["model"], kept["shows"], "library")
+        scene["assets"] = [refs[scene["id"]]]
+    reused = len(refs)
+    for index, scene in enumerate(scenes):
+        if not sources or not wants_ai_picture(scene):
             continue
         scene_id = scene["id"]
         name = scene_id.lower()
@@ -192,7 +236,9 @@ def main(argv: list[str] | None = None) -> int:
             json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
         rewrite_storyboard(folder / "storyboard.json", refs)
-    print(f"{len(refs)} gambar dibuat; gagal: {', '.join(failed) or '-'}")
+    if reused:
+        print(f"{reused} gambar AI dari pustaka dipakai lagi, tanpa membuat gambar baru")
+    print(f"{len(refs) - reused} gambar dibuat; gagal: {', '.join(failed) or '-'}")
     print(
         "adegan yang gagal tetap memakai gambar kode (entri compose di storyboard); "
         "sebutkan adegan itu dan alasannya di catatan QA, jangan gagalkan task."

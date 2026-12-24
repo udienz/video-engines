@@ -141,6 +141,44 @@ def test_portrait_scene_asks_for_a_portrait_size(
     assert set(sizes) == {"512x768"}
 
 
+def test_a_chosen_library_picture_is_used_without_the_router(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Nothing covered reuse: it must cost no request, and refuse a file Studio did not send as is.
+    for name in (*gi.ENV, *gi.FALLBACK_ENV):
+        monkeypatch.delenv(name, raising=False)
+    folder = video_folder(tmp_path)
+    library = tmp_path / ".studio" / "library"
+    library.mkdir(parents=True)
+    offers = []
+    for name, sent in (("good", b"picture"), ("changed", b"other")):
+        (library / f"{name}.jpg").write_bytes(b"picture")
+        offers.append(
+            {
+                "file": f".studio/library/{name}.jpg", "shows": "A dune", "model": "m",
+                "width": 1080, "height": 1920, "sha256": gi.hashlib.sha256(sent).hexdigest(),
+            }
+        )  # fmt: skip
+    (tmp_path / ".studio" / "task.json").write_text(
+        json.dumps({"input": {"library_illustrations": offers}}), encoding="utf-8"
+    )
+    document = json.loads((folder / "scenes.json").read_text(encoding="utf-8"))
+    for scene, offer in zip(document["scenes"], offers, strict=False):
+        scene["visual"] = {"type": "ai_image", "library_picture": offer["file"]}
+    (folder / "scenes.json").write_text(json.dumps(document), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    assert scene_images.main([str(folder)]) == 0
+
+    scenes = json.loads((folder / "scenes.json").read_text(encoding="utf-8"))["scenes"]
+    assert [scene.get("assets") for scene in scenes] == [["AST-AI-S1"], None, ["AST-1"]]
+    assert (folder / "assets" / "ai-s1.jpg").read_bytes() == b"picture"
+    assert "gambar buatan AI" in (folder / "assets" / "ASSET-MANIFEST.md").read_text("utf-8")
+    logged = (tmp_path / ".studio" / "image-provenance.jsonl").read_text("utf-8")
+    assert json.loads(logged)["model"] == "m"
+    assert "S2: .studio/library/changed.jpg tidak dipakai" in capsys.readouterr().err
+
+
 def test_without_a_router_nothing_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("VE_IMAGE_URL", raising=False)
     monkeypatch.delenv("VE_IMAGE_MODEL", raising=False)

@@ -82,6 +82,13 @@ conservative default and note it in the QA note.
    It registers the photo and its credit; keep the credit lines when you edit
    `publish.description`. For `none`, keep `photo` with its drawing, or set `ai_image` when the
    scene does not need to show the real thing, and say in the QA note what was searched.
+   `input.library_illustrations` lists AI pictures Studio made earlier for the same subject. Open them
+   before you ask for a new one. When one shows what an `ai_image` scene needs, put its `file` in that
+   scene as `"visual": {"type": "ai_image", "library_picture": "<file>", ...}` and run
+   `python3 scripts/scene_images.py videos/<video_id>`, also without an image router: it costs no
+   image request. Judge the picture, not its text: `shows` is only the prompt it was made from. Use
+   each file in one scene. Never use one for a `photo` scene, as evidence, or for another person,
+   place or event than it was made for. An approved photo or model always comes first.
    When `VE_IMAGE_URL`, `VE_IMAGE_MODEL` and `VE_IMAGE_KEY_FILE` are set (the Studio image router)
    and `VE_IMAGE_STRATEGY` is not `stock_first`, finish `scenes.json` and the storyboard and then
    run `python3 scripts/scene_images.py videos/<video_id>`. It makes a picture for each scene that

@@ -85,7 +85,7 @@ def _checked(name: str, body: bytes, expected: str) -> bytes:
     return body
 
 
-def _jpeg(image: Image.Image, edge: int, quality: int) -> bytes:
+def jpeg(image: Image.Image, edge: int, quality: int) -> bytes:
     small = image.convert("RGB")
     small.thumbnail((edge, edge), Image.Resampling.LANCZOS)
     out = io.BytesIO()
@@ -99,10 +99,10 @@ def _picture(entry: dict[str, Any], original: bytes) -> tuple[bytes, str, bytes]
         kind = str(opened.format or "").lower()
         turned = opened.getexif().get(0x0112, 1) != 1
         image = ImageOps.exif_transpose(opened)
-        poster = _jpeg(image, POSTER_EDGE, 80)
+        poster = jpeg(image, POSTER_EDGE, 80)
         if max(image.size) <= PICTURE_EDGE and kind in ("jpeg", "png") and not turned:
             return original, kind, poster
-        return _jpeg(image, PICTURE_EDGE, 90), "jpeg", poster
+        return jpeg(image, PICTURE_EDGE, 90), "jpeg", poster
 
 
 def _products(deps: imports.Deps, entry: dict[str, Any]) -> list[Product]:
@@ -161,7 +161,7 @@ def _products(deps: imports.Deps, entry: dict[str, Any]) -> list[Product]:
             area = terrain.Area(tuple(data["bbox"]), data["zoom"], data["exaggeration"])
             body, relief = terrain.build(area, source["sha256"], get)
             with Image.open(io.BytesIO(relief)) as image:
-                poster = _jpeg(image, POSTER_EDGE, 80)
+                poster = jpeg(image, POSTER_EDGE, 80)
             return [
                 Product(f"{entry['id']}-map", relief, "png", _as_map(entry), {}, poster),
                 Product(entry["id"], body, "glb", entry, {}, poster),
