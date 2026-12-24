@@ -93,7 +93,7 @@ The manifest has a `generated` object (model, prompt, date, Video, scene) and th
 | Unclear rights | `generated.RIGHTS` lists the models whose terms we have read: FLUX.1 [schnell] (Apache-2.0) and Stable Diffusion 1.5 (CreativeML OpenRAIL-M). A picture of any other model stays a draft without a licence and is not offered. Seedream comes through a reseller and its terms are not settled, so it is not listed. |
 | Taken for evidence | They are never in `library_pictures`, never answer a visual requirement, and the credit stays "gambar buatan AI". |
 | Wrong person, place or story | Only tags that name the Video's own subject become keywords. The session looks at the file before it uses it. |
-| A channel that repeats itself | A picture seen in three Videos is not offered again (`visuals.ILLUSTRATION_VIDEOS`), and the least used come first. |
+| A channel that repeats itself | A picture seen in three stories is not offered again (`visuals.ILLUSTRATION_VIDEOS`; the languages and lengths of one Family count once), and the least used come first. |
 | A picture that was rejected | One its Video does not show, or whose Video is on hold, stays a draft. |
 
 A develop task in auto style receives up to eight as `library_illustrations`, with their files. The
@@ -101,6 +101,10 @@ session names one in `visual.library_picture`, and `runner/scripts/scene_images.
 without an image request.
 
 To clear a model, read its terms and add it to `RIGHTS`. Pictures imported before that keep their draft.
+
+On 24 December 2026 we approved the 124 existing production pictures with unclear terms and accepted that
+risk. Their source rows say `LicenseRef-owner-accepted-risk`: no licence was found. New pictures of those
+models still arrive as drafts.
 
 ## Adding an entry
 

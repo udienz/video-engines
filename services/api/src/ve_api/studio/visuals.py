@@ -822,7 +822,8 @@ def library_pictures(conn: Connection, brief: str) -> list[dict[str, Any]]:
     return [entry for _, (_, entry) in ranked[:LIBRARY_PICTURES]]
 
 
-# A picture seen in this many Videos is not offered again: a channel must not look repeated.
+# A picture seen in this many stories is not offered again: a channel must not look repeated. The
+# languages and lengths of one Family are one story.
 ILLUSTRATION_VIDEOS = 3
 
 
@@ -837,7 +838,8 @@ def library_illustrations(conn: Connection, brief: str) -> list[dict[str, Any]]:
         text(
             "SELECT * FROM (SELECT v.id AS version_id, v.sha256, v.format, "
             "v.manifest->'generated' AS made, a.slug, a.tags, "
-            "(SELECT count(DISTINCT u.scope_id) FROM studio_asset u "
+            "(SELECT count(DISTINCT coalesce(w.family_id, u.scope_id)) FROM studio_asset u "
+            "LEFT JOIN studio_video w ON w.video_id = u.scope_id "
             "JOIN artifact y ON y.id = u.artifact_id WHERE y.sha256 = v.sha256 "
             "AND u.scope_type = 'video' AND u.superseded_by IS NULL) AS videos "
             "FROM visual_asset_version v JOIN visual_asset a ON a.id = v.asset_id "

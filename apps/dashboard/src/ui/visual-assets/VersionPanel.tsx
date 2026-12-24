@@ -327,6 +327,8 @@ type Generated = {
 function generatedRows(version: VersionDetail): [string, ReactNode][] {
   const made = version.manifest?.generated as Generated | undefined;
   if (!made) return [];
+  // An owner may approve a picture whatever its record says; then it is offered.
+  const offered = version.status === "approved" && version.source?.verification_status === "verified";
   return [
     [translate("Jenis"), scienceLabel(made.type)],
     [translate("Model AI"), made.model],
@@ -337,7 +339,9 @@ function generatedRows(version: VersionDetail): [string, ReactNode][] {
         {made.video_id}
       </a>,
     ],
-    ...(made.rights === "unclear"
+    ...(offered
+      ? []
+      : made.rights === "unclear"
       ? ([
           [
             translate("Hak pakai"),

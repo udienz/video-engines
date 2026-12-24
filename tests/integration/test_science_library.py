@@ -308,6 +308,23 @@ def test_existing_ai_pictures_join_the_library_and_only_safe_ones_are_offered(
     assert "ai_image" in library.client.get(f"{ROOT}/choices").json()["kinds"]
 
     with library.deps.engine.begin() as conn:
+        # Two translations of the same Video are one story, not two more uses.
+        conn.execute(
+            text(
+                "INSERT INTO studio_video (video_id, family_id, language, format, edition, "
+                "preset_key, mode) SELECT 'same-' || n, family_id, 'l' || n, format, edition, "
+                "preset_key, mode FROM studio_video, generate_series(1, 2) n"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO studio_asset (scope_type, scope_id, asset_id, artifact_id, path, role) "
+                "SELECT 'video', 'same-' || n, 'x', id, 'x.jpg', 'asset' "
+                "FROM artifact, generate_series(1, 2) n WHERE sha256 = :s"
+            ),
+            {"s": used},
+        )
+        assert len(visuals.library_illustrations(conn, "Bulan sabit")) == 1
         conn.execute(
             text(
                 "INSERT INTO studio_asset (scope_type, scope_id, asset_id, artifact_id, path, role) "
