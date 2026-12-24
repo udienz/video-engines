@@ -1779,7 +1779,8 @@ describe("navigation behaviour", () => {
     render(<App />);
     await screen.findByText("Semua job");
     // The mock session answers environment "dev", so the tab says which host this is (F03).
-    expect(document.title).toBe("[DEV] Job · Video Engines");
+    // The title follows in an effect, which can run after the text is found.
+    await vi.waitFor(() => expect(document.title).toBe("[DEV] Job · Video Engines"));
   });
 
   it("replaces #/tasks, which has no page, with the job list", async () => {
