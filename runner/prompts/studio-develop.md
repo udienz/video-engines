@@ -42,6 +42,8 @@ conservative default and note it in the QA note.
    When `input.local_visuals` offers an approved `glb` for a subject that a scene draws, make
    that scene a `perspective` drawing with the complete procedural object, and add its
    `model_sizes` entry and requirement as described for full-3d. Packaging then uses the model.
+   When several entries share a word, start the requirement's `concept` with the `name` of the one
+   that is the subject ("Moon globe with craters", never a "Moon-like rock").
    A catalog model never turns a `photo` scene into a drawing, and a generic model (some tower,
    some statue) never stands in for a specific named object or place.
    For a science subject, start from the ready scene families before drawing one by hand:

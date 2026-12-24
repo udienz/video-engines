@@ -613,6 +613,9 @@ def _score(spec: Spec, asset: Any, version: Any, position: int) -> Candidate:
     score += 10 * len(spec.actions)
     if spec.preferred_formats and version.format in spec.preferred_formats:
         score += 10 * (len(spec.preferred_formats) - spec.preferred_formats.index(version.format))
+    # Several models share a word: "Moon globe with craters" is the globe, not a "Moon-like rock".
+    name = set(normal(asset.name or "").split())
+    score += round(50 * len(name & set(normal(spec.concept).split())) / max(1, len(name)))
     exact = all(
         contains({normal(tag) for tag in asset.tags or []}, feature) for feature in spec.features
     )
@@ -717,7 +720,8 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
             "projection": spec.projection,
         }
         if not by_name:
-            matches.append(entry)
+            # The name tells apart models that answer to the same word.
+            matches.append({**entry, "name": row.name})
             continue
         overlap = len(words & set(normal(row.name).split()))
         catalog.append(((not named, -overlap), {**entry, "name": row.name}))

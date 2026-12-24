@@ -72,6 +72,13 @@ The library page filters by subject, dimension and kind, and searches in Indones
 (`GET /v1/owner/visual-assets?domain=&dimension=&kind=&q=`). The filter choices and the template list
 come from `GET /v1/owner/visual-assets/choices`.
 
+A 3D model reaches a scene through `local_visuals`. The offer gives its name, category and matched
+words; the session draws the complete scene, adds `model_sizes`, and asks for the subject in
+`visual-requirements.json` with that category (a dot is allowed) and those features. When several
+approved models answer to the same words, the one whose name the `concept` contains is chosen.
+Packaging then puts the GLB in the place of the drawn object. When it cannot, the drawing stays, so
+the narration and the labels of a scene must be true for the drawing too.
+
 ## Adding an entry
 
 Add it to `assets/science/catalogue.json` with both names, keywords in both languages, the creator,

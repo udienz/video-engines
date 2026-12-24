@@ -189,6 +189,7 @@ def test_an_offered_model_can_be_asked_for_in_the_words_of_the_offer(library: La
     _seed(library)
     with library.deps.engine.connect() as conn:
         (offer,) = visuals.planning_assets(conn, "Bentuk molekul air", "auto")
+        assert offer.pop("name") == "water in English"
         asked = VisualRequirementsV1.model_validate(
             {
                 "schema_version": 1,

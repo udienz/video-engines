@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from dataclasses import replace
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
@@ -368,6 +369,18 @@ def test_a_requirement_that_names_no_feature_never_binds_an_unrelated_model(
     visuals.sync_requirements(conn, OTHER, utcnow())
     (other,) = requirements(conn, OTHER)
     assert other.resolution == "reusable" and other.resolved_version_id is not None
+    # Two models answer to one word: the one the concept names wins over the older one, so a
+    # "Moon globe" is not drawn as the first "Moon-like rock" of the registry.
+    asset(conn, "batu-mirip-bulan", category="astronomy", tags=["bulan"], size=21)
+    _, globe = asset(conn, "bola-bulan", category="astronomy", tags=["bulan"], size=22)
+    named = visuals.spec_of(
+        SimpleNamespace(
+            concept="Bola bulan dengan kawah", category="astronomy", projection="perspective",
+            style=None, features=["bulan"], actions=[], factuality="any", preferred_formats=["glb"],
+        )
+    )  # fmt: skip
+    found = visuals.find_reusable(conn, named)
+    assert found is not None and found.row.version_id == globe
 
 
 def test_a_draft_version_is_never_used(conn: Connection) -> None:
