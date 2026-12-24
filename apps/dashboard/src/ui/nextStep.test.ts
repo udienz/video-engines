@@ -138,16 +138,14 @@ describe("nextStep", () => {
     expect(nextStep(sent({ status: "done", stages: stages("failed") })).waiting).toBe("owner");
   });
 
-  it("a Git Video points to video-editorial until its package reaches the engine", () => {
+  it("a Git Video is an archive until its package reaches the engine", () => {
     const git = (over: Partial<VideoState>) => nextStep(studio({ studio: false, ...over }));
-    expect(git({ editorialStatus: "draft" })).toMatchObject({ waiting: "editorial", actions: ["open_editorial"] });
-    expect(git({ editorialStatus: "draft" }).now).toMatch(/video-editorial/);
-    expect(git({ editorialStatus: "approved_for_handoff" }).waiting).toBe("editorial");
+    expect(git({ editorialStatus: "draft" })).toMatchObject({ waiting: "none", actions: [] });
     expect(git({ editorialStatus: "approved_for_handoff", engine: { status: "awaiting_approval" } }).actions).toEqual([
       "open_publish",
     ]);
     // A Git Video's script is never approved in Studio, even with a gate row.
-    expect(git({ pendingGate: "script_review" }).actions).toEqual(["open_editorial"]);
+    expect(git({ pendingGate: "script_review" }).actions).toEqual([]);
   });
 
   it("a Studio Video that passed QC always waits for the owner", () => {

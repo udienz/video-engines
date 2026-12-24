@@ -132,14 +132,13 @@ Every feature must hold all three. A design that cannot needs a decision record 
 - **Auditable.** Every state change can answer who, what, when, why, and against which version. Write append-only audit events in the same transaction as the change, carry correlation IDs and stable reason codes, and never overwrite history. Logs never contain secrets.
 
 ## System boundaries
-- `udienz/video-editorial` owns editorial definitions and content assets.
+- This repository is the only source of the runner's skills, prompts, schemas, scripts and presets (we decided this on 2026-12-22; `udienz/video-editorial` is no longer used to build or run anything).
 - This repository owns operational software, workflow state, workers, artifact management, QC, and publishing integrations.
 - PostgreSQL is the operational source of truth.
 - Artifact Storage owns media and file bytes; database records hold metadata and references.
 - Git stores source code, schemas, configuration examples, and reviewed technical documentation, not live job state or media outputs.
 
-Do not duplicate editorial policies here (brand, taxonomy, prompts, skills, schemas, presets stay in `video-editorial`).
-The Studio module (`ve_api.studio`) is the single editorial catalog for Videos with `owner = studio`; the Git catalog in `video-editorial` is only for Videos with `owner = git`. Never both for one Video. See [Studio module](docs/decisions/mvp-studio-module.md). Studio also keeps the cost ledger (`studio_cost`; limits are managed settings `studio.cost.*`, and a claim skips AI tasks over a limit), the Family's pronunciation lexicon, and the scene pictures; see `docs/architecture/studio.md`.
+The Studio module (`ve_api.studio`) is the single editorial catalog for Videos with `owner = studio`. Videos with `owner = git` are a read-only archive of the old Git catalogue. See [Studio module](docs/decisions/mvp-studio-module.md). Studio also keeps the cost ledger (`studio_cost`; limits are managed settings `studio.cost.*`, and a claim skips AI tasks over a limit), the Family's pronunciation lexicon, and the scene pictures; see `docs/architecture/studio.md`.
 
 ## Architectural invariants
 - Start with a modular monolith and explicit domain boundaries; do not introduce microservices or Kubernetes without an approved need.
@@ -183,9 +182,8 @@ Before writing any platform adapter (YouTube, Instagram, TikTok, and later ones)
 - Do not invent successful test, deployment, backup, or restore outcomes.
 - Avoid introducing paid services or dependencies without explaining the trade-off and obtaining approval.
 - Keep hardware-specific tuning configurable; do not assume GPU acceleration is available.
-- Do not silently change shared contracts without considering Video Editorial and worker compatibility.
+- Do not silently change shared contracts without considering runner and worker compatibility.
 - Do not delete data, run destructive migrations, expose new network services, or deploy changes without explicit approval.
-- Do not duplicate editorial content or silently edit the Video Editorial repository as a side effect.
 - Do not mark a task, backup, restore, deployment, or test successful unless verified.
 - Keep proposals distinct from accepted decisions.
 

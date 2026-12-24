@@ -19,16 +19,6 @@ export function NextStepPanel({ step, videoId, children }: { step: NextStep; vid
           {translate(WAITING_LABEL[step.waiting])}
         </span>
       </p>
-      {step.actions.includes("open_editorial") && (
-        <div className="actions">
-          <a href={`https://github.com/udienz/video-editorial/tree/main/videos/${encodeURIComponent(videoId)}`}>
-            {translate("Buka sumber di Video Editorial")}
-          </a>
-          <a href={`https://github.com/udienz/video-editorial/issues/new?title=${encodeURIComponent(translate("Permintaan adopsi Studio untuk {video}", { video: videoId }))}`}>
-            {translate("Minta adopsi lewat GitHub")}
-          </a>
-        </div>
-      )}
       {step.actions.includes("open_audit") && (
         <a href={`#/audit/studio_video/${encodeURIComponent(videoId)}`}>{translate("Riwayat audit video")}</a>
       )}

@@ -23,15 +23,8 @@ CONTRACTS = {
     "visual-requirements": (1,),
 }
 
-# The editorial schema intake accepts: an exact copy from udienz/video-editorial. Accepting a
-# newer one means copying it again and changing the pin here; a contract test compares both.
-EDITORIAL_HANDOFF_PATH = (
-    "schemas",
-    "external",
-    "video-editorial",
-    "production-handoff.schema.json",
-)
-EDITORIAL_HANDOFF_COMMIT = "b8cce328e1d252921b002fe61b2176ab91183c84"
+# The handoff package schema intake accepts. A change to it is a contract change: update the pin.
+EDITORIAL_HANDOFF_PATH = ("schemas", "production-handoff.v1.schema.json")
 EDITORIAL_HANDOFF_SHA256 = "4b1c578d179666c3685735b28928a7fbe40610f4e9473868c41b049e9b2c5931"
 
 

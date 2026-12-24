@@ -2,12 +2,11 @@ import type { Schemas } from "../api/client";
 import { translate } from "./i18n";
 import { kindLabel } from "./studioLabels";
 
-/** Who the Video waits for now. "editorial" is the Git catalog in video-editorial. */
-export type Waiting = "owner" | "runner" | "system" | "editorial" | "none";
+/** Who the Video waits for now. */
+export type Waiting = "owner" | "runner" | "system" | "none";
 
 /** What the owner can do about it. Studio buttons on the Studio page, links elsewhere. */
 export type Action =
-  | "open_editorial"
   | "refresh"
   | "open_audit"
   | "promote"
@@ -74,7 +73,6 @@ export const WAITING_LABEL: Record<Waiting, string> = {
   owner: "Anda",
   runner: "Runner Studio",
   system: "Video Engines",
-  editorial: "Video Editorial (Git)",
   none: "Tidak ada",
 };
 export const waitingLabel = (waiting: Waiting) => translate(WAITING_LABEL[waiting]);
@@ -184,15 +182,12 @@ function baseStep(video: VideoState): NextStep {
     return { now: translate("Video ini sudah digantikan revisi lain. Tidak ada langkah lagi."), waiting: "none", actions: [] };
   }
   if (!video.studio) {
-    // A Git Video moves in video-editorial until its package reaches the engine.
+    // A Video imported from the old Git catalogue is an archive: nothing can be changed.
     if (video.engine) return production(video.engine, translate("menu QC & Approval"));
     return {
-      now:
-        status === "approved_for_handoff"
-          ? translate("Penerimaan belum tercatat. Periksa bukti pengiriman di Video Editorial sebelum mengirim ulang.")
-          : translate("Video ini dikerjakan di repositori video-editorial. Studio hanya bisa membacanya. Untuk beralih ke Studio, minta pengelola mengonfirmasi revisi terbaru dan memperbarui daftar kepemilikan di Git."),
-      waiting: "editorial",
-      actions: ["open_editorial"],
+      now: translate("Video arsip dari katalog Git lama. Hanya bisa dibaca."),
+      waiting: "none",
+      actions: [],
     };
   }
   // Only the newest task of each kind can ask the owner for something: a hold that a later task of

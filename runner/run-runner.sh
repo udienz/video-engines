@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# One pass of the Studio runner: claim a task, run it in a clean worktree, report the result.
-# Pattern: project/video-editorial/scheduler/run-sender.sh. Details: runner/README.md.
+# One pass of the Studio runner: claim a task, run it in a clean workspace, report the result.
+# Details: runner/README.md.
 #
 # The client, the package builder, the schemas and the whole session workspace come from a release
 # bundle (this directory: runner/ of video-engines). No second repository has to be checked out: the
@@ -11,13 +11,6 @@
 #   VE_STUDIO_URL, VE_STUDIO_TOKEN_FILE, VE_CA_FILE   the Studio runner API (see studio_client.py)
 #   RUNNER_BUNDLE    release bundle with scripts/, schemas/, config/, templates/, content/
 #                    (default: this dir)
-#   CONTENT_SOURCE   bundle (default) builds the workspace from the bundle; checkout keeps the old
-#                    behaviour of a git worktree of an editorial clone, which also carries content
-#                    (topics, docs) the bundle does not
-#   EDITORIAL_REPO   content checkout for CONTENT_SOURCE=checkout
-#                    (default ~/studio-work/video-editorial)
-#   CONTENT_REF      git ref of the content checkout to start from (default origin/main)
-#   CONTENT_SHA      exact content commit; wins over CONTENT_REF when set
 #   OPENCODE_BIN     CLI path for the session user; the model comes from the dashboard's chat routes
 #   RUN_AS           prefix that runs the agent as another user, e.g. "sudo -u ve-editor". Required:
 #                    the agent runs unattended, so the separate user (which cannot
@@ -32,8 +25,6 @@ set -uo pipefail
 umask 077   # claim, logs, and the trusted copy are readable by this user only
 
 BUNDLE="${RUNNER_BUNDLE:-$(cd "$(dirname "$0")" && pwd)}"
-CONTENT_SOURCE="${CONTENT_SOURCE:-bundle}"
-EDITORIAL_REPO="${EDITORIAL_REPO:-$HOME/studio-work/video-editorial}"
 SESSION="${RUNNER_SESSION:-$BUNDLE/run-session.py}"
 KINDS="${KINDS:-develop,revise,translate,discover,package,scene_visual}"
 RUN_ROOT="${RUN_ROOT:-$HOME/studio-runs}"
@@ -83,28 +74,16 @@ cleanup() {
   # Folders the session user created are not ours to delete until it grants this user access
   # (this user only, never everyone).
   [ -n "${RUN_AS:-}" ] && [ -d "$WORKDIR" ] && ${RUN_AS} setfacl -R -m "u:$(id -un):rwX" "$WORKDIR" 2>/dev/null
-  if [ "$CONTENT_SOURCE" = checkout ]; then
-    git -C "$EDITORIAL_REPO" worktree remove --force "$WORKDIR" 2>/dev/null
-  else
-    rm -rf "$WORKDIR" 2>/dev/null
-  fi
+  rm -rf "$WORKDIR" 2>/dev/null
 }
 trap cleanup EXIT
 
-# The content the session starts from.
-#   bundle:   the copy that travelled with the release; no other repository is needed.
-#   checkout: a commit that is already in an editorial clone, never a fetch. CONTENT_SHA pins a
-#             tested release; CONTENT_REF names a branch tip the operator updates on purpose.
-if [ "$CONTENT_SOURCE" = checkout ]; then
-  SHA="${CONTENT_SHA:-$(git -C "$EDITORIAL_REPO" rev-parse "${CONTENT_REF:-origin/main}")}" \
-    || { echo "cannot resolve the content ref of $EDITORIAL_REPO" >&2; exit 1; }
-else
-  SHA="$(sed -n 's/.*"source_commit": *"\([0-9a-f]*\)".*/\1/p' "$BUNDLE/manifest.json" 2>/dev/null || true)"
-  SHA="bundle:${SHA:-unknown}"
-  for f in "$BUNDLE/content/.claude/skills/video/SKILL.md" "$BUNDLE/templates/compose/README.md"; do
-    [ -s "$f" ] || { echo "release bundle is incomplete: ${f#$BUNDLE/} is missing" >&2; exit 2; }
-  done
-fi
+# The content the session starts from is the copy that travelled with the release.
+SHA="$(sed -n 's/.*"engine_commit": *"\([0-9a-f]*\)".*/\1/p' "$BUNDLE/manifest.json" 2>/dev/null || true)"
+SHA="bundle:${SHA:-unknown}"
+for f in "$BUNDLE/content/.claude/skills/video/SKILL.md" "$BUNDLE/templates/compose/README.md"; do
+  [ -s "$f" ] || { echo "release bundle is incomplete: ${f#$BUNDLE/} is missing" >&2; exit 2; }
+done
 
 "$PYTHON" "$CLIENT_BOOT" claim --kinds "$KINDS" --wait "$WAIT" --out "$CLAIM"
 case $? in 0) ;; 3) exit 0 ;; *) exit 1 ;; esac
@@ -160,24 +139,16 @@ fail() {
 KIND="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["kind"])' "$CLAIM")"
 TIMEOUT="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["timeout_seconds"])' "$CLAIM")"
 
-if [ "$CONTENT_SOURCE" = checkout ]; then
-  # A sparse checkout leaves videos/ and families/ out, so the session starts from Studio's files only.
-  git -C "$EDITORIAL_REPO" worktree add -q --detach --no-checkout "$WORKDIR" "$SHA" \
-    && git -C "$WORKDIR" sparse-checkout set --no-cone '/*' '!/videos/' '!/families/' \
-    && git -C "$WORKDIR" checkout -q \
-    || { fail retryable worktree.error "could not prepare the worktree"; exit 1; }
-else
-  # The bundle's own copy: the same trees the trusted client uses, plus the skills and agents the
-  # session reads. Nothing is fetched and no other checkout has to exist.
-  mkdir -p "$WORKDIR" \
-    && cp -R "$BUNDLE/scripts" "$BUNDLE/schemas" "$BUNDLE/config" "$BUNDLE/templates" "$WORKDIR/" \
-    && cp -R "$BUNDLE/content/." "$WORKDIR/" \
-    && git -C "$WORKDIR" init -q \
-    && git -C "$WORKDIR" add -A \
-    && git -C "$WORKDIR" -c user.name=runner -c user.email=runner@localhost \
-         commit -qm "content ${SHA#bundle:}" \
-    || { fail retryable worktree.error "could not prepare the workspace from the bundle"; exit 1; }
-fi
+# The bundle's own copy: the same trees the trusted client uses, plus the skills and agents the
+# session reads. Nothing is fetched and no other checkout has to exist.
+mkdir -p "$WORKDIR" \
+  && cp -R "$BUNDLE/scripts" "$BUNDLE/schemas" "$BUNDLE/config" "$BUNDLE/templates" "$WORKDIR/" \
+  && cp -R "$BUNDLE/content/." "$WORKDIR/" \
+  && git -C "$WORKDIR" init -q \
+  && git -C "$WORKDIR" add -A \
+  && git -C "$WORKDIR" -c user.name=runner -c user.email=runner@localhost \
+       commit -qm "content ${SHA#bundle:}" \
+  || { fail retryable worktree.error "could not prepare the workspace from the bundle"; exit 1; }
 
 client materialize "$CLAIM" "$WORKDIR" || { fail retryable materialize.error "could not fetch the files"; exit 1; }
 
@@ -256,10 +227,8 @@ fi
 
 # The baseline prompt and the kind's prompt ship in this release bundle (prompts/), not in the
 # content checkout: a content commit must not be able to change what the session is told to do.
-for f in "$BUNDLE/prompts/scheduler-daily.md" "$BUNDLE/prompts/studio-$KIND.md"; do
-  [ -s "$f" ] || { fail fatal prompt.missing "prompt ${f#$BUNDLE/} is absent or empty"; exit 1; }
-done
 PROMPT_FILE="$BUNDLE/prompts/studio-$KIND.md"
+[ -s "$PROMPT_FILE" ] || { fail fatal prompt.missing "prompt ${PROMPT_FILE#$BUNDLE/} is absent or empty"; exit 1; }
 
 # Image router settings from the claim (dashboard, "Studio: Produksi"): NAME=value lines for the
 # session; the key is a 0600 file in $RUN_DIR/secrets, readable by EDITOR_USER only, removed on exit.

@@ -11,17 +11,15 @@ runner/
   run-session.py       runs the agent CLI inside the claim               (host-only)
   scripts/             Studio client, package builder, image client
   schemas/             claim/complete/request schemas the client validates (vendored)
-  config/              defaults the client and package builder read       (vendored)
-  templates/           package templates the builder renders              (vendored)
-  prompts/             the instructions the session is given              (vendored)
-  content/.claude/     the skills and agents the session reads            (vendored)
-  provenance.json      where every vendored file came from and its sha256
+  config/              defaults the client and package builder read    
+  templates/           package templates the builder renders           
+  prompts/             the instructions the session is given           
+  content/.claude/     the skills and agents the session reads         
+  provenance.json      the sha256 of every bundled file
 ```
 
-The release records the SHA-256 of each bundled file in `provenance.json`. The engine owns
-`scripts/studio_client.py`, which completes runner attempts, and the Studio develop and scene_visual prompts, which define the scene character policy for both scheduled and manual tasks. Refresh the remaining vendored files
-from the recorded `udienz/video-editorial` commit with
-`python3 scripts/sync_runner_content.py --editorial <checkout>`. The sync preserves the engine client.
+`runner/` is the only source of these files: edit them here and record the new SHA-256 in
+`provenance.json` in the same commit, or the bundle build fails.
 
 ## Build
 
@@ -45,11 +43,6 @@ Point `ve-studio-runner.service` at `current/run-runner.sh` and set `RUNNER_BUND
 bundle is not the directory of that script. Nothing else has to be checked out: the workspace of the
 session is built from the bundle itself (its `scripts/`, `schemas/`, `config/`, `templates/` and
 `content/.claude/`), so a host installs one archive and runs.
-
-`CONTENT_SOURCE=checkout` keeps the older behaviour for an operator who wants a full editorial clone
-as the workspace (it also carries content the bundle does not: topics, docs, families). It reads the
-commit named by `CONTENT_REF` (default `origin/main`) or `CONTENT_SHA` from `EDITORIAL_REPO`, and
-never fetches.
 
 ## Which model a session runs
 
@@ -84,5 +77,3 @@ An empty or rejected candidate goes to the task's existing hold and retry flow.
   last night" a manifest diff, and stops a content commit from changing what a session is told to do.
 - Content that a session *reads as instructions* (skills, agents) is shipped in the bundle too;
   content a session *produces* (videos, families, assets) still arrives from Studio at task time.
-- An operator who wants the whole editorial tree in the workspace can still point the runner at a
-  checkout with `CONTENT_SOURCE=checkout`; nothing depends on it.

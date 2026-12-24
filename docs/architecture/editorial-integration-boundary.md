@@ -1,23 +1,19 @@
 # Editorial Integration Boundary
 
-**Status:** Accepted boundary (2026-12-01). The Balanced handoff policy stays a proposal owned by `video-editorial`.  
-**Related repository:** udienz/video-editorial  
-**Canonical editorial handoff proposal:** [Editorial-to-Engine Handoff Contract](https://github.com/udienz/video-editorial/blob/main/docs/architecture/editorial-to-engine-handoff.md)  
-**Automated decision policy:** [Automated Editorial Handoff Policy](https://github.com/udienz/video-editorial/blob/main/docs/architecture/automated-editorial-handoff-policy.md)
+**Status:** Changed 2026-12-22: this repository owns editorial content as well as production. The separate editorial repository is frozen.
 
 ## Purpose
 
-This document records the responsibility boundary between editorial preparation and the production platform. It is an architecture note only. It does not define application code, database migrations, API endpoints, or final JSON Schemas.
+This document records the boundary between editorial work and production inside the platform. It is an architecture note only.
 
 ## Ownership
 
-- Video Editorial owns brand rules, taxonomy, topics, concepts, research, claims, sources, story treatments, scripts, storyboards, deliverable briefs, reviewer records, and editorial handoff decisions.
-- Video Engines owns intake validation, operational episode/job records, workflow state, task orchestration, worker scheduling, artifact registration, QC, production approvals workflow, and publishing execution.
-- Artifact Storage owns file bytes and storage replicas; Video Engines owns artifact metadata and lifecycle integration.
-- Video Engines packages/contracts/ will own the technical API, event, job, task, artifact, and intake-decision receipt schemas.
-- Video Editorial schemas/ and its architecture policy documents own editorial entity schemas, package content definitions, reviewer outputs, and handoff policy definitions.
+- The Studio module (`ve_api.studio`) and the runner (`runner/`) own brand rules, topics, research, scripts, storyboards, deliverable briefs and handoff decisions. Studio keeps the editorial record in PostgreSQL ([Studio module](../decisions/mvp-studio-module.md)).
+- Production owns intake validation, job records, workflow state, task orchestration, worker scheduling, artifact registration, QC, approvals and publishing.
+- Artifact Storage owns file bytes; Video Engines owns artifact metadata and lifecycle.
+- `packages/contracts/` owns the API, event, job, task, artifact, handoff and intake-decision schemas.
 
-Do not duplicate brand policies or keep two catalogs for one Video. For a Video with `owner = git`, Git holds the editorial record and commits are not runtime workflow state. For a Video with `owner = studio`, the Studio module in PostgreSQL holds the topic, deliverable, and handoff records and runs the editorial workflow state ([Studio module](../decisions/mvp-studio-module.md)).
+Videos with `owner = git` came from the old Git catalogue. They are read-only, and Studio refuses to change them.
 
 ## Integration unit
 

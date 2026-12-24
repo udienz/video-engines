@@ -1,25 +1,4 @@
 {
-  "engine_owned_paths": [
-    "content/.claude/skills/video-audio/SKILL.md",
-    "content/.claude/skills/video/references/konvensi.md",
-    "prompts/studio-develop.md",
-    "prompts/studio-discover.md",
-    "prompts/studio-revise.md",
-    "prompts/studio-scene_visual.md",
-    "prompts/studio-translate.md",
-    "schemas/README.md",
-    "scripts/build_bundle.py",
-    "scripts/caption_zone.py",
-    "scripts/casting.py",
-    "scripts/compose_scene.py",
-    "scripts/compose_scene_v2.py",
-    "scripts/full_3d.py",
-    "scripts/generate_image.py",
-    "scripts/scene_images.py",
-    "scripts/scene_photos.py",
-    "scripts/studio_client.py",
-    "templates/compose/README.md"
-  ],
   "files": {
     "config/lexicon/en.json": "eb9689f4e89f0b8b88f6fde235f1d5d9329c3056a21e6f451e36f23604ff8394",
     "config/lexicon/id.json": "eb9689f4e89f0b8b88f6fde235f1d5d9329c3056a21e6f451e36f23604ff8394",
@@ -67,9 +46,8 @@
     "content/.claude/skills/video/SKILL.md": "aa95119a7c07879288fe6c8dad1bda0434710ce2b06586d7e0b90c0f4df96989",
     "content/.claude/skills/video/references/konvensi.md": "1380b0cee430ef34bc524d7105fe938f3b33a83f1c82103f1275378488273faf",
     "content/.claude/skills/video/references/science-documentary.md": "1a5712fac6cfb78345770d5270e4d2286fd78dd758544388b3a50993052cc63d",
-    "prompts/README.md": "28c85d955b24fbd6e6263d56000e1ea5622354fa90301a31d0c7db0ac5e68e02",
+    "prompts/README.md": "749367e6c63c35fb0ff0012357ecc6cc70907a39532c82d0c7e77a4c341433b6",
     "prompts/editorial-intake.md": "cf78fb2c3fbc38a04827d732bf58cb2de28c5a453fd439bb07e1bd725abe65c4",
-    "prompts/scheduler-daily.md": "9e19c217a4a7c731ec94471470615de166f1546ea3ef95feae222aecb27edda6",
     "prompts/studio-develop.md": "0bc0ea3b87cc4daaf66657a7e1280e413f3e77fda8c67b95acdec11b71a6e4e2",
     "prompts/studio-discover.md": "6d7bfa94fb8480bd0a3c9acc3c345fed6031a40664d1814bf90e8777214528b7",
     "prompts/studio-revise.md": "20bcacf8977f8d25810c92d39253cb1063a7f9fd39918f0d2612187b58749713",
@@ -162,17 +140,6 @@
     "python-deps.py"
   ],
   "schema_version": 1,
-  "source_commit": "bd9313210a60bd12dba79103cf656d8ad350fff8",
-  "source_repository": "udienz/video-editorial",
-  "upstream_paths": [
-    "scripts",
-    "schemas",
-    "config",
-    "templates",
-    ".claude/skills",
-    ".claude/agents",
-    "prompts"
-  ],
   "vendored_on": "2026-12-16",
   "why": "The Studio runner executes these files with the Studio token. They ship with the engine release so a task runs code that was tested, never an unpinned branch tip of another repository."
 }
