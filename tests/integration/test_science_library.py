@@ -19,6 +19,7 @@ from test_visual_asset_work import Lab, lab  # noqa: F401
 from ve_api.studio import visuals
 from ve_api.visual_assets import discovery, fetch, science
 from ve_contracts import model, science_templates
+from ve_contracts.visual_requirements import VisualRequirementsV1
 
 pytestmark = pytest.mark.integration
 
@@ -180,6 +181,25 @@ def test_a_poster_is_never_frozen_into_a_bundle_as_the_picture(library: Lab) -> 
             )
         }
     assert sizes["preview"] < sizes["image"] < sizes["source"]
+
+
+def test_an_offered_model_can_be_asked_for_in_the_words_of_the_offer(library: Lab) -> None:
+    """The category of a scientific model has a dot, which the sidecar once refused: every
+    requirement of the Video was dropped with it, and its drawing was rendered instead."""
+    _seed(library)
+    with library.deps.engine.connect() as conn:
+        (offer,) = visuals.planning_assets(conn, "Bentuk molekul air", "auto")
+        asked = VisualRequirementsV1.model_validate(
+            {
+                "schema_version": 1,
+                "requirements": [
+                    {"requirement_key": "water", "concept": "water", "scene_ids": ["S1"], **offer}
+                ],
+            }
+        )
+        found = visuals.find_reusable(conn, visuals.spec_of(asked.requirements[0]))
+    assert offer["category"] == "chemistry.molecules"
+    assert found is not None and found.row.format == "glb"
 
 
 def test_the_shipped_catalogue_is_complete_and_licensed() -> None:
