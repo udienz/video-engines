@@ -14,6 +14,7 @@ import { chooseTheme, saveShell, useShell } from "../shellPrefs";
 import { SECTIONS } from "../sections";
 import { CredentialCard, Destinations, SETTINGS_FORM, SettingField, type FixedChoices } from "./Configuration";
 import { AiConnections, ownerOnly } from "./AiConnections";
+import { EditorialClients } from "./EditorialClients";
 import { NotificationTest } from "./NotificationTest";
 import { Security } from "./Security";
 import { Users } from "./Users";
@@ -588,9 +589,10 @@ export function Settings() {
       {tab === "pengguna" && <Users />}
       {tab === "lanjutan" && <Appearance />}
       {groups.map(group)}
+      {tab === "intake" && <EditorialClients />}
       {groups.length === 0 &&
         secrets.length === 0 &&
-        !["publikasi", "produksi", "notifikasi", "lanjutan", "cadangan"].includes(tab) && (
+        !["intake", "publikasi", "produksi", "notifikasi", "lanjutan", "cadangan"].includes(tab) && (
           <div className="panel">
             <p className="m-0">
               {t("Belum ada pengaturan di kelompok ini.")}{" "}

@@ -291,6 +291,12 @@ export function describeEvent(event: Event): { text: string; icon: string; tone:
       return { text: translate("Task Studio dibatalkan"), icon: "warning", tone: "warn" };
     case "studio.video.created":
       return { text: translate("Video Studio dibuat: {title}", { title: event.title ?? "" }), icon: "clapper", tone: "plain" };
+    case "studio.submission.accepted":
+      return { text: translate("Kiriman agen luar diterima"), icon: "inbox", tone: "good" };
+    case "studio.credential_enrolled":
+      return { text: translate("Token Studio dibuat"), icon: "key", tone: "plain" };
+    case "studio.credential_revoked":
+      return { text: translate("Token Studio dicabut"), icon: "key", tone: "plain" };
     case "studio.handed_off":
       return { text: translate("Video diserahkan ke produksi"), icon: "check", tone: "good" };
     case "artifact.promoted":
@@ -372,6 +378,10 @@ const SETTING_TEXT: Record<string, [string, string]> = {
   "studio.render.long_limit_minutes": [
     "Batas durasi video panjang (menit narasi)",
     "Berlaku untuk paket berikutnya. Batas waktu render ikut menyesuaikan",
+  ],
+  "studio.submission.max_kib": [
+    "Ukuran terbesar satu kiriman agen luar (KiB)",
+    "Kiriman yang lebih besar ditolak sebelum diperiksa",
   ],
   "exec.timeout.render": [
     "Batas waktu task kelas render (detik)",

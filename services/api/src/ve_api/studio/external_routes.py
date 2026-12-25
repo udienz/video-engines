@@ -134,7 +134,7 @@ class SubmissionLimits(BaseModel):
     max_input_characters: int
 
 
-class ScienceTemplate(BaseModel):
+class SubmissionTemplate(BaseModel):
     template: str
     title: str
     purpose: str
@@ -151,7 +151,7 @@ class Capabilities(BaseModel):
     languages: list[str]
     documents: list[SubmissionDocument]
     limits: SubmissionLimits
-    science_templates: list[ScienceTemplate]
+    science_templates: list[SubmissionTemplate]
     schemas: dict[str, Any]
     guides: dict[str, str]
     limitations: list[str]
@@ -250,7 +250,7 @@ def capabilities(request: Request, caller: CurrentEditorialClient) -> Capabiliti
             max_input_characters=50000,
         ),
         science_templates=[
-            ScienceTemplate(
+            SubmissionTemplate(
                 template=family.id,
                 title=family.title[1],
                 purpose=family.purpose,

@@ -2589,6 +2589,104 @@
         "title": "CandidateInput",
         "type": "object"
       },
+      "Capabilities": {
+        "properties": {
+          "api_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Api Version",
+            "type": "integer"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionDocument"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "envelope": {
+            "default": "editorial-submission@1",
+            "title": "Envelope",
+            "type": "string"
+          },
+          "guides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Guides",
+            "type": "object"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Languages",
+            "type": "array"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/SubmissionLimits"
+          },
+          "mode": {
+            "default": "automatic",
+            "title": "Mode",
+            "type": "string"
+          },
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionPreset"
+            },
+            "title": "Presets",
+            "type": "array"
+          },
+          "production_skills": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionSkill"
+            },
+            "title": "Production Skills",
+            "type": "array"
+          },
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionProfile"
+            },
+            "title": "Profiles",
+            "type": "array"
+          },
+          "schemas": {
+            "additionalProperties": true,
+            "title": "Schemas",
+            "type": "object"
+          },
+          "science_templates": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionTemplate"
+            },
+            "title": "Science Templates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "presets",
+          "profiles",
+          "production_skills",
+          "languages",
+          "documents",
+          "limits",
+          "science_templates",
+          "schemas",
+          "guides",
+          "limitations"
+        ],
+        "title": "Capabilities",
+        "type": "object"
+      },
       "Capability": {
         "properties": {
           "capability": {
@@ -4284,6 +4382,94 @@
           "revision"
         ],
         "title": "DraftSaved",
+        "type": "object"
+      },
+      "EditorialClient": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "last_submission_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Submission At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "submissions": {
+            "title": "Submissions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "active",
+          "created_at",
+          "revoked_at",
+          "submissions",
+          "last_submission_at"
+        ],
+        "title": "EditorialClient",
+        "type": "object"
+      },
+      "EditorialClientNew": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "EditorialClientNew",
+        "type": "object"
+      },
+      "EditorialClientToken": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "token"
+        ],
+        "title": "EditorialClientToken",
         "type": "object"
       },
       "Endpoint": {
@@ -7199,6 +7385,32 @@
         "title": "NamedArtifact",
         "type": "object"
       },
+      "NextStep": {
+        "properties": {
+          "code": {
+            "enum": [
+              "wait",
+              "owner_visual",
+              "owner_recover",
+              "owner_publish",
+              "closed",
+              "none"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "NextStep",
+        "type": "object"
+      },
       "NotificationTestResult": {
         "properties": {
           "channels": {
@@ -7688,6 +7900,76 @@
         "title": "PreflightItem",
         "type": "object"
       },
+      "PreflightReport": {
+        "properties": {
+          "advice": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Advice",
+            "type": "array"
+          },
+          "advisory": {
+            "const": true,
+            "default": true,
+            "title": "Advisory",
+            "type": "boolean"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisualPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
+          }
+        },
+        "required": [
+          "ok",
+          "video_id",
+          "title",
+          "plan",
+          "problems",
+          "advice"
+        ],
+        "title": "PreflightReport",
+        "type": "object"
+      },
       "PreflightResult": {
         "properties": {
           "issues": {
@@ -7999,6 +8281,46 @@
           "status"
         ],
         "title": "PreviewView",
+        "type": "object"
+      },
+      "Problem": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "Problem",
         "type": "object"
       },
       "ProductionAttempt": {
@@ -12978,6 +13300,430 @@
         "title": "StyleOption",
         "type": "object"
       },
+      "SubmissionDocument": {
+        "properties": {
+          "about": {
+            "title": "About",
+            "type": "string"
+          },
+          "media_type": {
+            "title": "Media Type",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "media_type",
+          "required",
+          "about"
+        ],
+        "title": "SubmissionDocument",
+        "type": "object"
+      },
+      "SubmissionLimits": {
+        "properties": {
+          "max_document_bytes": {
+            "title": "Max Document Bytes",
+            "type": "integer"
+          },
+          "max_files": {
+            "title": "Max Files",
+            "type": "integer"
+          },
+          "max_input_characters": {
+            "title": "Max Input Characters",
+            "type": "integer"
+          },
+          "max_request_bytes": {
+            "title": "Max Request Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_request_bytes",
+          "max_files",
+          "max_document_bytes",
+          "max_input_characters"
+        ],
+        "title": "SubmissionLimits",
+        "type": "object"
+      },
+      "SubmissionPreset": {
+        "properties": {
+          "brand_id": {
+            "title": "Brand Id",
+            "type": "string"
+          },
+          "format": {
+            "title": "Format",
+            "type": "string"
+          },
+          "fps": {
+            "title": "Fps",
+            "type": "integer"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "max_seconds": {
+            "title": "Max Seconds",
+            "type": "integer"
+          },
+          "min_seconds": {
+            "title": "Min Seconds",
+            "type": "integer"
+          },
+          "preset_key": {
+            "title": "Preset Key",
+            "type": "string"
+          },
+          "target_seconds": {
+            "title": "Target Seconds",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "visual_styles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Visual Styles",
+            "type": "array"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "preset_key",
+          "title",
+          "brand_id",
+          "format",
+          "language",
+          "width",
+          "height",
+          "fps",
+          "target_seconds",
+          "min_seconds",
+          "max_seconds",
+          "visual_styles"
+        ],
+        "title": "SubmissionPreset",
+        "type": "object"
+      },
+      "SubmissionProfile": {
+        "properties": {
+          "preset_key": {
+            "title": "Preset Key",
+            "type": "string"
+          },
+          "profile_key": {
+            "title": "Profile Key",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile_key",
+          "title",
+          "preset_key"
+        ],
+        "title": "SubmissionProfile",
+        "type": "object"
+      },
+      "SubmissionResult": {
+        "properties": {
+          "client": {
+            "title": "Client",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "next_step": {
+            "$ref": "#/components/schemas/NextStep"
+          },
+          "preset_key": {
+            "title": "Preset Key",
+            "type": "string"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Progress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "replayed": {
+            "title": "Replayed",
+            "type": "boolean"
+          },
+          "source": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Source",
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "in_production",
+              "waiting_owner",
+              "blocked",
+              "failed",
+              "closed",
+              "finished"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "submission_id": {
+            "format": "uuid",
+            "title": "Submission Id",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "video_id": {
+            "title": "Video Id",
+            "type": "string"
+          },
+          "video_url": {
+            "title": "Video Url",
+            "type": "string"
+          },
+          "waiting_visuals": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Waiting Visuals",
+            "type": "array"
+          }
+        },
+        "required": [
+          "submission_id",
+          "client",
+          "status",
+          "video_id",
+          "title",
+          "video_url",
+          "preset_key",
+          "language",
+          "submitted_at",
+          "progress",
+          "reason_code",
+          "waiting_visuals",
+          "next_step",
+          "source",
+          "replayed"
+        ],
+        "title": "SubmissionResult",
+        "type": "object"
+      },
+      "SubmissionSkill": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "visual_styles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Visual Styles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "visual_styles"
+        ],
+        "title": "SubmissionSkill",
+        "type": "object"
+      },
+      "SubmissionTemplate": {
+        "properties": {
+          "projections": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Projections",
+            "type": "array"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "template": {
+            "title": "Template",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "template",
+          "title",
+          "purpose",
+          "projections"
+        ],
+        "title": "SubmissionTemplate",
+        "type": "object"
+      },
+      "SubmissionView": {
+        "properties": {
+          "client": {
+            "title": "Client",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "next_step": {
+            "$ref": "#/components/schemas/NextStep"
+          },
+          "preset_key": {
+            "title": "Preset Key",
+            "type": "string"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Progress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "source": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Source",
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "in_production",
+              "waiting_owner",
+              "blocked",
+              "failed",
+              "closed",
+              "finished"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "submission_id": {
+            "format": "uuid",
+            "title": "Submission Id",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "video_id": {
+            "title": "Video Id",
+            "type": "string"
+          },
+          "video_url": {
+            "title": "Video Url",
+            "type": "string"
+          },
+          "waiting_visuals": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Waiting Visuals",
+            "type": "array"
+          }
+        },
+        "required": [
+          "submission_id",
+          "client",
+          "status",
+          "video_id",
+          "title",
+          "video_url",
+          "preset_key",
+          "language",
+          "submitted_at",
+          "progress",
+          "reason_code",
+          "waiting_visuals",
+          "next_step",
+          "source"
+        ],
+        "title": "SubmissionView",
+        "type": "object"
+      },
       "Suggestion": {
         "properties": {
           "fallback_code": {
@@ -13563,6 +14309,50 @@
           "url"
         ],
         "title": "TimelineEvent",
+        "type": "object"
+      },
+      "Titles": {
+        "properties": {
+          "comparison": {
+            "const": "normalized_exact",
+            "default": "normalized_exact",
+            "title": "Comparison",
+            "type": "string"
+          },
+          "format": {
+            "title": "Format",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          },
+          "titles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Titles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "language",
+          "format",
+          "titles",
+          "next_after"
+        ],
+        "title": "Titles",
         "type": "object"
       },
       "TransferOwner": {
@@ -22852,6 +23642,266 @@
         ]
       }
     },
+    "/v1/owner/studio/editorial-clients": {
+      "get": {
+        "description": "Every client that has or had a token, active ones first.",
+        "operationId": "list_clients_v1_owner_studio_editorial_clients_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EditorialClient"
+                  },
+                  "title": "Response List Clients V1 Owner Studio Editorial Clients Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Clients",
+        "tags": [
+          "owner-studio"
+        ]
+      },
+      "post": {
+        "description": "Make a token for a client. A revoked client gets a new token under its old name.",
+        "operationId": "create_client_v1_owner_studio_editorial_clients_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditorialClientNew"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditorialClientToken"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Client",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
+    "/v1/owner/studio/editorial-clients/{name}": {
+      "delete": {
+        "description": "Stop a client at once. The Videos it sent stay.",
+        "operationId": "revoke_client_v1_owner_studio_editorial_clients__name__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Client",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
     "/v1/owner/studio/held-tasks": {
       "get": {
         "operationId": "list_held_tasks_v1_owner_studio_held_tasks_get",
@@ -25431,6 +26481,138 @@
           }
         },
         "summary": "Schedule State",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
+    "/v1/owner/studio/submissions": {
+      "get": {
+        "description": "What outside clients sent, newest first. ``before`` continues from the last one shown.",
+        "operationId": "list_submissions_v1_owner_studio_submissions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "client",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 63,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Client"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SubmissionView"
+                  },
+                  "title": "Response List Submissions V1 Owner Studio Submissions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Submissions",
         "tags": [
           "owner-studio"
         ]
@@ -38176,6 +39358,642 @@
           }
         },
         "summary": "List Versions"
+      }
+    },
+    "/v1/studio/editorial/capabilities": {
+      "get": {
+        "description": "What a submission may ask for now, and the shape of its documents.",
+        "operationId": "capabilities_v1_studio_editorial_capabilities_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capabilities"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Capabilities",
+        "tags": [
+          "studio-editorial"
+        ]
+      }
+    },
+    "/v1/studio/editorial/preflight": {
+      "post": {
+        "description": "Every check of a submission without storing it. The body is the one to submit later.",
+        "operationId": "check_submission_v1_studio_editorial_preflight_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "description": "A complete editorial package an external agent sends to Studio: the studio-request it answers and every document of one new Video. The idempotency key is a header, not part of the body.",
+                "properties": {
+                  "files": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "body": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "media_type": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "path": {
+                          "maxLength": 300,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "description": "SHA-256 of the UTF-8 bytes of body.",
+                          "pattern": "^[0-9a-f]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "sha256",
+                        "media_type",
+                        "body"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 64,
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "profile_key": {
+                    "description": "A Studio profile whose settings apply under the explicit overrides.",
+                    "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+                    "type": "string"
+                  },
+                  "request": {
+                    "additionalProperties": false,
+                    "description": "Same fields and meaning as studio-request version 1. The mode is always automatic.",
+                    "properties": {
+                      "input_text": {
+                        "maxLength": 50000,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "input_type": {
+                        "enum": [
+                          "brief",
+                          "raw_script"
+                        ]
+                      },
+                      "language": {
+                        "maxLength": 35,
+                        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+                        "type": "string"
+                      },
+                      "mode": {
+                        "enum": [
+                          "automatic",
+                          "assisted",
+                          "manual"
+                        ]
+                      },
+                      "overrides": {
+                        "type": "object"
+                      },
+                      "preset_key": {
+                        "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "input_type",
+                      "input_text",
+                      "preset_key"
+                    ],
+                    "type": "object"
+                  },
+                  "schema_version": {
+                    "const": 1
+                  },
+                  "source": {
+                    "additionalProperties": false,
+                    "description": "What the sender says about itself. Untrusted: kept for the audit trail only.",
+                    "properties": {
+                      "agent": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                        "type": "string"
+                      },
+                      "agent_version": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                        "type": "string"
+                      },
+                      "model": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                        "type": "string"
+                      },
+                      "reference": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "agent"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "request",
+                  "files"
+                ],
+                "title": "Editorial submission, schema version 1",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreflightReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Submission",
+        "tags": [
+          "studio-editorial"
+        ]
+      }
+    },
+    "/v1/studio/editorial/submissions": {
+      "post": {
+        "description": "Accept one finished editorial package as a new Video.\n\n201 for a new one, 200 for the same body under the same key, 409 when the key, title or an\nidentity is taken. A refused submission stores nothing and its key can be used again.",
+        "operationId": "submit_v1_studio_editorial_submissions_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "description": "A complete editorial package an external agent sends to Studio: the studio-request it answers and every document of one new Video. The idempotency key is a header, not part of the body.",
+                "properties": {
+                  "files": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "body": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "media_type": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "path": {
+                          "maxLength": 300,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "description": "SHA-256 of the UTF-8 bytes of body.",
+                          "pattern": "^[0-9a-f]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "sha256",
+                        "media_type",
+                        "body"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 64,
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "profile_key": {
+                    "description": "A Studio profile whose settings apply under the explicit overrides.",
+                    "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+                    "type": "string"
+                  },
+                  "request": {
+                    "additionalProperties": false,
+                    "description": "Same fields and meaning as studio-request version 1. The mode is always automatic.",
+                    "properties": {
+                      "input_text": {
+                        "maxLength": 50000,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "input_type": {
+                        "enum": [
+                          "brief",
+                          "raw_script"
+                        ]
+                      },
+                      "language": {
+                        "maxLength": 35,
+                        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+                        "type": "string"
+                      },
+                      "mode": {
+                        "enum": [
+                          "automatic",
+                          "assisted",
+                          "manual"
+                        ]
+                      },
+                      "overrides": {
+                        "type": "object"
+                      },
+                      "preset_key": {
+                        "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "input_type",
+                      "input_text",
+                      "preset_key"
+                    ],
+                    "type": "object"
+                  },
+                  "schema_version": {
+                    "const": 1
+                  },
+                  "source": {
+                    "additionalProperties": false,
+                    "description": "What the sender says about itself. Untrusted: kept for the audit trail only.",
+                    "properties": {
+                      "agent": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                        "type": "string"
+                      },
+                      "agent_version": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                        "type": "string"
+                      },
+                      "model": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                        "type": "string"
+                      },
+                      "reference": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "agent"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "request",
+                  "files"
+                ],
+                "title": "Editorial submission, schema version 1",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The same submission was already accepted"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit",
+        "tags": [
+          "studio-editorial"
+        ]
+      }
+    },
+    "/v1/studio/editorial/submissions/{submission_id}": {
+      "get": {
+        "description": "Where a submission of this client stands. Another client's looks like a missing one.",
+        "operationId": "read_submission_v1_studio_editorial_submissions__submission_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submission_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Submission Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Submission",
+        "tags": [
+          "studio-editorial"
+        ]
+      }
+    },
+    "/v1/studio/editorial/topics": {
+      "get": {
+        "description": "Titles a new Video may not repeat, with those a schedule accepted but has not made yet.\n\nA title is unique per language and format. ``preset`` only fills in those two.",
+        "operationId": "topics_v1_studio_editorial_topics_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "short",
+                    "long"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Format"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 63,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preset"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 2000,
+              "title": "After",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Titles"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Topics",
+        "tags": [
+          "studio-editorial"
+        ]
       }
     },
     "/v1/studio/preflight": {
