@@ -32,6 +32,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -47,6 +48,7 @@ STYLE = (
 )
 # Proven provider sizes for the OpenAI image models, used when the provider does not advertise
 # `capabilities.sizes`. A model not listed here is asked without `size`, as before.
+DASHSCOPE_PATH = "/api/v1/services/aigc/multimodal-generation/generation"
 KNOWN_SIZES: dict[str, tuple[tuple[int, int], ...]] = {
     "dall-e-3": ((1024, 1024), (1792, 1024), (1024, 1792)),
     "dall-e-2": ((256, 256), (512, 512), (1024, 1024)),
@@ -122,6 +124,25 @@ def sizes_for(url: str, model: str, key: str, timeout: int = 30) -> tuple[tuple[
     return ()
 
 
+def _is_dashscope(url: str) -> bool:
+    """QwenCloud/DashScope compatible-mode has no ``/images/generations`` (it answers 404)."""
+    parts = urllib.parse.urlsplit(_base(url))
+    host = parts.hostname or ""
+    return parts.path == "/compatible-mode/v1" and host.endswith(
+        (".qwencloudapi.com", ".aliyuncs.com")
+    )
+
+
+def _picture(reply: dict) -> dict:
+    """``{"b64_json"|"url": ...}`` from either reply shape."""
+    if "data" in reply:
+        return reply["data"][0]
+    for part in reply["output"]["choices"][0]["message"]["content"]:
+        if "image" in part:
+            return {"url": part["image"]}
+    return {}
+
+
 def request_image(
     url: str,
     model: str,
@@ -139,25 +160,36 @@ def request_image(
     (capped) and the attempt repeats, so a 503 ``busy`` from a serialized local engine does not
     become a permanent HOLD for the task.
     """
-    payload = {"model": model, "prompt": prompt, "n": 1, "response_format": "b64_json"}
-    if size:
-        payload["size"] = size
     base = _base(url)
+    if _is_dashscope(url):
+        # The provider's own API: the picture comes back as a link, sizes are written W*H.
+        endpoint = base.removesuffix("/compatible-mode/v1") + DASHSCOPE_PATH
+        parameters: dict[str, object] = {"n": 1, "watermark": False, "size": f"{width}*{height}"}
+        message = {"role": "user", "content": [{"text": prompt}]}
+        payload: dict[str, object] = {"model": model, "input": {"messages": [message]}}
+        payload["parameters"] = parameters
+        options = parameters
+    else:
+        endpoint = base + "/images/generations"
+        payload = {"model": model, "prompt": prompt, "n": 1, "response_format": "b64_json"}
+        if size:
+            payload["size"] = size
+        options = payload
     attempt = 0
     while True:
         attempt += 1
         request = urllib.request.Request(
-            base + "/images/generations",
+            endpoint,
             data=json.dumps(payload).encode(),
             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         )
         try:
             with urllib.request.urlopen(request, timeout=300) as response:
-                image = json.load(response)["data"][0]
+                image = _picture(json.load(response))
             break
         except urllib.error.HTTPError as error:
-            if error.code == 400 and "size" in payload:
-                payload.pop("size")
+            if error.code == 400 and "size" in options:
+                options.pop("size")
                 attempt -= 1
                 continue
             if error.code in RETRY_STATUS and attempt < retries:

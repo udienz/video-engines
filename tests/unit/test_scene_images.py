@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import sys
 from pathlib import Path
@@ -277,6 +278,26 @@ def test_retry_after_is_honoured_on_busy(monkeypatch: pytest.MonkeyPatch, tmp_pa
     assert image == b"hi"
     assert len(attempts) == 2
     assert waits and 7 <= waits[0] <= 8.01
+
+
+def test_qwencloud_uses_the_native_image_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its compatible-mode address answers 404 to /images/generations."""
+    calls: list = []
+    content = [{"image": "https://oss.example/p.png"}]
+
+    def urlopen(request, timeout=0):
+        calls.append(request)
+        if isinstance(request, str):
+            return io.BytesIO(b"png")
+        return _Reply({"output": {"choices": [{"message": {"content": content}}]}})
+
+    monkeypatch.setattr(gi.urllib.request, "urlopen", urlopen)
+    url = "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1"
+    assert gi.request_image(url, "qwen-image-3.0-pro", "k", "p", 1080, 1920) == b"png"
+    assert calls[0].full_url == ("https://token-plan.maas.qwencloudapi.com" + gi.DASHSCOPE_PATH)
+    body = json.loads(calls[0].data)
+    assert body["model"] == "qwen-image-3.0-pro"
+    assert body["parameters"]["size"] == "1080*1920"
 
 
 def test_size_is_dropped_when_the_provider_refuses_it(
