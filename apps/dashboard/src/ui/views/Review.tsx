@@ -518,7 +518,6 @@ function Output({
             )}
           </div>
         ))}
-        <div className="decision-bar">
         <form className="decision" onSubmit={(e) => e.preventDefault()}>
           <label htmlFor={`${ids}-destination`}>{translate("Tujuan publikasi")}</label>
           <NativeSelect
@@ -687,7 +686,6 @@ function Output({
           )}
           {error && <Failure error={error} onRetry={() => last.current && void send(last.current)} />}
         </form>
-        </div>
       </Panel>
     </div>
   );
