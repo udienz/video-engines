@@ -470,10 +470,14 @@ def _views(
 
 
 def _base_url(conn: Connection, request: Request) -> str | None:
-    return app_settings.effective(
-        conn,
-        "notify.dashboard_base_url",
-        request.app.state.notify_environment.dashboard_base_url,
+    """The dashboard's address: a link without a host is of no use to an outside agent."""
+    return (
+        app_settings.effective(
+            conn,
+            "notify.dashboard_base_url",
+            request.app.state.notify_environment.dashboard_base_url,
+        )
+        or request.app.state.settings.owner_public_origin
     )
 
 

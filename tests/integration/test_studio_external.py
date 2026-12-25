@@ -132,7 +132,7 @@ def test_a_package_becomes_a_video_that_only_waits_for_packaging(
     view = made.json()
     assert (view["replayed"], view["video_id"], view["status"]) == (False, VIDEO, "in_production")
     assert view["next_step"]["code"] == "wait"
-    assert view["video_url"].endswith(f"/#/studio/{VIDEO}")
+    assert view["video_url"] == f"https://video.example/#/studio/{VIDEO}"
     with engine.connect() as conn:
         tasks = conn.execute(
             text("SELECT kind, status, attempts FROM studio_task ORDER BY created_at, kind")
