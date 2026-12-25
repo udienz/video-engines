@@ -30,6 +30,7 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 - [Editorial Integration Boundary](editorial-integration-boundary.md): responsibility split with Video Editorial (accepted; the handoff policy stays a proposal in `video-editorial`).
 - [Scientific Visual Library](science-library.md): pictures, 3D models, real terrain and scene templates for science videos, their provenance and how a brief finds them.
 - [Studio](studio.md): the editorial catalog and queue for Videos with `owner = studio`; requests, presets, credentials, the editorial queue, and the runner protocol (S1, S2; the Claude runner, gates, and UI follow in later shots).
+- [Editorial Submission](editorial-submission.md): how an agent outside the engine sends a finished editorial package; routes, documents, limits and error codes.
 - [Footage Service Contract](footage-service-contract.md): request and result documents of the footage service (contract only; the service is built in #184).
 
 ## Key architecture decisions

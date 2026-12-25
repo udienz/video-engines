@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:video-engines:contract:editorial-submission:1",
+  "title": "Editorial submission, schema version 1",
+  "description": "A complete editorial package an external agent sends to Studio: the studio-request it answers and every document of one new Video. The idempotency key is a header, not part of the body.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "request", "files"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "request": {
+      "description": "Same fields and meaning as studio-request version 1. The mode is always automatic.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input_type", "input_text", "preset_key"],
+      "properties": {
+        "input_type": {"enum": ["brief", "raw_script"]},
+        "input_text": {"type": "string", "minLength": 1, "maxLength": 50000},
+        "preset_key": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,62}$"},
+        "mode": {"enum": ["automatic", "assisted", "manual"]},
+        "language": {"type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$", "maxLength": 35},
+        "overrides": {"type": "object"}
+      }
+    },
+    "profile_key": {
+      "description": "A Studio profile whose settings apply under the explicit overrides.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256", "media_type", "body"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1, "maxLength": 300},
+          "sha256": {"description": "SHA-256 of the UTF-8 bytes of body.", "type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "media_type": {"type": "string", "minLength": 1, "maxLength": 128},
+          "body": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "source": {
+      "description": "What the sender says about itself. Untrusted: kept for the audit trail only.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent"],
+      "properties": {
+        "agent": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\x00-\\x1f\\x7f]+$"},
+        "agent_version": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\x00-\\x1f\\x7f]+$"},
+        "model": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\x00-\\x1f\\x7f]+$"},
+        "reference": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\x00-\\x1f\\x7f]+$"}
+      }
+    }
+  }
+}

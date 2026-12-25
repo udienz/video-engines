@@ -185,6 +185,8 @@ beforeEach(() => {
     "GET /api/v1/owner/studio/presets": [],
     "GET /api/v1/owner/studio/production-skills": [],
     "GET /api/v1/owner/studio/profiles": [],
+    "GET /api/v1/owner/studio/editorial-clients": [],
+    "GET /api/v1/owner/studio/submissions": [],
     "GET /api/v1/owner/views": { views: {}, page_sizes: [25, 50, 100] },
     "GET /api/v1/owner/shell": { theme: null, sidebar: null, hidden_menu: [], hideable: ["jobs", "audit"] },
     "PATCH /api/v1/owner/shell": { theme: null, sidebar: null, hidden_menu: [], hideable: ["jobs", "audit"] },
@@ -1110,6 +1112,73 @@ describe("settings tabs", () => {
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]).toMatchObject({ body: { value: "200000" }, csrf: "t-1" });
     expect(await screen.findByText("Tersimpan.")).toBeTruthy();
+  });
+
+  it("makes a token for an outside agent once, revokes it, and says what a submission waits for", async () => {
+    const client = { name: "codex-laptop", active: true, created_at: NOW, revoked_at: null, submissions: 1, last_submission_at: NOW };
+    replies["GET /api/v1/owner/studio/editorial-clients"] = [client];
+    replies["GET /api/v1/owner/studio/submissions"] = [
+      {
+        submission_id: JOB,
+        client: "codex-laptop",
+        status: "blocked",
+        video_id: "es-mengapung_id_short_std",
+        title: "Kenapa Es Mengapung?",
+        video_url: "/#/studio/es-mengapung_id_short_std",
+        preset_key: "science-id-short",
+        language: "id",
+        submitted_at: NOW,
+        progress: null,
+        reason_code: null,
+        waiting_visuals: ["glacier"],
+        next_step: { code: "owner_visual", message: "" },
+        source: { agent: "codex", agent_version: "1.2" },
+      },
+    ];
+    replies["POST /api/v1/owner/studio/editorial-clients"] = json({ name: "lab-agent", token: "secret-once" }, 201);
+    replies["DELETE /api/v1/owner/studio/editorial-clients/codex-laptop"] = new Response(null, { status: 204 });
+    window.location.hash = "#/pengaturan/intake";
+    render(<App />);
+
+    const link = await screen.findByRole("link", { name: "Kenapa Es Mengapung?" });
+    expect(link.getAttribute("href")).toBe("#/studio/es-mengapung_id_short_std");
+    expect(screen.getByText(/Visual ini belum ada: glacier/)).toBeTruthy();
+    expect(screen.getByText("menurut pengirim: codex 1.2")).toBeTruthy();
+    // The API asked for a token, so the address is open and there is nothing to warn about.
+    expect(screen.queryByText(/belum dibuka di host ini/)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Nama agen baru"), { target: { value: " Lab Agent " } });
+    fireEvent.click(button("Buat token"));
+    expect(await screen.findByText("secret-once")).toBeTruthy();
+    expect(writes()[0]).toMatchObject({ csrf: "t-1", body: { name: "lab-agent" } });
+    fireEvent.click(button("Sudah saya simpan"));
+    expect(screen.queryByText("secret-once")).toBeNull();
+
+    fireEvent.click(button("Cabut"));
+    expect(writes()).toHaveLength(1);
+    fireEvent.click(button("Ya, cabut"));
+    expect(await screen.findByText("Token codex-laptop dicabut.")).toBeTruthy();
+
+    replies["POST /api/v1/owner/studio/editorial-clients"] = json(
+      { error: { code: "studio.client_exists", message: "This name is in use" } },
+      409,
+    );
+    fireEvent.change(screen.getByLabelText("Nama agen baru"), { target: { value: "codex-laptop" } });
+    fireEvent.click(button("Buat token"));
+    expect(await screen.findByText(/Nama ini sudah dipakai/)).toBeTruthy();
+  });
+
+  it("tells an owner when the host hides the agent address, and an operator whose page it is", async () => {
+    replies["GET /api/v1/studio/editorial/capabilities"] = new Response("Not found", { status: 404 });
+    window.location.hash = "#/pengaturan/intake";
+    const view = render(<App />);
+    expect(await screen.findByText(/belum dibuka di host ini/)).toBeTruthy();
+    expect(screen.getByText(/Belum ada agen/)).toBeTruthy();
+    view.unmount();
+
+    replies["GET /api/v1/owner/studio/editorial-clients"] = json({ error: { code: "auth.forbidden", message: "no" } }, 403);
+    render(<App />);
+    expect(await screen.findByText(/Hanya pemilik yang bisa melihat dan mengatur agen/)).toBeTruthy();
   });
 
   it("creates a Telegram link code from the notification settings", async () => {

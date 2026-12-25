@@ -1232,6 +1232,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/editorial-clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Clients
+         * @description Every client that has or had a token, active ones first.
+         */
+        get: operations["list_clients_v1_owner_studio_editorial_clients_get"];
+        put?: never;
+        /**
+         * Create Client
+         * @description Make a token for a client. A revoked client gets a new token under its old name.
+         */
+        post: operations["create_client_v1_owner_studio_editorial_clients_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/editorial-clients/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Client
+         * @description Stop a client at once. The Videos it sent stay.
+         */
+        delete: operations["revoke_client_v1_owner_studio_editorial_clients__name__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/held-tasks": {
         parameters: {
             query?: never;
@@ -1702,6 +1746,26 @@ export interface paths {
         put?: never;
         /** Schedule State */
         post: operations["schedule_state_v1_owner_studio_schedules__key__state_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Submissions
+         * @description What outside clients sent, newest first. ``before`` continues from the last one shown.
+         */
+        get: operations["list_submissions_v1_owner_studio_submissions_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3748,6 +3812,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/studio/editorial/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Capabilities
+         * @description What a submission may ask for now, and the shape of its documents.
+         */
+        get: operations["capabilities_v1_studio_editorial_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/editorial/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Submission
+         * @description Every check of a submission without storing it. The body is the one to submit later.
+         */
+        post: operations["check_submission_v1_studio_editorial_preflight_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/editorial/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit
+         * @description Accept one finished editorial package as a new Video.
+         *
+         *     201 for a new one, 200 for the same body under the same key, 409 when the key, title or an
+         *     identity is taken. A refused submission stores nothing and its key can be used again.
+         */
+        post: operations["submit_v1_studio_editorial_submissions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/editorial/submissions/{submission_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Submission
+         * @description Where a submission of this client stands. Another client's looks like a missing one.
+         */
+        get: operations["read_submission_v1_studio_editorial_submissions__submission_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/editorial/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Topics
+         * @description Titles a new Video may not repeat, with those a schedule accepted but has not made yet.
+         *
+         *     A title is unique per language and format. ``preset`` only fills in those two.
+         */
+        get: operations["topics_v1_studio_editorial_topics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/studio/preflight": {
         parameters: {
             query?: never;
@@ -4833,6 +5002,48 @@ export interface components {
              */
             version_id: string;
         };
+        /** Capabilities */
+        Capabilities: {
+            /**
+             * Api Version
+             * @default 1
+             * @constant
+             */
+            api_version: 1;
+            /** Documents */
+            documents: components["schemas"]["SubmissionDocument"][];
+            /**
+             * Envelope
+             * @default editorial-submission@1
+             */
+            envelope: string;
+            /** Guides */
+            guides: {
+                [key: string]: string;
+            };
+            /** Languages */
+            languages: string[];
+            /** Limitations */
+            limitations: string[];
+            limits: components["schemas"]["SubmissionLimits"];
+            /**
+             * Mode
+             * @default automatic
+             */
+            mode: string;
+            /** Presets */
+            presets: components["schemas"]["SubmissionPreset"][];
+            /** Production Skills */
+            production_skills: components["schemas"]["SubmissionSkill"][];
+            /** Profiles */
+            profiles: components["schemas"]["SubmissionProfile"][];
+            /** Schemas */
+            schemas: {
+                [key: string]: unknown;
+            };
+            /** Science Templates */
+            science_templates: components["schemas"]["SubmissionTemplate"][];
+        };
         /** Capability */
         Capability: {
             /** Capability */
@@ -5423,6 +5634,36 @@ export interface components {
         DraftSaved: {
             /** Revision */
             revision: number;
+        };
+        /** EditorialClient */
+        EditorialClient: {
+            /** Active */
+            active: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Submission At */
+            last_submission_at: string | null;
+            /** Name */
+            name: string;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Submissions */
+            submissions: number;
+        };
+        /** EditorialClientNew */
+        EditorialClientNew: {
+            /** Name */
+            name: string;
+        };
+        /** EditorialClientToken */
+        EditorialClientToken: {
+            /** Name */
+            name: string;
+            /** Token */
+            token: string;
         };
         /** Endpoint */
         Endpoint: {
@@ -6398,6 +6639,16 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** NextStep */
+        NextStep: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "wait" | "owner_visual" | "owner_recover" | "owner_publish" | "closed" | "none";
+            /** Message */
+            message: string;
+        };
         /** NotificationTestResult */
         NotificationTestResult: {
             /** Channels */
@@ -6567,6 +6818,26 @@ export interface components {
             /** Ok */
             ok: boolean;
         };
+        /** PreflightReport */
+        PreflightReport: {
+            /** Advice */
+            advice: string[];
+            /**
+             * Advisory
+             * @default true
+             * @constant
+             */
+            advisory: true;
+            /** Ok */
+            ok: boolean;
+            plan: components["schemas"]["VisualPlan"] | null;
+            /** Problems */
+            problems: components["schemas"]["Problem"][];
+            /** Title */
+            title: string | null;
+            /** Video Id */
+            video_id: string | null;
+        };
         /** PreflightResult */
         PreflightResult: {
             /** Issues */
@@ -6680,6 +6951,17 @@ export interface components {
             version_id?: string | null;
             /** Video Artifact Id */
             video_artifact_id?: string | null;
+        };
+        /** Problem */
+        Problem: {
+            /** Code */
+            code: string;
+            /** Field */
+            field?: string | null;
+            /** Message */
+            message: string;
+            /** Path */
+            path?: string | null;
         };
         /** ProductionAttempt */
         ProductionAttempt: {
@@ -8254,6 +8536,166 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** SubmissionDocument */
+        SubmissionDocument: {
+            /** About */
+            about: string;
+            /** Media Type */
+            media_type: string;
+            /** Path */
+            path: string;
+            /** Required */
+            required: boolean;
+        };
+        /** SubmissionLimits */
+        SubmissionLimits: {
+            /** Max Document Bytes */
+            max_document_bytes: number;
+            /** Max Files */
+            max_files: number;
+            /** Max Input Characters */
+            max_input_characters: number;
+            /** Max Request Bytes */
+            max_request_bytes: number;
+        };
+        /** SubmissionPreset */
+        SubmissionPreset: {
+            /** Brand Id */
+            brand_id: string;
+            /** Format */
+            format: string;
+            /** Fps */
+            fps: number;
+            /** Height */
+            height: number;
+            /** Language */
+            language: string;
+            /** Max Seconds */
+            max_seconds: number;
+            /** Min Seconds */
+            min_seconds: number;
+            /** Preset Key */
+            preset_key: string;
+            /** Target Seconds */
+            target_seconds: number;
+            /** Title */
+            title: string;
+            /** Visual Styles */
+            visual_styles: string[];
+            /** Width */
+            width: number;
+        };
+        /** SubmissionProfile */
+        SubmissionProfile: {
+            /** Preset Key */
+            preset_key: string;
+            /** Profile Key */
+            profile_key: string;
+            /** Title */
+            title: string;
+        };
+        /** SubmissionResult */
+        SubmissionResult: {
+            /** Client */
+            client: string;
+            /** Language */
+            language: string;
+            next_step: components["schemas"]["NextStep"];
+            /** Preset Key */
+            preset_key: string;
+            progress: components["schemas"]["Progress"] | null;
+            /** Reason Code */
+            reason_code: string | null;
+            /** Replayed */
+            replayed: boolean;
+            /** Source */
+            source: {
+                [key: string]: string;
+            };
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "in_production" | "waiting_owner" | "blocked" | "failed" | "closed" | "finished";
+            /**
+             * Submission Id
+             * Format: uuid
+             */
+            submission_id: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Title */
+            title: string;
+            /** Video Id */
+            video_id: string;
+            /** Video Url */
+            video_url: string;
+            /** Waiting Visuals */
+            waiting_visuals: string[];
+        };
+        /** SubmissionSkill */
+        SubmissionSkill: {
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
+            /** Visual Styles */
+            visual_styles: string[];
+        };
+        /** SubmissionTemplate */
+        SubmissionTemplate: {
+            /** Projections */
+            projections: string[];
+            /** Purpose */
+            purpose: string;
+            /** Template */
+            template: string;
+            /** Title */
+            title: string;
+        };
+        /** SubmissionView */
+        SubmissionView: {
+            /** Client */
+            client: string;
+            /** Language */
+            language: string;
+            next_step: components["schemas"]["NextStep"];
+            /** Preset Key */
+            preset_key: string;
+            progress: components["schemas"]["Progress"] | null;
+            /** Reason Code */
+            reason_code: string | null;
+            /** Source */
+            source: {
+                [key: string]: string;
+            };
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "in_production" | "waiting_owner" | "blocked" | "failed" | "closed" | "finished";
+            /**
+             * Submission Id
+             * Format: uuid
+             */
+            submission_id: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Title */
+            title: string;
+            /** Video Id */
+            video_id: string;
+            /** Video Url */
+            video_url: string;
+            /** Waiting Visuals */
+            waiting_visuals: string[];
+        };
         /** Suggestion */
         Suggestion: {
             /** Fallback Code */
@@ -8474,6 +8916,23 @@ export interface components {
             source: "video_editorial" | "git_repository" | "studio" | "engine";
             /** Url */
             url: string | null;
+        };
+        /** Titles */
+        Titles: {
+            /**
+             * Comparison
+             * @default normalized_exact
+             * @constant
+             */
+            comparison: "normalized_exact";
+            /** Format */
+            format: string;
+            /** Language */
+            language: string;
+            /** Next After */
+            next_after: string | null;
+            /** Titles */
+            titles: string[];
         };
         /** TransferOwner */
         TransferOwner: {
@@ -11930,6 +12389,109 @@ export interface operations {
             };
         };
     };
+    list_clients_v1_owner_studio_editorial_clients_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialClient"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_client_v1_owner_studio_editorial_clients_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditorialClientNew"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialClientToken"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_client_v1_owner_studio_editorial_clients__name__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_held_tasks_v1_owner_studio_held_tasks_get: {
         parameters: {
             query?: {
@@ -12860,6 +13422,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudioScheduleView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_submissions_v1_owner_studio_submissions_get: {
+        parameters: {
+            query?: {
+                client?: string | null;
+                before?: string | null;
+                limit?: number;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionView"][];
                 };
             };
             /** @description Validation Error */
@@ -17487,6 +18086,245 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Version"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    capabilities_v1_studio_editorial_capabilities_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Capabilities"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_submission_v1_studio_editorial_preflight_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    files: {
+                        body: string;
+                        media_type: string;
+                        path: string;
+                        /** @description SHA-256 of the UTF-8 bytes of body. */
+                        sha256: string;
+                    }[];
+                    /** @description A Studio profile whose settings apply under the explicit overrides. */
+                    profile_key?: string;
+                    /** @description Same fields and meaning as studio-request version 1. The mode is always automatic. */
+                    request: {
+                        input_text: string;
+                        /** @enum {unknown} */
+                        input_type: "brief" | "raw_script";
+                        language?: string;
+                        /** @enum {unknown} */
+                        mode?: "automatic" | "assisted" | "manual";
+                        overrides?: Record<string, never>;
+                        preset_key: string;
+                    };
+                    /** @constant */
+                    schema_version: 1;
+                    /** @description What the sender says about itself. Untrusted: kept for the audit trail only. */
+                    source?: {
+                        agent: string;
+                        agent_version?: string;
+                        model?: string;
+                        reference?: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreflightReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_v1_studio_editorial_submissions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "idempotency-key"?: string | null;
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    files: {
+                        body: string;
+                        media_type: string;
+                        path: string;
+                        /** @description SHA-256 of the UTF-8 bytes of body. */
+                        sha256: string;
+                    }[];
+                    /** @description A Studio profile whose settings apply under the explicit overrides. */
+                    profile_key?: string;
+                    /** @description Same fields and meaning as studio-request version 1. The mode is always automatic. */
+                    request: {
+                        input_text: string;
+                        /** @enum {unknown} */
+                        input_type: "brief" | "raw_script";
+                        language?: string;
+                        /** @enum {unknown} */
+                        mode?: "automatic" | "assisted" | "manual";
+                        overrides?: Record<string, never>;
+                        preset_key: string;
+                    };
+                    /** @constant */
+                    schema_version: 1;
+                    /** @description What the sender says about itself. Untrusted: kept for the audit trail only. */
+                    source?: {
+                        agent: string;
+                        agent_version?: string;
+                        model?: string;
+                        reference?: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The same submission was already accepted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_submission_v1_studio_editorial_submissions__submission_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                submission_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    topics_v1_studio_editorial_topics_get: {
+        parameters: {
+            query?: {
+                language?: string | null;
+                format?: ("short" | "long") | null;
+                preset?: string | null;
+                after?: string;
+                limit?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Titles"];
                 };
             };
             /** @description Validation Error */

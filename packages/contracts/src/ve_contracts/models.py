@@ -634,6 +634,32 @@ class StudioCompleteV1(Contract):
     reports: dict[str, Any] | None = None
 
 
+class EditorialSubmissionFile(StudioCompleteFile):
+    """One document of a submission. It is always text sent inline, never an uploaded asset."""
+
+    body: Annotated[str, Field(min_length=1)]
+
+
+SourceText = Annotated[str, Field(min_length=1, max_length=200, pattern=r"^[^\x00-\x1f\x7f]+$")]
+
+
+class EditorialSource(Contract):
+    """What the sender says about itself. Untrusted: kept for the audit trail, never acted on."""
+
+    agent: SourceText
+    agent_version: SourceText | None = None
+    model: SourceText | None = None
+    reference: SourceText | None = None
+
+
+class EditorialSubmissionV1(Contract):
+    schema_version: Literal[1]
+    request: StudioRequestV1
+    profile_key: Identifier | None = None
+    files: Annotated[list[EditorialSubmissionFile], Field(min_length=1, max_length=64)]
+    source: EditorialSource | None = None
+
+
 # ``visual-requirements`` carries its own base class so importing it never pulls in this module;
 # every entry is still a strict pydantic model validated the same way.
 MODELS: dict[tuple[str, int], type[BaseModel]] = {
@@ -651,5 +677,6 @@ MODELS: dict[tuple[str, int], type[BaseModel]] = {
     ("studio-preset", 1): StudioPresetV1,
     ("studio-claim", 1): StudioClaimV1,
     ("studio-complete", 1): StudioCompleteV1,
+    ("editorial-submission", 1): EditorialSubmissionV1,
     ("visual-requirements", 1): VisualRequirementsV1,
 }

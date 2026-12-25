@@ -109,10 +109,11 @@ anything that waits for them. Build them from the same commit as the API:
 ```bash
 for spec in "ve-api ve_api api" "ve-orchestrator ve_orchestrator orchestrator" \
             "ve-orchestrator ve_orchestrator.footage_service footage" \
-            "ve-worker-gateway ve_worker_gateway gateway"; do
+            "ve-worker-gateway ve_worker_gateway worker-gateway"; do
   set -- $spec
   docker build -f infrastructure/docker/python-service.Dockerfile \
     --build-arg SERVICE_PACKAGE=$1 --build-arg SERVICE_MODULE=$2 \
+    --build-arg EXTRA_APT_PACKAGES="$([ "$3" = api ] && echo ffmpeg)" \
     -t video-engines/$3:<tag> .
 done
 ```

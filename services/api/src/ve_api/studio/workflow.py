@@ -355,6 +355,17 @@ def _normal(title: str) -> str:
     return " ".join(re.sub(r"[^\w\s]", " ", title.casefold()).split())
 
 
+def title_taken(conn: Connection, title: str, language: str, video_format: str) -> bool:
+    """Whether a title of this language and format is used. Holds the title until the commit, so
+    two sessions, or a session and an external submission, cannot both take a new one."""
+    conn.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:title,0))"),
+        {"title": f"studio.discovery:{_normal(title)}"},
+    )
+    known = {_normal(t) for t in schedule.existing_titles(conn, language, video_format)}
+    return _normal(title) in known
+
+
 def after_discover(
     conn: Connection,
     attempt: Attempt,
@@ -396,12 +407,7 @@ def after_discover(
     configuration = task.get("configuration", {})
     language = configuration.get("language") or preset.defaults["language"]
     video_format = task.get("format", preset.format)
-    conn.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:title,0))"),
-        {"title": f"studio.discovery:{_normal(title)}"},
-    )
-    known = {_normal(t) for t in schedule.existing_titles(conn, language, video_format)}
-    if _normal(title) in known:
+    if title_taken(conn, title, language, video_format):
         return title
     fields: dict[str, Any] = {
         "input_type": "brief",

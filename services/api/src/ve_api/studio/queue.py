@@ -226,28 +226,8 @@ def claim(conn: Connection, runner: str, kinds: list[str], now: datetime) -> Cla
     ).one_or_none()
     if task is None:
         return None
-    generation = conn.execute(
-        text(
-            "UPDATE studio_task SET status = 'claimed', attempts = attempts + 1, "
-            "updated_at = :now WHERE task_id = :t RETURNING attempts"
-        ),
-        {"t": task.task_id, "now": now},
-    ).scalar_one()
-    lease = now + timedelta(seconds=LEASE_SECONDS)
-    attempt_id = conn.execute(
-        text(
-            "INSERT INTO studio_task_attempt (task_id, generation, runner, lease_expires_at, "
-            "heartbeat_at) VALUES (:t, :g, :r, :lease, :now) RETURNING attempt_id"
-        ),
-        {"t": task.task_id, "g": generation, "r": runner, "lease": lease, "now": now},
-    ).scalar_one()
-    audit.record(
-        conn,
-        actor=audit.Actor("system", f"studio-runner:{runner}"),
-        action="studio.task.claimed",
-        entity_type="studio_task",
-        entity_id=task.task_id,
-        after={"attempt_id": str(attempt_id), "generation": generation},
+    attempt_id, generation, lease = start_attempt(
+        conn, task.task_id, runner, now, actor=audit.Actor("system", f"studio-runner:{runner}")
     )
     return Claim(
         attempt_id,
@@ -259,6 +239,36 @@ def claim(conn: Connection, runner: str, kinds: list[str], now: datetime) -> Cla
         task.video_id,
         task.input,
     )
+
+
+def start_attempt(
+    conn: Connection, task_id: UUID, runner: str, now: datetime, *, actor: audit.Actor
+) -> tuple[UUID, int, datetime]:
+    """Give a task to ``runner``: its attempt id, generation, and lease."""
+    generation: int = conn.execute(
+        text(
+            "UPDATE studio_task SET status = 'claimed', attempts = attempts + 1, "
+            "updated_at = :now WHERE task_id = :t RETURNING attempts"
+        ),
+        {"t": task_id, "now": now},
+    ).scalar_one()
+    lease = now + timedelta(seconds=LEASE_SECONDS)
+    attempt_id: UUID = conn.execute(
+        text(
+            "INSERT INTO studio_task_attempt (task_id, generation, runner, lease_expires_at, "
+            "heartbeat_at) VALUES (:t, :g, :r, :lease, :now) RETURNING attempt_id"
+        ),
+        {"t": task_id, "g": generation, "r": runner, "lease": lease, "now": now},
+    ).scalar_one()
+    audit.record(
+        conn,
+        actor=actor,
+        action="studio.task.claimed",
+        entity_type="studio_task",
+        entity_id=task_id,
+        after={"attempt_id": str(attempt_id), "generation": generation},
+    )
+    return attempt_id, generation, lease
 
 
 def _timeout_seconds(conn: Connection, kind: str) -> int:

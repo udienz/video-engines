@@ -108,7 +108,7 @@ Migration `0013` ([Studio](studio.md), [decision](../decisions/mvp-studio-module
 | `studio_scene` | What a scene should show (brief, strategy), per Family | Primary key `(family_id, scene_id)` |
 | `studio_cost` | What a finished attempt cost (`session` or `image`), per task, Video, and preset | Unique `(attempt_id, source)`; **append-only** (trigger) |
 | `studio_gate` | One gate decision per Video revision | Unique `(video_id, video_revision, gate)` |
-| `studio_runner_credential` | A `vsr_` token (SHA-256 only) with scope `runner` or `request` | Unique hash |
+| `studio_runner_credential` | A `vsr_` token (SHA-256 only) with scope `runner`, `request` or `editorial_submit` (migration `0039`) | Unique hash |
 | `studio_schedule` | A schedule that makes requests (used from S6), with the optional `production_skill` its requests carry (null means Automatic) and the optional `profile_key` whose resolved configuration it stored | |
 | `studio_skill`, `studio_skill_version` | Dashboard-managed custom skills: `enabled`, `current_version`, `removed_at`, `source`; immutable versions with `digest`, `skill_md_sha256`, `manifest` (file path, sha256, bytes, artifact id), `metadata`, `validation`, `source` | Unique `(skill_name, version)`; version rows are never deleted, so a pinned historical task still materializes its files |
 

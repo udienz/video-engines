@@ -1607,7 +1607,7 @@ STUDIO_TASK_STATES = ("queued", "claimed", "succeeded", "failed", "hold", "cance
 STUDIO_GATES = ("script_review", "pre_handoff")
 STUDIO_GATE_STATES = ("pending", "approved", "rejected", "auto")
 STUDIO_FAILURE_CLASSES = ("retryable", "input", "fatal")
-STUDIO_CREDENTIAL_SCOPES = ("runner", "request")
+STUDIO_CREDENTIAL_SCOPES = ("runner", "request", "editorial_submit")
 
 studio_preset = Table(
     "studio_preset",
@@ -1970,7 +1970,7 @@ studio_runner_credential = Table(
     _uuid_pk(),
     Column("name", Text, nullable=False),
     Column("token_sha256", Text, nullable=False, comment="SHA-256 of the token; never the token"),
-    Column("scopes", Text, nullable=False, comment="One of runner, request"),
+    Column("scopes", Text, nullable=False, comment="One of runner, request, editorial_submit"),
     _created_at(),
     Column("revoked_at", DateTime(timezone=True)),
     UniqueConstraint("token_sha256"),

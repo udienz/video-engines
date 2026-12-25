@@ -1001,6 +1001,7 @@ source = { editable = "services/api" }
 dependencies = [
     { name = "argon2-cffi" },
     { name = "httpx" },
+    { name = "jsonschema" },
     { name = "pillow" },
     { name = "pyjwt", extra = ["crypto"] },
     { name = "pyyaml" },
@@ -1015,6 +1016,7 @@ dependencies = [
 requires-dist = [
     { name = "argon2-cffi", specifier = ">=23.1" },
     { name = "httpx", specifier = ">=0.28" },
+    { name = "jsonschema", specifier = ">=4.23" },
     { name = "pillow", specifier = ">=13.0,<14" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10,<3" },
     { name = "pyyaml", specifier = ">=6.0.5" },
