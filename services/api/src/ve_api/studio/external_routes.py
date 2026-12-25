@@ -149,6 +149,8 @@ class SubmissionLimits(BaseModel):
     max_pictures: int
     # One picture is one request, with its own limit: max_request_bytes is for the package.
     max_picture_bytes: int
+    # All pictures of one Video together; a file shown in two scenes counts once.
+    max_total_picture_bytes: int
     picture_media_types: list[str]
     min_picture_side: int
     max_picture_side: int
@@ -271,6 +273,7 @@ def capabilities(request: Request, caller: CurrentEditorialClient) -> Capabiliti
             max_input_characters=50000,
             max_pictures=envelope["properties"]["pictures"]["maxItems"],
             max_picture_bytes=external_pictures.MAX_BYTES,
+            max_total_picture_bytes=external_pictures.MAX_TOTAL_BYTES,
             picture_media_types=list(external_pictures.MEDIA_TYPES),
             min_picture_side=MIN_SIDE,
             max_picture_side=MAX_SIDE,

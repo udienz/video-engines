@@ -49,7 +49,7 @@ One JSON object: what the Video is for, and every document as text. Pictures go 
 |---|---|
 | The package | 1.5 MiB, unless the owner changed it. Pictures do not count |
 | Files | 64, Markdown and JSON only |
-| Pictures | 40, JPEG or PNG, 8 MiB each, 64 to 8192 pixels on each side and 40 megapixels |
+| Pictures | 40, JPEG or PNG, 8 MiB each and 100 MiB together, 64 to 8192 pixels on each side and 40 megapixels |
 | `input_text` | 50,000 characters |
 | `target_duration_seconds` | 15 to 180. It is only recorded: the real length follows from the narration |
 | Drawing of a scene | 60 objects and 120 motions |

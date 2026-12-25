@@ -23,7 +23,7 @@ from test_owner_api import _register_owner_session, _settings
 from test_studio_requests import ORIGIN, PRESET, _count, _token, _write_presets
 
 from ve_api.app import create_app
-from ve_api.studio import external, workflow
+from ve_api.studio import external, external_pictures, workflow
 from ve_api.studio.credentials import enroll
 from ve_api.studio.presets import sync_presets
 from ve_artifacts import FilesystemStore
@@ -416,7 +416,7 @@ def test_a_refused_package_stores_nothing(
 
 
 def test_uploaded_pictures_become_the_pictures_of_their_scenes(
-    api: TestClient, engine: Engine, client: dict[str, str]
+    api: TestClient, engine: Engine, client: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     photo, drawn = _image(), _image("PNG", shade=30)
     sha, other = (hashlib.sha256(data).hexdigest() for data in (photo, drawn))
@@ -447,6 +447,11 @@ def test_uploaded_pictures_become_the_pictures_of_their_scenes(
     assert _upload(api, client, drawn).status_code == 201
 
     before = _snapshot(engine)
+    together = len(photo) + len(drawn)  # the photo shows in two scenes and counts once
+    monkeypatch.setattr(external_pictures, "MAX_TOTAL_BYTES", together - 1)
+    (heavy,) = _preflight(api, client, package)["problems"]
+    assert (heavy["code"], heavy["field"]) == ("studio.pictures_too_large", "pictures")
+    monkeypatch.setattr(external_pictures, "MAX_TOTAL_BYTES", together)
     report = _preflight(api, client, package)
     assert (report["ok"], report["problems"]) == (True, [])
     assert _snapshot(engine) == before
