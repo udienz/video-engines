@@ -3832,6 +3832,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/studio/editorial/pictures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Picture
+         * @description Store the raw bytes of one picture, before the submission that shows it.
+         *
+         *     It is a POST and not a PUT because the edge proxy forwards only GET and POST to these routes.
+         *     Sending the same bytes again is safe. The type is read from the bytes, not from the header.
+         */
+        post: operations["upload_picture_v1_studio_editorial_pictures_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/studio/editorial/preflight": {
         parameters: {
             query?: never;
@@ -8555,8 +8578,16 @@ export interface components {
             max_files: number;
             /** Max Input Characters */
             max_input_characters: number;
+            /** Max Picture Side */
+            max_picture_side: number;
+            /** Max Pictures */
+            max_pictures: number;
             /** Max Request Bytes */
             max_request_bytes: number;
+            /** Min Picture Side */
+            min_picture_side: number;
+            /** Picture Media Types */
+            picture_media_types: string[];
         };
         /** SubmissionPreset */
         SubmissionPreset: {
@@ -8985,6 +9016,19 @@ export interface components {
             created: boolean;
             /** Sha256 */
             sha256: string;
+        };
+        /** UploadedPicture */
+        UploadedPicture: {
+            /** Height */
+            height: number;
+            /** Media Type */
+            media_type: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Width */
+            width: number;
         };
         /** UserChange */
         UserChange: {
@@ -18130,6 +18174,49 @@ export interface operations {
             };
         };
     };
+    upload_picture_v1_studio_editorial_pictures_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+            };
+        };
+        responses: {
+            /** @description This picture was already uploaded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadedPicture"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     check_submission_v1_studio_editorial_preflight_post: {
         parameters: {
             query?: never;
@@ -18148,6 +18235,21 @@ export interface operations {
                         path: string;
                         /** @description SHA-256 of the UTF-8 bytes of body. */
                         sha256: string;
+                    }[];
+                    /** @description The pictures of the scenes that show one instead of a drawing. Upload the bytes first with POST /v1/studio/editorial/pictures. Several pictures of a scene are shown in this order. */
+                    pictures?: {
+                        /** @description Who made it. A photo needs this or source_url. */
+                        credit?: string;
+                        /** @description The licence the source states. */
+                        license?: string;
+                        /** @description The id of the scene in scenes.json. */
+                        scene_id: string;
+                        /** @description SHA-256 of the uploaded bytes. */
+                        sha256: string;
+                        /** @description The page the picture comes from. It is never opened. */
+                        source_url?: string;
+                        /** @enum {unknown} */
+                        type: "photo" | "ai_image";
                     }[];
                     /** @description A Studio profile whose settings apply under the explicit overrides. */
                     profile_key?: string;
@@ -18214,6 +18316,21 @@ export interface operations {
                         path: string;
                         /** @description SHA-256 of the UTF-8 bytes of body. */
                         sha256: string;
+                    }[];
+                    /** @description The pictures of the scenes that show one instead of a drawing. Upload the bytes first with POST /v1/studio/editorial/pictures. Several pictures of a scene are shown in this order. */
+                    pictures?: {
+                        /** @description Who made it. A photo needs this or source_url. */
+                        credit?: string;
+                        /** @description The licence the source states. */
+                        license?: string;
+                        /** @description The id of the scene in scenes.json. */
+                        scene_id: string;
+                        /** @description SHA-256 of the uploaded bytes. */
+                        sha256: string;
+                        /** @description The page the picture comes from. It is never opened. */
+                        source_url?: string;
+                        /** @enum {unknown} */
+                        type: "photo" | "ai_image";
                     }[];
                     /** @description A Studio profile whose settings apply under the explicit overrides. */
                     profile_key?: string;

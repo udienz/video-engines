@@ -652,11 +652,25 @@ class EditorialSource(Contract):
     reference: SourceText | None = None
 
 
+class EditorialSubmissionPicture(Contract):
+    """One picture of a scene. Its bytes were uploaded before; the hash names them."""
+
+    scene_id: Annotated[str, Field(pattern=r"^S[1-9][0-9]{0,3}$")]
+    sha256: Sha256Hex
+    type: Literal["photo", "ai_image"]
+    credit: SourceText | None = None
+    license: SourceText | None = None
+    source_url: Annotated[str, Field(max_length=500, pattern=r"^https?://[!-~]+$")] | None = None
+
+
 class EditorialSubmissionV1(Contract):
     schema_version: Literal[1]
     request: StudioRequestV1
     profile_key: Identifier | None = None
     files: Annotated[list[EditorialSubmissionFile], Field(min_length=1, max_length=64)]
+    pictures: (
+        Annotated[list[EditorialSubmissionPicture], Field(min_length=1, max_length=40)] | None
+    ) = None
     source: EditorialSource | None = None
 
 

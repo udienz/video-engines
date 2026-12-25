@@ -43,6 +43,25 @@
         }
       }
     },
+    "pictures": {
+      "description": "The pictures of the scenes that show one instead of a drawing. Upload the bytes first with POST /v1/studio/editorial/pictures. Several pictures of a scene are shown in this order.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["scene_id", "sha256", "type"],
+        "properties": {
+          "scene_id": {"description": "The id of the scene in scenes.json.", "type": "string", "pattern": "^S[1-9][0-9]{0,3}$"},
+          "sha256": {"description": "SHA-256 of the uploaded bytes.", "type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "type": {"enum": ["photo", "ai_image"]},
+          "credit": {"description": "Who made it. A photo needs this or source_url.", "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\x00-\\x1f\\x7f]+$"},
+          "license": {"description": "The licence the source states.", "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\x00-\\x1f\\x7f]+$"},
+          "source_url": {"description": "The page the picture comes from. It is never opened.", "type": "string", "maxLength": 500, "pattern": "^https?://[!-~]+$"}
+        }
+      }
+    },
     "source": {
       "description": "What the sender says about itself. Untrusted: kept for the audit trail only.",
       "type": "object",

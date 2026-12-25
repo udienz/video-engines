@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import io
 import json
 import re
 import runpy
@@ -15,6 +16,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import Engine, text
 from test_owner_api import _register_owner_session, _settings
 from test_studio_requests import ORIGIN, PRESET, _count, _token, _write_presets
@@ -107,6 +109,29 @@ def _preflight(api: TestClient, headers: dict[str, str], package: Any) -> dict[s
     answer = api.post(f"{URL}/preflight", content=json.dumps(package).encode(), headers=headers)
     assert answer.status_code == 200, answer.text
     return answer.json()
+
+
+def _image(kind: str = "JPEG", size: tuple[int, int] = (1080, 1180), shade: int = 90) -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", size, (shade, 120, 160)).save(out, format=kind)
+    return out.getvalue()
+
+
+def _upload(api: TestClient, headers: dict[str, str], data: bytes) -> Any:
+    return api.post(f"{URL}/pictures", content=data, headers=headers)
+
+
+def _pictured(*pictures: dict[str, Any]) -> dict[str, Any]:
+    """The example with pictures: a scene that shows one has no drawing."""
+    package = copy.deepcopy(EXAMPLE)
+    shown = {picture["scene_id"] for picture in pictures}
+    entry = next(f for f in package["files"] if f["path"].endswith("storyboard.json"))
+    story = json.loads(entry["body"])
+    for index, scene in enumerate(story):
+        if f"S{index + 1}" in shown:
+            del scene["compose"]
+    entry["body"] = json.dumps(story)
+    return _rehash({**package, "pictures": list(pictures)})
 
 
 def _snapshot(engine: Engine) -> dict[str, int]:
@@ -388,19 +413,145 @@ def test_a_refused_package_stores_nothing(
     assert _snapshot(engine) == before
 
 
-def test_a_scene_that_needs_a_picture_is_refused_before_it_is_stored(
+def test_uploaded_pictures_become_the_pictures_of_their_scenes(
     api: TestClient, engine: Engine, client: dict[str, str]
 ) -> None:
-    """A submission has no pictures, so a scene without a drawing cannot be packaged."""
-    package = copy.deepcopy(EXAMPLE)
-    for entry in package["files"]:
-        if entry["path"].endswith("storyboard.json"):
-            story = json.loads(entry["body"])
-            del story[0]["compose"]
-            entry["body"] = json.dumps(story)
-        if entry["path"].endswith("scenes.json"):
-            entry["body"] = entry["body"].replace('"type": "drawing"', '"type": "photo"', 1)
-    refused = _submit(api, client, _rehash(package))
+    photo, drawn = _image(), _image("PNG", shade=30)
+    sha, other = (hashlib.sha256(data).hexdigest() for data in (photo, drawn))
+    package = _pictured(
+        {
+            "scene_id": "S1",
+            "sha256": sha,
+            "type": "photo",
+            "credit": "Budi / Wikimedia Commons",
+            "license": "CC BY-SA 4.0",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Es.jpg",
+        },
+        {"scene_id": "S5", "sha256": other, "type": "ai_image", "credit": "flux"},
+        {"scene_id": "S5", "sha256": sha, "type": "photo", "credit": "Budi"},
+    )
+    early = _preflight(api, client, package)
+    assert {(p["code"], p["field"]) for p in early["problems"]} == {
+        ("studio.picture_missing", f"pictures.{n}.sha256") for n in range(3)
+    }
+
+    first = _upload(api, client, photo)
+    assert first.status_code == 201, first.text
+    assert first.json() == {
+        "sha256": sha, "media_type": "image/jpeg", "width": 1080, "height": 1180,
+        "size_bytes": len(photo),
+    }  # fmt: skip
+    assert _upload(api, client, photo).status_code == 200  # a lost answer is sent again
+    assert _upload(api, client, drawn).status_code == 201
+
+    before = _snapshot(engine)
+    report = _preflight(api, client, package)
+    assert (report["ok"], report["problems"]) == (True, [])
+    assert _snapshot(engine) == before
+    made = _submit(api, client, package)
+    assert made.status_code == 201, made.text
+    assert _submit(api, client, package).json()["replayed"] is True
+
+    with engine.connect() as conn:
+        scenes = json.loads(
+            conn.execute(
+                text("SELECT body FROM studio_document WHERE path = :p"),
+                {"p": f"{FOLDER}/scenes.json"},
+            ).scalar_one()
+        )
+        assets = {
+            row.path: row
+            for row in conn.execute(
+                text(
+                    "SELECT a.path, a.scene_id, a.provenance, x.sha256 FROM studio_asset a "
+                    "JOIN artifact x ON x.id = a.artifact_id"
+                )
+            )
+        }
+    jpeg, png = f"{FOLDER}/assets/photo-{sha[:16]}.jpg", f"{FOLDER}/assets/ai-{other[:16]}.png"
+    assert {path: row.sha256 for path, row in assets.items()} == {jpeg: sha, png: other}
+    assert assets[png].scene_id == "S5"
+    assert assets[jpeg].provenance == {
+        "source": "editorial_submission",
+        "client": "scheduler",
+        "type": "photo",
+        "credit": "Budi / Wikimedia Commons",
+        "license": "CC BY-SA 4.0",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Es.jpg",
+    }
+    assert [len(scene.get("assets", [])) for scene in scenes["scenes"]] == [1, 0, 0, 0, 2]
+    assert [scene["visual"]["type"] for scene in scenes["scenes"]][:2] == ["photo", "drawing"]
+    assert scenes["publish"]["description"].splitlines()[-2:] == [
+        "Foto: Budi / Wikimedia Commons (CC BY-SA 4.0), "
+        "https://commons.wikimedia.org/wiki/File:Es.jpg",
+        "Foto: Budi",
+    ]
+
+    # The package task gets the bytes, and the builder accepts them as they were stored.
+    claimed = api.post("/v1/studio/runner/claim", headers=_token(engine, "runner", "runner")).json()
+    given = {f["path"]: f["sha256"] for f in claimed["materialize"]}
+    assert (claimed["kind"], given[jpeg], given[png]) == ("package", sha, other)
+
+
+PICTURE = {"scene_id": "S1", "type": "photo", "credit": "Budi"}
+
+
+@pytest.mark.parametrize(
+    ("change", "request_", "code"),
+    [
+        ({"scene_id": "S9"}, {}, "studio.picture_scene_unknown"),
+        ({"credit": None}, {}, "studio.picture_source_missing"),
+        ({}, {"overrides": {"visual_style": "cartoon-2.5d"}}, "studio.picture_style"),
+    ],
+)
+def test_a_picture_that_cannot_be_shown_is_refused_before_it_is_stored(
+    api: TestClient,
+    engine: Engine,
+    client: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    change: dict[str, Any],
+    request_: dict[str, Any],
+    code: str,
+) -> None:
+    monkeypatch.setattr("ve_api.studio.preflight.worker_available", lambda *_a, **_k: True)
+    data = _image()
+    assert _upload(api, client, data).status_code == 201
+    picture = {**PICTURE, "sha256": hashlib.sha256(data).hexdigest(), **change}
+    package = _pictured({key: value for key, value in picture.items() if value is not None})
+    package["request"] = {**package["request"], **request_}
+    refused = _submit(api, client, package)
+    assert (refused.status_code, code in _codes(refused)) == (422, True), refused.text
+    assert _count(engine, "SELECT count(*) FROM studio_request") == 0
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"",
+        b"<svg xmlns='http://www.w3.org/2000/svg'/>",
+        _image("GIF"),
+        _image("WEBP"),
+        _image(size=(63, 200)),
+        _image()[:-400],
+        _image("PNG")[:-40],
+    ],
+    ids=["empty", "svg", "gif", "webp", "small", "cut-jpeg", "cut-png"],
+)
+def test_only_a_picture_that_opens_is_stored(
+    api: TestClient, engine: Engine, client: dict[str, str], data: bytes
+) -> None:
+    refused = _upload(api, client, data)
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["error"]["code"] == "studio.picture_invalid"
+    assert _count(engine, "SELECT count(*) FROM artifact") == 0
+
+
+def test_a_scene_without_a_drawing_or_a_picture_is_refused(
+    api: TestClient, engine: Engine, client: dict[str, str]
+) -> None:
+    package = _pictured({"scene_id": "S1"})
+    del package["pictures"]
+    refused = _submit(api, client, package)
     assert refused.status_code == 422, refused.text
     assert _count(engine, "SELECT count(*) FROM studio_request") == 0
 
@@ -492,8 +643,10 @@ def test_the_size_limit_is_the_owners_setting(
     with engine.begin() as conn:
         app_settings.put(conn, app_settings.SUBMISSION_LIMIT_KEY, "256", actor=owner)
     assert limit() == 256 * 1024
-    big = _submit(api, client, b" " * (256 * 1024 + 1))
-    assert (big.status_code, big.json()["error"]["code"]) == (413, "studio.submission_too_large")
+    for send in (_submit, _upload):  # a picture is one request, under the same limit
+        big = send(api, client, b" " * (256 * 1024 + 1))
+        assert big.status_code == 413
+        assert big.json()["error"]["code"] == "studio.submission_too_large"
     with engine.begin() as conn, pytest.raises(Exception, match="listed size"):
         app_settings.put(conn, app_settings.SUBMISSION_LIMIT_KEY, "4096", actor=owner)
     with engine.begin() as conn:
@@ -510,6 +663,8 @@ def test_capabilities_name_what_a_client_may_send(api: TestClient, client: dict[
     required = {d["path"] for d in found["documents"] if d["required"]}
     assert "videos/<video_id>/VIDEO.md" in required and len(required) == 8
     assert {"editorial-submission@1", "visual-requirements@1", "scenes.v1"} <= set(found["schemas"])
+    assert found["limits"]["max_pictures"] == 40
+    assert found["limits"]["picture_media_types"] == ["image/jpeg", "image/png"]
     assert not re.search(r"token_sha256|postgres|/opt/|api_key", answer.text)
 
 
@@ -520,6 +675,13 @@ def test_the_reference_client_packs_the_example(tmp_path: Path) -> None:
         path.write_text(entry["body"], encoding="utf-8")
     script = runpy.run_path(str(ROOT / "examples/editorial-submission/submit.py"))
     assert script["pack"](tmp_path, EXAMPLE["request"], EXAMPLE["source"]) == EXAMPLE
+
+    (tmp_path / "s1.jpg").write_bytes(_image())
+    listed = {**PICTURE, "file": "s1.jpg"}
+    (tmp_path / "pictures.json").write_text(json.dumps([listed]), encoding="utf-8")
+    sha = hashlib.sha256(_image()).hexdigest()
+    packed = script["pack"](tmp_path, EXAMPLE["request"], EXAMPLE["source"])
+    assert packed == {**EXAMPLE, "pictures": [{**PICTURE, "sha256": sha}]}
 
 
 def test_a_token_opens_only_the_editorial_routes(
