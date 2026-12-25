@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { api, unwrap, type Schemas } from "../../api/client";
-import { dollars, recent, when } from "../format";
+import { recent, when } from "../format";
 import { useHashQuery, useResource } from "../hooks";
 import { translate } from "../i18n";
 import { editorialLabel, editorialTone } from "../labels";
@@ -31,6 +31,7 @@ import { Scenes } from "./StudioScenes";
 import { StudioVisuals } from "./StudioVisuals";
 import { Corrections } from "./StudioCorrections";
 import { StudioDocuments } from "./StudioDocuments";
+import { Spend, Tokens } from "./StudioProduction";
 import { PresetChoice } from "./StudioPreset";
 import { VoiceChoice } from "./StudioVoice";
 import {
@@ -158,6 +159,25 @@ function stopLabel(video: Pick<Detail, "shadow" | "mode">): string {
   return translate("Siap terbit, dengan persetujuan Anda di gerbang mode ini");
 }
 
+/** The AI tokens and money of every task of this Video so far, failed attempts included. */
+function AiUse({ videoId }: { videoId: string }) {
+  const use = useResource(
+    useCallback(
+      () => unwrap(api.GET("/v1/owner/studio/production/{video_id}", { params: { path: { video_id: videoId } } })),
+      [videoId],
+    ),
+  );
+  const pending = use.error ? <Failure error={use.error} /> : "…";
+  return (
+    <>
+      <dt>{translate("Token AI")}</dt>
+      <dd>{use.data ? <Tokens row={use.data.video} /> : pending}</dd>
+      <dt>{translate("Biaya AI")}</dt>
+      <dd>{use.data ? <Spend row={use.data.video} /> : pending}</dd>
+    </>
+  );
+}
+
 function Summary({ video, reload }: { video: Detail; reload: () => void }) {
   return (
     <>
@@ -181,8 +201,7 @@ function Summary({ video, reload }: { video: Detail; reload: () => void }) {
         <dd>{video.video_revision}</dd>
         <dt>{translate("Topik")}</dt>
         <dd translate="no">{video.topic_id}</dd>
-        <dt>{translate("Biaya AI")}</dt>
-        <dd>{dollars(video.cost_usd)}</dd>
+        <AiUse videoId={video.video_id} />
       </dl>
       <h3>{translate("Gerbang")}</h3>
       <Table

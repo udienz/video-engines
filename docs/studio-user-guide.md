@@ -9,7 +9,7 @@ Open **Studio**, then **Create a Video**.
 
 | Field | What it does |
 |---|---|
-| Input type | **Video brief**: an idea or question. **Raw script**: a narration you already wrote, which Studio tidies and splits into scenes |
+| Input type | **Video brief**: an idea or question. **Raw script**: a narration you already wrote, which Studio splits into scenes. Your wording is kept |
 | Preset | Sets the brand and the format (short: 15 to 180 seconds, long: 60 to 3600 seconds) |
 | Editorial profile (optional) | Fills category, style, duration, language and production skill from a saved profile. Every filled field stays editable |
 | Language | Empty follows the preset |
@@ -17,6 +17,11 @@ Open **Studio**, then **Create a Video**.
 | Production skill | **Automatic** follows the built-in flow. A skill lists the styles it fits, and a skill that is not available cannot be chosen |
 | Visual style | Automatic, 2D cartoon, 2.5D cartoon or full 3D |
 | Advanced settings | Target duration and editorial direction |
+
+Facts you write in either field are used as you wrote them: Studio does not check them, and the
+QA note says so. It only looks up what the script needs and your text does not say. To have
+something checked, ask for it in the text ("verify the numbers"). Videos from a schedule, and
+briefs sent by an agent, are always checked.
 
 A style is marked **not available** when no online render worker can make it, or when the
 setting that opens it is off. **Check the plan** shows the style, size, length, language and
@@ -51,6 +56,9 @@ says what happens now and who has to act.
 - **Approve the handoff** in manual mode.
 - **Fix automatically** and **Assemble the package again** appear when a package failed its
   checks.
+
+The summary tab also shows what the Video cost so far: the AI tokens read and written, and the
+amount when the provider reports one. **Studio > Production** lists the same for every Video.
 
 ## Decide on publishing
 

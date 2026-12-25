@@ -50,7 +50,8 @@ def mentioned_skills(input_text: str | None) -> list[str]:
 def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
     task = conn.execute(
         text(
-            "SELECT t.kind, t.video_id, t.input, r.input_text, r.preset_key, r.mode, "
+            "SELECT t.kind, t.video_id, t.input, r.input_text, r.input_type, r.actor_type, "
+            "r.preset_key, r.mode, "
             "r.language, r.overrides, v.production_skill, v.production_skill_digest, "
             "v.production_skill_version, p.brand_id "
             "FROM studio_task t "
@@ -88,6 +89,11 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
             else None
         ),
     }
+    if task.kind == "develop":
+        # A person who wrote the text answers for its facts, and so does whoever sends a finished
+        # script. A brief that a schedule or an agent wrote is still checked.
+        given = task.input_type == "raw_script" or task.actor_type == "user"
+        info["facts"] = "given" if given else "check"
     if task.video_id and task.kind in ("revise", "scene_visual"):
         # These tasks can have no request attached. Preserve the owner's effective style.
         info["input"] = {

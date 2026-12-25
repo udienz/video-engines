@@ -32,9 +32,11 @@ Do all of them in the main session. Defaults: vertical 1080x1920, 30 fps, 60 to
 180 seconds, `id-ID`. The task prompt is `prompts/studio-develop.md`.
 
 1. **Material.** Start from what the workspace already has (Topic, research, notes,
-   `original-input.md`). Research only what is missing for the script, at most about five
-   searches. Keep one source URL per factual claim in a "Sumber" list in
-   `deliverable.md`. Drop a claim you cannot support quickly.
+   `original-input.md`). Research only what is missing for the script, with
+   `python3 scripts/find_facts.py` and everything in one call. Keep one source URL per
+   factual claim in a "Sumber" list in `deliverable.md`. Drop a claim you cannot support
+   quickly. When `facts` in `.studio/task.json` is `given`, the owner's own statements need
+   no check and no source (`prompts/studio-develop.md`, step 2).
 2. **Files.** A new Topic only when none fits (with `taxonomy`). Then
    `python3 scripts/video_manifest.py new-family ...` and `new-video ...`.
 3. **Script** (required). `deliverable.md` with each scene's narration quoted as
@@ -65,8 +67,8 @@ Do all of them in the main session. Defaults: vertical 1080x1920, 30 fps, 60 to
 ## Studio rules
 
 - No branches, commits, pull requests, `gh`, or `send_handoff.py`.
-- `original-input.md` is the owner's input. Never change it. For `input_type = raw_script` the
-  text is a draft: check its facts and improve it, do not copy it.
+- `original-input.md` is the owner's input. Never change it. For `input_type = raw_script` keep
+  its wording and facts; change only what the narration needs.
 - Choose a reviewed template only when it fits every scene. Otherwise write every scene as `compose@1` (see `templates/compose/README.md`): `flat` for cartoon-2d, `layered` for cartoon-2.5d, `perspective` for full-3d. Use characters only when explicitly requested or necessary to the scene's narrative or educational purpose. Never add generic figures, mascots, or human presenters as decoration, filler, or default scale references. For science scenes, depict the actual subject, its mechanism, particles, diagrams, or other relevant objects; keep a deliberately requested character or one that helps explain the subject. For a necessary character, prefer an appropriate approved asset only when the selected scene contract and renderer support it; otherwise use a suitable procedural `figure` for a character outside the fixed cast. Never return `needs_human` because a template, actor, action, environment, or technique is missing; compose it. Never replace requested motion with stills.
   In auto, choose `visual.type` per scene (`photo`, `ai_image` or `drawing`) as
   `prompts/studio-develop.md` describes, and draw every scene that has no `assets`. Fill the `photo`

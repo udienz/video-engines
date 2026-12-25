@@ -32,7 +32,9 @@ development, and sends a validated package to the ordinary Video Engines intake.
    against `existing_titles`, and fit the brand of the preset. A title that matches one of
    `existing_titles` (ignoring case and punctuation) is refused and the task runs again.
 3. Write exactly one brief to `research/briefs/<YYYY-MM-DD>-<slug>.md`. It starts with front matter
-   holding `title: <the title>`, then the angle, why it is new, and the sources you found. Do not
+   holding `title: <the title>`, then the angle, why it is new, and the sources you found, each with
+   its address. Look facts up with `python3 scripts/find_facts.py "<name>" "<https address>" --find
+   "<words>"`, several names in one call; it searches and keeps what it found. Do not
    write a script. The whole file becomes the brief of a new Video request.
 4. Never return `needs_human` because an instruction is vague, a value is missing, or a template cannot do something. Take the closest reasonable reading (a vague change such as "change the resolution" keeps the Video's current size; a missing field is derived from the Video id, the brief, or the sources; a missing template is composed from primitives), do the work, and state the assumption in the `reason` of the result. `needs_human` stays for an unsourced core claim, unsafe input, or a policy violation, and its `reason` must name the concrete fix the owner can accept in one click.
 5. Write `.studio/result.json` as `{"outcome": "done" | "needs_human", "reason": "..."}`.

@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap, type Schemas } from "../../api/client";
-import { dollars, duration, recent, size, when } from "../format";
+import { count, dollars, duration, recent, size, when } from "../format";
 import { useHashQuery, useResource } from "../hooks";
 import { translate, useT } from "../i18n";
 import { editorialLabel, editorialTone } from "../labels";
@@ -26,7 +26,7 @@ function seconds(value: number | null) {
 }
 
 /** Money by how sure we are. Nothing reported is "unknown", never $0. */
-function spend(row: Row) {
+export function Spend({ row }: { row: Pick<Row, "spend"> }) {
   const { actual_usd: actual, estimated_usd: estimated, unknown_attempts: missing } = row.spend;
   return (
     <>
@@ -38,13 +38,16 @@ function spend(row: Row) {
   );
 }
 
-function tokens(row: Row) {
+export function Tokens({ row }: { row: Pick<Row, "tokens"> }) {
   const { input_tokens: input, output_tokens: output, unknown_attempts: missing } = row.tokens;
   return (
     <>
       {input === null && output === null
         ? unknown()
-        : translate("{input} masuk, {output} keluar", { input: input ?? unknown(), output: output ?? unknown() })}
+        : translate("{input} masuk, {output} keluar", {
+            input: input === null ? unknown() : count(input),
+            output: output === null ? unknown() : count(output),
+          })}
       {missing > 0 && <small className="block muted">{translate("{count} percobaan tanpa token tercatat", { count: missing })}</small>}
     </>
   );
@@ -326,8 +329,8 @@ export function StudioProduction() {
                     </small>
                   </>,
                   models(row.models),
-                  tokens(row),
-                  spend(row),
+                  <Tokens row={row} />,
+                  <Spend row={row} />,
                   <Button
                     type="button"
                     variant="outline"
