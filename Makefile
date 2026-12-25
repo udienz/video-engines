@@ -312,8 +312,8 @@ RENDER_CPUS ?= $(shell python3 -c "import os; print(round(os.cpu_count() * 0.9, 
 up-render: env secrets ## Also build and start the render worker and Libra TTS worker (after make up)
 	VE_RENDER_CPUS=${VE_RENDER_CPUS:-$(RENDER_CPUS)} $(COMPOSE) --profile render up --detach --build --wait worker-render worker-tts
 
-up-render-ci: env secrets ## Build only the render worker without F5/Torch for CI (after make up)
-	VE_RENDER_WITH_F5=0 VE_RENDER_CPUS=${VE_RENDER_CPUS:-$(RENDER_CPUS)} $(COMPOSE) --profile render up --detach --build --wait worker-render
+up-render-ci: env secrets ## Build only the render worker for CI (after make up)
+	VE_RENDER_CPUS=${VE_RENDER_CPUS:-$(RENDER_CPUS)} $(COMPOSE) --profile render up --detach --build --wait worker-render
 
 up-production: env-production ## Build and start the production control plane (requires strict secrets and mounted artifact disk)
 	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE= (strict permissions); generate secrets separately with sudo make secrets" && exit 2)
@@ -415,10 +415,10 @@ ingress-ca-production: ## Export the production ingress root certificate
 	python3 scripts/export_ingress_ca.py --out $(SECRETS_DIR)/video-engines-root.crt
 
 images-build: env ## Build the images of the dev topology without starting anything
-	VE_RENDER_WITH_F5=0 $(COMPOSE) --profile media --profile render build
+	$(COMPOSE) --profile media --profile render build
 
 images-build-render: env ## Build only the render and TTS worker images
-	VE_RENDER_WITH_F5=0 $(COMPOSE) --profile render build worker-render worker-tts
+	$(COMPOSE) --profile render build worker-render worker-tts
 
 up: env secrets ## Build and start the dev topology, wait until healthy
 	$(COMPOSE) up --detach --build --wait

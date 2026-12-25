@@ -6,6 +6,7 @@ import copy
 import hashlib
 import io
 import json
+import os
 import re
 import runpy
 from collections.abc import Callable, Iterator
@@ -29,6 +30,7 @@ from ve_artifacts import FilesystemStore
 from ve_orchestrator import app_settings
 from ve_orchestrator.artifacts import StorageSettings
 from ve_persistence import audit
+from ve_worker_render import bundle
 
 pytestmark = pytest.mark.integration
 
@@ -643,10 +645,20 @@ def test_the_size_limit_is_the_owners_setting(
     with engine.begin() as conn:
         app_settings.put(conn, app_settings.SUBMISSION_LIMIT_KEY, "256", actor=owner)
     assert limit() == 256 * 1024
-    for send in (_submit, _upload):  # a picture is one request, under the same limit
-        big = send(api, client, b" " * (256 * 1024 + 1))
-        assert big.status_code == 413
-        assert big.json()["error"]["code"] == "studio.submission_too_large"
+    big = _submit(api, client, b" " * (256 * 1024 + 1))
+    assert big.status_code == 413
+    assert big.json()["error"]["code"] == "studio.submission_too_large"
+    # A picture has the renderer's limit, whatever the owner set for a package.
+    noise = Image.frombytes("RGB", (1200, 1200), os.urandom(3 * 1200 * 1200))
+    out = io.BytesIO()
+    noise.save(out, format="PNG")
+    assert 4 * 1024**2 < len(out.getvalue()) < 8 * 1024**2
+    assert _upload(api, client, out.getvalue()).status_code == 201
+    most = api.get(f"{URL}/capabilities", headers=client).json()["limits"]["max_picture_bytes"]
+    assert most == 8 * 1024**2 == bundle.MAX_FILE_BYTES
+    big = _upload(api, client, b" " * (most + 1))
+    assert big.status_code == 413
+    assert big.json()["error"]["code"] == "studio.submission_too_large"
     with engine.begin() as conn, pytest.raises(Exception, match="listed size"):
         app_settings.put(conn, app_settings.SUBMISSION_LIMIT_KEY, "4096", actor=owner)
     with engine.begin() as conn:

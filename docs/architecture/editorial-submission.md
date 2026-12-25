@@ -237,7 +237,7 @@ The owner sees the same list in Settings > Intake, with a link to each Video. Pu
 
 ## Limits
 
-- One request may be 1.5 MiB: the package without its pictures, or one picture. The owner changes it with `studio.submission.max_kib` (256 to 1920 KiB) in Settings > Production; the edge proxy stops at 2 MiB. Over it: 413 `studio.submission_too_large`.
+- A package may be 1.5 MiB, without its pictures. The owner changes it with `studio.submission.max_kib` (256 to 1920 KiB) in Settings > Production; the edge proxy stops at 2 MiB. One picture may be 8 MiB, the most the renderer takes; the edge proxy needs its own rule for that route ([example](../../infrastructure/networking/nginx-intake.conf.example)). Over either: 413 `studio.submission_too_large`.
 - At most 64 files, all Markdown or JSON, and 50,000 characters in `request.input_text`.
 - At most 40 pictures, JPEG or PNG, 64 to 8192 pixels on each side and 40 megapixels in all. `capabilities.limits` has the current numbers.
 - A target length of 15 to 180 seconds. The real length follows from the narration, and no check measures it before the voice is made.

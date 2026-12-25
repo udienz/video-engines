@@ -30,7 +30,6 @@ Node and model entries from the render node image.
 | Libra-TTS (code) | Apache-2.0 | `ekambrar100/Libra-TTS`, pinned commit |
 | Libra-TTS (weights) | Apache-2.0 | `Ekam/Libra-TTS`, pinned revision, checksummed |
 | Qwen3-TTS base model | Apache-2.0 | the model Libra is built on |
-| F5-TTS Indonesia v2 | see the model card | only built with `WITH_F5=1`; not in the production image |
 | Piper voice `id_ID-news_tts-medium` | MIT | local draft voice, not in the production image |
 
 LGPL and MPL dependencies are compatible with an MIT repository: they are separate, unmodified

@@ -140,6 +140,13 @@ def test_a_worker_without_the_libra_files_reports_what_is_missing(tmp_path: Path
             TtsSettings.model_validate({"voice_engine": engine})
 
 
+def test_threads_use_a_share_of_the_cores_and_at_least_one() -> None:
+    assert libra_voice.threads(0.9, 6) == 5
+    assert libra_voice.threads(0.9, 1) == 1
+    assert libra_voice.threads(1.0, 4) == 4
+    assert libra_voice.threads(0.5) >= 1
+
+
 def test_the_voices_of_the_contract_are_the_voices_of_the_adapter() -> None:
     from ve_contracts.narration import LIBRA_VOICES
 

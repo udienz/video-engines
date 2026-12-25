@@ -128,6 +128,6 @@ See [MVP Task Dependency and Workflow](../docs/decisions/mvp-task-dependency-wor
 - [`ai/`](ai/)
 - [`footage/`](footage/README.md): downloads the stock photos and clips the control plane searched for, through the Worker Gateway only
 - [`media/`](media/)
-- [`render/`](render/README.md): the render worker for editorial bundles (Remotion and HyperFrames) and the TTS worker that speaks the narration once (F5)
+- [`render/`](render/README.md): the render worker for editorial bundles (Remotion and HyperFrames) and the TTS worker that speaks the narration once (Libra)
 - [`quality/`](quality/)
 - [`publishing/`](publishing/)

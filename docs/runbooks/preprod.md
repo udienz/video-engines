@@ -45,8 +45,8 @@ To accept a candidate that was already built and tagged, run `make preprod-up PR
 Compose then uses the tags above exactly as they are on the host. A release accepted here is the
 same commit, the same Dockerfiles and the same tags that production runs.
 
-`.env.preprod` sets `VE_RENDER_WITH_F5=0` and `VE_RENDER_WITH_LIBRA=1`: the acceptance copy speaks
-Libra, and F5 is not built into its image.
+`.env.preprod` sets `VE_RENDER_WITH_LIBRA=1`: the acceptance copy speaks
+Libra.
 
 Check it before running fixtures:
 

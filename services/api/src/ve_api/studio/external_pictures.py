@@ -28,6 +28,7 @@ from ve_contracts.models import EditorialSubmissionPicture, StudioCompleteFile
 from ve_orchestrator import artifacts
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.errors import UnprocessableError
+from ve_orchestrator.footage_providers import MAX_IMAGE_BYTES
 from ve_persistence import audit
 
 # What a render bundle takes for a scene picture. MPO is how phones write a JPEG with extra frames.
@@ -36,6 +37,8 @@ KINDS = {
     "MPO": ("image/jpeg", ".jpg"),
     "PNG": ("image/png", ".png"),
 }
+# What the renderer takes for one picture. A larger upload would fail there.
+MAX_BYTES = MAX_IMAGE_BYTES
 MEDIA_TYPES = ("image/jpeg", "image/png")
 MANIFEST = (
     "# Manifest aset\n\n| Ref | File | Bytes | SHA-256 | Kredit | Jenis | Adegan |\n"

@@ -8578,6 +8578,8 @@ export interface components {
             max_files: number;
             /** Max Input Characters */
             max_input_characters: number;
+            /** Max Picture Bytes */
+            max_picture_bytes: number;
             /** Max Picture Side */
             max_picture_side: number;
             /** Max Pictures */
