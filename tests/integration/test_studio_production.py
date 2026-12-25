@@ -30,7 +30,13 @@ USAGE: dict[str, Any] = {
                 "engine": "opencode",
                 "model": MODEL,
                 "outcome": "completed",
-                "tokens": {"input_tokens": 100, "output_tokens": 10},
+                # Claude reports what it read from its cache apart; it was sent all the same.
+                "tokens": {
+                    "input_tokens": 40,
+                    "cache_read_input_tokens": 50,
+                    "cache_creation_input_tokens": 10,
+                    "output_tokens": 10,
+                },
             }
         ],
     },

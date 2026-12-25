@@ -205,10 +205,16 @@ def _session(
         key: [n for report in reports if (n := _int(report.get(key))) is not None]
         for key in ("input_tokens", "output_tokens")
     }
+    # Claude counts what it read from or wrote to its cache apart; the others include it.
+    cached = [
+        _int(report.get(f"cache_{kind}_input_tokens")) or 0
+        for report in reports
+        for kind in ("read", "creation")
+    ]
     complete = bool(reports) and all(len(values) == len(reports) for values in found.values())
     return (
         models,
-        sum(found["input_tokens"]) if found["input_tokens"] else None,
+        sum(found["input_tokens"] + cached) if found["input_tokens"] else None,
         sum(found["output_tokens"]) if found["output_tokens"] else None,
         complete,
     )

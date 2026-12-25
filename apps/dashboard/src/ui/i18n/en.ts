@@ -681,6 +681,7 @@ export const en: Record<string, string> = {
   "Revisi Video": "Video revision",
   "Topik": "Topic",
   "Biaya AI": "AI cost",
+  "Token AI": "AI tokens",
   "Gerbang": "Gates",
   "Gerbang Video": "Video gates",
   "Revisi": "Revision",
