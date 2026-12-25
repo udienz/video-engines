@@ -11,6 +11,10 @@ Image definitions, built by the Compose files in [`compose/`](../compose/).
 | `tunnel.Dockerfile` | Tunnel client for remote access |
 | `chase-dev.Dockerfile` | Development-only chase preview |
 
+The Python image also holds the `scripts`, `schemas`, `config` and `templates` folders of `runner/` in
+`/opt/video-engines/runner`. The API runs `studio_check.py` from there for [packages sent by outside
+agents](../../docs/architecture/editorial-submission.md).
+
 ## Before a render worker is deployed
 
 Run `scripts/check_render_image.sh <image>`. It runs the worker's own capability report in the image,

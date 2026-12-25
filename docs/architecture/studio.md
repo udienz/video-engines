@@ -17,6 +17,7 @@ A request asks Studio to make a video: `{input_type, input_text, preset_key, mod
 | `GET /v1/owner/studio/requests/{id}` | owner session | |
 | `POST /v1/studio/requests` | token, scope `request` | Mode is forced to `automatic`; `assisted` or `manual` is 422 `studio.mode_not_allowed` |
 | `GET /v1/studio/requests/{id}` | token, scope `request` | |
+| `/v1/studio/editorial/*` | token, scope `editorial_submit` | Takes a finished editorial package instead of a request to write one ([Editorial Submission](editorial-submission.md)) |
 
 Preflight takes the request body without an idempotency key. It returns the effective
 dimensions, fps, language, seconds, style, recognized cartoon skill and blockers.
@@ -154,7 +155,7 @@ For creation, `Idempotency-Key` is required (1 to 128 characters of `A-Za-z0-9._
 
 ### Credentials
 
-Tokens start with `vsr_`, are stored as SHA-256, and carry one scope: `runner` or `request`. `make studio-runner` writes the runner token for the dev topology. For other tokens: `python -m ve_api.studio.credentials enroll --name <name> --scope request|runner --token-file <path>`; `revoke --name <name>` revokes them. A revoked or unknown token is 401; the wrong scope is 403.
+Tokens start with `vsr_`, are stored as SHA-256, and carry one scope: `runner`, `request` or `editorial_submit`. The owner makes and revokes `editorial_submit` tokens in Settings > Intake. `make studio-runner` writes the runner token for the dev topology. For other tokens: `python -m ve_api.studio.credentials enroll --name <name> --scope request|runner|editorial_submit --token-file <path>`; `revoke --name <name>` revokes them. A revoked or unknown token is 401; the wrong scope is 403.
 
 ## Built in S2: the editorial queue and the runner protocol
 
@@ -180,7 +181,7 @@ What `complete` accepts (`ve_api/studio/ingest.py`):
 
 - Paths are relative, use `/`, have no empty, `.` or `..` segment, and start with `videos/<id>/`, `families/<slug>/`, `topics/`, `research/`, `concepts/`, or `story-treatments/`. Anything else is 422 `studio.path_invalid`.
 - A file under `assets/` of a Video or Family (other than `ASSET-MANIFEST.md` and `assets/src/`) is an asset and must have been uploaded; every other file is a document of at most 2 MiB whose `body` matches its `sha256`.
-- A task with a Video writes only to that Video and its Family (422 `studio.scope_not_allowed` otherwise). A task without a Video (`develop`, `discover`) may only create scopes that do not exist yet, at most one Video and one Family. The same rule applies to the path of an asset upload. A topic-level file is the exception for `develop`: a new Family may join a Topic that already exists, so a topic-level path that is already stored is left exactly as it is (counted as `unchanged`) and only a new path is stored.
+- A task with a Video writes only to that Video and its Family (422 `studio.scope_not_allowed` otherwise). A package from outside goes through the same rules, with one difference: other content under a stored topic-level path is 409 `studio.document_conflict`. A task without a Video (`develop`, `discover`) may only create scopes that do not exist yet, at most one Video and one Family. The same rule applies to the path of an asset upload. A topic-level file is the exception for `develop`: a new Family may join a Topic that already exists, so a topic-level path that is already stored is left exactly as it is (counted as `unchanged`) and only a new path is stored.
 - A document gets a new version only when its content differs from its latest version; the same content again changes nothing.
 - Documents of a Video are scoped `video`, of a Family `family` (by slug), and the topic-level folders `topic` (by file name).
 

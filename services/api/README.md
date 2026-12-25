@@ -19,6 +19,8 @@ Port 8000, package `ve_api`: health endpoints, submitter asset registration/pack
 | `intake.py` | Decision binding, asset verification, idempotent acceptance |
 | `footage.py` | Submitter routes of the [footage service](../../docs/architecture/footage-service-contract.md): request, result, candidate download |
 
+The [Studio](../../docs/architecture/studio.md) routes live in the `studio/` package; `studio/external.py` and `studio/external_routes.py` take [editorial packages from outside agents](../../docs/architecture/editorial-submission.md).
+
 `python -m ve_api.workflows publish --key <key> --file <path or ->` publishes a definition file as the owner ([runbook](../../docs/runbooks/production-intake.md)).
 
 Configuration: `VE_DATABASE_URL`, [storage variables](../../docs/architecture/artifact-storage.md#configuration), `VE_INTAKE_WORKFLOW_KEY`, `VE_INTAKE_MAX_BODY_BYTES`, and the OIDC/Cloudflare variables documented in the [Owner Access Runbook](../../docs/runbooks/owner-access.md). The authentik client registers separate public and LAN callback URIs; login chooses the matching callback host so the resulting session stays on that access path.
