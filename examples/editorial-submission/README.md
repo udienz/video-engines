@@ -76,7 +76,7 @@ Drawing mistakes that cost a round:
 
 - The value of a `scale` keyframe is one number (`0.2`), not three. `position` and `rotation` take three.
 - By default every projection works. A `visual_style` in `overrides` of the request narrows it: `cartoon-2d` needs `flat`, `cartoon-2.5d` needs `layered`, `full-3d` needs `perspective`, in every scene.
-- The caption covers y −2.8 to −3.5. Keep labels and subjects above it.
+- The caption covers y −2.8 to −3.5. Keep labels and subjects above it. When the host renders drawings with Remotion instead of HyperFrames, the caption sits at the top, y 4.2 to 3.5, and preflight does not check that. A title at y 3.9 and z 2 in a `layered` drawing, as in the example, clears both places.
 - Preflight does not measure the length. The voice reads about 1.8 Indonesian words per second (median of 89 renders): 215 words make 120 seconds, and 290 words stay under 180. Keep between `min_seconds` and `max_seconds` of the preset.
 
 A ready science drawing saves work. `science_templates` in the capabilities lists the names, and their parameters are in the public repository:
