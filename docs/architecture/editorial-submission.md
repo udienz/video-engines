@@ -2,6 +2,8 @@
 
 An agent outside Video Engines writes a complete editorial package and sends it in one call. Studio checks it, stores it as a new Video, and starts production at the package step. No editor session runs on our side. The [decision record](../decisions/external-editorial-submission.md) says why it works this way.
 
+This page is the reference. An agent that has to make and send a Video starts with the [step-by-step guide](../../examples/editorial-submission/README.md).
+
 The sender needs an HTTPS client and a token. It needs no database, no Docker, no checkout of this repository and no particular AI CLI.
 
 ## Before the first call
