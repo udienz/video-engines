@@ -75,10 +75,14 @@ conservative default and note it in the QA note.
    `polygon`, in a `flat` drawing when the outline matters, never a stack of boxes. An arrow that
    explains a part ends on that part, with its label next to its tail.
    Then, before any AI picture, run `python3 scripts/scene_photos.py search videos/<video_id>`.
-   Open every candidate file it lists and judge the picture itself: a matching title is not enough.
+   Judge every candidate by what its source says it shows, where and when: a matching title is not
+   enough. A scene that names a place needs a photo from that place, never a similar one from
+   elsewhere. A general subject may come from anywhere when the narration does not place it. Name an
+   unknown or different place in the QA note.
    Pictures of the approved library come first (`input.library_pictures`); choose one of them when it
    shows the subject as well as a new one would.
    Run `python3 scripts/scene_photos.py choose videos/<video_id> S1=2 S4=none` with your answers.
+   Answer again to change your mind: `S1=none` takes the photo and its credit back.
    It registers the photo and its credit; keep the credit lines when you edit
    `publish.description`. For `none`, keep `photo` with its drawing, or set `ai_image` when the
    scene does not need to show the real thing, and say in the QA note what was searched.

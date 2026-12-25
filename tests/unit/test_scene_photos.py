@@ -75,6 +75,7 @@ def network(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(fp, "download", download)
     monkeypatch.setattr(scene_photos, "probe_candidate", probe)
+    monkeypatch.setattr(scene_photos.time, "sleep", lambda _: None)
 
 
 def candidates(folder: Path, scene: str = "S1") -> list[dict[str, Any]]:
@@ -136,6 +137,90 @@ def test_choose_registers_the_photo_its_source_and_its_credit(tmp_path: Path) ->
     assert json.loads(source.read_text())["source_url"] == "https://photos.example/page/wide"
     story = json.loads((folder / "storyboard.json").read_text())
     assert "compose" not in story[0] and "compose" in story[1]
+
+
+def test_a_choice_can_be_taken_back_or_replaced(tmp_path: Path) -> None:
+    folder = video(tmp_path)
+    photos = tmp_path / ".studio" / "photos"
+    story, scenes = folder / "storyboard.json", folder / "scenes.json"
+    before = json.loads(story.read_text()), json.loads(scenes.read_text())
+    scene_photos.search(folder, photos, [Provider([item("wide"), item("other")])])
+    scene_photos.choose(folder, photos, ["S1=1"])
+    scene_photos.choose(folder, photos, ["S1=2"])
+    document = json.loads(scenes.read_text())
+    assert document["scenes"][0]["assets"] == ["AST-FAKE-OTHER"]
+    assert document["publish"]["description"].count("Foto:") == 1
+    assert "AST-FAKE-WIDE" not in (folder / "assets/ASSET-MANIFEST.md").read_text()
+    # The session of 2026-12-25 answered none for a railway in Sweden, and the video kept it.
+    assert scene_photos.choose(folder, photos, ["S1=none"]) == 0
+    assert (json.loads(story.read_text()), json.loads(scenes.read_text())) == before
+    assert [p.name for p in (folder / "assets").iterdir()] == ["ASSET-MANIFEST.md"]
+
+
+def test_none_says_so_when_the_picture_was_not_chosen_here(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = video(tmp_path)
+    assert scene_photos.choose(folder, tmp_path / ".studio" / "photos", ["S3=none"]) == 0
+    assert "S3: STILL SHOWS AST-1" in capsys.readouterr().out
+
+
+def test_the_session_reads_what_the_source_says_about_a_photo(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta = {
+        "ImageDescription": "<p>Frost on grass and railway track, Sweden.</p>",
+        "Categories": "Frost in Sweden|Lysekilsbanan",
+        "GPSLatitude": "58.35",
+        "GPSLongitude": "11.43",
+        "LicenseShortName": "CC BY-SA 4.0",
+    }
+    info = {
+        "url": "https://photos.example/small.jpg",
+        "thumburl": "https://photos.example/wide.jpg",
+        "mime": "image/jpeg",
+        "extmetadata": {key: {"value": value} for key, value in meta.items()},
+    }
+    reply = {"query": {"pages": {"1": {"title": "File:Frost fog.jpg", "imageinfo": [info]}}}}
+    provider = fp.WikimediaCommons(lambda url, headers: reply)
+    scene_photos.search(video(tmp_path), tmp_path / ".studio" / "photos", [provider])
+    out = capsys.readouterr().out
+    assert "shows: Frost on grass and railway track, Sweden." in out
+    assert "place: 58.35, 11.43; Frost in Sweden, Lysekilsbanan | taken: -" in out
+
+
+def test_a_busy_provider_is_asked_again_and_one_without_quota_is_left_out(tmp_path: Path) -> None:
+    def refused(after: str) -> urllib.error.HTTPError:
+        headers = Message()
+        headers["Retry-After"] = after
+        return urllib.error.HTTPError("https://x.example", 429, "Too many", headers, None)
+
+    class Flaky(Provider):
+        def __init__(self, name: str, *replies: Any) -> None:
+            self.name, self.replies, self.asked = name, list(replies), 0
+
+        def search(self, query: str, media_type: str | None = None) -> list[dict[str, Any]]:
+            self.asked += 1
+            reply = self.replies.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return list(reply)
+
+    waits: list[float] = []
+    searches = scene_photos.Searches(tmp_path / "kept.json", waits.append)
+    busy = Flaky("wikimedia", OSError("Wikimedia: cirrussearch-too-busy-error"), [{"id": "a"}])
+    assert searches.ask(busy, "frost") == [{"id": "a"}]
+    assert waits == [5, 0.5]
+    still = Flaky("nasa", *[refused("")] * 3, [{"id": "b"}])
+    with pytest.raises(OSError, match="again later"):
+        searches.ask(still, "frost")
+    assert searches.ask(still, "ice") == [{"id": "b"}]
+    spent = Flaky("openverse", refused("8300"))
+    with pytest.raises(OSError, match="left out"):
+        searches.ask(spent, "frost")
+    assert searches.ask(spent, "ice") == [] and spent.asked == 1
+    again = scene_photos.Searches(tmp_path / "kept.json", waits.append)
+    assert again.ask(busy, "Frost") == [{"id": "a"}] and busy.asked == 2
 
 
 def test_no_suitable_photo_keeps_the_drawing(tmp_path: Path) -> None:

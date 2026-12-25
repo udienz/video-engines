@@ -29,6 +29,7 @@ from typing import Any, Callable
 
 USER_AGENT = "video-editorial-footage-discovery/0.1"  # nama generik, tanpa data pribadi
 PER_PAGE = 8
+COMMONS_WIDTH = 1920  # one of the thumbnail sizes Wikimedia keeps ready (https://w.wiki/GHai)
 Fetch = Callable[[str, dict | None], Any]
 
 
@@ -97,6 +98,12 @@ def _strip_html(text: str | None) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", text or "")).strip()
 
 
+def _about(text: str = "", place: str = "", taken: str = "") -> dict[str, str]:
+    """What the source says about the picture, short enough to print for every candidate."""
+    given = {"shows": _strip_html(text)[:300], "place": _strip_html(place)[:200], "taken": _strip_html(taken)[:40]}
+    return {key: value for key, value in given.items() if value}
+
+
 def _candidate(provider: str, ident: str, media: str, query: str, text: str, download_url: str,
                source_url: str, holder: str, license_: str, attribution: str, rights_note: str,
                tags: list[str] | None = None, **extra: Any) -> dict:
@@ -153,7 +160,8 @@ class Openverse:
             out.append(_candidate("openverse", r["id"], "photo", query, f"{r.get('title', '')} {' '.join(tags)}", r["url"],
                                   r.get("foreign_landing_url") or r.get("detail_url", ""), r.get("creator") or "",
                                   _cc(r.get("license", ""), r.get("license_version", "")), r.get("attribution", ""),
-                                  PEOPLE_NOTE, tags, provider_source=r.get("source", "")))
+                                  PEOPLE_NOTE, tags, provider_source=r.get("source", ""),
+                                  about=_about(f"{r.get('title') or ''}; tags: {', '.join(tags[:12])}")))
         return out
 
 
@@ -178,7 +186,7 @@ class WikimediaCommons:
     def search(self, query: str, media_type: str | None = None) -> list[dict]:
         url = ("https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6"
                f"&gsrlimit={PER_PAGE}&gsrsearch={urllib.parse.quote(query)}"
-               "&prop=imageinfo&iiprop=url%7Cextmetadata%7Cmime%7Csize&format=json")
+               f"&prop=imageinfo&iiprop=url%7Cextmetadata%7Cmime%7Csize&iiurlwidth={COMMONS_WIDTH}&format=json")
         out = []
         reply = self.fetch(url, None)
         if reply.get("error"):  # sent with HTTP 200, e.g. cirrussearch-too-busy-error
@@ -192,10 +200,16 @@ class WikimediaCommons:
             value = lambda key, meta=meta: _strip_html((meta.get(key) or {}).get("value"))  # noqa: E731
             artist, short = value("Artist"), value("LicenseShortName")
             title = page.get("title", "").removeprefix("File:")
-            out.append(_candidate("wikimedia", title, media, query, title, info["url"],
+            # Coordinates are rare, but the categories usually name the town or the country.
+            spot = ", ".join(filter(None, (value("GPSLatitude"), value("GPSLongitude"))))
+            about = _about(value("ImageDescription"), "; ".join(filter(None, (spot, value("Categories").replace("|", ", ")))),
+                           value("DateTimeOriginal"))
+            # Originals are throttled and often too large; the renderer needs no more than this.
+            address = (info.get("thumburl") if media == "photo" else None) or info["url"]
+            out.append(_candidate("wikimedia", title, media, query, title, address,
                                   info.get("descriptionurl") or f"https://commons.wikimedia.org/wiki/{urllib.parse.quote(page['title'])}",
                                   artist, _commons_license(short), f"{artist} / Wikimedia Commons, {short}".strip(" /,"),
-                                  PEOPLE_NOTE, mime=mime, size=info.get("size"),
+                                  PEOPLE_NOTE, mime=mime, size=info.get("size"), about=about,
                                   flags=[] if value("Restrictions") == "" else [f"pembatasan: {value('Restrictions')}"]))
         return out
 
@@ -234,7 +248,8 @@ class Nasa:
                                   f"NASA{', ' + credit if credit else ''}", "NASA-MEDIA",
                                   f"Image Credit: NASA{', ' + credit if credit else ''} ({nasa_id})",
                                   PEOPLE_NOTE + "; tidak boleh menyiratkan dukungan NASA",
-                                  meta.get("keywords") or [], flags=flags))
+                                  meta.get("keywords") or [], flags=flags,
+                                  about=_about(text, meta.get("location") or "", (meta.get("date_created") or "")[:10])))
         return out
 
     def _video_file(self, collection_url: str | None) -> str | None:
