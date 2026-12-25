@@ -239,7 +239,7 @@ The owner sees the same list in Settings > Intake, with a link to each Video. Pu
 
 - A package may be 1.5 MiB, without its pictures. The owner changes it with `studio.submission.max_kib` (256 to 1920 KiB) in Settings > Production; the edge proxy stops at 2 MiB. One picture may be 8 MiB, the most the renderer takes; the edge proxy needs its own rule for that route ([example](../../infrastructure/networking/nginx-intake.conf.example)). Over either: 413 `studio.submission_too_large`.
 - At most 64 files, all Markdown or JSON, and 50,000 characters in `request.input_text`.
-- At most 40 pictures, JPEG or PNG, 64 to 8192 pixels on each side and 40 megapixels in all. `capabilities.limits` has the current numbers.
+- At most 40 pictures and 100 MiB of them in one Video (a file shown in two scenes counts once), JPEG or PNG, 64 to 8192 pixels on each side and 40 megapixels in all. `capabilities.limits` has the current numbers.
 - A target length of 15 to 180 seconds. The real length follows from the narration, and no check measures it before the voice is made.
 - 1 to 60 objects and up to 120 motions in the drawing of a scene.
 - Two checks run at a time per API process, each for at most 60 seconds.
@@ -268,6 +268,7 @@ A picture adds these to `details.problems`, with `field` naming the entry, such 
 | `studio.picture_missing` | Upload the bytes first; the hash must be the one of the uploaded file |
 | `studio.picture_scene_unknown` | Use an `id` from `scenes.json` |
 | `studio.picture_source_missing` | Give `credit` or `source_url` |
+| `studio.pictures_too_large` | Save the largest pictures smaller; the message has the total |
 | `studio.picture_style` | Set `visual_style` to `auto`, or draw the scene |
 
 `check.*` comes from `runner/scripts/studio_check.py`, the same file Studio's own sessions run. The API image carries it, so the rules exist once.

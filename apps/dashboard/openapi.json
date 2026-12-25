@@ -13370,6 +13370,10 @@
             "title": "Max Request Bytes",
             "type": "integer"
           },
+          "max_total_picture_bytes": {
+            "title": "Max Total Picture Bytes",
+            "type": "integer"
+          },
           "min_picture_side": {
             "title": "Min Picture Side",
             "type": "integer"
@@ -13389,6 +13393,7 @@
           "max_input_characters",
           "max_pictures",
           "max_picture_bytes",
+          "max_total_picture_bytes",
           "picture_media_types",
           "min_picture_side",
           "max_picture_side"

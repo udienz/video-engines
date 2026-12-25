@@ -8586,6 +8586,8 @@ export interface components {
             max_pictures: number;
             /** Max Request Bytes */
             max_request_bytes: number;
+            /** Max Total Picture Bytes */
+            max_total_picture_bytes: number;
             /** Min Picture Side */
             min_picture_side: number;
             /** Picture Media Types */

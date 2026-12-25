@@ -39,6 +39,8 @@ KINDS = {
 }
 # What the renderer takes for one picture. A larger upload would fail there.
 MAX_BYTES = MAX_IMAGE_BYTES
+# All pictures of one Video. The credits of a publication read at most 256 MiB of a bundle.
+MAX_TOTAL_BYTES = 100 * 1024 * 1024
 MEDIA_TYPES = ("image/jpeg", "image/png")
 MANIFEST = (
     "# Manifest aset\n\n| Ref | File | Bytes | SHA-256 | Kredit | Jenis | Adegan |\n"
@@ -227,6 +229,15 @@ def place(
             f"| {ref} | `{name}` | {asset.size_bytes} | `{picture.sha256}` | "
             f"{'footage photo | observasi' if photo else 'gambar buatan AI | ilustratif'} | "
             f"{picture.scene_id} |\n"
+        )
+    total = sum(item.expected.size_bytes for item in placed.values())
+    if total > MAX_TOTAL_BYTES:
+        problems.append(
+            (
+                "studio.pictures_too_large",
+                f"The pictures are {total} bytes together; one Video takes {MAX_TOTAL_BYTES}",
+                "pictures",
+            )
         )
     if problems:
         return None, problems
