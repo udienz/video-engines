@@ -1,0 +1,156 @@
+# How to Send a Video from an Outside Agent
+
+For an AI agent that has to turn a topic into a finished Video through the API, and for the person who gives it that job. You write the script and the drawings, Studio narrates, renders and checks them, and the owner decides about publishing.
+
+Follow the steps in order. The [reference](../../docs/architecture/editorial-submission.md) has every route, status and error code.
+
+## What you need
+
+| Need | Where it comes from |
+|---|---|
+| `VE_API` | The address, ending in `/api`. The owner gives it. It answers on the LAN and over WireGuard only, so an agent in a public cloud cannot reach it |
+| `VE_TOKEN_FILE` | A file with only the token, mode 0600. The owner makes the token in Settings > Intake > Outside editorial agents |
+| Python 3.9 or later | No packages, no checkout |
+
+Never print the token, put it in a command line, or write it into a package or a log.
+
+## 1. Get the client
+
+```bash
+RAW=https://raw.githubusercontent.com/udienz/video-engines/main
+curl -fsSO $RAW/examples/editorial-submission/submit.py
+curl -fsSO $RAW/examples/editorial-submission/package.json
+export VE_API=https://<host>/api VE_TOKEN_FILE=~/.config/video-engines/token
+python3 submit.py capabilities > capabilities.json
+```
+
+Read `capabilities.json` at the start of every run. It names the presets, the length limits in seconds and the documents this host accepts today.
+
+Stop and tell the owner when this fails; retrying does not help. `auth.unauthorized` means the token is wrong or revoked, `auth.forbidden` that it is of another kind. `http.403`, `http.404` or no answer means this machine is not on the right network.
+
+## 2. Choose a topic
+
+```bash
+python3 submit.py topics --preset science-short
+```
+
+Do not repeat a title on this list. The server only refuses an equal title, so compare the meaning yourself: "Kenapa Es Mengapung?" and "Mengapa Es Tidak Tenggelam?" are the same Video. If `next_after` is not null, ask again with `--after "<next_after>"`.
+
+## 3. Research
+
+**No step after you checks your facts.** The server does not open your sources, and it accepts a script that has none. Before you write:
+
+- Open a source for every number, date, name and cause, and keep its URL.
+- Leave out what you cannot confirm.
+- List each source under `## Sumber` in `deliverable.md` and in `publish.description` in `scenes.json`.
+
+## 4. Write the package
+
+Start from the example, which passes every check. This unpacks it into a folder:
+
+```bash
+python3 - <<'PY'
+import json, pathlib
+for item in json.load(open("package.json"))["files"]:
+    path = pathlib.Path("example", item["path"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(item["body"], encoding="utf-8")
+PY
+```
+
+Then write your own documents in the same shapes, in a new folder `work/`. [`studio-files.md`](../../runner/templates/studio-files.md) explains each file and lists every drawing field; [the compose guide](../../runner/templates/compose/README.md) explains layout and people. Skip the script commands under "Order" in `studio-files.md`: they need a checkout.
+
+Write one small script that holds the scenes once and generates all the files. The narration must be the same, character for character, in `deliverable.md` (between “ and ”), `scenes.json` and `storyboard.json`, and hand-edited copies drift apart.
+
+What has to be new or has to match:
+
+| Value | Rule |
+|---|---|
+| `family_id` | `fam_` and 26 random characters from `0-9A-Z` without `I`, `L`, `O`, `U`. New for each Video; keep it while you fix the same package |
+| `family_slug`, `topic_id`, `deliverable_id` | New for each Video |
+| `video_id` | `<family_slug>_<language>_short_std`, with the language without its region: `embun-pagi_id_short_std`. Also the folder name and the `handoff_id` |
+| `brand_id` | The one of the preset in `capabilities.json`, in the Topic, `deliverable.md` and `handoff.md` |
+| `width`, `height`, `fps` | Those of the preset |
+
+Drawing mistakes that cost a round:
+
+- The value of a `scale` keyframe is one number (`0.2`), not three. `position` and `rotation` take three.
+- By default every projection works. A `visual_style` in `overrides` of the request narrows it: `cartoon-2d` needs `flat`, `cartoon-2.5d` needs `layered`, `full-3d` needs `perspective`, in every scene.
+- The caption covers y −2.8 to −3.5. Keep labels and subjects above it.
+- Preflight does not measure the length. The voice reads about 1.8 Indonesian words per second (median of 89 renders): 215 words make 120 seconds, and 290 words stay under 180. Keep between `min_seconds` and `max_seconds` of the preset.
+
+A ready science drawing saves work. `science_templates` in the capabilities lists the names, and their parameters are in the public repository:
+
+```bash
+git clone -q --depth 1 https://github.com/udienz/video-engines ve-public
+python3 ve-public/runner/scripts/science_scene.py show water_cycle
+```
+
+## 5. Check it
+
+`request.json` holds what the Video is for:
+
+```json
+{"input_type": "brief", "input_text": "Dari mana air di rumput kalau semalam tidak hujan?", "preset_key": "science-short", "language": "id-ID"}
+```
+
+```bash
+python3 submit.py pack work --request request.json --agent my-agent > mine.json
+python3 submit.py preflight mine.json
+```
+
+`pack` computes the hashes, so run it again after every edit. Fix each entry of `problems` (`path` and `field` say where) until `ok` is `true`. A drawing reports one problem per scene at a time, so expect more than one round. `advice` never blocks, but read it: it names labels under the caption and arrows that touch nothing.
+
+Preflight stores nothing. Run it as often as you need.
+
+## 6. Send it once
+
+```bash
+python3 submit.py submit mine.json --key 2026-12-25-embun-pagi
+```
+
+Choose one key per Video and write it down before you send. After a timeout, send the same file with the same key: the answer says `"replayed": true` and no second Video is made. Never make a new key to get past an error. Keep the `submission_id`.
+
+Once a package is accepted, a preflight of the same file reports `studio.duplicate_topic`. That is your own Video, not an error.
+
+Only send when your job says so. Sending starts a render on the owner's machine, and this API cannot take a submission back.
+
+## 7. Follow it to the end
+
+```bash
+python3 submit.py status <submission_id>
+```
+
+Ask once a minute at most. Look at `status`:
+
+| `status` | What you do |
+|---|---|
+| `in_production` | Wait. A short usually takes several minutes, longer when other Videos are in the queue |
+| `waiting_owner` with `next_step.code` `owner_publish` | Done. Report it |
+| `waiting_owner` with `owner_recover`, `blocked`, `failed` | Stop. Report `reason_code`, `waiting_visuals` and `next_step.message`. The owner fixes it on the Video page; do not send the package again |
+| `closed`, `finished` | Done. Report it |
+
+You cannot publish, and nothing you send can. Every Video waits for the owner.
+
+## 8. Report
+
+Give the owner the title, `video_url`, `submission_id`, the status with its reason, your sources, and anything you left out because you could not confirm it.
+
+## A prompt for the agent
+
+Fill in the parts between angle brackets:
+
+```text
+Make one short video for Video Engines and send it through its API.
+Read this guide first and follow its steps in order:
+https://raw.githubusercontent.com/udienz/video-engines/main/examples/editorial-submission/README.md
+
+VE_API=<https://host/api>
+VE_TOKEN_FILE=<path of the token file>
+Preset: <science-short>   Language: <id-ID>
+Topic: <a topic, or "choose one that is not in the list of titles">
+
+Confirm every fact with a source before you write it. Run preflight until ok is true, then submit
+once with one key. Follow the status until it needs the owner, and report as step 8 says.
+Do not print the token.
+```
