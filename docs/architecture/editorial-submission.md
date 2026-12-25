@@ -55,6 +55,7 @@ Contract [`editorial-submission@1`](../../packages/contracts/src/ve_contracts/sc
 ```
 
 - `request` is the same `studio-request@1` that Studio uses. Mode is always `automatic`.
+- `request.overrides` is optional. A sender can set `visual_style` (`auto`, `cartoon-2d`, `cartoon-2.5d` or `full-3d`; `capabilities` says which work now), `production_skill` (a name from `capabilities`, which has to fit the style) and `target_duration_seconds`. The target is checked against the preset's range and recorded; nothing compares the script with it.
 - `profile_key` is optional: a profile from `capabilities`. It sets what the request leaves out.
 - `source` is what the sender says about itself. The dashboard shows it as such; nothing verifies it. The identity comes from the token.
 - `files` holds text only, `text/markdown` or `application/json`. No links are fetched and no archives or pictures are accepted.
@@ -63,7 +64,57 @@ Contract [`editorial-submission@1`](../../packages/contracts/src/ve_contracts/sc
 
 ## The documents
 
-`capabilities.documents` lists them. Required: the Topic, `FAMILY.md`, `VIDEO.md`, `deliverable.md`, `scenes.json`, `storyboard.json`, `handoff.md` and the review note. [`studio-files.md`](../../runner/templates/studio-files.md) shows each of them, and [the compose guide](../../runner/templates/compose/README.md) shows how to draw a scene. Two files are normally written by a runner script, so here is their shape:
+The sender writes the script and designs the drawings. Studio adds the voice, the render and QC. `capabilities.documents` lists every path a package may hold; any other path is refused.
+
+| Document | Holds | Required |
+|---|---|---|
+| `topics/<topic_id>-<slug>.md` | The Topic: question, scope, taxonomy | Yes |
+| `families/<family_slug>/FAMILY.md` | The Family and the title | Yes |
+| `videos/<video_id>/VIDEO.md` | Identity, language and format of the Video | Yes |
+| `videos/<video_id>/deliverable.md` | The script and its sources | Yes |
+| `videos/<video_id>/scenes.json` | Narration and screen text per scene; description, tags and licence for publishing | Yes |
+| `videos/<video_id>/storyboard.json` | The drawing of each scene: objects, colours, motion, camera | Yes |
+| `videos/<video_id>/handoff.md` | Target platforms and the handoff decision | Yes |
+| `videos/<video_id>/handoffs/reviews/<video_id>-r<revision>.md` | The sender's own QA note | Yes |
+| `videos/<video_id>/storyboard.md` | The storyboard as a table for people | No |
+| `videos/<video_id>/visual-requirements.json` | Objects to match against the 3D models of the library | No |
+| `families/<family_slug>/lexicon.json` | How the voice says names | No |
+| `families/<family_slug>/research/`, `research/`, `concepts/`, `story-treatments/` | Supporting Markdown notes | No |
+
+One scene in `scenes.json`:
+
+```json
+{
+  "id": "S1",
+  "narration": "Kebanyakan benda padat tenggelam di cairannya sendiri. Es malah mengapung di atas air.",
+  "screen_text": "ES MENGAPUNG",
+  "visual": {"type": "drawing", "reason": "Compares two solids at the water line."}
+}
+```
+
+The entry at the same position in `storyboard.json`:
+
+```json
+{
+  "narration": "Kebanyakan benda padat tenggelam di cairannya sendiri. Es malah mengapung di atas air.",
+  "compose": {
+    "projection": "layered",
+    "background": "#dff1fb",
+    "objects": [
+      {"id": "water", "kind": "rect", "position": [0, -2.9, -2], "size": [8, 5.8], "color": "#3f8fc9"},
+      {"id": "ice", "kind": "box", "position": [-1.35, -0.35, 0], "size": [1.5, 1.5, 1], "color": "#e4f6ff"},
+      {"id": "title", "kind": "label", "position": [0, 3.9, 2], "text": "ES MENGAPUNG", "font_size": 0.52, "color": "#17324d"}
+    ],
+    "motions": [
+      {"type": "oscillate", "target": "ice", "property": "position", "axis": "y", "amplitude": 0.1, "period_s": 3}
+    ]
+  }
+}
+```
+
+In the envelope each document is one string in `body`. The complete [example](../../examples/editorial-submission/package.json) has 5 scenes in 9 documents and is 43 KB.
+
+[`studio-files.md`](../../runner/templates/studio-files.md) shows each of them, and [the compose guide](../../runner/templates/compose/README.md) shows how to draw a scene. Two files are normally written by a runner script, so here is their shape:
 
 ```markdown
 ---
@@ -90,7 +141,7 @@ status: DRAFT
 
 `videos/<video_id>/VIDEO.md`. The `video_id` is `<family_slug>_<language>_<format>_<edition>`, with the language without its region. `format` and `language` must agree with the preset and the request.
 
-The narration of each scene is the same text in `deliverable.md`, `scenes.json` and `storyboard.json`, character for character. Every claim in `deliverable.md` has a source URL. The review note says that the sender checked its own work; Studio stores it as the sender's statement and not as an independent review. QC still runs after the render.
+The narration of each scene is the same text in `deliverable.md`, `scenes.json` and `storyboard.json`, character for character. Every claim in `deliverable.md` has a source URL; that is the sender's job, because no check looks for it. The review note says that the sender checked its own work; Studio stores it as the sender's statement and not as an independent review. QC still runs after the render.
 
 ## Sending
 
@@ -137,7 +188,9 @@ The owner sees the same list in Settings > Intake, with a link to each Video. Pu
 ## Limits
 
 - The whole body may be 1.5 MiB. The owner changes it with `studio.submission.max_kib` (256 to 1920 KiB) in Settings > Production; the edge proxy stops at 2 MiB. Over it: 413 `studio.submission_too_large`.
-- At most 64 files. `capabilities.limits` has the current numbers.
+- At most 64 files, all Markdown or JSON, and 50,000 characters in `request.input_text`. `capabilities.limits` has the current numbers.
+- A target length of 15 to 180 seconds. The real length follows from the narration, and no check measures it before the voice is made.
+- 1 to 60 objects and up to 120 motions in the drawing of a scene.
 - Two checks run at a time per API process, each for at most 60 seconds.
 
 ## Answers that are not 2xx
@@ -161,6 +214,6 @@ The body is `{"error": {"code", "message", "details"}}`. A refused package lists
 ## What a submission cannot do yet
 
 - Long Videos, revisions and translations. Revisions and translations of an accepted Video are made in Studio.
-- Pictures or other binary files. Scenes are drawn with `compose@1` or a science template.
+- Pictures, video, audio or other binary files, or a link to one. Scenes are drawn with `compose@1` or a science template.
 - Library pictures and illustrations cannot be chosen. 3D models are matched from `visual-requirements.json`.
 - A message when the status changes. Poll `GET /submissions/{id}`; once a minute is enough.
