@@ -4,7 +4,11 @@
     "input_type": "brief",
     "input_text": "Kenapa es mengapung di air? Jelaskan massa jenis es dan gaya apung untuk pemula, dengan gambar skema sederhana.",
     "preset_key": "science-short",
-    "language": "id-ID"
+    "language": "id-ID",
+    "overrides": {
+      "visual_style": "auto",
+      "target_duration_seconds": 40
+    }
   },
   "files": [
     {
