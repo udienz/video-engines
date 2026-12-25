@@ -1,6 +1,6 @@
 # How to Send a Video from an Outside Agent
 
-For an AI agent that has to turn a topic into a finished Video through the API, and for the person who gives it that job. You write the script and the drawings, Studio narrates, renders and checks them, and the owner decides about publishing.
+For an AI agent that has to turn a topic into a finished Video through the API, and for the person who gives it that job. You write the script and choose what each scene shows, Studio narrates, renders and checks them, and the owner decides about publishing.
 
 Follow the steps in order. The [reference](../../docs/architecture/editorial-submission.md) has every route, status and error code.
 
@@ -16,7 +16,7 @@ Never print the token, put it in a command line, or write it into a package or a
 
 ## What you send
 
-One JSON object: what the Video is for, and every document as text.
+One JSON object: what the Video is for, and every document as text. Pictures go first, one request each ([step 5](#5-add-pictures-if-a-scene-needs-one)).
 
 ```json
 {
@@ -39,15 +39,17 @@ One JSON object: what the Video is for, and every document as text.
 
 | You can send | You cannot send |
 |---|---|
-| The script, its sources and research notes | Pictures, video, audio, or a link to a file |
+| The script, its sources and research notes | Video, audio, or a link to a file |
+| A JPEG or PNG for a scene, with its credit | WebP, SVG or GIF pictures |
 | A drawing per scene: objects, colours, motion, camera | A choice of library pictures or illustrations |
 | Screen text, description and tags for publishing | A command to publish |
 | How the voice says a name, and which 3D models a scene needs | A long Video, a revision or a translation |
 
 | Limit | Value |
 |---|---|
-| Whole body | 1.5 MiB, unless the owner changed it |
+| One request | 1.5 MiB, unless the owner changed it: the package, or one picture |
 | Files | 64, Markdown and JSON only |
+| Pictures | 40, JPEG or PNG, 64 to 8192 pixels on each side |
 | `input_text` | 50,000 characters |
 | `target_duration_seconds` | 15 to 180. It is only recorded: the real length follows from the narration |
 | Drawing of a scene | 60 objects and 120 motions |
@@ -127,7 +129,40 @@ git clone -q --depth 1 https://github.com/udienz/video-engines ve-public
 python3 ve-public/runner/scripts/science_scene.py show water_cycle
 ```
 
-## 5. Check it
+## 5. Add pictures, if a scene needs one
+
+Skip this step when every scene has a drawing. Use a photo for something the viewer has to recognise, such as a place, an animal or a person, and a drawing for how something works.
+
+Save the files in `work/pictures/`, as JPEG or PNG. The Video shows a picture in an area of 1080×1180 pixels and crops the rest, so choose one that still shows its subject in that shape and is at least 1080 pixels wide. Scale a large original down: at quality 85 that size is well under the limit.
+
+List them in `work/pictures.json`:
+
+```json
+[
+  {
+    "file": "pictures/s1.jpg",
+    "scene_id": "S1",
+    "type": "photo",
+    "credit": "Budi / Wikimedia Commons",
+    "license": "CC BY-SA 4.0",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Es.jpg"
+  }
+]
+```
+
+- `type` is `photo`, or `ai_image` for a generated picture. A photo needs `credit` or `source_url`; give the licence too.
+- Use only a picture you may use, and open its page to see that it shows what the scene says. No step after you checks either.
+- In `storyboard.json`, the entry of that scene holds only `narration`.
+- Do not write `assets`, an asset manifest or the photo credit in `publish.description`. Studio adds them.
+- Do not set `visual_style` to anything but `auto`.
+
+```bash
+python3 submit.py upload work
+```
+
+It prints the size in pixels of each stored picture. Run it again after you change a file.
+
+## 6. Check it
 
 `request.json` holds what the Video is for. `overrides` is optional:
 
@@ -146,11 +181,11 @@ python3 submit.py pack work --request request.json --agent my-agent > mine.json
 python3 submit.py preflight mine.json
 ```
 
-`pack` computes the hashes, so run it again after every edit. Fix each entry of `problems` (`path` and `field` say where) until `ok` is `true`. A drawing reports one problem per scene at a time, so expect more than one round. `advice` never blocks, but read it: it names labels under the caption and arrows that touch nothing.
+`pack` computes the hashes and reads `work/pictures.json`, so run it again after every edit. Fix each entry of `problems` (`path` and `field` say where) until `ok` is `true`. A drawing reports one problem per scene at a time, so expect more than one round. `advice` never blocks, but read it: it names labels under the caption and arrows that touch nothing. `studio.picture_missing` means the file changed or was not uploaded: run `upload` again.
 
 Preflight stores nothing. Run it as often as you need.
 
-## 6. Send it once
+## 7. Send it once
 
 ```bash
 python3 submit.py submit mine.json --key 2026-12-25-embun-pagi
@@ -162,7 +197,7 @@ Once a package is accepted, a preflight of the same file reports `studio.duplica
 
 Only send when your job says so. Sending starts a render on the owner's machine, and this API cannot take a submission back.
 
-## 7. Follow it to the end
+## 8. Follow it to the end
 
 ```bash
 python3 submit.py status <submission_id>
@@ -179,7 +214,7 @@ Ask once a minute at most. Look at `status`:
 
 You cannot publish, and nothing you send can. Every Video waits for the owner.
 
-## 8. Report
+## 9. Report
 
 Give the owner the title, `video_url`, `submission_id`, the status with its reason, your sources, and anything you left out because you could not confirm it.
 
@@ -198,6 +233,6 @@ Preset: <science-short>   Language: <id-ID>
 Topic: <a topic, or "choose one that is not in the list of titles">
 
 Confirm every fact with a source before you write it. Run preflight until ok is true, then submit
-once with one key. Follow the status until it needs the owner, and report as step 8 says.
+once with one key. Follow the status until it needs the owner, and report as step 9 says.
 Do not print the token.
 ```

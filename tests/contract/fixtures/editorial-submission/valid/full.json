@@ -24,5 +24,20 @@
     "agent_version": "1.2",
     "model": "any",
     "reference": "run 42"
-  }
+  },
+  "pictures": [
+    {
+      "scene_id": "S1",
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "type": "photo",
+      "credit": "Budi / Wikimedia Commons",
+      "license": "CC BY-SA 4.0",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Balon.jpg"
+    },
+    {
+      "scene_id": "S2",
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "type": "ai_image"
+    }
+  ]
 }

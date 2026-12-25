@@ -8,7 +8,7 @@ Preflight runs that very transaction and rolls it back.
 
 A refused submission stores nothing and leaves its idempotency key free. Everything in a
 submission is untrusted: no address in it is opened, and only the documents listed in
-``DOCUMENTS`` are accepted.
+``DOCUMENTS`` are accepted. Pictures are uploaded before the package (``external_pictures``).
 """
 
 from __future__ import annotations
@@ -34,14 +34,16 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import IntegrityError
 
-from ve_api.studio import ingest, profiles, queue, requests, workflow
+from ve_api.studio import external_pictures, ingest, profiles, queue, requests, workflow
 from ve_api.studio.credentials import StudioCaller
 from ve_api.studio.editorial import front_matter
 from ve_api.studio.models import RequestOutcome
 from ve_api.studio.preflight import VisualPlan, inspect_request, preset_defaults
 from ve_api.visual_assets.skills import SkillMeta
-from ve_contracts.models import EditorialSubmissionV1, StudioRequestV1
+from ve_artifacts import ArtifactStore, StorageError
+from ve_contracts.models import EditorialSubmissionV1, StudioCompleteFile, StudioRequestV1
 from ve_contracts.visual_requirements import VisualRequirementsV1
+from ve_orchestrator import artifacts
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.errors import ConflictError, UnavailableError, UnprocessableError
 from ve_orchestrator.execution.transitions import utcnow
@@ -252,6 +254,7 @@ class Package:
     """A submission after its files were checked one by one."""
 
     files: dict[str, str]  # path to body
+    pictures: list[external_pictures.Placed] = field(default_factory=list)
     problems: list[Problem] = field(default_factory=list)
     video: dict[str, str] = field(default_factory=dict)
     family: dict[str, str] = field(default_factory=dict)
@@ -270,6 +273,19 @@ class Package:
 
     def body(self, name: str) -> str | None:
         return self.files.get(f"videos/{self.video_id}/{name}")
+
+    def entries(self) -> list[StudioCompleteFile]:
+        """What Studio stores: every document, then every picture."""
+        documents = [
+            StudioCompleteFile(
+                path=path,
+                sha256=hashlib.sha256(body.encode()).hexdigest(),
+                media_type="application/json" if path.endswith(".json") else "text/markdown",
+                body=body,
+            )
+            for path, body in self.files.items()
+        ]
+        return [*documents, *(picture.entry() for picture in self.pictures)]
 
 
 def unpack(submission: EditorialSubmissionV1) -> Package:
@@ -368,6 +384,7 @@ class Context:
     """What the server knows when a submission arrives."""
 
     engine: Engine
+    store: ArtifactStore
     storage: StorageSettings
     checker: Path
     availability: Callable[[Connection], dict[str, bool]]
@@ -470,6 +487,40 @@ def disagreements(package: Package, planned: Planned) -> list[Problem]:
     return found
 
 
+def add_pictures(
+    ctx: Context,
+    conn: Connection,
+    submission: EditorialSubmissionV1,
+    package: Package,
+    planned: Planned,
+) -> list[Problem]:
+    """Put the uploaded pictures into the package, so every later step sees them as its own."""
+    if submission.pictures is None:
+        return []
+    if planned.plan.style != "auto":
+        return [
+            problem(
+                "studio.picture_style",
+                f"The style {planned.plan.style} draws every scene; pictures need auto",
+                name="request.overrides.visual_style",
+            )
+        ]
+    folder = f"videos/{package.video_id}"
+    placement, problems = external_pictures.place(
+        conn,
+        ctx.store,
+        ctx.storage,
+        submission.pictures,
+        package.video_id,
+        package.files[f"{folder}/scenes.json"],
+    )
+    if placement is not None:
+        package.files[f"{folder}/scenes.json"] = placement.scenes
+        package.files[f"{folder}/assets/ASSET-MANIFEST.md"] = placement.manifest
+        package.pictures = placement.pictures
+    return [problem(code, message, name=name) for code, message, name in problems]
+
+
 # --- the shared check ---------------------------------------------------------------------------
 
 
@@ -505,6 +556,11 @@ def _materialize(ctx: Context, root: Path, package: Package, planned: Planned) -
         target = root / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(body.encode())
+    try:
+        for picture in package.pictures:
+            ctx.store.fetch(picture.key, root / picture.path, picture.expected)
+    except StorageError as exc:
+        raise artifacts.api_error(exc) from None
     shutil.copytree(ctx.checker.parents[1] / "config" / "lexicon", root / "config" / "lexicon")
     (root / ".studio").mkdir()
     (root / ".studio" / "task.json").write_text(
@@ -660,13 +716,14 @@ def _store(
     ingest.ingest_files(
         conn,
         ctx.storage,
-        list(submission.files),
+        package.entries(),
         attempt_id=attempt_id,
         video_id=None,
         actor=caller.actor,
         join_topic=True,
     )
     video_id = workflow.after_develop(conn, attempt, now)
+    external_pictures.remember(conn, video_id, package.pictures, caller.name)
     queue.complete(conn, attempt, usage={}, now=now)
     audit.record(
         conn,
@@ -678,6 +735,7 @@ def _store(
             "video_id": video_id,
             "submission_sha256": sha256,
             "files": len(submission.files),
+            "pictures": len(package.pictures),
             "source": source,
         },
     )
@@ -731,6 +789,9 @@ def inspect(
             raise
         except VideoEnginesError as exc:
             return package, None, [of_error(exc)], []
+        unplaced = add_pictures(ctx, conn, submission, package, planned)
+    if unplaced:  # the shared check would only repeat them as scenes without a picture
+        return package, planned, [*disagreements(package, planned), *unplaced], []
     problems, advice = shared_check(ctx, package, planned)
     return package, planned, [*disagreements(package, planned), *problems], advice
 

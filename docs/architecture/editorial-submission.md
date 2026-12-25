@@ -29,6 +29,7 @@ All under `/v1/studio/editorial`, with `Authorization: Bearer <token>`.
 |---|---|
 | `GET /capabilities` | Presets, profiles, skills and styles that work now, the documents of a package, size limits, JSON Schemas, and links to the format guides. Read it at the start of a run instead of storing copies |
 | `GET /topics?preset=&language=&format=&after=&limit=` | Titles a new Video may not repeat. `next_after` continues the list |
+| `POST /pictures` | Stores one JPEG or PNG for a scene, sent as raw bytes before the package. Answers its `sha256`, type and size in pixels |
 | `POST /preflight` | Every check of a submission, without storing it. Always 200 for a readable body; look at `ok` and `problems` |
 | `POST /submissions` | Accepts the package. Needs an `Idempotency-Key` header |
 | `GET /submissions/{id}` | Status, reason and next step of a submission of this sender |
@@ -58,7 +59,8 @@ Contract [`editorial-submission@1`](../../packages/contracts/src/ve_contracts/sc
 - `request.overrides` is optional. A sender can set `visual_style` (`auto`, `cartoon-2d`, `cartoon-2.5d` or `full-3d`; `capabilities` says which work now), `production_skill` (a name from `capabilities`, which has to fit the style) and `target_duration_seconds`. The target is checked against the preset's range and recorded; nothing compares the script with it.
 - `profile_key` is optional: a profile from `capabilities`. It sets what the request leaves out.
 - `source` is what the sender says about itself. The dashboard shows it as such; nothing verifies it. The identity comes from the token.
-- `files` holds text only, `text/markdown` or `application/json`. No links are fetched and no archives or pictures are accepted.
+- `files` holds text only, `text/markdown` or `application/json`. No links are fetched and no archives are accepted.
+- `pictures` is optional: the [pictures](#pictures) you uploaded and the scenes that show them.
 
 `submit.py pack DIR --request request.json` builds the envelope from a folder and computes the hashes.
 
@@ -73,7 +75,7 @@ The sender writes the script and designs the drawings. Studio adds the voice, th
 | `videos/<video_id>/VIDEO.md` | Identity, language and format of the Video | Yes |
 | `videos/<video_id>/deliverable.md` | The script and its sources | Yes |
 | `videos/<video_id>/scenes.json` | Narration and screen text per scene; description, tags and licence for publishing | Yes |
-| `videos/<video_id>/storyboard.json` | The drawing of each scene: objects, colours, motion, camera | Yes |
+| `videos/<video_id>/storyboard.json` | The drawing of each scene: objects, colours, motion, camera. A scene that shows a picture has only its `narration` here | Yes |
 | `videos/<video_id>/handoff.md` | Target platforms and the handoff decision | Yes |
 | `videos/<video_id>/handoffs/reviews/<video_id>-r<revision>.md` | The sender's own QA note | Yes |
 | `videos/<video_id>/storyboard.md` | The storyboard as a table for people | No |
@@ -143,11 +145,59 @@ status: DRAFT
 
 The narration of each scene is the same text in `deliverable.md`, `scenes.json` and `storyboard.json`, character for character. Every claim in `deliverable.md` has a source URL; that is the sender's job, because no check looks for it. The review note says that the sender checked its own work; Studio stores it as the sender's statement and not as an independent review. QC still runs after the render.
 
+## Pictures
+
+A scene shows a drawing or a picture, and one Video can mix them. Upload the bytes first, one request per picture:
+
+```bash
+curl -sS -H @auth.header -H 'Content-Type: image/jpeg' \
+  --data-binary @s1.jpg "$VE_API/v1/studio/editorial/pictures"
+```
+
+```json
+{"sha256": "<of the bytes>", "media_type": "image/jpeg", "width": 1080, "height": 1180, "size_bytes": 214333}
+```
+
+201 stores it, and 200 means the same bytes were already there. Then name it in the envelope, next to `files`:
+
+```json
+"pictures": [
+  {
+    "scene_id": "S1",
+    "sha256": "<of the bytes>",
+    "type": "photo",
+    "credit": "Budi / Wikimedia Commons",
+    "license": "CC BY-SA 4.0",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Es.jpg"
+  }
+]
+```
+
+| Field | Holds | Required |
+|---|---|---|
+| `scene_id` | The scene in `scenes.json` that shows it | Yes |
+| `sha256` | SHA-256 of the uploaded bytes | Yes |
+| `type` | `photo` or `ai_image` | Yes |
+| `credit` | Who made it | A photo needs `credit` or `source_url` |
+| `source_url` | The page it comes from. Nothing opens it | As above |
+| `license` | The licence that page states | No, but give it when you know it |
+
+What Studio does with them:
+
+- It fills in `assets` and `visual.type` of the scene in `scenes.json` and writes `assets/ASSET-MANIFEST.md`. Do not write these yourself. The other documents are stored as you sent them.
+- It adds one line per photo to `publish.description`, such as `Foto: Budi / Wikimedia Commons (CC BY-SA 4.0), https://…`. An AI picture sets `publish.contains_synthetic_media` to `true` instead.
+- It keeps credit, licence and source with the picture. Nothing checks that you may use it: that is the sender's job.
+
+Leave `compose` out of the storyboard entry of a scene with a picture. Several pictures for one scene share its time in the order of the list. A portrait Video shows a picture in an area of 1080×1180 pixels between the screen text and the caption, and crops what does not fit, so send about that shape and at least 1080 pixels wide.
+
+Pictures need the visual style `auto`, because the other styles draw every scene. The owner can replace a picture on the Video page afterwards. An uploaded picture that no package uses stays in storage; no other sender can list it.
+
 ## Sending
 
 ```bash
 python3 submit.py capabilities
 python3 submit.py topics --preset science-short
+python3 submit.py upload work   # only with pictures
 python3 submit.py preflight package.json
 python3 submit.py submit package.json --key 2026-12-25-es-mengapung
 python3 submit.py status <submission_id>
@@ -187,8 +237,9 @@ The owner sees the same list in Settings > Intake, with a link to each Video. Pu
 
 ## Limits
 
-- The whole body may be 1.5 MiB. The owner changes it with `studio.submission.max_kib` (256 to 1920 KiB) in Settings > Production; the edge proxy stops at 2 MiB. Over it: 413 `studio.submission_too_large`.
-- At most 64 files, all Markdown or JSON, and 50,000 characters in `request.input_text`. `capabilities.limits` has the current numbers.
+- One request may be 1.5 MiB: the package without its pictures, or one picture. The owner changes it with `studio.submission.max_kib` (256 to 1920 KiB) in Settings > Production; the edge proxy stops at 2 MiB. Over it: 413 `studio.submission_too_large`.
+- At most 64 files, all Markdown or JSON, and 50,000 characters in `request.input_text`.
+- At most 40 pictures, JPEG or PNG, 64 to 8192 pixels on each side and 40 megapixels in all. `capabilities.limits` has the current numbers.
 - A target length of 15 to 180 seconds. The real length follows from the narration, and no check measures it before the voice is made.
 - 1 to 60 objects and up to 120 motions in the drawing of a scene.
 - Two checks run at a time per API process, each for at most 60 seconds.
@@ -204,16 +255,26 @@ The body is `{"error": {"code", "message", "details"}}`. A refused package lists
 | 409 | `studio.duplicate_topic` | Choose another topic |
 | 409 | `studio.duplicate_slug`, `studio.identity_conflict` | Choose another slug or make a new `family_id` |
 | 409 | `studio.document_conflict` | The topic-level path is stored with other content. Send the stored content or another path |
-| 413 | `studio.submission_too_large` | Shorten the documents |
+| 413 | `studio.submission_too_large` | Shorten the documents, or save the picture smaller |
+| 422 | `studio.picture_invalid` | The upload is not a JPEG or PNG that opens, or its size is outside the limits |
 | 422 | `studio.submission_invalid` | Fix `details.problems`: `schema.*` is the envelope, `studio.*` the documents and identity, `check.*` the shared package check |
 | 429 | | Too many requests. Wait, then retry |
 | 503 | `studio.check_busy`, `studio.check_unavailable` | Nothing was stored. Retry with the same key; if it stays, tell the owner |
+
+A picture adds these to `details.problems`, with `field` naming the entry, such as `pictures.0.sha256`:
+
+| Code | What to do |
+|---|---|
+| `studio.picture_missing` | Upload the bytes first; the hash must be the one of the uploaded file |
+| `studio.picture_scene_unknown` | Use an `id` from `scenes.json` |
+| `studio.picture_source_missing` | Give `credit` or `source_url` |
+| `studio.picture_style` | Set `visual_style` to `auto`, or draw the scene |
 
 `check.*` comes from `runner/scripts/studio_check.py`, the same file Studio's own sessions run. The API image carries it, so the rules exist once.
 
 ## What a submission cannot do yet
 
 - Long Videos, revisions and translations. Revisions and translations of an accepted Video are made in Studio.
-- Pictures, video, audio or other binary files, or a link to one. Scenes are drawn with `compose@1` or a science template.
+- Video, audio and WebP or SVG pictures, or a link to a file instead of its bytes.
 - Library pictures and illustrations cannot be chosen. 3D models are matched from `visual-requirements.json`.
 - A message when the status changes. Poll `GET /submissions/{id}`; once a minute is enough.

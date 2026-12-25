@@ -19,11 +19,21 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
 
 from ve_api.owner_auth import CurrentOwner, OwnerOnly
-from ve_api.studio import external, ingest, preflight, profiles, schedule, skills, visuals
+from ve_api.studio import (
+    external,
+    external_pictures,
+    ingest,
+    preflight,
+    profiles,
+    schedule,
+    skills,
+    visuals,
+)
 from ve_api.studio import progress as studio_progress
 from ve_api.studio.credentials import CurrentEditorialClient, enroll, revoke
 from ve_api.studio.queue import SUPERSEDED_SQL
 from ve_api.studio.routes import _availability, _key
+from ve_api.studio.scene_owner import MAX_SIDE, MIN_SIDE
 from ve_contracts import science_templates
 from ve_contracts.narration import LIBRA_LANGUAGES
 from ve_contracts.registry import load_schema
@@ -63,6 +73,7 @@ def _context(request: Request) -> external.Context:
     state = request.app.state
     return external.Context(
         engine=state.engine,
+        store=state.store,
         storage=state.storage,
         checker=state.settings.studio_checker,
         availability=partial(_availability, request=request),
@@ -81,7 +92,7 @@ async def _read(request: Request) -> bytes:
         body += chunk
         if len(body) > most:
             raise UnprocessableError(
-                f"The submission is larger than {most} bytes",
+                f"The body is larger than {most} bytes",
                 code="studio.submission_too_large",
                 http_status=413,
                 details={"max_request_bytes": most},
@@ -132,6 +143,11 @@ class SubmissionLimits(BaseModel):
     max_files: int
     max_document_bytes: int
     max_input_characters: int
+    max_pictures: int
+    # One picture is one request, so max_request_bytes applies to it.
+    picture_media_types: list[str]
+    min_picture_side: int
+    max_picture_side: int
 
 
 class SubmissionTemplate(BaseModel):
@@ -159,8 +175,8 @@ class Capabilities(BaseModel):
 
 LIMITATIONS = [
     "Short presets only.",
-    "Every scene is drawn with compose@1 or a science template; pictures and other binary files "
-    "cannot be sent.",
+    "A scene is drawn with compose@1 or a science template, or shows a JPEG or PNG you upload. "
+    "Pictures need visual_style auto. Video, audio and links to a file cannot be sent.",
     "Library pictures and illustrations cannot be chosen; 3D models are matched from "
     "visual-requirements.json.",
     "A submission makes one new Video. Revisions and translations are made in Studio.",
@@ -192,6 +208,7 @@ def capabilities(request: Request, caller: CurrentEditorialClient) -> Capabiliti
         low, high = preflight.duration_bounds(conn, "short")
         chosen = [meta for meta in skills.catalogue(settings, conn) if skills.selectable(meta)]
         max_bytes = app_settings.submission_limit_bytes(conn)
+    envelope = load_schema("editorial-submission", 1)
     drawn = {
         "auto": True,
         "cartoon-2d": live["animation_2d_available"],
@@ -199,7 +216,7 @@ def capabilities(request: Request, caller: CurrentEditorialClient) -> Capabiliti
         "full-3d": live["three_d_available"],
     }
     schemas = {
-        "editorial-submission@1": load_schema("editorial-submission", 1),
+        "editorial-submission@1": envelope,
         "visual-requirements@1": load_schema("visual-requirements", 1),
     }
     folder = settings.studio_checker.parents[1] / "schemas"
@@ -245,9 +262,13 @@ def capabilities(request: Request, caller: CurrentEditorialClient) -> Capabiliti
         ],
         limits=SubmissionLimits(
             max_request_bytes=max_bytes,
-            max_files=load_schema("editorial-submission", 1)["properties"]["files"]["maxItems"],
+            max_files=envelope["properties"]["files"]["maxItems"],
             max_document_bytes=min(max_bytes, ingest.MAX_DOCUMENT_BYTES),
             max_input_characters=50000,
+            max_pictures=envelope["properties"]["pictures"]["maxItems"],
+            picture_media_types=list(external_pictures.MEDIA_TYPES),
+            min_picture_side=MIN_SIDE,
+            max_picture_side=MAX_SIDE,
         ),
         science_templates=[
             SubmissionTemplate(
@@ -313,6 +334,55 @@ def topics(
         format=video_format,
         titles=page,
         next_after=page[-1] if len(found) > limit else None,
+    )
+
+
+# --- pictures -----------------------------------------------------------------------------------
+
+
+class UploadedPicture(BaseModel):
+    # What ``pictures[].sha256`` of a submission names.
+    sha256: str
+    media_type: str
+    width: int
+    height: int
+    size_bytes: int
+
+
+@router.post(
+    "/pictures",
+    status_code=201,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                kind: {"schema": {"type": "string", "format": "binary"}}
+                for kind in external_pictures.MEDIA_TYPES
+            },
+        }
+    },
+    responses={200: {"description": "This picture was already uploaded"}},
+)
+async def upload_picture(
+    request: Request, response: Response, caller: CurrentEditorialClient
+) -> UploadedPicture:
+    """Store the raw bytes of one picture, before the submission that shows it.
+
+    It is a POST and not a PUT because the edge proxy forwards only GET and POST to these routes.
+    Sending the same bytes again is safe. The type is read from the bytes, not from the header.
+    """
+    raw = await _read(request)
+    state = request.app.state
+    made = await asyncio.to_thread(
+        external_pictures.receive, state.engine, state.store, state.storage, raw, caller.actor
+    )
+    response.status_code = 201 if made.created else 200
+    return UploadedPicture(
+        sha256=made.sha256,
+        media_type=made.look.media_type,
+        width=made.look.width,
+        height=made.look.height,
+        size_bytes=made.size_bytes,
     )
 
 

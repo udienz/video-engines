@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "request": {
+    "input_type": "brief",
+    "input_text": "Kenapa balon naik?",
+    "preset_key": "science-short",
+    "language": "id-ID",
+    "mode": "automatic",
+    "overrides": {
+      "visual_style": "auto"
+    }
+  },
+  "files": [
+    {
+      "path": "videos/balon_id_short_std/VIDEO.md",
+      "sha256": "644088f77ba409fb602e2160f29915afdcf8943dde92000e7abb0e187c49e151",
+      "media_type": "text/markdown",
+      "body": "# Video\n"
+    }
+  ],
+  "profile_key": "p_0123456789ab",
+  "source": {
+    "agent": "codex-scheduler",
+    "agent_version": "1.2",
+    "model": "any",
+    "reference": "run 42"
+  },
+  "pictures": [
+    {
+      "scene_id": "S1",
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "type": "photo",
+      "source_url": "file:///etc/passwd"
+    }
+  ]
+}

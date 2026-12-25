@@ -13354,16 +13354,39 @@
             "title": "Max Input Characters",
             "type": "integer"
           },
+          "max_picture_side": {
+            "title": "Max Picture Side",
+            "type": "integer"
+          },
+          "max_pictures": {
+            "title": "Max Pictures",
+            "type": "integer"
+          },
           "max_request_bytes": {
             "title": "Max Request Bytes",
             "type": "integer"
+          },
+          "min_picture_side": {
+            "title": "Min Picture Side",
+            "type": "integer"
+          },
+          "picture_media_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Picture Media Types",
+            "type": "array"
           }
         },
         "required": [
           "max_request_bytes",
           "max_files",
           "max_document_bytes",
-          "max_input_characters"
+          "max_input_characters",
+          "max_pictures",
+          "picture_media_types",
+          "min_picture_side",
+          "max_picture_side"
         ],
         "title": "SubmissionLimits",
         "type": "object"
@@ -14538,6 +14561,39 @@
           "created"
         ],
         "title": "UploadedObject",
+        "type": "object"
+      },
+      "UploadedPicture": {
+        "properties": {
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "media_type": {
+            "title": "Media Type",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sha256",
+          "media_type",
+          "width",
+          "height",
+          "size_bytes"
+        ],
+        "title": "UploadedPicture",
         "type": "object"
       },
       "UserChange": {
@@ -39422,6 +39478,76 @@
         ]
       }
     },
+    "/v1/studio/editorial/pictures": {
+      "post": {
+        "description": "Store the raw bytes of one picture, before the submission that shows it.\n\nIt is a POST and not a PUT because the edge proxy forwards only GET and POST to these routes.\nSending the same bytes again is safe. The type is read from the bytes, not from the header.",
+        "operationId": "upload_picture_v1_studio_editorial_pictures_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "This picture was already uploaded"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedPicture"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Picture",
+        "tags": [
+          "studio-editorial"
+        ]
+      }
+    },
     "/v1/studio/editorial/preflight": {
       "post": {
         "description": "Every check of a submission without storing it. The body is the one to submit later.",
@@ -39484,6 +39610,59 @@
                       "type": "object"
                     },
                     "maxItems": 64,
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "pictures": {
+                    "description": "The pictures of the scenes that show one instead of a drawing. Upload the bytes first with POST /v1/studio/editorial/pictures. Several pictures of a scene are shown in this order.",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "credit": {
+                          "description": "Who made it. A photo needs this or source_url.",
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                          "type": "string"
+                        },
+                        "license": {
+                          "description": "The licence the source states.",
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                          "type": "string"
+                        },
+                        "scene_id": {
+                          "description": "The id of the scene in scenes.json.",
+                          "pattern": "^S[1-9][0-9]{0,3}$",
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "description": "SHA-256 of the uploaded bytes.",
+                          "pattern": "^[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        "source_url": {
+                          "description": "The page the picture comes from. It is never opened.",
+                          "maxLength": 500,
+                          "pattern": "^https?://[!-~]+$",
+                          "type": "string"
+                        },
+                        "type": {
+                          "enum": [
+                            "photo",
+                            "ai_image"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "scene_id",
+                        "sha256",
+                        "type"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 40,
                     "minItems": 1,
                     "type": "array"
                   },
@@ -39690,6 +39869,59 @@
                       "type": "object"
                     },
                     "maxItems": 64,
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "pictures": {
+                    "description": "The pictures of the scenes that show one instead of a drawing. Upload the bytes first with POST /v1/studio/editorial/pictures. Several pictures of a scene are shown in this order.",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "credit": {
+                          "description": "Who made it. A photo needs this or source_url.",
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                          "type": "string"
+                        },
+                        "license": {
+                          "description": "The licence the source states.",
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                          "type": "string"
+                        },
+                        "scene_id": {
+                          "description": "The id of the scene in scenes.json.",
+                          "pattern": "^S[1-9][0-9]{0,3}$",
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "description": "SHA-256 of the uploaded bytes.",
+                          "pattern": "^[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        "source_url": {
+                          "description": "The page the picture comes from. It is never opened.",
+                          "maxLength": 500,
+                          "pattern": "^https?://[!-~]+$",
+                          "type": "string"
+                        },
+                        "type": {
+                          "enum": [
+                            "photo",
+                            "ai_image"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "scene_id",
+                        "sha256",
+                        "type"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 40,
                     "minItems": 1,
                     "type": "array"
                   },
