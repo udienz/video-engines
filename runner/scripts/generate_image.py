@@ -164,9 +164,10 @@ def request_image(
     if _is_dashscope(url):
         # The provider's own API: the picture comes back as a link, sizes are written W*H.
         endpoint = base.removesuffix("/compatible-mode/v1") + DASHSCOPE_PATH
-        parameters = {"n": 1, "watermark": False, "size": f"{width}*{height}"}
+        parameters: dict[str, object] = {"n": 1, "watermark": False, "size": f"{width}*{height}"}
         message = {"role": "user", "content": [{"text": prompt}]}
-        payload = {"model": model, "input": {"messages": [message]}, "parameters": parameters}
+        payload: dict[str, object] = {"model": model, "input": {"messages": [message]}}
+        payload["parameters"] = parameters
         options = parameters
     else:
         endpoint = base + "/images/generations"
