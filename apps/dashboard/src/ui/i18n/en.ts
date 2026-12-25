@@ -2357,7 +2357,7 @@ export const en: Record<string, string> = {
   "Hanya pemilik yang bisa melihat dan mengatur agen editorial luar.": "Only the owner can see and manage outside editorial agents.",
   "Agen di komputer lain bisa mengirim paket naskah yang sudah jadi. Studio memeriksanya, lalu langsung memproduksi videonya. Token ini tidak membuka bagian lain.": "An agent on another computer can send a finished script package. Studio checks it, then produces the video right away. Its token opens nothing else.",
   "Panduan untuk agen": "Guide for the agent",
-  "Alamat API untuk agen luar belum dibuka di host ini. Token bisa dibuat, tetapi belum bisa dipakai.": "This host does not expose the API address for outside agents yet. You can make a token, but it cannot be used.",
+  "Alamat yang sedang Anda buka tidak menerima kiriman agen luar. Token tetap bisa dibuat; agen memakainya lewat alamat yang membuka rute ini, misalnya LAN atau WireGuard.": "The address you have open does not accept packages from outside agents. You can still make a token; agents use it through an address that opens this route, such as the LAN or WireGuard.",
   "daftar agen": "the agents",
   "daftar kiriman": "the submissions",
   "Kiriman": "Submissions",
