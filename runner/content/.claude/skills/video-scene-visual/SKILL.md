@@ -21,10 +21,11 @@ collects the files.
    in `scenes.json`, and the manifest row of the picture in use (its factuality class and role).
 2. Pick the source by strategy:
    - `footage_evidence`, `archival_image`, `data_viz`: do not invent anything. Use
-     `scripts/discover_footage.py` for real material, or draw the chart from the figures in the
-     Deliverable. In Studio, revise an existing `compose` or `scene_deck` entry in place.
-     Choose a reviewed template only when it fits every scene. Otherwise write every scene as `compose@1` (see `templates/compose/README.md`): `flat` for cartoon-2d, `layered` for cartoon-2.5d, `perspective` for full-3d. Use characters only when explicitly requested or necessary to the scene's narrative or educational purpose. Never add generic figures, mascots, or human presenters as decoration, filler, or default scale references. For science scenes, depict the actual subject, its mechanism, particles, diagrams, or other relevant objects; keep a deliberately requested character or one that helps explain the subject. For a necessary character, prefer an appropriate approved asset only when the selected scene contract and renderer support it; otherwise use a suitable procedural `figure` for a character outside the fixed cast. Never return `needs_human` because a template, actor, action, environment, or technique is missing; compose it. Never replace requested motion with stills.
-     Use `needs_human` only for an unsourced core claim, unsafe input, or a policy violation.
+     `scripts/discover_footage.py` for real material (for `data_viz`, a published chart or a photo
+     of the subject). Use `needs_human` only for an unsourced core claim, unsafe input, or a
+     policy violation.
+   - Never build a picture from shapes: no `compose`, `scene_deck`, templates, or diagrams and
+     charts drawn with code, in any visual style.
    - `footage_illustrative`, `animation_*`, `motion_graphic`, `still_image`: an AI image is the
      first choice, at most three options because it uses quota. `scripts/generate_image.py` writes
      next to a manifest and edits it, so give it a scratch one outside the content folders:

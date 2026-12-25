@@ -14,6 +14,7 @@ SCRIPTS = ROOT / "runner" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import generate_image as gi  # noqa: E402
 import scene_images  # noqa: E402
+import studio_package  # noqa: E402
 
 
 def video_folder(tmp_path: Path) -> Path:
@@ -89,8 +90,8 @@ def test_each_scene_without_a_picture_gets_one(tmp_path: Path, router: list[str]
     assert "compose" in storyboard[2]  # a scene it did not touch keeps its drawing
 
 
-def test_only_scenes_that_chose_a_picture_get_one(
-    tmp_path: Path, router: list[str], capsys: pytest.CaptureFixture[str]
+def test_every_scene_without_a_picture_gets_one_whatever_it_chose(
+    tmp_path: Path, router: list[str]
 ) -> None:
     folder = video_folder(tmp_path)
     path = folder / "scenes.json"
@@ -110,11 +111,10 @@ def test_only_scenes_that_chose_a_picture_get_one(
     path.write_text(json.dumps(document), encoding="utf-8")
     assert scene_images.main([str(folder)]) == 0
     scenes = json.loads(path.read_text(encoding="utf-8"))["scenes"]
-    assert [bool(scene.get("assets")) for scene in scenes] == [False, False, True, True]
+    assert [bool(scene.get("assets")) for scene in scenes] == [True, True, True, True]
     # The described picture is what the router is asked for; without one, the scene's own text.
-    assert router[0].startswith("A molten sea seen from space.")
-    assert router[1].startswith("Adegan 4.")
-    assert "S4: visual.type" in capsys.readouterr().err
+    assert router[2].startswith("A molten sea seen from space.")
+    assert router[3].startswith("Adegan 4.")
 
 
 def test_portrait_scene_asks_for_a_portrait_size(
@@ -378,14 +378,30 @@ class _Reply:
         {"input": {"visual_style": "cartoon-2.5d"}},
     ],
 )
-def test_a_drawn_style_keeps_its_drawings_even_with_an_image_router(
+def test_every_style_gets_pictures_never_shapes(
     tmp_path: Path, router: list[str], task: dict[str, object]
 ) -> None:
     folder = video_folder(tmp_path)
     (tmp_path / ".studio").mkdir()
     (tmp_path / ".studio/task.json").write_text(json.dumps(task))
-    originals = {p: p.read_bytes() for p in folder.glob("*.json")}
     assert scene_images.main([str(folder)]) == 0
-    assert not router
-    assert {p: p.read_bytes() for p in originals} == originals
-    assert not list((folder / "assets").iterdir())
+    assert router and all("no flat geometric shapes" in prompt for prompt in router)
+
+
+def test_packaging_shows_a_picture_in_every_scene(tmp_path: Path) -> None:
+    """A scene without one borrows its neighbour's; a 3D template plan is dropped."""
+    folder = tmp_path / "videos" / "v"
+    folder.mkdir(parents=True)
+    shot = {"animation_brief": {"render": {"mode": "3d"}}}
+    document = {
+        "scenes": [{"id": "S1"}, {"id": "S2", "assets": ["a"]}, {"id": "S3"}],
+        "video": {"visual_plan": {"scenes": [{"shots": [shot]}]}},
+    }
+    (folder / "scenes.json").write_text(json.dumps(document))
+    studio_package.pictures_only(tmp_path, "v")
+    packed = json.loads((folder / "scenes.json").read_text())
+    assert [scene["assets"] for scene in packed["scenes"]] == [["a"]] * 3
+    assert "visual_plan" not in packed["video"]
+    (folder / "scenes.json").write_text(json.dumps({"scenes": [{"id": "S1"}]}))
+    with pytest.raises(studio_package.build_bundle.BundleError, match="no scene has a picture"):
+        studio_package.pictures_only(tmp_path, "v")

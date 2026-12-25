@@ -1094,6 +1094,8 @@ def _publish_render_workflow(flow: Flow, key: str, *, wrong_capability: bool = F
     "style, failure",
     [
         ("full-3d", None),
+        ("full-3d", "pictures"),
+        ("cartoon-2d", "pictures"),
         ("cartoon-2d", "studio.animation_2d_disabled"),
         ("cartoon-2d", "studio.animation_bundle_incompatible"),
         ("cartoon-2d", "studio.animation_workflow_unavailable"),
@@ -1139,8 +1141,20 @@ def test_studio_handoff_uses_the_requested_isolated_render_workflow(
         if style in ("cartoon-2d", "cartoon-2.5d")
         else b"legacy Full 3D fixture"
     )
+    pictures = failure == "pictures"
+    if pictures:
+        # Studio packages pictures for every style: no drawing renderer, the ordinary workflow.
+        failure = None
+        picture = io.BytesIO()
+        with zipfile.ZipFile(picture, "w") as archive:
+            scene = {"id": "S1", "narration": NARRATION, "images": ["assets/p.png"]}
+            archive.writestr("bundle.json", json.dumps({"schema_version": 1, "scenes": [scene]}))
+            archive.writestr("assets/p.png", b"png")
+        draft_bundle = picture.getvalue()
     sent = send_package(
-        flow, bundle=draft_bundle, animation_profile=style if style != "full-3d" else None
+        flow,
+        bundle=draft_bundle,
+        animation_profile=style if style != "full-3d" and not pictures else None,
     )
     if failure:
         assert sent.json()["video_status"] == "on_hold", sent.text
@@ -1152,7 +1166,9 @@ def test_studio_handoff_uses_the_requested_isolated_render_workflow(
             "SELECT d.key FROM intake_record r JOIN workflow_instance i "
             "ON i.id = r.workflow_instance_id JOIN workflow_definition d ON d.id = i.workflow_id"
         )
-        if style in ("cartoon-2d", "cartoon-2.5d"):
+        if pictures:
+            assert workflow_key != key
+        elif style in ("cartoon-2d", "cartoon-2.5d"):
             from ve_api.studio.animation import template_capability
 
             template = "story-run-2.5d@1" if style == "cartoon-2.5d" else "story-run@1"

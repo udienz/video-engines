@@ -15,8 +15,8 @@ MAX_IMAGES = 12  # pictures in one scene of a version 1 bundle
 MAX_SHOTS_PER_SCENE = 40  # shots in one scene of a version 2 or later bundle
 
 MISSING_PICTURES_RECOVERY = (
-    "Scenes without pictures need a storyboard drawn with compose, or an image for every scene. "
-    "Package the approved Video again: a storyboard of compose scenes is drawn from the code."
+    "Every scene needs a picture. Package the approved Video again: a scene without one "
+    "shows its neighbour's."
 )
 
 

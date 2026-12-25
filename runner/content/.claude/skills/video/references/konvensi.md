@@ -92,23 +92,18 @@ voice no ruling or fatwa as the narrator, and mention differing views.
 
 ## Pictures
 
-- Studio, style auto: choose per scene and record it in `scenes.json` as `visual.type`
-  (`photo`, `ai_image` or `drawing`) with a short `reason`. A photo for a real
-  subject, a drawing only for information (chart, scale, number, comparison,
-  timeline, formula, exact outline), an AI picture for a real thing, event, mechanism
-  or cutaway that no photo shows. In auto, never draw a flame, gas, liquid, rock,
-  creature, machine or other thing with a look of its own from simple shapes. The
-  cartoon and Full 3D styles are drawn with code throughout.
+- **Never build a picture from shapes**, in any style: no `compose`, `scene_deck`, 3D or scene
+  templates, diagrams or charts drawn with code, icons or stick figures. Every scene shows a
+  photo or an AI picture.
+- Studio: record the choice per scene in `scenes.json` as `visual.type` (`photo` or `ai_image`)
+  with a short `reason`. A photo for a real subject, an AI picture for what no photo shows.
 - For the scenes that chose `photo`, run `python3 scripts/scene_photos.py search
   videos/<video_id>`, look at every candidate, then `choose`. It runs before the AI
   pictures and records the source and the credit.
-- When the Studio image router is configured (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`,
-  `VE_IMAGE_KEY_FILE`) and `VE_IMAGE_STRATEGY` is not `stock_first`, run
-  `python3 scripts/scene_images.py videos/<video_id>` once `scenes.json` is written.
-  It makes a picture for each scene that chose `ai_image` or has no `visual`, lists it
-  in `ASSET-MANIFEST.md`, and drops that scene's drawing. A scene it could not fill
-  keeps its drawing and is named in the QA note with the reason. Search stock footage
-  only when `VE_IMAGE_STRATEGY` is `stock_first`.
+- Then run `python3 scripts/scene_images.py videos/<video_id>`, whatever `VE_IMAGE_STRATEGY`
+  says. It makes a picture for each scene without `assets` and lists it in `ASSET-MANIFEST.md`.
+  A scene it could not fill is named in the QA note with the reason and shows its neighbour's
+  picture when packaged.
 - Real things: use any publicly posted image that fits. An unstated or unclear
   licence does not block it. Record the source URL, the maker if known, and the
   access date in the asset manifest, and credit it in the description.

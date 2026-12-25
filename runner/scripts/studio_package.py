@@ -59,9 +59,37 @@ def infer_theme(root: Path, built: dict) -> None:
         taxonomy["themes"] = matches
 
 
+def pictures_only(root: Path, video_id: str) -> None:
+    """Studio videos never show shapes drawn from code: every scene shows a picture.
+
+    A scene whose picture could not be made shows its neighbour's, so one failed picture does not
+    hold the video. Template shots of a visual plan are dropped; storyboard drawings are not read.
+    """
+    path = root / "videos" / video_id / "scenes.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    scenes = document["scenes"]
+    pictured = [index for index, scene in enumerate(scenes) if scene.get("assets")]
+    if not pictured:
+        raise build_bundle.BundleError(
+            "no scene has a picture; run scripts/scene_photos.py or scripts/scene_images.py"
+        )
+    for index, scene in enumerate(scenes):
+        if not scene.get("assets"):
+            nearest = min(pictured, key=lambda other: (abs(other - index), other))
+            scene["assets"] = list(scenes[nearest]["assets"])
+            print(f"{scene['id']}: no picture, showing the one of {scenes[nearest]['id']}")
+    video = document.get("video") or {}
+    shots = [shot for scene in (video.get("visual_plan") or {}).get("scenes", [])
+             for shot in scene.get("shots", [])]
+    if any(((shot.get("animation_brief") or {}).get("render") or {}).get("mode") == "3d" for shot in shots):
+        del video["visual_plan"]
+    path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
 def build(root: Path, video_id: str) -> dict:
     out = root / "videos" / video_id / "package"
     out.mkdir(parents=True, exist_ok=True)
+    pictures_only(root, video_id)
     gates = evaluate_gates.evaluate(root, video_id)
     (out / "gates.json").write_text(json.dumps(gates, ensure_ascii=False, indent=2) + "\n")
     if gates["outcome"] != "AUTO_ACCEPT":
@@ -69,7 +97,8 @@ def build(root: Path, video_id: str) -> dict:
     # A Studio Video keeps its music track next to its pictures (the owner uploaded it there).
     music = root / "videos" / video_id / "assets" / "music"
     built = build_bundle.build(
-        root, video_id, out / "render-bundle.zip", music if music.is_dir() else None, wanted_renderer(root)
+        root, video_id, out / "render-bundle.zip", music if music.is_dir() else None, wanted_renderer(root),
+        drawings=False,
     )
     built["front"].setdefault("handoff_id", video_id)
     infer_theme(root, built)

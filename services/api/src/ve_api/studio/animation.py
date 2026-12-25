@@ -97,6 +97,20 @@ def visual_style(conn: Connection, video_id: str) -> str:
     return str(value) if value else "auto"
 
 
+def pictures_only(path: Path) -> bool:
+    """True for a readable bundle whose scenes show pictures or clips and name no template."""
+    try:
+        with zipfile.ZipFile(path) as bundle:
+            if not 0 < bundle.getinfo("bundle.json").file_size <= MAX_DOCUMENT:
+                return False
+            document = json.loads(bundle.read("bundle.json"))
+        return not any(
+            "template" in shot for scene in document["scenes"] for shot in scene.get("shots", [])
+        ) and all("template" not in scene for scene in document["scenes"])
+    except (OSError, KeyError, TypeError, ValueError, AttributeError, zipfile.BadZipFile):
+        return False
+
+
 def bundle_templates(path: Path) -> tuple[str, ...] | None:
     """Return one supported v5 template when the animation profile is compatible."""
     try:
