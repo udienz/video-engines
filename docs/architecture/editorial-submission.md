@@ -56,6 +56,7 @@ Contract [`editorial-submission@1`](../../packages/contracts/src/ve_contracts/sc
 ```
 
 - `request` is the same `studio-request@1` that Studio uses. Mode is always `automatic`.
+- `request.preset_key` may be a short or a long preset. For a long one, `VIDEO.md` says `format: long`, the `video_id` is `<family_slug>_<language>_long_<edition>`, and `scenes.json` has the preset's 1920×1080.
 - `request.overrides` is optional. A sender can set `visual_style` (`auto`, `cartoon-2d`, `cartoon-2.5d` or `full-3d`; `capabilities` says which work now), `production_skill` (a name from `capabilities`, which has to fit the style) and `target_duration_seconds`. The target is checked against the preset's range and recorded; nothing compares the script with it.
 - `profile_key` is optional: a profile from `capabilities`. It sets what the request leaves out.
 - `source` is what the sender says about itself. The dashboard shows it as such; nothing verifies it. The identity comes from the token.
@@ -188,7 +189,7 @@ What Studio does with them:
 - It adds one line per photo to `publish.description`, such as `Foto: Budi / Wikimedia Commons (CC BY-SA 4.0), https://…`. An AI picture sets `publish.contains_synthetic_media` to `true` instead.
 - It keeps credit, licence and source with the picture. Nothing checks that you may use it: that is the sender's job.
 
-Leave `compose` out of the storyboard entry of a scene with a picture. Several pictures for one scene share its time in the order of the list. A portrait Video shows a picture in an area of 1080×1180 pixels between the screen text and the caption, and crops what does not fit, so send about that shape and at least 1080 pixels wide.
+Leave `compose` out of the storyboard entry of a scene with a picture. Several pictures for one scene share its time in the order of the list. A portrait Video shows a picture in an area of 1080×1180 pixels between the screen text and the caption, and crops what does not fit, so send about that shape and at least 1080 pixels wide. A long Video is 16:9, so send landscape pictures of at least 1920×1080.
 
 Pictures need the visual style `auto`, because the other styles draw every scene. The owner can replace a picture on the Video page afterwards. An uploaded picture that no package uses stays in storage; no other sender can list it.
 
@@ -240,7 +241,7 @@ The owner sees the same list in Settings > Intake, with a link to each Video. Pu
 - A package may be 1.5 MiB, without its pictures. The owner changes it with `studio.submission.max_kib` (256 to 1920 KiB) in Settings > Production; the edge proxy stops at 2 MiB. One picture may be 8 MiB, the most the renderer takes; the edge proxy needs its own rule for that route ([example](../../infrastructure/networking/nginx-intake.conf.example)). Over either: 413 `studio.submission_too_large`.
 - At most 64 files, all Markdown or JSON, and 50,000 characters in `request.input_text`.
 - At most 40 pictures and 100 MiB of them in one Video (a file shown in two scenes counts once), JPEG or PNG, 64 to 8192 pixels on each side and 40 megapixels in all. `capabilities.limits` has the current numbers.
-- A target length of 15 to 180 seconds. The real length follows from the narration, and no check measures it before the voice is made.
+- A target length of 15 to 180 seconds for a short preset, and 60 seconds up to the owner's long limit (Settings > Production) for a long one; `capabilities` gives both. The real length follows from the narration, and no check measures it before the voice is made.
 - 1 to 60 objects and up to 120 motions in the drawing of a scene.
 - Two checks run at a time per API process, each for at most 60 seconds.
 
@@ -275,7 +276,7 @@ A picture adds these to `details.problems`, with `field` naming the entry, such 
 
 ## What a submission cannot do yet
 
-- Long Videos, revisions and translations. Revisions and translations of an accepted Video are made in Studio.
+- Revisions and translations. Revisions and translations of an accepted Video are made in Studio.
 - Video, audio and WebP or SVG pictures, or a link to a file instead of its bytes.
 - Library pictures and illustrations cannot be chosen. 3D models are matched from `visual-requirements.json`.
 - A message when the status changes. Poll `GET /submissions/{id}`; once a minute is enough.

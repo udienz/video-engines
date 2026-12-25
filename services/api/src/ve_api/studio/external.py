@@ -357,7 +357,7 @@ def _folders(package: Package) -> list[Problem]:
         found.append(
             problem(
                 "studio.identity_invalid",
-                "video_id must be <family_slug>_<language>_short_<edition>",
+                "video_id must be <family_slug>_<language>_<short|long>_<edition>",
                 "VIDEO.md",
                 "video_id",
             )
@@ -396,6 +396,7 @@ class Planned:
     plan: VisualPlan
     brand_id: str
     body: StudioRequestV1  # with the profile's settings merged in
+    video_format: str  # "short" or "long", from the preset
 
 
 def plan(conn: Connection, ctx: Context, submission: EditorialSubmissionV1) -> Planned:
@@ -404,11 +405,6 @@ def plan(conn: Connection, ctx: Context, submission: EditorialSubmissionV1) -> P
     if submission.profile_key:
         body, _profile = profiles.apply_to_request(conn, body, submission.profile_key)
     defaults = preset_defaults(conn, body)
-    if defaults["_format"] != "short":
-        raise UnprocessableError(
-            f"Preset {body.preset_key} makes long videos; a submission needs a short preset",
-            code="studio.external_format_unsupported",
-        )
     found = inspect_request(
         defaults,
         body,
@@ -422,7 +418,7 @@ def plan(conn: Connection, ctx: Context, submission: EditorialSubmissionV1) -> P
     brand = conn.execute(
         text("SELECT brand_id FROM studio_preset WHERE preset_key = :p"), {"p": body.preset_key}
     ).scalar_one()
-    return Planned(found, brand, body)
+    return Planned(found, brand, body, defaults["_format"])
 
 
 def _same_language(wanted: str, written: str) -> bool:
@@ -450,7 +446,10 @@ def disagreements(package: Package, planned: Planned) -> list[Problem]:
     video, wanted = package.video, planned.plan
     written = video.get("language", "")
     manifest = f"{folder}/VIDEO.md"
-    expect(manifest, "format", video.get("format"), "short", video.get("format") == "short")
+    kind = planned.video_format
+    expect(manifest, "format", video.get("format"), kind, video.get("format") == kind)
+    named = package.video_id.split("_")[-2]
+    expect(manifest, "video_id", package.video_id, f"..._{kind}_<edition>", named == kind)
     expect(manifest, "language", written, wanted.language, _same_language(wanted.language, written))
     revision = video.get("video_revision", "1")
     expect(manifest, "video_revision", revision, "1", revision == "1")

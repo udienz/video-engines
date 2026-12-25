@@ -45,7 +45,12 @@ SCIENCE = {
     "brand_id": "science",
     "defaults": {**PRESET["defaults"], "gate_policy": "automatic"},
 }
-LONG = {**SCIENCE, "preset_key": "science-long", "format": "long"}
+LONG = {
+    **SCIENCE,
+    "preset_key": "science-long",
+    "format": "long",
+    "defaults": {**SCIENCE["defaults"], "width": 1920, "height": 1080, "target_seconds": 600},
+}
 STUDIO_TABLES = (
     "studio_request", "studio_task", "studio_task_attempt", "studio_document", "studio_topic",
     "studio_family", "studio_video", "studio_gate", "studio_cost", "audit_event",
@@ -206,6 +211,29 @@ def test_a_package_becomes_a_video_that_only_waits_for_packaging(
     assert {path: given.get(path) for path in sent} == sent
 
 
+def test_a_long_preset_takes_a_long_package(
+    api: TestClient, engine: Engine, client: dict[str, str]
+) -> None:
+    body = json.dumps(EXAMPLE, ensure_ascii=False).replace("_id_short_std", "_id_long_std")
+    package = json.loads(body)
+    package["request"] |= {
+        "preset_key": "science-long",
+        "overrides": {"target_duration_seconds": 600},
+    }
+    size = {f"{FOLDER}/scenes.json": ('"width": 1080', '"width": 1920'),
+            f"{FOLDER}/VIDEO.md": ("format: short", "format: long")}  # fmt: skip
+    for entry in package["files"]:
+        short = entry["path"].replace("_id_long_std", "_id_short_std")
+        if short in size:
+            entry["body"] = entry["body"].replace(*size[short])
+        if short.endswith("scenes.json"):
+            entry["body"] = entry["body"].replace('"height": 1920', '"height": 1080')
+    answer = _submit(api, client, _rehash(package))
+    assert answer.status_code == 201, answer.text
+    assert answer.json()["video_id"] == "es-mengapung_id_long_std"
+    assert _count(engine, "SELECT count(*) FROM studio_video WHERE format='long'") == 1
+
+
 def test_one_send_wins_when_two_arrive_together(
     api: TestClient, engine: Engine, client: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -358,7 +386,9 @@ REFUSED: dict[str, tuple[Callable[[], Any], str]] = {
     "second-video": (lambda: _plus("videos/x_id_short_std/VIDEO.md"), "studio.document_repeated"),
     "mode": (lambda: _with(mode="assisted"), "studio.mode_not_allowed"),
     "preset": (lambda: _with(preset_key="none"), "studio.preset_not_found"),
-    "long": (lambda: _with(preset_key="science-long"), "studio.external_format_unsupported"),
+    "format": (
+        lambda: _with(preset_key="science-long", overrides={"target_duration_seconds": 600}),
+        "studio.request_mismatch"),
     "duration": (
         lambda: _with(overrides={"target_duration_seconds": 600}), "studio.visual_conflict"),
     "style": (lambda: _with(overrides={"visual_style": "oil"}), "studio.visual_conflict"),
@@ -675,7 +705,9 @@ def test_capabilities_name_what_a_client_may_send(api: TestClient, client: dict[
     answer = api.get(f"{URL}/capabilities", headers=client)
     assert answer.status_code == 200, answer.text
     found = answer.json()
-    assert [p["preset_key"] for p in found["presets"]] == ["science-short"]  # no long preset
+    bounds = {p["preset_key"]: (p["min_seconds"], p["max_seconds"]) for p in found["presets"]}
+    assert bounds["science-short"] == (15, 180)
+    assert bounds["science-long"][0] == 60 and bounds["science-long"][1] >= 600
     assert found["presets"][0]["visual_styles"] == ["auto"]  # no animation worker is online
     required = {d["path"] for d in found["documents"] if d["required"]}
     assert "videos/<video_id>/VIDEO.md" in required and len(required) == 8
