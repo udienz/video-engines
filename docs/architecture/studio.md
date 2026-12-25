@@ -6,7 +6,7 @@ This page describes what is built. Shots are tracked in milestone M12.
 
 ## Built in S1: requests, presets, credentials
 
-A request asks Studio to make a video: `{input_type, input_text, preset_key, mode?, language?, overrides?}` (contract `studio-request.v1`). `input_type` is `brief` or `raw_script`; the text is stored exactly as given and cannot change (database trigger).
+A request asks Studio to make a video: `{input_type, input_text, preset_key, mode?, language?, overrides?}` (contract `studio-request.v1`). `input_type` is `brief` or `raw_script`; the text is stored exactly as given and cannot change (database trigger). A `develop` task carries `facts` in `.studio/task.json`: `given` for a raw script or a request a person made, whose facts the session takes as they are, and `check` for a brief a schedule or an agent wrote. `runner/scripts/find_facts.py` looks facts up in one step.
 
 | Route | Caller | Notes |
 |---|---|---|

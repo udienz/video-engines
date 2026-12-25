@@ -628,7 +628,7 @@ describe("Biaya", () => {
     expect(screen.getByText("science-short")).toBeTruthy();
   });
 
-  it("says there is no limit when none is set, and shows a Video's cost", async () => {
+  it("says there is no limit when none is set, and shows a Video's tokens and cost", async () => {
     replies["GET /api/v1/owner/studio/videos"] = { items: [], total: 0, page: 1 };
     replies["GET /api/v1/owner/studio/costs"] = costs(0.5, null);
     window.location.hash = "#/studio?tab=biaya";
@@ -636,9 +636,18 @@ describe("Biaya", () => {
     expect(await screen.findByText(/tanpa batas harian/)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     cleanup();
+    replies[`GET /api/v1/owner/studio/production/${VIDEO}`] = {
+      video: {
+        spend: { actual_usd: null, estimated_usd: null, unknown_attempts: 1 },
+        tokens: { input_tokens: 3727093, output_tokens: 71782, unknown_attempts: 0 },
+      },
+    };
     window.location.hash = `#/studio/${VIDEO}`;
     render(<App />);
-    expect(await screen.findByText("$0.42")).toBeTruthy();
+    expect(await screen.findByText("3.727.093 masuk, 71.782 keluar")).toBeTruthy();
+    // A provider that reports no price leaves it unknown, never $0.
+    expect(screen.getByText("1 percobaan tanpa biaya tercatat")).toBeTruthy();
+    expect(screen.queryByText("$0.42")).toBeNull();
   });
 
   it("shows unknown production values as unknown and opens the detail", async () => {

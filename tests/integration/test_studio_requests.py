@@ -279,6 +279,7 @@ def test_owner_gets_preset_mode_and_lists_presets(
         assert task["input"]["input_type"] == "brief"
         assert task["overrides"]["content_category"] == "Legenda"
         assert task["production_skill"] is None
+        assert task["facts"] == "given"  # a person wrote it and answers for it
         assert conn.execute(text("SELECT mode FROM studio_request")).scalar_one() == "assisted"
     unknown = api.post(
         "/v1/owner/studio/requests",
@@ -416,6 +417,7 @@ def test_preflight_uses_the_installed_verified_production_skill(
         task = json.loads(next(f.body for f in files if f.path == ".studio/task.json" and f.body))
         assert task["input"]["visual_plan"]["skill_digest"] == digest
         assert task["production_skill"] is None
+        assert task["facts"] == "check"  # an agent wrote this brief
 
 
 def test_an_unsupported_language_is_refused_before_the_claim(

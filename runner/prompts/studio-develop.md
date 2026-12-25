@@ -117,8 +117,20 @@ conservative default and note it in the QA note.
    develop task without a Video yet, `input.visual_plan.skill` when `skill_digest` is present)
    in its **Studio mode** section. When no production skill is named, follow the `video-write`
    skill. Never substitute another skill for the one named. The input type decides the start:
-   for a `brief`, research and write the script; for a `raw_script`, treat the text as a draft
-   to fact-check and improve, not to copy.
+   for a `brief`, write the script from it; for a `raw_script`, keep the owner's wording and change
+   only what the narration needs: spoken form, length and the split into scenes.
+   `facts` in `.studio/task.json` says who answers for the facts:
+   - `given`: the owner does. Take every statement, number, name and date in `original-input.md` as
+     it is: do not look it up, correct it, or ask `needs_human` for its source. Look up only what
+     the script needs and the text does not say, or what the text itself asks you to verify. Under
+     "Sumber", list the addresses the text gives and those you used; with neither, write
+     "Materi dari pemilik". Never invent a source, and say in the QA note that the owner's facts
+     were not checked.
+   - `check`, or no `facts`: support every claim with a source. Start from the addresses in the brief.
+   Look facts up with `python3 scripts/find_facts.py "<name>" "<https address>" --find "<words>"`,
+   with everything the script needs in one call. It searches, so do not guess page titles, and keeps
+   the text: to check a fact again, run it with only `--find`. Use webfetch only for a page it
+   cannot read. Two or three calls are enough.
 3. Make the files under `videos/<video_id>/` and `families/<slug>/` as `video-write` says, with
    the effective format, size, fps, and length from step 1. Create exactly one new Video
    and one new Family. The Family slug and the Video id you write must be new: never reuse a
@@ -143,7 +155,7 @@ conservative default and note it in the QA note.
    and repeat until it prints OK. Never submit or upload from this session.
    `look:` lines are advice and do not block OK. Correct once what they name in a drawing, then
    leave them. "kamera tidak diperiksa" needs no change: never change a scene's projection for it.
-   Check every fact before you draw. After OK, only write the QA note and step 5: no new wording,
+   Finish the facts and the wording before you draw. After OK, only write the QA note and step 5: no new wording,
    sources or drawings.
    Never write anything under `videos/<video_id>/package/`: only the package task does, and the runner
    drops what a develop or revise writes there.

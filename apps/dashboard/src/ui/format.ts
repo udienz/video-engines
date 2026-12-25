@@ -102,4 +102,7 @@ export function pageNumbers(page: number, pages: number): (number | "gap")[] {
 }
 
 /** Dollars with cents, for the cost ledger. */
+/** A whole number with the separators of the account's language. */
+export const count = (value: number) => new Intl.NumberFormat(intlLocale()).format(value);
+
 export const dollars = (value: number) => `$${value.toFixed(2)}`;
