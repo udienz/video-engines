@@ -194,6 +194,17 @@ def main():
         )
     # A translation writes the same documents and was also lost to the deadline while polishing.
     timed = authoring or Path(sys.argv[2]).name == "studio-translate.md"
+    # Two discoveries had topic and sources but were stopped still re-checking (2026-12-25).
+    discover = Path(sys.argv[2]).name == "studio-discover.md"
+    if discover:
+        instructions += (
+            f"\nThis session is stopped after {int(sys.argv[3]) // 60} minutes and an unwritten brief "
+            "is lost. Reading scripts/*.py is refused: run them, with --help for usage. "
+            "Do not search outside this worktree. Every output you print is paid for again at each "
+            "later step. Settle on one topic early and keep it. Once two sources support its core "
+            "explanation, write the brief and .studio/result.json in one command, then stop. "
+            "Development checks the remaining facts."
+        )
     if timed:
         instructions += (
             f"\nThis session is stopped after {int(sys.argv[3]) // 60} minutes. Work from the "
@@ -320,7 +331,7 @@ def main():
         tokens = report.get("usage") or {}
         # A session stopped after it wrote its result is finished work, not a lost attempt.
         finished = reason == "completed" or (
-            reason == "timeout" and timed and (work / ".studio/result.json").is_file()
+            reason == "timeout" and (timed or discover) and (work / ".studio/result.json").is_file()
         )
         history.append(
             {

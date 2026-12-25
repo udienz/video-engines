@@ -67,10 +67,12 @@ assert "CLAUDE_SKILL_DIR" in sys.argv[-1]
 assert ".studio/result.json" in sys.argv[-1]
 assert Path(".studio/instructions.md").read_text() == sys.argv[-1]
 task = json.loads(Path(".studio/task.json").read_text())
+if task["kind"] != "scene_visual":
+    assert "This session is stopped after" in sys.argv[-1]
 Path(".studio/result.json").write_text(json.dumps({"outcome": "done", "reason": task["preset_key"]}))
 print(json.dumps({"type": "text", "part": {"text": "done"}}))
 # A CLI stopped by the deadline after its result exits like `timeout` does.
-sys.exit(124 if task["kind"] in ("develop", "translate") else 0)
+sys.exit(124 if task["kind"] in ("discover", "develop", "translate") else 0)
 """)
     cli.chmod(0o700)
     monkeypatch.setenv("VE_STUDIO_TOKEN", "fixture")
