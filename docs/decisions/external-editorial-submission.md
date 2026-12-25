@@ -26,9 +26,9 @@ We added one API for finished packages, `/v1/studio/editorial`, inside the Studi
 
 ## Consequences
 
-- Creating short Videos from outside no longer needs a CLI on our hosts. Studio's own sessions, scene pictures, repairs and revisions still do.
+- Creating Videos from outside no longer needs a CLI on our hosts. Studio's own sessions, scene pictures, repairs and revisions still do.
 - An outside agent decides by itself whether two topics mean the same. Studio only refuses equal titles.
-- It takes short presets only. The first version took text documents only; pictures were added on the same day.
+- It takes short and long presets (long since 2026-12-25). The first version took short presets and text documents only; pictures were added on the same day.
 - A picture that was uploaded and never used stays in artifact storage, as one a runner uploaded does. Nothing removes either today.
 - Production serves `/api/v1/studio/editorial/` on the LAN and over WireGuard since 2026-12-25. The edge nginx of the host forwards that one path to the API and refuses every other source. The public address still answers 404, and so does the rest of `/api/v1/studio/`.
 - The runner's `scripts`, `schemas`, `config` and `templates` folders are now part of the API image, so a change to the checks needs a new API image as well as a new runner bundle.

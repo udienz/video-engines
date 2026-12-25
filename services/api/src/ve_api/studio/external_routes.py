@@ -198,7 +198,7 @@ def capabilities(request: Request, caller: CurrentEditorialClient) -> Capabiliti
         rows = conn.execute(
             text(
                 "SELECT preset_key, title, brand_id, format, defaults FROM studio_preset "
-                "WHERE active AND format = 'short' ORDER BY preset_key"
+                "WHERE active ORDER BY preset_key"
             )
         ).all()
         keys = {row.preset_key for row in rows}
@@ -211,7 +211,7 @@ def capabilities(request: Request, caller: CurrentEditorialClient) -> Capabiliti
             and row["preset_key"] in keys
             and (row["configuration"] or {}).get("mode") in (None, "automatic")
         ]
-        low, high = preflight.duration_bounds(conn, "short")
+        bounds = {kind: preflight.duration_bounds(conn, kind) for kind in ("short", "long")}
         chosen = [meta for meta in skills.catalogue(settings, conn) if skills.selectable(meta)]
         max_bytes = app_settings.submission_limit_bytes(conn)
     envelope = load_schema("editorial-submission", 1)
@@ -241,8 +241,8 @@ def capabilities(request: Request, caller: CurrentEditorialClient) -> Capabiliti
                     name: row.defaults[name]
                     for name in ("language", "width", "height", "fps", "target_seconds")
                 },
-                min_seconds=low,
-                max_seconds=high,
+                min_seconds=bounds[row.format][0],
+                max_seconds=bounds[row.format][1],
                 visual_styles=[style for style, ready in drawn.items() if ready],
             )
             for row in rows

@@ -43,7 +43,7 @@ One JSON object: what the Video is for, and every document as text. Pictures go 
 | A JPEG or PNG for a scene, with its credit | WebP, SVG or GIF pictures |
 | A drawing per scene: objects, colours, motion, camera | A choice of library pictures or illustrations |
 | Screen text, description and tags for publishing | A command to publish |
-| How the voice says a name, and which 3D models a scene needs | A long Video, a revision or a translation |
+| How the voice says a name, and which 3D models a scene needs | A revision or a translation |
 
 | Limit | Value |
 |---|---|
@@ -51,7 +51,7 @@ One JSON object: what the Video is for, and every document as text. Pictures go 
 | Files | 64, Markdown and JSON only |
 | Pictures | 40, JPEG or PNG, 8 MiB each and 100 MiB together, 64 to 8192 pixels on each side and 40 megapixels |
 | `input_text` | 50,000 characters |
-| `target_duration_seconds` | 15 to 180. It is only recorded: the real length follows from the narration |
+| `target_duration_seconds` | 15 to 180 for a short preset; 60 up to the owner's limit for a long one. It is only recorded: the real length follows from the narration |
 | Drawing of a scene | 60 objects and 120 motions |
 | Videos | One new Video per call |
 
@@ -111,7 +111,7 @@ What has to be new or has to match:
 |---|---|
 | `family_id` | `fam_` and 26 random characters from `0-9A-Z` without `I`, `L`, `O`, `U`. New for each Video; keep it while you fix the same package |
 | `family_slug`, `topic_id`, `deliverable_id` | New for each Video |
-| `video_id` | `<family_slug>_<language>_short_std`, with the language without its region: `embun-pagi_id_short_std`. Also the folder name and the `handoff_id` |
+| `video_id` | `<family_slug>_<language>_short_std` (`_long_std` with a long preset, and `format: long` in `VIDEO.md`), with the language without its region: `embun-pagi_id_short_std`. Also the folder name and the `handoff_id` |
 | `brand_id` | The one of the preset in `capabilities.json`, in the Topic, `deliverable.md` and `handoff.md` |
 | `width`, `height`, `fps` | Those of the preset |
 
@@ -133,7 +133,7 @@ python3 ve-public/runner/scripts/science_scene.py show water_cycle
 
 Skip this step when every scene has a drawing. Use a photo for something the viewer has to recognise, such as a place, an animal or a person, and a drawing for how something works.
 
-Save the files in `work/pictures/`, as JPEG or PNG. The Video shows a picture in an area of 1080×1180 pixels and crops the rest, so choose one that still shows its subject in that shape and is at least 1080 pixels wide. A picture may be 8 MiB; at quality 85 one of 1920 pixels is a few hundred KB, so scale a large original down to send it faster.
+Save the files in `work/pictures/`, as JPEG or PNG. The Video shows a picture in an area of 1080×1180 pixels and crops the rest, so choose one that still shows its subject in that shape and is at least 1080 pixels wide. A long Video is 16:9: use landscape pictures of at least 1920×1080. A picture may be 8 MiB; at quality 85 one of 1920 pixels is a few hundred KB, so scale a large original down to send it faster.
 
 List them in `work/pictures.json`:
 
