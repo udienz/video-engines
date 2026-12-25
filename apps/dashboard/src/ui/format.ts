@@ -106,3 +106,6 @@ export function pageNumbers(page: number, pages: number): (number | "gap")[] {
 export const count = (value: number) => new Intl.NumberFormat(intlLocale()).format(value);
 
 export const dollars = (value: number) => `$${value.toFixed(2)}`;
+
+/** Whole rupiah, for the estimate from tokens. */
+export const rupiah = (value: number) => `Rp${count(Math.round(value))}`;

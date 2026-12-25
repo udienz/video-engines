@@ -58,7 +58,10 @@ says what happens now and who has to act.
   checks.
 
 The summary tab also shows what the Video cost so far: the AI tokens read and written, and the
-amount when the provider reports one. **Studio > Production** lists the same for every Video.
+amount. When the provider reports no price, the amount is an estimate in rupiah: those tokens
+times **Price per 1 million AI tokens** under **Settings > Production**. A new price also changes
+the estimates of older Videos, and 0 hides them. Attempts that recorded neither tokens nor a price
+are counted apart. **Studio > Production** lists the same for every Video.
 
 ## Decide on publishing
 

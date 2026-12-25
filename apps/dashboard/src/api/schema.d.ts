@@ -7219,10 +7219,15 @@ export interface components {
         /**
          * ProductionSpend
          * @description Money by how sure we are. ``None`` is "no such amount", not zero.
+         *
+         *     ``estimated_idr`` covers only attempts with tokens and no reported price, so it never repeats
+         *     an amount in dollars. ``unknown_attempts`` have neither.
          */
         ProductionSpend: {
             /** Actual Usd */
             actual_usd: number | null;
+            /** Estimated Idr */
+            estimated_idr: number | null;
             /** Estimated Usd */
             estimated_usd: number | null;
             /** Unknown Attempts */
