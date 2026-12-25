@@ -283,7 +283,7 @@ export function EditorialClients() {
               {note}
             </p>
           )}
-          <div>
+          <div className="mt-3">
             <Button type="submit" variant="outline" disabled={busy || !name.trim()}>
               <Icon name="plus" size={16} /> {t("Buat token")}
             </Button>
@@ -319,12 +319,14 @@ export function EditorialClients() {
           <Code>{item.video_id}</Code>
         </span>
       </span>,
-      <span className="block">
+      // The stage already says its state; the word alone is for a Video that has none any more.
+      item.progress && item.status !== "closed" ? (
+        <StageBadge progress={item.progress} />
+      ) : (
         <span className={`badge ${tone}`}>{t(label)}</span>
-        {item.progress && item.status !== "closed" && <StageBadge progress={item.progress} />}
-      </span>,
+      ),
       <span className="block max-w-80 whitespace-normal">{nextStep(item)}</span>,
-      <span className="block">
+      <span className="block md:min-w-44">
         <span translate="no">{item.client}</span>
         {said && (
           <span className="block max-w-64 whitespace-normal break-words text-sm text-muted-foreground">
