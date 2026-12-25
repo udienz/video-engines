@@ -28,15 +28,19 @@ conservative default and note it in the QA note.
    For cartoon-2d and cartoon-2.5d, draw every scene with code; no scene gets an AI picture.
    For auto, choose per scene what the viewer should see and record it in `scenes.json` as
    `"visual": {"type": "photo" | "ai_image" | "drawing", "reason": "<one short line>"}`:
-   - `drawing`: a mechanism, process, scale, number or exact label. `flat` for diagrams
-     without a subject that has a library model, `layered`
-     for depth, `perspective` for objects that turn or fit together. Scenes may differ.
+   - `drawing`: information only: a chart, scale, number, comparison, timeline, formula, or an
+     exact outline where the shape itself is the point. `flat` for diagrams without a subject that
+     has a library model, `layered` for depth, `perspective` for shapes that turn or fit together.
+     Scenes may differ. Never `drawing` for a thing or event that has a look of its own (flame,
+     smoke, gas, liquid, lava, rock, a fissure or crater, weather, an animal, plant, organ, person,
+     machine or household object), even when the scene explains how it works: simple shapes do not
+     look like it. Use `photo`, an approved library model, or `ai_image`.
    - `photo`: a real object, place, organism or event. This comes first for a real subject. Add
      `"search_terms"`: one to five English phrases of what the photo must show. A scene that
      shows what a named real object or place looks like (the thing the brief is about) is a
      `photo`, even when you could draw or model it; its drawing is only the fallback.
-   - `ai_image`: a scene that has no suitable photo and that a drawing would reduce to generic
-     shapes. Never present it as evidence. Add `"picture"`: one or two English sentences that say
+   - `ai_image`: a real thing, event, mechanism, cutaway or inside view that no suitable photo
+     shows. Never present it as evidence. Add `"picture"`: one or two English sentences that say
      what fills the frame, from where it is seen, and what it must not look like (for a magma
      ocean: "a glowing molten sea to the horizon, seen from space; no volcano, no mountain"). The
      picture is made from this text, so a loose one gives the nearest cliché.
@@ -49,11 +53,14 @@ conservative default and note it in the QA note.
    object (a planet, a rock, a tool, a molecule, a building) and every scene that shows it, also a
    schematic, comparison or not-to-scale scene: make that scene `perspective` and use the same model,
    with a `model_sizes` entry and the scene in its `scene_ids`. Show what a model cannot do (stretch,
-   force, flow) with arrows and labels around it. Only what the library lacks, a cross-section and
-   a view of the inside are drawn from shapes.
+   force) with arrows and labels around it. A scene that also needs a flame, gas or liquid is an
+   `ai_image`, not a model with shapes around it. What the library lacks, a cross-section and a
+   view of the inside are a `photo` or `ai_image` in auto, never drawn as if real.
    A catalog model never turns a `photo` scene into a drawing, and a generic model (some tower,
    some statue) never stands in for a specific named object or place.
-   For a science subject, start from the ready scene families before drawing one by hand:
+   The ready scene families are drawings from shapes. In auto they serve a `drawing` scene whose
+   content is information, or the fallback entry of a `photo` or `ai_image` scene. For a science
+   drawing, start from them before drawing one by hand:
    `input.science_templates` lists those the brief matches, `python3 scripts/science_scene.py list
    <words>` finds more, and `show <template>` gives the parameters and object ids. Name one in the
    storyboard as `"compose": {"template": "volcano", "values": {"activity": "eruption"}}` with the values this

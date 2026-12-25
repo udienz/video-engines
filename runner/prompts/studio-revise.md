@@ -16,14 +16,18 @@ You are running inside a Video Studio task. Nobody can answer questions.
    every object (a planet, a rock, a tool, a molecule, a building) and every scene that shows it,
    also a schematic, comparison or not-to-scale scene: make that scene `perspective` and use the same model,
    with a `model_sizes` entry and the scene in its `scene_ids`. Show what a model cannot do (stretch,
-   force, flow) with arrows and labels around it. Only what the library lacks, a cross-section and
-   a view of the inside are drawn from shapes.
+   force, flow) with arrows and labels around it. In auto, what the library lacks, a cross-section
+   and a view of the inside are a `photo` or `ai_image`.
    This does not apply to cartoon-2d and cartoon-2.5d: revise the drawing; do not make pictures.
    Keep the `id` and `character` of every person (a biped `figure`) so the same model and colours
    draw them in all scenes; never write `rig`.
    For auto, keep each scene's `visual` in `scenes.json` unless the notes ask for another kind of
    visual; then change its `type` and `reason` first (`photo`, `ai_image` or `drawing`). To turn a
    picture into a drawing, set `drawing`, clear `assets` and write its `compose` entry.
+   `drawing` is for information only (chart, scale, number, comparison, timeline, formula, exact
+   outline). A flame, gas, liquid, rock, creature, machine or other thing or event with a look of
+   its own, also in cross-section, is `photo`, a library model or `ai_image`; change a scene the
+   notes call primitive or unrealistic in that way.
    For a scene that changes to `photo`, or a photo the notes dislike, clear its `assets`, set
    `search_terms`, and run `scripts/scene_photos.py search` and `choose` as in develop. Remove the
    credit line of a photo that is no longer used. After changing a drawing, run

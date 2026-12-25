@@ -94,9 +94,11 @@ voice no ruling or fatwa as the narrator, and mention differing views.
 
 - Studio, style auto: choose per scene and record it in `scenes.json` as `visual.type`
   (`photo`, `ai_image` or `drawing`) with a short `reason`. A photo for a real
-  subject, a drawing for a mechanism, process, scale, number or exact label, an AI
-  picture when no photo fits and a drawing would be generic shapes. The cartoon and
-  Full 3D styles are drawn with code throughout.
+  subject, a drawing only for information (chart, scale, number, comparison,
+  timeline, formula, exact outline), an AI picture for a real thing, event, mechanism
+  or cutaway that no photo shows. In auto, never draw a flame, gas, liquid, rock,
+  creature, machine or other thing with a look of its own from simple shapes. The
+  cartoon and Full 3D styles are drawn with code throughout.
 - For the scenes that chose `photo`, run `python3 scripts/scene_photos.py search
   videos/<video_id>`, look at every candidate, then `choose`. It runs before the AI
   pictures and records the source and the credit.
