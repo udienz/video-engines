@@ -638,14 +638,15 @@ describe("Biaya", () => {
     cleanup();
     replies[`GET /api/v1/owner/studio/production/${VIDEO}`] = {
       video: {
-        spend: { actual_usd: null, estimated_usd: null, unknown_attempts: 1 },
+        spend: { actual_usd: null, estimated_usd: null, estimated_idr: 873.74, unknown_attempts: 1 },
         tokens: { input_tokens: 3727093, output_tokens: 71782, unknown_attempts: 0 },
       },
     };
     window.location.hash = `#/studio/${VIDEO}`;
     render(<App />);
     expect(await screen.findByText("3.727.093 masuk, 71.782 keluar")).toBeTruthy();
-    // A provider that reports no price leaves it unknown, never $0.
+    // A provider that reports no price gets an estimate from the tokens, never $0.
+    expect(screen.getByText("Perkiraan Rp874")).toBeTruthy();
     expect(screen.getByText("1 percobaan tanpa biaya tercatat")).toBeTruthy();
     expect(screen.queryByText("$0.42")).toBeNull();
   });
@@ -667,7 +668,7 @@ describe("Biaya", () => {
       attempts: 2,
       retries: 1,
       recoveries: 1,
-      spend: { actual_usd: null, estimated_usd: null, unknown_attempts: 2 },
+      spend: { actual_usd: null, estimated_usd: null, estimated_idr: null, unknown_attempts: 2 },
       tokens: { input_tokens: null, output_tokens: null, unknown_attempts: 2 },
       models: [],
     };

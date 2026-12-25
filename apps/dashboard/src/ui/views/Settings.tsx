@@ -79,7 +79,7 @@ const GROUP_CARD: Record<string, [string, string, string]> = {
   "Studio: Produksi": [
     "clapper",
     "Produksi video Studio",
-    "Sumber dan harga gambar, renderer, dan suara. Berlaku untuk task Studio berikutnya.",
+    "Sumber dan harga gambar, harga token, renderer, dan suara. Berlaku untuk task Studio berikutnya.",
   ],
   "Visual: Akuisisi": [
     "frame",

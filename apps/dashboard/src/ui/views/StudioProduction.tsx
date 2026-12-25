@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap, type Schemas } from "../../api/client";
-import { count, dollars, duration, recent, size, when } from "../format";
+import { count, dollars, duration, recent, rupiah, size, when } from "../format";
 import { useHashQuery, useResource } from "../hooks";
 import { translate, useT } from "../i18n";
 import { editorialLabel, editorialTone } from "../labels";
@@ -27,12 +27,13 @@ function seconds(value: number | null) {
 
 /** Money by how sure we are. Nothing reported is "unknown", never $0. */
 export function Spend({ row }: { row: Pick<Row, "spend"> }) {
-  const { actual_usd: actual, estimated_usd: estimated, unknown_attempts: missing } = row.spend;
+  const { actual_usd: actual, estimated_usd: estimated, estimated_idr: tokens, unknown_attempts: missing } = row.spend;
   return (
     <>
       {actual !== null && <span className="block">{translate("Aktual {amount}", { amount: dollars(actual) })}</span>}
       {estimated !== null && <span className="block">{translate("Perkiraan {amount}", { amount: dollars(estimated) })}</span>}
-      {actual === null && estimated === null && <span className="block">{unknown()}</span>}
+      {tokens !== null && <span className="block">{translate("Perkiraan {amount}", { amount: rupiah(tokens) })}</span>}
+      {actual === null && estimated === null && tokens === null && <span className="block">{unknown()}</span>}
       {missing > 0 && <small className="block muted">{translate("{count} percobaan tanpa biaya tercatat", { count: missing })}</small>}
     </>
   );

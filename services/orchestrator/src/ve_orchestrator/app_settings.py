@@ -193,6 +193,10 @@ SESSION_LIMIT_OPTIONS = (30, 45, 60, 90)
 LONG_LIMIT_KEY = "studio.render.long_limit_minutes"
 LONG_LIMIT_DEFAULT = 15
 LONG_LIMIT_OPTIONS = (10, 15, 20)
+# Rupiah for a million AI tokens, for sessions whose provider reports no price of its own.
+AI_PRICE_KEY = "studio.token.price_idr"
+AI_PRICE_DEFAULT = 230
+AI_PRICE_MAX = 10_000_000
 ACQUIRE_GROUP = "Visual: Akuisisi"
 # A voice value that does not fit the selected production engine.
 TTS_COMBINATION_CODE = "studio.tts_combination_invalid"
@@ -385,6 +389,15 @@ def _definitions() -> dict[str, Definition]:
             "Price of one AI image in US dollars, for the cost ledger (the router reports none)",
             _price,
             "a number of dollars from 0 to 100",
+            PRODUCTION_GROUP,
+            "number",
+        ),
+        Definition(
+            AI_PRICE_KEY,
+            "Price of a million AI tokens in rupiah, to estimate the cost of sessions whose "
+            "provider reports no price; 0 shows no estimate",
+            lambda value: bool(0 <= value <= AI_PRICE_MAX),
+            f"a number of rupiah from 0 to {AI_PRICE_MAX}",
             PRODUCTION_GROUP,
             "number",
         ),
@@ -590,6 +603,11 @@ def animation_2d_enabled(conn: Connection, environment_default: bool) -> bool:
     """One effective value for all Studio admission paths, with the existing host default."""
     value = stored(conn).get(ANIMATION_2D_KEY)
     return value if isinstance(value, bool) else environment_default
+
+
+def token_price_idr(conn: Connection) -> float:
+    """Rupiah for a million tokens; 0 means the owner wants no estimate."""
+    return float(stored(conn).get(AI_PRICE_KEY, AI_PRICE_DEFAULT))
 
 
 def long_limit_seconds(conn: Connection) -> int:
