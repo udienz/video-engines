@@ -1145,7 +1145,7 @@ describe("settings tabs", () => {
     expect(screen.getByText(/Visual ini belum ada: glacier/)).toBeTruthy();
     expect(screen.getByText("menurut pengirim: codex 1.2")).toBeTruthy();
     // The API asked for a token, so the address is open and there is nothing to warn about.
-    expect(screen.queryByText(/belum dibuka di host ini/)).toBeNull();
+    expect(screen.queryByText(/tidak menerima kiriman agen luar/)).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Nama agen baru"), { target: { value: " Lab Agent " } });
     fireEvent.click(button("Buat token"));
@@ -1172,7 +1172,7 @@ describe("settings tabs", () => {
     replies["GET /api/v1/studio/editorial/capabilities"] = new Response("Not found", { status: 404 });
     window.location.hash = "#/pengaturan/intake";
     const view = render(<App />);
-    expect(await screen.findByText(/belum dibuka di host ini/)).toBeTruthy();
+    expect(await screen.findByText(/tidak menerima kiriman agen luar/)).toBeTruthy();
     expect(screen.getByText(/Belum ada agen/)).toBeTruthy();
     view.unmount();
 

@@ -10,7 +10,7 @@ The owner opens Settings > Intake > Outside editorial agents (Pengaturan > Intak
 
 A token of this kind opens only the routes below. It cannot claim tasks, read other Videos, change settings or publish.
 
-The card also says when the host does not expose these routes. Production does not: its ingress answers 404 for `/api/v1/studio/*`. PREPROD exposes them on the LAN and over WireGuard.
+The card also says when the address you have open does not serve these routes. Production and PREPROD serve them on the LAN and over WireGuard only; the public address of production answers 404. Every other route under `/api/v1/studio/` stays closed in production.
 
 ```bash
 export VE_API=https://<host>/api

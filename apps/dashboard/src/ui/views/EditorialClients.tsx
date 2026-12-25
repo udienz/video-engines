@@ -199,7 +199,7 @@ export function EditorialClients() {
         </p>
         {open.data === false && (
           <p className="text-warn font-bold" role="status">
-            {t("Alamat API untuk agen luar belum dibuka di host ini. Token bisa dibuat, tetapi belum bisa dipakai.")}
+            {t("Alamat yang sedang Anda buka tidak menerima kiriman agen luar. Token tetap bisa dibuat; agen memakainya lewat alamat yang membuka rute ini, misalnya LAN atau WireGuard.")}
           </p>
         )}
         {created && (
