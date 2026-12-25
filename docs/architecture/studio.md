@@ -490,7 +490,9 @@ are dropped with their motions; figures, labels and other bound subjects stay on
 
 A discovery, authoring or translation session is told how long it has and to write `.studio/result.json` as soon as the gates
 accept (a discovery: as soon as its brief is written). A session stopped by the deadline after it wrote that file is collected as finished work and
-still passes every gate; one stopped before it fails as `opencode.timeout`.
+still passes every gate; one stopped before it fails as `opencode.timeout`. A discovery researches for 11 of its
+15 minutes. If it has no result by then, the runner starts one short session in the same worktree that
+writes the brief from the pages in `.studio/facts/`, without fetching new ones.
 
 A requirement may declare no `features` at all. The category alone then decides nothing: every
 approved model of that category would be "compatible", so a requirement for a wall painting reused
