@@ -14,6 +14,47 @@ Follow the steps in order. The [reference](../../docs/architecture/editorial-sub
 
 Never print the token, put it in a command line, or write it into a package or a log.
 
+## What you send
+
+One JSON object: what the Video is for, and every document as text.
+
+```json
+{
+  "schema_version": 1,
+  "request": {
+    "input_type": "brief",
+    "input_text": "Dari mana air di rumput kalau semalam tidak hujan?",
+    "preset_key": "science-short",
+    "language": "id-ID",
+    "overrides": {"visual_style": "auto", "target_duration_seconds": 40}
+  },
+  "source": {"agent": "my-agent"},
+  "files": [
+    {"path": "videos/embun-pagi_id_short_std/deliverable.md", "sha256": "<of the body>", "media_type": "text/markdown", "body": "<the whole document>"}
+  ]
+}
+```
+
+`submit.py pack` builds this from a folder. [`package.json`](package.json) is a complete one: 5 scenes in 9 documents, 43 KB.
+
+| You can send | You cannot send |
+|---|---|
+| The script, its sources and research notes | Pictures, video, audio, or a link to a file |
+| A drawing per scene: objects, colours, motion, camera | A choice of library pictures or illustrations |
+| Screen text, description and tags for publishing | A command to publish |
+| How the voice says a name, and which 3D models a scene needs | A long Video, a revision or a translation |
+
+| Limit | Value |
+|---|---|
+| Whole body | 1.5 MiB, unless the owner changed it |
+| Files | 64, Markdown and JSON only |
+| `input_text` | 50,000 characters |
+| `target_duration_seconds` | 15 to 180. It is only recorded: the real length follows from the narration |
+| Drawing of a scene | 60 objects and 120 motions |
+| Videos | One new Video per call |
+
+`capabilities.json` from step 1 has the numbers of the host you use. [The documents](../../docs/architecture/editorial-submission.md#the-documents) lists each file, says which are required, and shows one scene.
+
 ## 1. Get the client
 
 ```bash
@@ -88,10 +129,16 @@ python3 ve-public/runner/scripts/science_scene.py show water_cycle
 
 ## 5. Check it
 
-`request.json` holds what the Video is for:
+`request.json` holds what the Video is for. `overrides` is optional:
 
 ```json
-{"input_type": "brief", "input_text": "Dari mana air di rumput kalau semalam tidak hujan?", "preset_key": "science-short", "language": "id-ID"}
+{
+  "input_type": "brief",
+  "input_text": "Dari mana air di rumput kalau semalam tidak hujan?",
+  "preset_key": "science-short",
+  "language": "id-ID",
+  "overrides": {"visual_style": "auto", "target_duration_seconds": 40}
+}
 ```
 
 ```bash
