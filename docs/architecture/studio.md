@@ -4,6 +4,15 @@ The Studio is the single editorial catalog and queue for Videos with `owner = st
 
 This page describes what is built. Shots are tracked in milestone M12.
 
+## Pictures only
+
+Studio videos never show shapes drawn from code, in any visual style (decided 26 December 2026).
+Every scene shows a photo or an AI picture. `studio_package.py` ignores storyboard drawings and 3D
+template plans, and a scene without a picture shows its neighbour's; a Video with no picture at all
+fails packaging with that reason. Such a bundle renders on the ordinary workflow. Sections below
+that describe `compose`, story templates or scene decks apply only to bundles made before this and
+to development fixtures.
+
 ## Built in S1: requests, presets, credentials
 
 A request asks Studio to make a video: `{input_type, input_text, preset_key, mode?, language?, overrides?}` (contract `studio-request.v1`). `input_type` is `brief` or `raw_script`; the text is stored exactly as given and cannot change (database trigger). A `develop` task carries `facts` in `.studio/task.json`: `given` for a raw script or a request a person made, whose facts the session takes as they are, and `check` for a brief a schedule or an agent wrote. `runner/scripts/find_facts.py` looks facts up in one step.

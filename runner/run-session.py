@@ -1,4 +1,4 @@
-"""Run the configured editor and at most one Full 3D repair within the claim deadline."""
+"""Run the configured editor within the claim deadline."""
 
 import json
 import os
@@ -264,7 +264,6 @@ def main():
     env = {key: value for key, value in os.environ.items() if not key.startswith("VE_STUDIO_")}
     history = []
     cost = None
-    repairing = False
     writing = False
     binary = os.getenv("OPENCODE_BIN") or "opencode"
     while attempts:
@@ -389,40 +388,7 @@ def main():
         )
         (root / "usage.json").write_text(json.dumps(report))
         if finished:
-            if not authoring:
-                return
-            # Inspect untrusted editorial files as the editor, with no Studio credentials.
-            check = subprocess.run(
-                [
-                    *prefix,
-                    "env",
-                    "-i",
-                    "PATH=/usr/bin:/bin",
-                    "LC_ALL=C.UTF-8",
-                    sys.executable,
-                    str(Path(__file__).resolve().parent / "scripts/full_3d.py"),
-                ],
-                cwd=work,
-                check=False,
-                timeout=15 if reason == "timeout" else max(1, min(15, deadline - time.monotonic())),
-            )
-            if check.returncode == 0:
-                return
-            if check.returncode != 3:
-                raise SystemExit("agent.geometry_check_failed")
-            if repairing:
-                raise SystemExit("agent.geometry_missing")
-            repairing = True
-            attempts += 1
-            instructions += (
-                "\nFull 3D repair in this same worktree. Keep all valid work. Complete the "
-                "existing video, creating subject-specific procedural objects and requested motions "
-                "for every uncovered scene in storyboard.json using compose@1 perspective. "
-                "Replace a stale or unresolved video.visual_plan with the validated storyboard. "
-                "Validate with scripts/compose_scene.py. Do not wait for an asset, use stills, "
-                "or invent QA. Preserve any factual, safety or policy hold. Rewrite .studio/result.json."
-            )
-            print("repair=full_3d_geometry", flush=True)
+            return
         elif discover and reason == "timeout" and not writing:
             # The research ran out of time without a brief: write it from what was found.
             writing = True
@@ -432,7 +398,6 @@ def main():
         elif (
             not attempts
             or reason not in ("provider", "budget_exhausted")
-            or repairing
             or any(
                 os.path.lexists(work / ".studio" / name)
                 for name in ("result.json", "image-costs.jsonl")

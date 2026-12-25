@@ -388,7 +388,11 @@ def send(
             "studio.render_bundle_invalid",
             {"issues": bundle_problems[:20], "errors": [recovery], "owner_recovery": recovery},
         )
-    if wants_animation and not accepted:
+    # Studio packages pictures only, in every style: such a bundle needs no drawing renderer.
+    pictures = not accepted and bool(
+        _read_bundle(engine, store, provider, ref, animation.pictures_only)
+    )
+    if wants_animation and not accepted and not pictures:
         if visual_style == animation.STYLE and not animation_2d_enabled:
             with engine.connect() as conn:
                 available_25d = preflight.worker_available(
@@ -457,7 +461,7 @@ def send(
                         ),
                     },
                 )
-    special_key = animation.workflow_for_style(visual_style)
+    special_key = None if pictures else animation.workflow_for_style(visual_style)
     base_key = special_key or render_key or workflow_key
     bundle_size = _read_bundle(engine, store, provider, ref, animation.bundle_size)
     # A bundle that needs another renderer starts that sibling definition. It is chosen here, not

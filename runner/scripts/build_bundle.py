@@ -1138,7 +1138,8 @@ def asset_manifest(root: Path, scenes: dict, video_dir: Path | None) -> Path:
 
 
 def build(
-    root: Path, handoff_id: str, target: Path, media_dir: Path | None = None, renderer: str | None = None
+    root: Path, handoff_id: str, target: Path, media_dir: Path | None = None, renderer: str | None = None,
+    drawings: bool = True,
 ) -> dict:
     scenes, front = handoff(root, handoff_id)
     validate_scenes(scenes)
@@ -1149,7 +1150,9 @@ def build(
     except video_manifest.LayoutError as exc:
         raise BundleError(str(exc)) from None
     files: dict[str, bytes] = {}
-    story_document = studio_story_document(root, where.video_dir, scenes, renderer, files)
+    story_document = (
+        studio_story_document(root, where.video_dir, scenes, renderer, files) if drawings else None
+    )
     if story_document is not None:
         for scene in scenes["scenes"]:
             if f"“{scene['narration']}”" not in brief:

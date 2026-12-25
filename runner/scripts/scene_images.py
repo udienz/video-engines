@@ -3,15 +3,14 @@
 
     python3 scripts/scene_images.py videos/<video_id>
 
-Full 3D, cartoon-2d, dan cartoon-2.5d mempertahankan gambar kode setiap adegan tanpa memanggil router.
-Adegan dengan `visual.type` "drawing" atau "photo" juga tidak dibuatkan gambar AI.
+Setiap adegan tanpa gambar, pada gaya apa pun, dibuatkan gambar; bentuk dari kode tidak dipakai.
 Adegan yang menyebut `visual.library_picture` memakai gambar AI pustaka itu tanpa memanggil router.
 Dipakai di dalam task Studio lain setelah `scenes.json` (dan `storyboard.json` bila ada) ditulis: setiap
 adegan yang belum punya gambar dibuatkan satu gambar lewat `generate_image.py`, dicatat di
 `assets/ASSET-MANIFEST.md`, lalu dirujuk di `assets` adegan itu, dan entri `compose`, `compose2`,
 atau `scene_deck` adegan itu dibuang dari `storyboard.json` supaya gambarnya yang dipakai. Tanpa
 `VE_IMAGE_URL`/`VE_IMAGE_MODEL`/`VE_IMAGE_KEY_FILE` skrip ini tidak melakukan apa-apa. Adegan yang
-gambarnya gagal dibuat (kuota atau batas laju router) tetap memakai gambar kode dan disebutkan di
+gambarnya gagal dibuat (kuota atau batas laju router) disebutkan di
 keluaran skrip; skrip selalu selesai dengan status 0 supaya satu gambar yang gagal tidak menggagalkan
 task.
 """
@@ -28,10 +27,20 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import generate_image as gi  # noqa: E402
-from full_3d import studio_style, visual_choice  # noqa: E402
+from full_3d import studio_style  # noqa: E402
 
 PICTURE_KEYS = ("compose", "compose2", "scene_deck", "environment", "actors")
-DRAWN_STYLES = ("full-3d", "cartoon-2d", "cartoon-2.5d")
+NO_SHAPES = (
+    " No diagrams, no flat geometric shapes, no stick figures. No text, no letters, no logo, "
+    "no watermark, no real identifiable person."
+)
+LOOKS = {
+    "cartoon-2d": " Richly painted 2D illustration with detailed characters and backgrounds.",
+}
+CINEMATIC = (
+    " Cinematic 3D animated feature film still, volumetric light, soft shadows, detailed textures. "
+    "An illustration, not a photograph."
+)
 MANIFEST_HEADER = (
     "| Ref | File | Bytes | SHA-256 | Kredit | Jenis | Adegan |\n|---|---|---|---|---|---|---|\n"
 )
@@ -49,10 +58,7 @@ def wants_ai_picture(scene: dict) -> bool:
     """Whether this scene still needs an AI picture. No choice, or an unknown one, means yes."""
     if scene.get("assets"):
         return False
-    choice = visual_choice(scene)
-    if choice is None and scene.get("visual") is not None:
-        print(f"{scene['id']}: visual.type tidak dikenal; dianggap kosong", file=sys.stderr)
-    return choice not in ("photo", "drawing")
+    return True
 
 
 def from_library(scene: dict, offered: dict[str, dict], root: Path, size: tuple[int, int]) -> dict | None:
@@ -126,9 +132,7 @@ def main(argv: list[str] | None = None) -> int:
     root = args.video_dir.resolve().parent.parent
     task_path = root / ".studio/task.json"
     task = json.loads(task_path.read_text()) if task_path.is_file() else {}
-    if task and (style := studio_style(task)) in DRAWN_STYLES:
-        print(f"{style}: pertahankan gambar kode, lewati gambar diam")
-        return 0
+    look = LOOKS.get(studio_style(task) if task else "auto", CINEMATIC) + NO_SHAPES
     offered = {
         item["file"]: item for item in (task.get("input") or {}).get("library_illustrations") or []
     }
@@ -187,7 +191,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         scene_id = scene["id"]
         name = scene_id.lower()
-        prompt = prompt_for(scene) + gi.STYLE
+        prompt = prompt_for(scene) + look
         errors: list[str] = []
         quota = False
         for source in sources:
@@ -226,7 +230,7 @@ def main(argv: list[str] | None = None) -> int:
                 skipped = [late["id"] for late in scenes[index + 1 :] if wants_ai_picture(late)]
                 failed.extend(skipped)
                 print(
-                    "kuota atau batas laju router gambar habis; adegan tersisa tetap digambar dengan kode: "
+                    "kuota atau batas laju router gambar habis; adegan tersisa belum bergambar: "
                     + ", ".join(skipped),
                     file=sys.stderr,
                 )
@@ -240,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{reused} gambar AI dari pustaka dipakai lagi, tanpa membuat gambar baru")
     print(f"{len(refs) - reused} gambar dibuat; gagal: {', '.join(failed) or '-'}")
     print(
-        "adegan yang gagal tetap memakai gambar kode (entri compose di storyboard); "
+        "adegan yang gagal akan memakai gambar adegan terdekat saat dikemas; "
         "sebutkan adegan itu dan alasannya di catatan QA, jangan gagalkan task."
     )
     return 0

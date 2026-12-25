@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -279,104 +278,6 @@ def test_a_3d_scene_uses_a_scoped_model_or_the_animated_procedural_object(
         public.mkdir()
         props = render.unpack(source, public)
         assert props["scenes"][0]["shots"][0]["params"]["objects"][0]["id"] == "planet"
-
-
-@pytest.mark.parametrize("first_result", ["done", "needs_human"])
-def test_full_3d_repairs_missing_geometry_before_collection_and_passes_gates(
-    tmp_path: Path, first_result: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Simulate the editor twice, running the actual session loop, gates and worker reader."""
-    root, folder = workdir(tmp_path / "work", "full-3d")
-    folder = folder.rename(folder.with_name("tower_id_short_std"))
-    vid = folder.name
-    (folder / "scenes.json").write_text(json.dumps(scenes()))
-    (folder / "VIDEO.md").write_text("---\n---\n")
-    (folder / "deliverable.md").write_text(
-        "---\ndeliverable_id: DEL-tower\ntreatment_id: null\n---\n“Satu dua.”\n"
-    )
-    (folder / "storyboard.md").write_text("| S1 | Menara |\n")
-    (folder / "handoff.md").write_text(
-        f"---\nhandoff_id: {vid}\ndeliverable_id: DEL-tower\nbrand_id: demo\n"
-        "target_platforms: youtube\nrevision: 1.0\n---\n"
-    )
-    reviews = folder / "handoffs/reviews"
-    reviews.mkdir(parents=True)
-    (reviews / f"{vid}-r1.0.md").write_text(
-        "- **QA:** PASS\n- **Decision ID:** example\n- **Tanggal:** 2026-12-21\n"
-    )
-    import evaluate_gates
-    import full_3d
-    import plan_visuals
-
-    assert evaluate_gates.evaluate(root, vid)["outcome"] == "HOLD"
-    result = root / ".studio/result.json"
-    result.write_text(json.dumps({"outcome": "needs_human", "reason": "Unsourced 3D claim"}))
-    assert not full_3d.needs_geometry(root)
-    # A matching catalogue plan also needs no image manifest.
-    solar = {**scenes(), "handoff_id": vid, "deliverable_id": "DEL-tower"}
-    narration = "Bagaimana Matahari dan Bumi bergerak saat mengorbit?"
-    solar["scenes"] = [{"id": "S1", "narration": narration}]
-    solar["video"] = {"visual_plan": plan_visuals.build_plan(solar, "science", three_d="prefer")}
-    (folder / "scenes.json").write_text(json.dumps(solar))
-    brief = folder / "deliverable.md"
-    original = brief.read_text()
-    brief.write_text(original.replace("Satu dua.", narration))
-    assert evaluate_gates.evaluate(root, vid)["outcome"] == "AUTO_ACCEPT"
-    result.write_text(json.dumps({"outcome": "done"}))
-    assert not full_3d.needs_geometry(root)
-    result.unlink()
-    brief.write_text(original)
-    (folder / "scenes.json").write_text(json.dumps(scenes()))
-    trusted = tmp_path / "trusted/scripts"
-    trusted.mkdir(parents=True)
-    (trusted / "studio_client.py").write_text("print('{\"cancel_requested\":false}')")
-    editor = tmp_path / "editor"
-    editor.write_text(
-        f"""#!{sys.executable}
-import json, sys
-from pathlib import Path
-result = Path(".studio/result.json")
-if not result.exists():
-    result.write_text(json.dumps({{"outcome": "{first_result}", "reason": "Template 3D tidak ada"}}))
-else:
-    assert "Full 3D repair" in sys.argv[-1]
-    scene = json.loads(Path("{FIXTURES / "s2.json"}").read_text())
-    Path("videos/{vid}/storyboard.json").write_text(json.dumps([{{"narration":"Satu dua.","compose":scene}}]))
-    result.write_text(json.dumps({{"outcome":"done"}}))
-print(json.dumps({{"type":"step_finish", "part":{{"cost":0.01}}}}))
-print(json.dumps({{"type":"text"}}))
-"""
-    )
-    editor.chmod(0o700)
-    route = {"base_url": "https://router.example/v1", "model": "main"}
-    (tmp_path / "claim.json").write_text(json.dumps({"production": {"chat": [route]}}))
-    (tmp_path / "secrets").mkdir()
-    (tmp_path / "secrets/chat-key-0").write_text("synthetic-only")
-    monkeypatch.setenv("OPENCODE_BIN", str(editor))
-    monkeypatch.delenv("RUN_AS", raising=False)
-    subprocess.run(
-        [
-            sys.executable,
-            ROOT / "runner/run-session.py",
-            tmp_path,
-            ROOT / "runner/prompts/studio-develop.md",
-            "30",
-        ],
-        check=True,
-    )
-    report = json.loads((tmp_path / "usage.json").read_text())
-    assert len(report["usage"]["agents"]) == 2
-    assert report["total_cost_usd"] == 0.02
-    assert evaluate_gates.evaluate(root, vid)["outcome"] == "AUTO_ACCEPT"
-    source = tmp_path / "repaired.zip"
-    build_bundle.build(root, vid, source)
-    # A YAML null in the brief is an absent field, not a treatment named "null".
-    assert "treatment_id" not in build_bundle.build(root, vid, source)["deliverable"]
-    public = root / "public"
-    public.mkdir()
-    shot = render.unpack(source, public)["scenes"][0]["shots"][0]
-    assert shot["params"]["projection"] == "perspective"
-    assert any(m["type"] == "bend" and m["target"] == "tower" for m in shot["params"]["motions"])
 
 
 def test_full_3d_preserves_owner_template_and_the_next_procedural_shot(tmp_path: Path) -> None:

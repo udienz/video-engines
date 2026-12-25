@@ -32,13 +32,11 @@ No branches, commits, pull requests, or sending: a runner
 collects the files. Read the owner's notes in `videos/<video_id>/metadata/review-notes.md`, change
 only what they ask for, keep scene IDs, and never reuse the ID of a removed scene. End by writing
 `.studio/result.json`. The task prompt is `prompts/studio-revise.md`.
-A revise keeps each scene's `visual` unless the notes ask for another kind. When they ask for a
-better picture, or a scene that chose `ai_image` or has no `visual` is drawn from code while the
-Studio image router is configured (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`, `VE_IMAGE_KEY_FILE`, strategy
-not `stock_first`), run `python3 scripts/scene_images.py videos/<video_id>` instead of refusing the
-change; clear a scene's `assets` list first when the notes want a different picture there. A scene
-the script could not fill (router quota or rate limit) keeps its code drawing and is named in the
-QA note; it never blocks the revision.
+A revise keeps each scene's `visual` (`photo` or `ai_image`) unless the notes ask for another
+kind. Never build a picture from shapes (no `compose`, `scene_deck`, templates or diagrams drawn
+with code). Clear a scene's `assets` when the notes want a different picture there, then run
+`python3 scripts/scene_images.py videos/<video_id>`. A scene it could not fill is named in the QA
+note and shows its neighbour's picture when packaged; it never blocks the revision.
 
 The new revision QA note is `videos/<video_id>/handoffs/reviews/<video_id>-r<revision>.md`, the
 revision matching the `handoff.md` front matter; it starts with `- **Decision ID:** <id>`,
