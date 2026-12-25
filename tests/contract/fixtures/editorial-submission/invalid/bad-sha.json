@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "request": {
+    "input_type": "brief",
+    "input_text": "Kenapa balon naik?",
+    "preset_key": "science-short"
+  },
+  "files": [
+    {
+      "path": "videos/balon_id_short_std/VIDEO.md",
+      "sha256": "x",
+      "media_type": "text/markdown",
+      "body": "# Video\n"
+    }
+  ]
+}

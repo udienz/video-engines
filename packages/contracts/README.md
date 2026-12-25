@@ -19,6 +19,7 @@ Versioned contracts for data that crosses a process or repository boundary (`ve_
 | `studio-preset` | 1 | `schemas/studio-preset.v1.schema.json` | `StudioPresetV1` | A format preset synced from `video-editorial` |
 | `studio-claim` | 1 | `schemas/studio-claim.v1.schema.json` | `StudioClaimV1` | What Studio answers a runner that claimed a task ([Studio](../../docs/architecture/studio.md#built-in-s2-the-editorial-queue-and-the-runner-protocol)); the optional `production` block carries the dashboard's production settings ([Studio](../../docs/architecture/studio.md#production-settings)) |
 | `studio-complete` | 1 | `schemas/studio-complete.v1.schema.json` | `StudioCompleteV1` | What a runner sends to finish an attempt |
+| `editorial-submission` | 1 | `schemas/editorial-submission.v1.schema.json` | `EditorialSubmissionV1` | A finished editorial package from an outside agent: the `studio-request` it answers and every document of one new Video ([Editorial submission](../../docs/architecture/editorial-submission.md)) |
 | `footage-result` | 1 | `schemas/footage-result.v1.schema.json` | `FootageResultV1` | The state of a footage request, with stored candidates or a failure code per item |
 
 The workflow-definition schema is structural. Unique task IDs, edges that point at existing tasks, acyclicity, and the graph limits (100 nodes, 500 edges, depth 20) are checked by the strict publish validator in Milestone 3, not by the schema.

@@ -20,6 +20,7 @@ CONTRACTS = {
     "studio-preset": (1,),
     "studio-claim": (1,),
     "studio-complete": (1,),
+    "editorial-submission": (1,),
     "visual-requirements": (1,),
 }
 
