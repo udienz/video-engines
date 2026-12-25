@@ -8784,7 +8784,7 @@
         "type": "object"
       },
       "ProductionSpend": {
-        "description": "Money by how sure we are. ``None`` is \"no such amount\", not zero.",
+        "description": "Money by how sure we are. ``None`` is \"no such amount\", not zero.\n\n``estimated_idr`` covers only attempts with tokens and no reported price, so it never repeats\nan amount in dollars. ``unknown_attempts`` have neither.",
         "properties": {
           "actual_usd": {
             "anyOf": [
@@ -8796,6 +8796,17 @@
               }
             ],
             "title": "Actual Usd"
+          },
+          "estimated_idr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Idr"
           },
           "estimated_usd": {
             "anyOf": [
@@ -8816,6 +8827,7 @@
         "required": [
           "actual_usd",
           "estimated_usd",
+          "estimated_idr",
           "unknown_attempts"
         ],
         "title": "ProductionSpend",

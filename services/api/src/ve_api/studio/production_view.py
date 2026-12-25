@@ -7,6 +7,10 @@ editorial stages, the workflow tasks behind each intake package for the media st
 Money comes only from ``studio_cost`` (one row per attempt and source), never again from
 ``studio_task_attempt.usage``, so a session and its images are counted once. A value nobody
 reported stays ``None``; it is never shown as zero.
+
+The rupiah estimate is the exception: it is worked out here, on every read, from the tokens of
+attempts whose provider reported no price and the owner's current price per million tokens. It is
+not in the ledger and does not count toward the cost limits.
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
 from ve_api.studio.costs import AI_KINDS
+from ve_orchestrator import app_settings
 
 PAGE_SIZE = 25
 OPTION_LIMIT = 100
@@ -60,10 +65,15 @@ class ProductionModelUse(BaseModel):
 
 
 class ProductionSpend(BaseModel):
-    """Money by how sure we are. ``None`` is "no such amount", not zero."""
+    """Money by how sure we are. ``None`` is "no such amount", not zero.
+
+    ``estimated_idr`` covers only attempts with tokens and no reported price, so it never repeats
+    an amount in dollars. ``unknown_attempts`` have neither.
+    """
 
     actual_usd: float | None
     estimated_usd: float | None
+    estimated_idr: float | None
     unknown_attempts: int
 
 
@@ -248,6 +258,7 @@ class _Evidence:
         self.attempts: dict[str, list[ProductionAttempt]] = defaultdict(list)
         self.complete_tokens: dict[tuple[UUID, int], bool] = {}
         self.spend_known: set[tuple[UUID, int]] = set()
+        self.token_price = app_settings.token_price_idr(conn)
         self.tasks: dict[str, list[str]] = defaultdict(list)
         self.images: dict[str, list[ProductionModelUse]] = defaultdict(list)
         self.image_spend: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
@@ -433,6 +444,9 @@ class _Evidence:
         active = self.active_instance(video_id)
         completed = active.completed_at if active else None
         models = [m for a in attempts for m in a.models] + self.images[video_id]
+        unpriced = [a for a in ai if (a.task_id, a.number) not in self.spend_known]
+        tokens = [n for a in unpriced if (n := (a.input_tokens or 0) + (a.output_tokens or 0))]
+        priced = bool(self.token_price and tokens)
         return ProductionRow(
             video_id=video_id,
             title=video.title,
@@ -454,7 +468,8 @@ class _Evidence:
                 estimated_usd=_total(
                     [a.estimated_usd for a in sessions if a.estimated_usd is not None]
                 ),
-                unknown_attempts=sum((a.task_id, a.number) not in self.spend_known for a in ai),
+                estimated_idr=sum(tokens) * self.token_price / 1_000_000 if priced else None,
+                unknown_attempts=len(unpriced) - (len(tokens) if priced else 0),
             ),
             tokens=ProductionTokens(
                 input_tokens=_total(

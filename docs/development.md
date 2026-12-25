@@ -119,6 +119,7 @@ Grup "Studio: Produksi" (tab Pengaturan, Produksi) hanya ada di database, tanpa 
 | `studio.image.base_url` | kosong (gambar AI dari klaim mati; runner memakai variabel lamanya) | alamat router gambar kompatibel OpenAI, berakhiran `/v1` |
 | `studio.image.model` | kosong | nama model dari router; tombol "Uji koneksi" menawarkan daftarnya |
 | `studio.image.price_usd` | kosong (biaya gambar tidak dicatat) | harga satu gambar, 0 sampai 100 USD, untuk buku biaya |
+| `studio.token.price_idr` | `230` | rupiah per 1 juta token, 0 sampai 10.000.000, untuk memperkirakan biaya sesi yang penyedianya tidak melaporkan harga; `0` menyembunyikan perkiraan |
 | `studio.image.strategy` | `ai_first` | `ai_first` atau `stock_first` |
 | `studio.render.renderer` | `hyperframes` | `hyperframes` atau `remotion`; bundel berklip atau selain 1080x1920 memakai `remotion` |
 | `studio.tts.engine`, `studio.tts.model`, `studio.tts.voice` | kosong (suara workflow produksi) | profil produksi Libra; audio historis tetap digunakan ulang dari artefak valid |

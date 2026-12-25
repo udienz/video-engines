@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from sqlalchemy import text
 from test_studio_handoff import VIDEO, Flow, _doc, api, develop_files  # noqa: F401
-from test_studio_owner import PREFIX, flow, owner_post  # noqa: F401
+from test_studio_owner import PREFIX, WRITE, flow, owner_post  # noqa: F401
 from test_studio_requests import BODY
 
 pytestmark = pytest.mark.integration
@@ -76,7 +76,12 @@ def test_production_reports_only_what_was_recorded(flow: Flow) -> None:  # noqa:
     (row,) = found["items"]
     assert row["video_id"] == VIDEO
     # The failed attempt reported nothing: it is unknown, and the sums do not invent it.
-    assert row["spend"] == {"actual_usd": 0.7, "estimated_usd": None, "unknown_attempts": 1}
+    assert row["spend"] == {
+        "actual_usd": 0.7,
+        "estimated_usd": None,
+        "estimated_idr": None,
+        "unknown_attempts": 1,
+    }
     assert row["tokens"] == {"input_tokens": 100, "output_tokens": 10, "unknown_attempts": 1}
     assert (row["attempts"], row["retries"], row["recoveries"]) == (2, 1, 1)
     assert (row["production_seconds"], row["workflow_state"]) == (None, None)
@@ -102,6 +107,36 @@ def test_production_reports_only_what_was_recorded(flow: Flow) -> None:  # noqa:
     assert [a["outcome"] for a in detail["attempts"]] == ["failed", "succeeded"]
     assert [e["action"] for e in detail["recovery"]] == ["studio.task.failed"]
     assert "hunter2" not in json.dumps(detail)
+
+    # Tokens without a reported price are estimated in rupiah at the owner's current price; the
+    # attempt that did report one is left out.
+    with flow.engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE studio_task_attempt SET usage = CAST(:usage AS jsonb) WHERE attempt_id = :id"
+            ),
+            {
+                "usage": json.dumps(
+                    {"usage": {"input_tokens": 3_000_000, "output_tokens": 1_000_000}}
+                ),
+                "id": first["attempt_id"],
+            },
+        )
+    for price, expected in (
+        (None, (920, 0)),
+        ("500", (2000, 0)),
+        ("0", (None, 1)),
+        (None, (920, 0)),
+    ):
+        saved = flow.api.put(
+            "/v1/owner/managed-settings/studio.token.price_idr",
+            json={"value": price},
+            headers=WRITE,
+        )
+        assert saved.status_code == 204, saved.text
+        spend = _get(flow, f"/production/{VIDEO}")["video"]["spend"]
+        assert (spend["estimated_idr"], spend["unknown_attempts"]) == expected
+        assert spend["actual_usd"] == 0.7
 
     # A newer revision replaces this work: it stays in the history, not in the current stages.
     with flow.engine.begin() as conn:

@@ -424,6 +424,7 @@ const SETTING_TEXT: Record<string, [string, string]> = {
     "pilih dari daftar penyedia cadangan, atau kosong",
   ],
   "studio.image.price_usd": ["Harga satu gambar AI (USD)", "angka 0 sampai 100"],
+  "studio.token.price_idr": ["Harga per 1 juta token AI (Rp)", "angka 0 sampai 10000000"],
   "studio.image.strategy": ["Sumber gambar adegan", "AI dulu atau stok dulu"],
   "studio.render.renderer": ["Renderer video", "HyperFrames atau Remotion"],
   "studio.animation.2d_enabled": ["Animasi 2D", "Aktif atau nonaktif; reset memakai nilai server."],
@@ -444,6 +445,8 @@ const SETTING_HELP: Record<string, string> = {
     "Model milik penyedia cadangan; isi setelah Uji koneksi penyedia cadangan berhasil.",
   "studio.image.price_usd":
     "Harga satu gambar dalam dolar, angka 0 sampai 100. Hanya untuk catatan biaya; router tidak melaporkan harga.",
+  "studio.token.price_idr":
+    "Dipakai untuk memperkirakan biaya sesi AI yang penyedianya tidak melaporkan harga, seperti Relink. Contoh: paket 500 juta token seharga Rp115.000 berarti 230. Mengubahnya ikut mengubah perkiraan video lama; isi 0 untuk menyembunyikan perkiraan.",
   "studio.image.strategy":
     "Dari mana gambar adegan dicari lebih dulu. Dikirim ke runner untuk task gambar berikutnya.",
   "studio.render.renderer":
