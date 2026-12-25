@@ -16,9 +16,7 @@ sys.path.insert(0, str(SCRIPTS))
 
 import find_facts  # noqa: E402
 
-TEXT = (
-    "Dieng adalah dataran tinggi selebar 4-6 km.\nPada 9 Juli 2026 suhu tercatat \u22126 °C, bukan 56.5."
-)
+TEXT = "Dieng adalah dataran tinggi selebar 4-6 km.\nPada 9 Juli 2026 suhu tercatat \u22126 °C, bukan 56.5."
 
 
 def test_one_call_searches_reads_and_keeps_every_page(
