@@ -16,6 +16,8 @@ class ApiSettings(ServiceSettings, DatabaseSettings, CredentialSettings):
     # runner bundle baked into the image; a deployment can point them at an installed bundle.
     studio_skills_dir: Path = Path("/opt/video-engines/runner/content/.claude/skills")
     studio_skills_provenance: Path = Path("/opt/video-engines/runner/provenance.json")
+    # The check a Studio session runs on its files; an external submission passes the same one.
+    studio_checker: Path = Path("/opt/video-engines/runner/scripts/studio_check.py")
     chase_preview_dir: Path | None = None
     # The published workflow an accepted package starts. Intake answers 503 while unset.
     intake_workflow_key: str | None = None

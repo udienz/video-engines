@@ -333,6 +333,7 @@ def environment_values(request: Request) -> dict[str, str | None]:
         app_settings.SKILL_REPAIR_KEY: str(app_settings.SKILL_REPAIR_DEFAULT),
         app_settings.SESSION_LIMIT_KEY: str(app_settings.SESSION_LIMIT_DEFAULT),
         app_settings.LONG_LIMIT_KEY: str(app_settings.LONG_LIMIT_DEFAULT),
+        app_settings.SUBMISSION_LIMIT_KEY: str(app_settings.SUBMISSION_LIMIT_DEFAULT),
         "studio.image.strategy": app_settings.IMAGE_STRATEGY_DEFAULT,
         "studio.render.renderer": app_settings.RENDERER_DEFAULT,
         app_settings.ANIMATION_2D_KEY: app_settings.text_of(settings.studio_animation_2d_enabled),

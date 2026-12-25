@@ -4,14 +4,19 @@
 Prints one line per problem, for every scene, and ends with OK or the number of problems. It runs
 the same checks as the package step, so a session does not have to read them or repeat them.
 Lines that start with "look:" are advice. They never keep the result from being OK.
+
+``--root DIR`` checks a Video in another folder and ``--json`` prints the result as one JSON object.
+Video Engines uses both to check an external submission with these same rules.
 """
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import io
 import json
 import re
+import resource
 import sys
 from pathlib import Path
 
@@ -96,11 +101,43 @@ def captions(folder: Path) -> list[str]:
     ]
 
 
+def diagnostic(problem: str, root: Path, video_id: str) -> dict:
+    """One problem with a stable code and the place to fix. Paths are relative to the root."""
+    message = problem.replace(f"{root}/", "")
+    name, _, rest = message.partition(": ")
+    video = f"videos/{video_id}"
+    if name == "manifest":
+        path, _, message = rest.partition(": ")
+        return {"code": "check.manifest", "path": path, "message": message}
+    if name == "missing":
+        return {"code": "check.missing", "path": f"{video}/handoff.md", "message": rest}
+    if name in ("contract", "handoff", "qa", "completeness", "visual_plan"):
+        return {"code": f"check.gate.{name}", "path": f"{video}/handoff.md", "message": rest}
+    if name in ("scenes.json", "storyboard.json"):
+        return {"code": f"check.{name.split('.')[0]}", "path": f"{video}/{name}", "message": rest}
+    if "deliverable.md lacks" in rest:
+        return {"code": "check.narration", "path": f"{video}/deliverable.md", "field": name, "message": rest}
+    if rest:
+        return {"code": "check.scene", "path": f"{video}/storyboard.json", "field": name, "message": rest}
+    return {"code": "check.files", "path": video, "message": message}
+
+
 def main() -> int:
-    if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("video_id", nargs="?")
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args()
+    if args.video_id is None:
         print(__doc__)
         return 0
-    problems, advice = check(Path(__file__).resolve().parents[1], sys.argv[1])
+    if args.json:  # the files came from outside: a document that expands without end stops here
+        resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30))
+    problems, advice = check(args.root, args.video_id)
+    if args.json:
+        found = [diagnostic(problem, args.root, args.video_id) for problem in problems]
+        print(json.dumps({"problems": found, "advice": advice}, ensure_ascii=False))
+        return 1 if problems else 0
     print("\n".join([*problems, *advice]))
     print(f"{len(problems)} to fix" if problems else "OK")
     return 1 if problems else 0

@@ -5,7 +5,8 @@
 
 Same behavior as ``ve_api.submitters``: a token file holding a live token changes nothing, a new
 token revokes the older ones of that name, and only the SHA-256 is stored. A token carries one
-scope: ``runner`` (claims and completes tasks) or ``request`` (creates requests).
+scope: ``runner`` (claims and completes tasks), ``request`` (creates requests), or
+``editorial_submit`` (sends finished editorial packages; the owner also makes these in Settings).
 """
 
 from __future__ import annotations
@@ -82,9 +83,10 @@ def require_scope(scope: str):  # type: ignore[no-untyped-def]
 
 CurrentStudioAgent = Annotated[StudioCaller, Depends(require_scope("request"))]
 CurrentStudioRunner = Annotated[StudioCaller, Depends(require_scope("runner"))]
+CurrentEditorialClient = Annotated[StudioCaller, Depends(require_scope("editorial_submit"))]
 
 
-def revoke(conn: Connection, name: str) -> int:
+def revoke(conn: Connection, name: str, actor: audit.Actor = SYSTEM) -> int:
     revoked = conn.execute(
         text(
             "UPDATE studio_runner_credential SET revoked_at = :now "
@@ -95,7 +97,7 @@ def revoke(conn: Connection, name: str) -> int:
     if revoked:
         audit.record(
             conn,
-            actor=SYSTEM,
+            actor=actor,
             action="studio.credential_revoked",
             entity_type="studio_credential",
             entity_id=name,
@@ -104,8 +106,8 @@ def revoke(conn: Connection, name: str) -> int:
     return revoked
 
 
-def enroll(conn: Connection, name: str, scope: str) -> str:
-    revoke(conn, name)
+def enroll(conn: Connection, name: str, scope: str, actor: audit.Actor = SYSTEM) -> str:
+    revoke(conn, name, actor)
     token = new_token(TOKEN_PREFIX)
     conn.execute(
         text(
@@ -115,7 +117,7 @@ def enroll(conn: Connection, name: str, scope: str) -> str:
     )
     audit.record(
         conn,
-        actor=SYSTEM,
+        actor=actor,
         action="studio.credential_enrolled",
         entity_type="studio_credential",
         entity_id=name,

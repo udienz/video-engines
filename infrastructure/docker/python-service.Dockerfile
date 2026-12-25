@@ -57,6 +57,12 @@ COPY assets/science/catalogue.json /opt/video-engines/assets/science/catalogue.j
 # files travel in the runner release, pinned by runner/provenance.json.
 COPY runner/content/.claude/skills /opt/video-engines/runner/content/.claude/skills
 COPY runner/provenance.json /opt/video-engines/runner/provenance.json
+# The checks a Studio session runs on its own files; the API runs the same ones on an external
+# submission (ve_api.studio.external).
+COPY runner/scripts /opt/video-engines/runner/scripts
+COPY runner/schemas /opt/video-engines/runner/schemas
+COPY runner/config /opt/video-engines/runner/config
+COPY runner/templates /opt/video-engines/runner/templates
 
 USER ve
 CMD ["sh", "-c", "exec python -m \"$VE_SERVICE_MODULE\""]

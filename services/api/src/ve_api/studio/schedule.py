@@ -61,11 +61,18 @@ def request_overrides(configuration: dict[str, Any], skill: str | None) -> dict[
 
 
 def existing_titles(
-    conn: Connection, language: str, video_format: str, *, limit: int | None = None
+    conn: Connection,
+    language: str,
+    video_format: str,
+    *,
+    limit: int | None = None,
+    after: str = "",
 ) -> list[str]:
+    """The titles of one language and format in order; ``after`` continues a bounded page."""
     rows = conn.execute(
         text(
-            "SELECT f.title FROM studio_family f LEFT JOIN studio_video v USING (family_id) "
+            "SELECT title FROM (SELECT f.title FROM studio_family f "
+            "LEFT JOIN studio_video v USING (family_id) "
             "WHERE v.video_id IS NULL OR "
             "(split_part(v.language,'-',1)=:lang AND v.format=:fmt) UNION "
             "SELECT t.title FROM studio_topic t LEFT JOIN studio_family f USING (topic_id) "
@@ -74,9 +81,10 @@ def existing_titles(
             "SELECT input->>'accepted_title' FROM studio_task WHERE kind='discover' AND "
             "input->>'accepted_title' IS NOT NULL "
             "AND split_part(input->>'accepted_language','-',1)=:lang "
-            "AND input->>'accepted_format'=:fmt ORDER BY 1 LIMIT :n"
+            "AND input->>'accepted_format'=:fmt) known WHERE title > :after "
+            "ORDER BY title LIMIT :n"
         ),
-        {"lang": language.split("-")[0], "fmt": video_format, "n": limit},
+        {"lang": language.split("-")[0], "fmt": video_format, "n": limit, "after": after},
     )
     return list(rows.scalars())
 

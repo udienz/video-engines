@@ -193,6 +193,11 @@ SESSION_LIMIT_OPTIONS = (30, 45, 60, 90)
 LONG_LIMIT_KEY = "studio.render.long_limit_minutes"
 LONG_LIMIT_DEFAULT = 15
 LONG_LIMIT_OPTIONS = (10, 15, 20)
+# Largest editorial submission an outside agent may send, in KiB. The edge proxy refuses a body
+# over 2 MiB before the API sees it, so every choice stays below that.
+SUBMISSION_LIMIT_KEY = "studio.submission.max_kib"
+SUBMISSION_LIMIT_DEFAULT = 1536
+SUBMISSION_LIMIT_OPTIONS = (256, 512, 1024, 1536, 1920)
 ACQUIRE_GROUP = "Visual: Akuisisi"
 # A voice value that does not fit the selected production engine.
 TTS_COMBINATION_CODE = "studio.tts_combination_invalid"
@@ -479,6 +484,15 @@ def _definitions() -> dict[str, Definition]:
             allowed_values=tuple(map(str, LONG_LIMIT_OPTIONS)),
         ),
         Definition(
+            SUBMISSION_LIMIT_KEY,
+            "Largest editorial submission an outside agent may send, in KiB",
+            lambda value: type(value) is int and value in SUBMISSION_LIMIT_OPTIONS,
+            "Choose a listed size; the edge proxy refuses anything over 2048 KiB",
+            PRODUCTION_GROUP,
+            "integer",
+            allowed_values=tuple(map(str, SUBMISSION_LIMIT_OPTIONS)),
+        ),
+        Definition(
             "visual.acquire.enabled",
             "Let acquisition jobs call the router; off keeps the factory path only",
             lambda value: type(value) is bool,
@@ -595,6 +609,11 @@ def animation_2d_enabled(conn: Connection, environment_default: bool) -> bool:
 def long_limit_seconds(conn: Connection) -> int:
     """The longest narration of a long video, for the request checks and the render workflow."""
     return int(stored(conn).get(LONG_LIMIT_KEY) or LONG_LIMIT_DEFAULT) * 60
+
+
+def submission_limit_bytes(conn: Connection) -> int:
+    """The largest editorial submission the API reads, headers not counted."""
+    return int(stored(conn).get(SUBMISSION_LIMIT_KEY) or SUBMISSION_LIMIT_DEFAULT) * 1024
 
 
 def parse(definition: Definition, raw: str) -> Any:

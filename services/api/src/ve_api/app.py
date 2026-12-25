@@ -26,6 +26,8 @@ from ve_api.routes import router
 from ve_api.skill_routes import router as skill_router
 from ve_api.studio.audio_owner import router as studio_audio_router
 from ve_api.studio.chase_preview import router as chase_router
+from ve_api.studio.external_routes import owner_router as studio_external_owner_router
+from ve_api.studio.external_routes import router as studio_external_router
 from ve_api.studio.music_owner import router as studio_music_router
 from ve_api.studio.owner import router as studio_owner_actions_router
 from ve_api.studio.queue import run_recovery_loop
@@ -156,6 +158,8 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.include_router(chase_router)
     app.include_router(studio_music_router)
     app.include_router(studio_agent_router)
+    app.include_router(studio_external_router)
+    app.include_router(studio_external_owner_router)
     app.include_router(studio_runner_router)
     app.include_router(telegram_router)
     return app

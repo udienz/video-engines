@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Connection, text
@@ -52,24 +53,23 @@ def create_request(
     three_d_available: bool = False,
     skills: Sequence[SkillMeta] | None = None,
     locale: str = "id",
+    digest: str | None = None,
+    external: dict[str, Any] | None = None,
 ) -> RequestOutcome:
     """``forced_mode`` is set for agents: they run automatic only.
+
+    ``external`` marks a request that arrives with its documents (``studio.external``): its develop
+    task is born ``claimed``, so no runner can ever pick it up, and keeps what the sender said
+    about itself. ``digest`` then covers the whole submission instead of the request alone.
 
     A profile is resolved once, here: its settings are merged under the explicit overrides and
     stored on the request. ``profile_key`` is provenance only, so a later profile edit never
     changes a request that was already made.
     """
     actor_id = f"{actor.type}:{actor.id}"
-    digest = _digest(body, profile_key)
-    existing = conn.execute(
-        text(
-            "SELECT request_id, status, video_id, request_sha256 FROM studio_request "
-            "WHERE actor = :a AND idempotency_key = :k"
-        ),
-        {"a": actor_id, "k": key},
-    ).one_or_none()
-    if existing is not None:
-        return _replay(existing, digest)
+    digest = digest or _digest(body, profile_key)
+    if (made := replayed(conn, actor, key, digest)) is not None:
+        return made
 
     if profile_key:
         body, _profile = studio_profiles.apply_to_request(conn, body, profile_key)
@@ -115,14 +115,9 @@ def create_request(
         },
     ).one_or_none()
     if row is None:  # a concurrent call with the same key won the insert
-        existing = conn.execute(
-            text(
-                "SELECT request_id, status, video_id, request_sha256 FROM studio_request "
-                "WHERE actor = :a AND idempotency_key = :k"
-            ),
-            {"a": actor_id, "k": key},
-        ).one()
-        return _replay(existing, digest)
+        made = replayed(conn, actor, key, digest)
+        assert made is not None  # noqa: S101 - the row that won the insert is committed
+        return made
 
     from ve_api.studio.visuals import library_illustrations, library_pictures, planning_assets
 
@@ -141,11 +136,12 @@ def create_request(
     request_id: UUID = row.request_id
     conn.execute(
         text(
-            "INSERT INTO studio_task (request_id, kind, input) "
-            "VALUES (:r, 'develop', CAST(:i AS jsonb))"
+            "INSERT INTO studio_task (request_id, kind, status, input) "
+            "VALUES (:r, 'develop', :s, CAST(:i AS jsonb))"
         ),
         {
             "r": request_id,
+            "s": "queued" if external is None else "claimed",
             "i": json.dumps(
                 {
                     "request_id": str(request_id),
@@ -161,6 +157,7 @@ def create_request(
                         else {}
                     ),
                     "visual_plan": plan.model_dump(exclude={"blockers"}, exclude_none=True),
+                    **({} if external is None else {"external": external}),
                 }
             ),
         },
@@ -183,13 +180,23 @@ def create_request(
     return RequestOutcome(request_id, "accepted", None, replayed=False)
 
 
-def _replay(row: object, digest: str) -> RequestOutcome:
-    if row.request_sha256 != digest:  # type: ignore[attr-defined]
+def replayed(conn: Connection, actor: audit.Actor, key: str, digest: str) -> RequestOutcome | None:
+    """The request this key already made, ``None`` when it is new, a conflict for another body."""
+    row = conn.execute(
+        text(
+            "SELECT request_id, status, video_id, request_sha256 FROM studio_request "
+            "WHERE actor = :a AND idempotency_key = :k"
+        ),
+        {"a": f"{actor.type}:{actor.id}", "k": key},
+    ).one_or_none()
+    if row is None:
+        return None
+    if row.request_sha256 != digest:
         raise ConflictError(
             "This idempotency key was used for a different request",
             code="studio.idempotency_conflict",
         )
-    return RequestOutcome(row.request_id, row.status, row.video_id, replayed=True)  # type: ignore[attr-defined]
+    return RequestOutcome(row.request_id, row.status, row.video_id, replayed=True)
 
 
 def read_request(
