@@ -13354,6 +13354,10 @@
             "title": "Max Input Characters",
             "type": "integer"
           },
+          "max_picture_bytes": {
+            "title": "Max Picture Bytes",
+            "type": "integer"
+          },
           "max_picture_side": {
             "title": "Max Picture Side",
             "type": "integer"
@@ -13384,6 +13388,7 @@
           "max_document_bytes",
           "max_input_characters",
           "max_pictures",
+          "max_picture_bytes",
           "picture_media_types",
           "min_picture_side",
           "max_picture_side"

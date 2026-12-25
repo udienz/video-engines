@@ -164,7 +164,6 @@ services:
     build:
       target: universal
       args:
-        WITH_F5: "0"
         WITH_LIBRA: "0"
     # The render worker refuses its heavy modes outside an isolated environment; PREPROD is
     # one of them, so the acceptance copy exercises exactly what production runs.

@@ -1,4 +1,4 @@
-"""Libra TTS narrator: the same ``Speak`` interface as F5 and Piper, run on the CPU through ONNX.
+"""Libra TTS narrator: the same ``Speak`` interface as Piper, run on the CPU through ONNX.
 
 One model speaks 16 languages, so the language comes from the narration script, not from the
 workflow. The ``libra_tts`` package is imported inside ``libra`` so that tests and validation do not
@@ -8,6 +8,7 @@ no route to the Hub.
 
 from __future__ import annotations
 
+import os
 import wave
 from pathlib import Path
 
@@ -20,6 +21,12 @@ REVISION = "a29b9e64155bffd08966f180502ca412cb358c92"
 VOICES = ("nina", "sofia", "aliya", "maya", "omar", "jon", "bob", "sam")
 SEED = 0
 PAUSE_SECONDS = 0.25  # silence after each sentence but the last; counted in that sentence
+
+
+def threads(fraction: float, available: int | None = None) -> int:
+    """CPU threads for a share of the cores this process may use; at least one."""
+    cores = available if available is not None else len(os.sched_getaffinity(0))
+    return max(1, int(cores * fraction))
 
 
 def model_files(model_dir: Path) -> list[Path]:

@@ -81,12 +81,15 @@ def _context(request: Request) -> external.Context:
     )
 
 
-async def _read(request: Request) -> bytes:
+async def _read(request: Request, most: int | None = None) -> bytes:
+    """The body, up to ``most`` bytes or else the owner's limit for a package."""
+
     def limit() -> int:
         with request.app.state.engine.connect() as conn:
             return app_settings.submission_limit_bytes(conn)
 
-    most = await asyncio.to_thread(limit)
+    if most is None:
+        most = await asyncio.to_thread(limit)
     body = bytearray()
     async for chunk in request.stream():
         body += chunk
@@ -144,7 +147,8 @@ class SubmissionLimits(BaseModel):
     max_document_bytes: int
     max_input_characters: int
     max_pictures: int
-    # One picture is one request, so max_request_bytes applies to it.
+    # One picture is one request, with its own limit: max_request_bytes is for the package.
+    max_picture_bytes: int
     picture_media_types: list[str]
     min_picture_side: int
     max_picture_side: int
@@ -266,6 +270,7 @@ def capabilities(request: Request, caller: CurrentEditorialClient) -> Capabiliti
             max_document_bytes=min(max_bytes, ingest.MAX_DOCUMENT_BYTES),
             max_input_characters=50000,
             max_pictures=envelope["properties"]["pictures"]["maxItems"],
+            max_picture_bytes=external_pictures.MAX_BYTES,
             picture_media_types=list(external_pictures.MEDIA_TYPES),
             min_picture_side=MIN_SIDE,
             max_picture_side=MAX_SIDE,
@@ -371,7 +376,7 @@ async def upload_picture(
     It is a POST and not a PUT because the edge proxy forwards only GET and POST to these routes.
     Sending the same bytes again is safe. The type is read from the bytes, not from the header.
     """
-    raw = await _read(request)
+    raw = await _read(request, external_pictures.MAX_BYTES)
     state = request.app.state
     made = await asyncio.to_thread(
         external_pictures.receive, state.engine, state.store, state.storage, raw, caller.actor

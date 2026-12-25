@@ -1,6 +1,6 @@
 """Piper narrator: the last-resort fallback voice, used only when a workflow names ``piper``.
 
-F5 is the voice (docs/architecture/narration-lifecycle.md). Nothing falls back to this module by
+Libra is the voice (docs/architecture/narration-lifecycle.md). Nothing falls back to this module by
 itself. The ``piper`` package is imported inside ``piper`` so that tests and validation do not
 need it.
 """

@@ -47,9 +47,9 @@ One JSON object: what the Video is for, and every document as text. Pictures go 
 
 | Limit | Value |
 |---|---|
-| One request | 1.5 MiB, unless the owner changed it: the package, or one picture |
+| The package | 1.5 MiB, unless the owner changed it. Pictures do not count |
 | Files | 64, Markdown and JSON only |
-| Pictures | 40, JPEG or PNG, 64 to 8192 pixels on each side |
+| Pictures | 40, JPEG or PNG, 8 MiB each, 64 to 8192 pixels on each side and 40 megapixels |
 | `input_text` | 50,000 characters |
 | `target_duration_seconds` | 15 to 180. It is only recorded: the real length follows from the narration |
 | Drawing of a scene | 60 objects and 120 motions |
@@ -133,7 +133,7 @@ python3 ve-public/runner/scripts/science_scene.py show water_cycle
 
 Skip this step when every scene has a drawing. Use a photo for something the viewer has to recognise, such as a place, an animal or a person, and a drawing for how something works.
 
-Save the files in `work/pictures/`, as JPEG or PNG. The Video shows a picture in an area of 1080×1180 pixels and crops the rest, so choose one that still shows its subject in that shape and is at least 1080 pixels wide. Scale a large original down: at quality 85 that size is well under the limit.
+Save the files in `work/pictures/`, as JPEG or PNG. The Video shows a picture in an area of 1080×1180 pixels and crops the rest, so choose one that still shows its subject in that shape and is at least 1080 pixels wide. A picture may be 8 MiB; at quality 85 one of 1920 pixels is a few hundred KB, so scale a large original down to send it faster.
 
 List them in `work/pictures.json`:
 

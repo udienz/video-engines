@@ -28,7 +28,6 @@ services:
       dockerfile: infrastructure/docker/worker-render.Dockerfile
       target: universal
       args:
-        WITH_F5: "0"
         WITH_LIBRA: "0"
         WITH_HYPERFRAMES: "1"
     command: ["python", "-m", "ve_worker_render"]

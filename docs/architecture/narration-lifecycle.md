@@ -56,8 +56,8 @@ Decision ST4 (2026-12-12): we chose this over a per-scene `reuse_key` and a `nar
 
 ## Voice rules
 
-- **Libra is the voice** of the shipped workflows (2026-12-12, we decided narration is Libra everywhere). `production-render` names it (`engine: libra`, `model: Libra-TTS`, `voice: nina`, a default, not confirmed). F5 stays a supported engine for a workflow that names it and a worker set to it.
-- **Piper is the last-resort fallback.** It runs only when the workflow names `engine: piper` and the worker is configured with `VE_RENDER_VOICE_ENGINE=piper`. A worker never switches to it: with F5 missing, the capability `media.tts` is `failed` (`tts.engine_unavailable`) and a task fails for good; the request is never spoken by another voice.
+- **Libra is the voice** of the shipped workflows (2026-12-12, we decided narration is Libra everywhere). `production-render` names it (`engine: libra`, `model: Libra-TTS`, `voice: nina`, a default, not confirmed). The F5 packages, weights and narrator were removed on 2026-12-25; stored F5 audio and presets stay readable.
+- **There is no fallback voice.** A worker refuses to start with another engine. With the Libra files missing, the capability `media.tts` is `failed` (`tts.engine_unavailable`) and a task fails for good; the request is never spoken by another voice.
 - The model name is checked (`tts.model_mismatch`), so the audio cannot come from a model the workflow did not name.
 
 ## Reason codes

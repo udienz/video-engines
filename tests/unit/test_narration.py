@@ -16,7 +16,7 @@ import pytest
 from ve_artifacts import Measured
 from ve_contracts import narration as contract
 from ve_worker import TaskContext, TaskFailureError, WorkerSettings
-from ve_worker_render import audio_archive, f5_voice, libra_voice
+from ve_worker_render import audio_archive, libra_voice
 from ve_worker_render.narration import TtsAdapter, TtsSettings
 
 BASE: dict[str, Any] = {
@@ -131,11 +131,14 @@ def test_the_same_script_gives_the_same_archive_bytes(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("parameters", "reason"),
     [
-        ({"engine": "f5", "model": f5_voice.VOICE}, "tts.invalid_parameters"),  # nfe is required
+        (
+            {"engine": "f5", "model": "F5-TTS-INDO-FINETUNE-V2"},
+            "tts.invalid_parameters",
+        ),  # nfe is required
         ({**PARAMS, "engine": "espeak"}, "tts.invalid_parameters"),
         ({**PARAMS, "model": "another-model"}, "tts.model_mismatch"),
         ({"engine": "piper", "model": "legacy", "nfe": 8}, "tts.engine_unavailable"),
-        ({"engine": "f5", "model": f5_voice.VOICE, "nfe": 32}, "tts.engine_unavailable"),
+        ({"engine": "f5", "model": "F5-TTS-INDO-FINETUNE-V2", "nfe": 32}, "tts.engine_unavailable"),
     ],
 )
 def test_parameters_that_do_not_fit_this_worker_fail_for_good(
@@ -257,7 +260,7 @@ def test_another_voice_language_or_text_is_a_miss(tmp_path: Path) -> None:
 def test_a_refused_engine_cannot_populate_the_cache(tmp_path: Path) -> None:
     cache = tmp_path / "cache"
     voice = Voice()
-    params = {"engine": "f5", "model": f5_voice.VOICE, "nfe": 32}
+    params = {"engine": "f5", "model": "F5-TTS-INDO-FINETUNE-V2", "nfe": 32}
     with pytest.raises(TaskFailureError):
         adapter(tmp_path, voice, scene_cache_dir=cache).execute(
             context(tmp_path, script_file(tmp_path), params)

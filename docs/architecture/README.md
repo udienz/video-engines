@@ -25,7 +25,7 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 - [Worker Conformance](worker-conformance.md): the suite a worker implementation must pass, and the task contract it follows.
 - [Worker Hardware Profile](worker-hardware-profile.md): what a worker measures and proves about its machine, and the media worker image.
 - [Remote Render Worker](remote-render-worker.md): proposal for rendering on a separate host: pull assignment and artifact transfer through the Gateway, contract map, failure model, ownership, and acceptance levels (#212).
-- [Narration Lifecycle](narration-lifecycle.md): narration is spoken once by a `media.tts` task (F5), stored as the `audio.narration` artifact, and reused by retries and by revisions that change only the pictures; Piper only by name.
+- [Narration Lifecycle](narration-lifecycle.md): narration is spoken once by a `media.tts` task (Libra), stored as the `audio.narration` artifact, and reused by retries and by revisions that change only the pictures.
 - [HTTPS Ingress](ingress.md): Caddy with its internal CA in front of the API and the Gateway, the root certificate, and the remote path.
 - [Editorial Integration Boundary](editorial-integration-boundary.md): responsibility split with Video Editorial (accepted; the handoff policy stays a proposal in `video-editorial`).
 - [Scientific Visual Library](science-library.md): pictures, 3D models, real terrain and scene templates for science videos, their provenance and how a brief finds them.

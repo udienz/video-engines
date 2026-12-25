@@ -109,7 +109,7 @@ Kelompok worker pemrosesan media, termasuk pekerjaan yang berhubungan dengan ren
 
 ### `workers/render/`
 
-Worker render (`ve_worker_render`): dari satu bundel render dan artefak narasi menjadi video vertikal, tanpa suara sendiri. Narasi diucapkan sekali oleh task `media.tts` (F5) di worker yang sama imejnya; lihat [Narration Lifecycle](architecture/narration-lifecycle.md). Rinciannya di [README-nya](../workers/render/README.md).
+Worker render (`ve_worker_render`): dari satu bundel render dan artefak narasi menjadi video vertikal, tanpa suara sendiri. Narasi diucapkan sekali oleh task `media.tts` (Libra) di worker yang sama imejnya; lihat [Narration Lifecycle](architecture/narration-lifecycle.md). Rinciannya di [README-nya](../workers/render/README.md).
 
 ### `workers/quality/`
 

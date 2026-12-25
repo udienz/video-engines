@@ -33,13 +33,13 @@ from ve_contracts.narration import (
 )
 from ve_worker import OutputObject, TaskContext, TaskFailureError, WorkerSettings
 from ve_worker.profile import Profiler
-from ve_worker_render import audio_archive, f5_voice, libra_voice, scene_cache
+from ve_worker_render import audio_archive, libra_voice, scene_cache
 from ve_worker_render.audio_archive import Speak
 
 log = logging.getLogger("ve_worker_render")
 
 CAPABILITY = "media.tts"
-ADAPTER = "f5-narration"
+ADAPTER = "f5-narration"  # a historical name; stored provenance carries it
 ADAPTER_VERSION = "1"
 INPUT_SLOT = "script"
 OUTPUT_SLOT = "narration"
@@ -180,7 +180,7 @@ class TtsAdapter:
                 self._tts.libra_dir,
                 params.voice,
                 language,
-                f5_voice.threads(self._tts.cpu_fraction),
+                libra_voice.threads(self._tts.cpu_fraction),
             )
         raise TaskFailureError("tts.engine_unavailable", failure_class="fatal")
 
