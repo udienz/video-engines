@@ -103,6 +103,53 @@ sys.exit(124 if task["kind"] in ("discover", "develop", "translate") else 0)
         assert "synthetic-only" not in json.dumps(usage)
 
 
+@pytest.mark.parametrize("closes", [True, False])
+def test_discovery_out_of_time_writes_its_brief_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, closes: bool
+) -> None:
+    (tmp_path / "work/.studio").mkdir(parents=True)
+    cli = tmp_path / "editor"
+    cli.write_text(f"""#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+permission = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"])["permission"]
+with open("../runs", "a") as runs:
+    runs.write("x")
+if "research time of this discovery is over" not in sys.argv[-1]:
+    assert "webfetch" not in permission
+    sys.exit(124)
+assert permission["webfetch"] == "deny"
+assert permission["bash"]["*find_facts.py*"] == "deny"
+assert list(permission["bash"])[-1] == "*find_facts.py --find*"
+if not {closes}:
+    sys.exit(124)
+Path(".studio/result.json").write_text("{{}}")
+print(json.dumps({{"type": "text", "part": {{"text": "done"}}}}))
+""")
+    cli.chmod(0o700)
+    monkeypatch.setenv("OPENCODE_BIN", str(cli))
+    monkeypatch.delenv("RUN_AS", raising=False)
+    prompt = SCRIPT.parent / "prompts" / "studio-discover.md"
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), str(tmp_path), str(prompt), "900"])
+    route = {"base_url": "https://router.example/v1", "model": "main"}
+    (tmp_path / "claim.json").write_text(json.dumps({"production": {"chat": [route]}}))
+    (tmp_path / "secrets").mkdir()
+    (tmp_path / "secrets/chat-key-0").write_text("synthetic-only")
+    heartbeat = tmp_path / "trusted/scripts/studio_client.py"
+    heartbeat.parent.mkdir(parents=True)
+    heartbeat.write_text("print('{\"cancel_requested\":false}')")
+    if closes:
+        session.main()
+    else:
+        with pytest.raises(SystemExit, match=r"opencode\.timeout"):
+            session.main()
+    assert (tmp_path / "runs").read_text() == "xx"
+    told = (tmp_path / "work/.studio/instructions.md").read_text()
+    assert "stopped after 11 minutes" in told
+    agents = json.loads((tmp_path / "usage.json").read_text())["usage"]["agents"]
+    assert [a["outcome"] for a in agents] == ["timeout", "completed" if closes else "timeout"]
+
+
 def test_opencode_step_finish_reports_tokens_and_positive_cost() -> None:
     output = "\n".join(
         [
