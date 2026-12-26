@@ -203,6 +203,30 @@ AI_PRICE_KEY = "studio.token.price_idr"
 AI_PRICE_DEFAULT = 230
 AI_PRICE_MAX = 10_000_000
 ACQUIRE_GROUP = "Visual: Akuisisi"
+# The 3D models a video needs: who checks them, and how long the package waits (visual_assets).
+MODEL3D_GROUP = "Visual: Model 3D"
+MODEL3D_PREFIX = "visual.model3d."
+
+
+@dataclass(frozen=True)
+class Model3D:
+    """Who looks at a 3D model before use, and how long a package waits for one."""
+
+    judge_model: str = ""
+    wait_minutes: int = 45
+
+
+def model3d(stored_values: dict[str, Any]) -> Model3D:
+    """The effective settings: what the owner stored over the defaults above."""
+    return Model3D(
+        **{
+            name: stored_values[MODEL3D_PREFIX + name]
+            for name in Model3D.__dataclass_fields__
+            if MODEL3D_PREFIX + name in stored_values
+        }
+    )
+
+
 # A voice value that does not fit the selected production engine.
 TTS_COMBINATION_CODE = "studio.tts_combination_invalid"
 VOICE_KEYS = ("studio.tts.model", "studio.tts.voice")
@@ -529,6 +553,22 @@ def _definitions() -> dict[str, Definition]:
             _model,
             "a model name the router lists, such as kgw/kilo-auto/free",
             ACQUIRE_GROUP,
+        ),
+        Definition(
+            MODEL3D_PREFIX + "judge_model",
+            "Model of the chat router that looks at pictures and checks a 3D model before use; "
+            "empty: the first chat route",
+            _blank_or(_model),
+            "a model that accepts images, as the chat router lists it",
+            MODEL3D_GROUP,
+        ),
+        Definition(
+            MODEL3D_PREFIX + "wait_minutes",
+            "Longest time a video waits for its 3D models before it uses pictures (minutes)",
+            lambda value: type(value) is int and 0 <= value <= 240,
+            "0 to 240; 0 does not wait",
+            MODEL3D_GROUP,
+            "integer",
         ),
         Definition(
             "publish.youtube.privacy",

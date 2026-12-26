@@ -164,10 +164,27 @@ if [ -n "${EDITOR_USER:-}" ]; then
     || { fail fatal acl.error "could not give $EDITOR_USER the worktree"; exit 1; }  # .git stays read-only; the sticky bit stops the session renaming or removing entries it does not own (.git)
 fi
 
+# Image router settings from the claim (dashboard, "Studio: Produksi"): NAME=value lines for the
+# session; the key is a 0600 file in $RUN_DIR/secrets, readable by EDITOR_USER only, removed on exit.
+# A claim without them prints nothing and the session keeps its user's own VE_IMAGE_* variables.
+IMAGE_LINES="$(client image-env "$CLAIM" "$RUN_DIR/secrets")" \
+  || { fail fatal image_env.error "the claim's image settings are invalid"; exit 1; }
+IMAGE_ENV=()
+[ -n "$IMAGE_LINES" ] && mapfile -t IMAGE_ENV <<< "$IMAGE_LINES"
+if [ -n "${EDITOR_USER:-}" ] && [ -d "$RUN_DIR/secrets" ]; then
+  KEY_FILES=()
+  for key in "$RUN_DIR/secrets/"{image-key,image-fallback-key,chat-key-*}; do
+    if [ -f "$key" ]; then KEY_FILES+=("$key"); fi
+  done
+  setfacl -m "u:$EDITOR_USER:x" "$RUN_DIR/secrets" \
+    && setfacl -m "u:$EDITOR_USER:r" "${KEY_FILES[@]}" \
+    || { fail fatal acl.error "could not give $EDITOR_USER the image key"; exit 1; }
+fi
+
 if [ "$KIND" = "package" ]; then
-  # No session and no AI, but the files are still Studio data written by earlier sessions, so the
-  # build runs as RUN_AS with a clean environment: the user without the Studio token. Only
-  # `collect` below holds the token, and it reads the outputs as untrusted files.
+  # No session. The build may ask the image router for a picture a scene lacks. The files are still
+  # Studio data written by earlier sessions, so the build runs as RUN_AS with a clean environment:
+  # the user without the Studio token. Only `collect` below holds the token, and it reads the outputs as untrusted files.
   VIDEO_ID="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["video_id"])' "$CLAIM")"
   case "$VIDEO_ID" in
     ''|*[!a-z0-9_-]*|-*|*..*) fail fatal package.video_id "the claim names an invalid video id"; exit 0 ;;
@@ -181,7 +198,7 @@ if [ "$KIND" = "package" ]; then
   # umask 022: sudo keeps our 077, and files the other user writes would be unreadable to collect.
   # PYTHONPATH is the path proved above: the sanitized environment is kept, the dependencies stay.
   ${RUN_AS:-} env -i PATH="/usr/bin:/bin" LC_ALL=C.UTF-8 PYTHONPATH="$DEPS_PATH" \
-    sh -c 'umask 022; exec "$@"' sh timeout "$TIMEOUT" \
+    "${IMAGE_ENV[@]}" sh -c 'umask 022; exec "$@"' sh timeout "$TIMEOUT" \
     "$PYTHON_BIN" "$TRUSTED/scripts/studio_package.py" "$WORKDIR" "$VIDEO_ID" \
     2> "$RUN_DIR/package.err" \
     || { fail fatal package.error "$(tail_detail "$RUN_DIR/package.err" "studio_package.py failed")"; exit 0; }
@@ -230,22 +247,6 @@ fi
 PROMPT_FILE="$BUNDLE/prompts/studio-$KIND.md"
 [ -s "$PROMPT_FILE" ] || { fail fatal prompt.missing "prompt ${PROMPT_FILE#$BUNDLE/} is absent or empty"; exit 1; }
 
-# Image router settings from the claim (dashboard, "Studio: Produksi"): NAME=value lines for the
-# session; the key is a 0600 file in $RUN_DIR/secrets, readable by EDITOR_USER only, removed on exit.
-# A claim without them prints nothing and the session keeps its user's own VE_IMAGE_* variables.
-IMAGE_LINES="$(client image-env "$CLAIM" "$RUN_DIR/secrets")" \
-  || { fail fatal image_env.error "the claim's image settings are invalid"; exit 1; }
-IMAGE_ENV=()
-[ -n "$IMAGE_LINES" ] && mapfile -t IMAGE_ENV <<< "$IMAGE_LINES"
-if [ -n "${EDITOR_USER:-}" ] && [ -d "$RUN_DIR/secrets" ]; then
-  KEY_FILES=()
-  for key in "$RUN_DIR/secrets/"{image-key,image-fallback-key,chat-key-*}; do
-    if [ -f "$key" ]; then KEY_FILES+=("$key"); fi
-  done
-  setfacl -m "u:$EDITOR_USER:x" "$RUN_DIR/secrets" \
-    && setfacl -m "u:$EDITOR_USER:r" "${KEY_FILES[@]}" \
-    || { fail fatal acl.error "could not give $EDITOR_USER the image key"; exit 1; }
-fi
 if ! "$PYTHON" "$SESSION" "$RUN_DIR" "$PROMPT_FILE" "$TIMEOUT" "${IMAGE_ENV[@]}" 2> "$RUN_DIR/session.err"; then
   reason="$(tail -n 1 "$RUN_DIR/session.err")"
   [[ "$reason" =~ ^(agent|opencode)\.[a-z0-9_]+$ ]] || reason=agent.error

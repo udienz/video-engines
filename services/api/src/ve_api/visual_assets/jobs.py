@@ -28,10 +28,12 @@ from uuid import UUID
 from sqlalchemy import Connection, text
 
 from ve_api.studio import cron as cron_parser
+from ve_api.studio import visuals
 from ve_api.visual_assets import (
     demand_search,
     generated,
     imports,
+    looks,
     previews,
     registry,
     science,
@@ -873,6 +875,11 @@ def _dispatch(deps: Deps, claim: Claim, now: datetime) -> None:
 def tick(deps: Deps, *, storage_dir: Path | None = None) -> int:
     """One pass: fire schedules, respect the gate, claim what is due, run it. Returns jobs run."""
     now = datetime.now(UTC)
+    try:  # the end of a Video's wait does not depend on a free machine
+        with deps.engine.begin() as conn:
+            visuals.release_waiting(conn, now)
+    except Exception:
+        log.exception("the Videos waiting for models could not be released")
     gate = check_gate(deps.settings, storage_dir)
     with deps.engine.begin() as conn:
         locked = conn.execute(
@@ -902,11 +909,15 @@ def tick(deps: Deps, *, storage_dir: Path | None = None) -> int:
                     now=now,
                     settings=deps.settings,
                 )
-    demand_search.search_one(deps, now)  # one demand a pass keeps the catalogs unhurried
+    demand_search.advance(deps, now)
     # The owner's own work goes first. A preview only waits for the render worker, for minutes at a
     # time, so it does not hold the library back.
-    if all(claim.kind == "preview" for claim in claims) and science.seed_one(deps) is None:
-        generated.adopt_one(deps)
+    if (
+        all(claim.kind == "preview" for claim in claims)
+        and science.seed_one(deps) is None
+        and generated.adopt_one(deps) is None
+    ):
+        looks.check_library(deps, now)
     return ran
 
 

@@ -106,9 +106,11 @@ describe("nextStep", () => {
   it("a Video that waits for a visual says what is missing and opens the Visual tab", () => {
     const wait = [{ concept: "Timun Mas berlari", reason: "no_compatible_asset", demandId: "d-1" }];
     const approved = nextStep(studio({ editorialStatus: "approved", visualWait: wait }));
-    expect(approved).toMatchObject({ waiting: "owner", actions: ["open_visuals", "open_tasks"] });
+    expect(approved).toMatchObject({ waiting: "system", actions: ["open_visuals", "open_tasks"] });
     expect(approved.now).toContain("Timun Mas berlari");
-    expect(approved.now).toContain("no_compatible_asset");
+    expect(approved.now).toContain("Menunggu pencarian di katalog gratis");
+    const stuck = [{ ...wait[0], reason: "candidate_waits_for_review" }];
+    expect(nextStep(studio({ editorialStatus: "approved", visualWait: stuck })).waiting).toBe("owner");
     expect(nextStep(studio({ editorialStatus: "in_review", visualWait: wait })).actions).toEqual([
       "open_visuals",
       "open_tasks",

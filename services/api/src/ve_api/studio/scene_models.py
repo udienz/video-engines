@@ -32,7 +32,9 @@ def templates() -> dict[str, Any]:
         if manifest["id"] == "compose":
             continue
         key = f"{manifest['id']}@{manifest['version']}"
-        result[key] = {**manifest, "model_count": MODEL_COUNTS.get(key, 0)}
+        if key not in MODEL_COUNTS:
+            continue  # it draws shapes, and a package never shows those
+        result[key] = {**manifest, "model_count": MODEL_COUNTS[key]}
     return result
 
 

@@ -242,7 +242,10 @@ def test_an_approved_exact_version_satisfies_without_a_demand(
         ),
         {"v": version},
     )
-    assert visuals.planning_assets(conn, brief, "full-3d")[0]["features"] == ["green dress"]
+    assert visuals.planning_assets(conn, brief, "full-3d")[0]["features"] == [
+        "green dress",
+        "asset:timun-mas",
+    ]
     assert not visuals.planning_assets(conn, brief, "cartoon-2d")
     (mixed,) = visuals.planning_assets(conn, brief, "auto")
     assert (mixed["preferred_formats"], mixed["projection"]) == (["glb"], "perspective")
@@ -359,7 +362,7 @@ def test_a_requirement_that_names_no_feature_never_binds_an_unrelated_model(
         [
             {
                 "requirement_key": "kursi",
-                "concept": "Kursi kayu menunggu pembaca",
+                "concept": "Kursi kayu di sudut perpustakaan",
                 "category": "prop",
                 "scene_ids": ["S1"],
                 "required": True,
@@ -426,7 +429,7 @@ def test_a_missing_action_is_incompatible(conn: Connection) -> None:
 
 def test_a_static_prop_is_not_refused_for_the_motion_of_its_scene(conn: Connection) -> None:
     asset(conn, "timun-rock", category="prop", tags=["green dress"], manifest={})
-    sidecar(conn, VIDEO, [{**timun(), "category": "prop"}])
+    sidecar(conn, VIDEO, [{**timun(), "category": "prop", "concept": "Timun rock in a field"}])
     visuals.sync_requirements(conn, VIDEO, utcnow())
     (row,) = requirements(conn)
     assert row.demand_id is None  # bound at once, nothing waits for a person
@@ -835,7 +838,8 @@ def test_a_need_is_made_by_its_scenes_or_reported_as_missing(
     assert visuals.gate(conn, VIDEO, 1)[0] is ready
     assert len(demands(conn)) == int(searched)
     if resolution == "made" and searched:
-        # The model serves later Videos: this one keeps its drawing and is not packaged again.
+        # A model that comes after the package serves later Videos: this one keeps its picture.
+        conn.execute(text("UPDATE studio_video SET editorial_status = 'approved'"))
         _, version = asset(conn, "timun-ok", category="prop", tags=["green dress"])
         visuals.satisfy(conn, row.demand_id, version, visuals.ACTOR, utcnow())
         assert requirements(conn)[0].resolution == "made"

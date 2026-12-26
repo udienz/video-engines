@@ -168,10 +168,12 @@ const REASON_LABEL: Record<string, string> = {
   "compatible approved version": "Model katalog yang cocok",
   "no compatible approved asset": "Belum ada di scene, dan katalog tidak punya model yang cocok",
   "optional and nothing compatible": "Naskah menandainya opsional, dan katalog tidak punya model yang cocok",
-  no_compatible_asset: "Katalog gratis belum dicari",
+  no_compatible_asset: "Menunggu pencarian di katalog gratis",
   catalog_search_failed: "Pencarian di katalog gratis gagal",
   no_catalog_model: "Tidak ada model yang cocok di katalog gratis",
   catalog_model_importing: "Model dari katalog gratis sedang diimpor",
+  model_checking: "Model sedang diperiksa dari beberapa sudut",
+  not_a_single_object: "Bukan satu benda utuh, jadi scene memakai gambar",
   candidate_waits_for_review: "Model ditemukan, tinjau kandidatnya",
 };
 

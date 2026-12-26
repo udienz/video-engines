@@ -228,6 +228,14 @@ extra or a missing file is refused rather than drawn. Articulation is rigid: a p
 translates or scales about its own anchor. There is no skeletal deformation, no morph target and no
 skinning, and the worker does not advertise one.
 
+`stage` turns a perspective scene into a studio for registered models: `{"floor": y, "picture":
+"<digest>"}`. The renderer then adds an environment map, a key light with a soft shadow on a floor at
+`y`, and the picture as a blurred background (a neutral grey without one). It needs at least one
+object of kind `model`. Both renderers share `workers/render/remotion/src/shared/scene-3d-stage.js`. A
+staged shot whose GLB is missing, changed or refused becomes a plain shot of its picture, and so does
+every staged shot when the renderer itself fails on them; the output then carries the warning
+`render.models_shown_as_pictures`.
+
 The stages that carry a picture from the Studio to the frames:
 
 1. The storyboard entry names an alias and the `requirement_key` it binds: `{"compose2": {"bindings": {"<alias>": "<requirement_key>"}, "scene": {...}, "values": {...}}}`.

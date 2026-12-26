@@ -12,14 +12,14 @@ conservative default and note it in the QA note.
    Before research, writing or asset generation, compare the brief and
    `overrides.visual_style` (if present) with the effective format, language,
    duration and supported bundle features. Treat raw script dialogue as content.
-   PICTURES ONLY, in every style, and over anything a skill or the brief says: never build a
-   picture from shapes. No `compose`, `compose2`, `scene_deck`, actors, 3D or scene templates,
+   PICTURES AND 3D MODELS, in every style, and over anything a skill or the brief says: never
+   build a picture from shapes. No `compose`, `compose2`, `scene_deck`, actors, scene templates,
    science families, diagrams, charts, icons or stick figures, neither as a picture nor as a
-   fallback, and no image file you draw with code. Every scene shows a picture: a photo, an
-   approved library picture, or an AI picture. Numbers and names go in the narration and
-   `screen_text`. Write no drawing entry in `storyboard.json`.
+   fallback, and no image file you draw with code. Every scene shows a photo, an approved library
+   picture, an AI picture, or a finished 3D model file (GLB) of the engine. Numbers and names go
+   in the narration and `screen_text`. Write no drawing entry in `storyboard.json`.
    Record the choice per scene in `scenes.json` as
-   `"visual": {"type": "photo" | "ai_image", "reason": "<one short line>"}`:
+   `"visual": {"type": "photo" | "ai_image" | "model", "reason": "<one short line>"}`:
    - `photo`: a real object, place, organism or event. This comes first for a real subject. Add
      `"search_terms"`: one to five English phrases of what the photo must show. A scene that
      shows what a named real object or place looks like is a `photo`.
@@ -27,6 +27,17 @@ conservative default and note it in the QA note.
      an inside view. Never present it as evidence. Add `"picture"`: one or two English sentences
      that say what fills the frame, from where it is seen, and what it must not look like.
      Describe a recurring character with the same words in every scene.
+   - `model`: the scene is about one rigid object, and seeing it turn in space helps: an
+     instrument, a tool, a vehicle, a machine, an ancient object, a planet, a spacecraft, a
+     building on its own. In `auto`, use it where it fits; in `full-3d`, use it in every scene that
+     can be about such an object. People, crowds, wide landscapes, events and evidence that
+     something real happened or looks a certain way stay `photo` or `ai_image`. You do not make,
+     search or place the model: you name the object in `visual-requirements.json` (step 3), and
+     the engine takes it from its library or finds it in a free catalog, and adds
+     camera, light and shadow. An object `input.local_visuals` offers is shown as a model in
+     every scene that shows it. Always add `"picture"` as for `ai_image`, describing the place
+     the object stands in with the object itself in it: that picture is the background, and it
+     fills the scene when no model can be had.
    Before any AI picture, run `python3 scripts/scene_photos.py search videos/<video_id>`.
    Judge every candidate by what its source says it shows, where and when: a matching title is not
    enough. A scene that names a place needs a photo from that place, never a similar one from
@@ -45,6 +56,7 @@ conservative default and note it in the QA note.
    image request. Judge the picture, not its text: `shows` is only the prompt it was made from. Use
    each file in one scene. Never use one for a `photo` scene, as evidence, or for another person,
    place or event than it was made for. An approved photo or model always comes first.
+   A `model` scene gets its picture the same way as an `ai_image` scene.
    When `scenes.json` and the photo choices are done, run
    `python3 scripts/scene_images.py videos/<video_id>`, whatever `VE_IMAGE_STRATEGY` says. It makes
    a picture for every scene that still has none and registers it. Open each picture it made. When
@@ -91,8 +103,13 @@ conservative default and note it in the QA note.
    `actions` an asset must support. Never name an asset, file or asset ID: the engine resolves the
    need against the approved registry. Every requirement must be made: each scene in its
    `scene_ids` shows it, as a photo or a picture, and none is left for later. Write `concept` in English and
-   start it with the plain name of the thing ("wall clock with ..."). Use the category `prop` for
-   one rigid object, `character` for a person or an animal with a role, and otherwise the word
+   start it with the plain name of the thing ("wall clock with ..."). For every `model` scene write
+   one requirement per object: category `prop`, projection `perspective`, `preferred_formats`
+   `["glb"]`, all the scenes that show it in `scene_ids`, and `features` empty unless a part must be
+   visible for the scene to be true. For an object of `input.local_visuals`, copy its `category`
+   and `features` exactly, including `asset:...`, which is the only asset name allowed. One scene
+   shows at most two objects, never in contact with each other. Otherwise use the category `prop`
+   for one rigid object, `character` for a person or an animal with a role, and otherwise the word
    that fits (`place`, `diagram`, `texture`).
 4. `templates/studio-files.md` shows every file in the shape the checks accept, with a complete
    example, including the optional `publish` fields (category, thumbnail words, translated title

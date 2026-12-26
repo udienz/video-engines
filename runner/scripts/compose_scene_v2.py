@@ -390,6 +390,24 @@ def overlaps(left: dict[str, Any], right: dict[str, Any]) -> bool:
     return first[1] < second[2] and second[1] < first[2]
 
 
+def stage_params(raw: Any, projection: str, assets: set[str]) -> dict[str, Any]:
+    """The studio a scene of registered models stands in: its light, its picture and its floor.
+
+    ``picture`` is drawn out of focus behind the models, and the worker shows it alone when a model
+    cannot be drawn. ``floor`` is the height that catches the models' shadow.
+    """
+    if projection != "perspective":
+        fail("stage", "a stage needs perspective projection")
+    stage = fields(raw, "stage", "picture floor")
+    output: dict[str, Any] = {}
+    if "picture" in stage:
+        output["picture"] = match(stage["picture"], "stage.picture", DIGEST)
+        assets.add(output["picture"])
+    if "floor" in stage:
+        output["floor"] = number(stage["floor"], "stage.floor", -400, 400)
+    return output
+
+
 def validate(
     params: dict[str, Any],
     *,
@@ -403,7 +421,7 @@ def validate(
     scene = fields(
         params,
         "params",
-        "projection background ground camera parameters objects motions",
+        "projection background ground stage camera parameters objects motions",
     )
     declared = declarations(scene.get("parameters"))
     resolved_values = values_of(declared, values)
@@ -424,6 +442,8 @@ def validate(
     if "camera" in scene:
         output["camera"] = camera_params(scene["camera"], projection)
     used: set[str] = set()
+    if "stage" in scene:
+        output["stage"] = stage_params(scene["stage"], projection, used)
     objects: dict[str, Any] = {}
     depth: dict[str, int] = {}
     figures = 0
@@ -448,6 +468,8 @@ def validate(
                 fail(path, "a scene allows at most eight figures")
     used_models: set[str] = {obj["model"] for obj in objects.values() if obj["kind"] == "model"}
     rigs: set[str] = {obj["rig"] for obj in objects.values() if "rig" in obj}
+    if "stage" in output and any(o["kind"] not in ("model", "label") for o in objects.values()):
+        fail("stage", "a stage holds only registered models and labels")
     if used_models and projection != "perspective":
         fail("models", "models require perspective projection")
     used_models |= rigs

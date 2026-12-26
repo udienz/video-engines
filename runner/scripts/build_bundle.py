@@ -1068,8 +1068,13 @@ def choose_renderer(document: dict, wanted: str | None) -> None:
     document["renderer"] = wanted
 
 
-def studio_visuals(root: Path, document: dict, files: dict[str, bytes]) -> None:
-    """Apply owner selections materialized by Studio during packaging."""
+def studio_visuals(
+    root: Path, document: dict, files: dict[str, bytes], models_only: bool = False
+) -> None:
+    """Apply owner selections materialized by Studio during packaging.
+
+    ``models_only`` leaves out the templates that show no registered model: they are drawn shapes.
+    """
     config = root / ".studio/scene-visuals.json"
     if not config.is_file():
         return
@@ -1082,6 +1087,9 @@ def studio_visuals(root: Path, document: dict, files: dict[str, bytes]) -> None:
     for scene in document["scenes"]:
         selection = selected.get(scene["id"])
         if selection is None:
+            continue
+        if models_only and not selection.get("models"):
+            print(f"{scene['id']}: keeps its picture, {selection['template']} shows no model")
             continue
         scene.pop("images", None)
         words = [0, len(scene["narration"].split())]
@@ -1110,7 +1118,7 @@ def studio_visuals(root: Path, document: dict, files: dict[str, bytes]) -> None:
                 raise BundleError("Registered model checksum changed")
             files[name] = data
         scene["shots"] = [shot]
-    document["schema_version"] = 6
+        document["schema_version"] = 6
 
 
 def asset_manifest(root: Path, scenes: dict, video_dir: Path | None) -> Path:
@@ -1139,7 +1147,7 @@ def asset_manifest(root: Path, scenes: dict, video_dir: Path | None) -> Path:
 
 def build(
     root: Path, handoff_id: str, target: Path, media_dir: Path | None = None, renderer: str | None = None,
-    drawings: bool = True,
+    drawings: bool = True, pictures_later: bool = False,
 ) -> dict:
     scenes, front = handoff(root, handoff_id)
     validate_scenes(scenes)
@@ -1168,8 +1176,9 @@ def build(
         return _bundle_result(root, scenes, front, passed, where, brief)
     visual = visual_plan.plan_of(scenes)
     assets = {}
-    if (not visual or visual_plan.validate(visual) or not template_only(visual)
-            or any(scene.get("assets") for scene in scenes["scenes"])):
+    pictured = any(scene.get("assets") for scene in scenes["scenes"])
+    if pictured or (drawings and (
+            not visual or visual_plan.validate(visual) or not template_only(visual))):
         manifest = asset_manifest(root, scenes, where.video_dir)
         assets = {row[0]: row[1:] for row in ROW.findall(manifest.read_text())}
     used: dict[str, str] = {}
@@ -1221,7 +1230,7 @@ def build(
                 "id": s["id"],
                 "narration": s["narration"],
                 "screen_text": s.get("screen_text", ""),
-                "images": [used[a] for a in s["assets"]],
+                "images": [used[a] for a in s.get("assets", [])],
             }
             for s in scenes["scenes"]
         ],
@@ -1231,6 +1240,8 @@ def build(
         document["schema_version"] = 2
         for scene in document["scenes"]:
             images = scene.pop("images")
+            if not images:
+                continue  # named below, unless a registered model fills the scene
             if len(images) != 1:
                 raise BundleError(f"{scene['id']}: specify a visual plan for multiple images without captions")
             if not scene["screen_text"].strip():
@@ -1239,7 +1250,11 @@ def build(
                 "id": scene["id"], "image": images[0], "words": [0, len(scene["narration"].split())],
                 "transition_in": {"type": "cut", "duration_ms": 0},
             }]
-    if plan is None:
+    if not drawings:
+        import library_models
+
+        library_models.show(root, scenes, document, files)
+    if plan is None and not pictures_later:
         # A version 1/2 bundle carries its pictures per scene; a scene with neither images nor
         # shots is refused here (the render worker reports render.bundle_invalid after the claim).
         for scene in document["scenes"]:
@@ -1252,11 +1267,11 @@ def build(
     except music.MusicError as exc:
         raise BundleError(str(exc)) from None
     if track is not None:
-        if plan is None:
+        if plan is None and document["schema_version"] != 6:
             raise BundleError("music.json ada, tetapi bundel ini tidak memakai rencana visual; musik butuh bundel versi 4")
-        document["schema_version"] = 6 if has_three_d else 4
+        document["schema_version"] = 6 if has_three_d or document["schema_version"] == 6 else 4
         document["music"], files[track[1]] = track[0], track[2]
-    studio_visuals(root, document, files)
+    studio_visuals(root, document, files, models_only=not drawings)
     choose_renderer(document, renderer)
     casting.cast(root, document, files)
     _write_bundle(target, document, files)

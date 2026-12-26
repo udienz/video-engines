@@ -4,14 +4,33 @@ The Studio is the single editorial catalog and queue for Videos with `owner = st
 
 This page describes what is built. Shots are tracked in milestone M12.
 
-## Pictures only
+## Pictures and 3D models
 
-Studio videos never show shapes drawn from code, in any visual style (decided 26 December 2026).
-Every scene shows a photo or an AI picture. `studio_package.py` ignores storyboard drawings and 3D
-template plans, and a scene without a picture shows its neighbour's; a Video with no picture at all
-fails packaging with that reason. Such a bundle renders on the ordinary workflow. Sections below
-that describe `compose`, story templates or scene decks apply only to bundles made before this and
-to development fixtures.
+Studio videos never show shapes drawn from code, in any visual style (decided 26 December 2026). Every
+scene shows a photo, an AI picture, or a registered 3D model file (GLB). Boxes, balls, built-in
+figures, diagrams and procedural templates stay out; a low-poly GLB is allowed.
+
+A session chooses `visual.type` per scene: `photo`, `ai_image` or `model`. A `model` scene names its
+object in `visual-requirements.json` and keeps an AI picture as its background and fallback. The rest
+is automatic:
+
+1. Approving the script looks for each object: the library, then the free catalogs
+   ([how](visual-acquire.md#pencarian-otomatis-untuk-permintaan)). The package waits for
+   that at most `visual.model3d.wait_minutes` (45), written on the gate as `model_wait`. A search that
+   ends without a model releases the Video at once.
+2. Packaging asks the image router for the pictures that are missing, and a scene that still has none
+   shows its neighbour's. A Video with neither a picture nor a model fails with that reason.
+   `library_models.py` then places each frozen GLB: size and camera from the model's own outline, clear
+   of the headline and the caption, lit and with a shadow in front of the blurred scene picture. A
+   `photo` scene and the styles `cartoon-2d` and `cartoon-2.5d` show no model.
+   A Video shows at most about three minutes of 3D (`MAX_MODEL_WORDS`), because a render without a GPU
+   that runs out of time would hold the Video; its later scenes keep their pictures.
+3. A model that cannot be read or drawn costs its scene the model, never the Video: the package prints
+   the reason, and the render worker draws the picture and reports `render.models_shown_as_pictures`.
+
+`studio_package.py` ignores storyboard drawings and 3D template plans. Sections below that describe
+`compose`, story templates or scene decks apply only to bundles made before this and to development
+fixtures.
 
 ## Built in S1: requests, presets, credentials
 

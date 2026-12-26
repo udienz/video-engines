@@ -1,6 +1,8 @@
 import React, {useEffect, useState} from "react";
 import {cancelRender, continueRender, delayRender, staticFile} from "remotion";
 import {Box3, Group, LoadingManager, Mesh, MeshStandardMaterial, Vector3} from "three";
+import {useThree} from "@react-three/fiber";
+import {castShadows} from "../../../shared/scene-3d-stage.js";
 import {GLTFLoader} from "three/examples/jsm/loaders/GLTFLoader.js";
 
 // Only a bundle-local content address reaches fetch. No URL from the model may leave the browser.
@@ -39,15 +41,29 @@ const load = async (hash: string, part: number) => {
   return group;
 };
 
-export const Model: React.FC<{hash: string; part: number}> = ({hash, part}) => {
+/** `onError` lets a scene with a picture of its own show that instead of failing the video. */
+export const Model: React.FC<{
+  hash: string; part: number; shadows?: boolean; onError?: () => void;
+}> = ({hash, part, shadows, onError}) => {
   const [model, setModel] = useState<Group>();
   const [handle] = useState(() => delayRender("Loading verified model"));
-  useEffect(() => { if (model) continueRender(handle); }, [model, handle]);
+  const advance = useThree(state => state.advance);
+  useEffect(() => {
+    if (!model) return;
+    // ThreeCanvas draws once per frame, so a model that arrives after that needs one more pass.
+    advance(0);
+    continueRender(handle);
+  }, [model, handle, advance]);
   useEffect(() => {
     let active = true;
     load(hash, part).then(group => {
-      if (active) setModel(group);
-    }).catch(error => {if (active) cancelRender(error);});
+      if (active) setModel(shadows ? castShadows(group) : group);
+    }).catch(error => {
+      if (!active) return;
+      if (!onError) return cancelRender(error);
+      onError();
+      continueRender(handle);
+    });
     return () => {active = false;};
   }, [hash, part]);
   return model ? <primitive object={model}/> : null;

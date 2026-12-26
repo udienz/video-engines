@@ -34,7 +34,6 @@ from ve_api.studio.credentials import CurrentEditorialClient, enroll, revoke
 from ve_api.studio.queue import SUPERSEDED_SQL
 from ve_api.studio.routes import _availability, _key
 from ve_api.studio.scene_owner import MAX_SIDE, MIN_SIDE
-from ve_contracts import science_templates
 from ve_contracts.narration import LIBRA_LANGUAGES
 from ve_contracts.registry import load_schema
 from ve_orchestrator import app_settings
@@ -48,7 +47,6 @@ REPOSITORY = "https://github.com/udienz/video-engines/blob/main"
 GUIDES = {
     "client_guide": f"{REPOSITORY}/docs/architecture/editorial-submission.md",
     "document_reference": f"{REPOSITORY}/runner/templates/studio-files.md",
-    "drawing_reference": f"{REPOSITORY}/runner/templates/compose/README.md",
     "example_client": f"{REPOSITORY}/examples/editorial-submission/submit.py",
 }
 _CODE = re.compile(r"^[a-z][a-z0-9_]*([.:][a-z0-9_]+)+$")
@@ -181,10 +179,12 @@ class Capabilities(BaseModel):
 
 LIMITATIONS = [
     "Short presets only.",
-    "A scene is drawn with compose@1 or a science template, or shows a JPEG or PNG you upload. "
-    "Pictures need visual_style auto. Video, audio and links to a file cannot be sent.",
-    "Library pictures and illustrations cannot be chosen; 3D models are matched from "
-    "visual-requirements.json.",
+    "A scene shows a JPEG or PNG you upload, a finished 3D model, or a picture that Studio makes "
+    "with its image router. Shapes drawn with code (compose@1, scene templates) are never shown. "
+    "Pictures need visual_style auto or full-3d. Video, audio and links to a file cannot be sent.",
+    "Library pictures and illustrations cannot be chosen. A 3D model is named in "
+    "visual-requirements.json: Studio takes it from its library or finds it in a free catalog, and "
+    "shows a picture when it cannot.",
     "A submission makes one new Video. Revisions and translations are made in Studio.",
 ]
 
@@ -278,15 +278,7 @@ def capabilities(request: Request, caller: CurrentEditorialClient) -> Capabiliti
             min_picture_side=MIN_SIDE,
             max_picture_side=MAX_SIDE,
         ),
-        science_templates=[
-            SubmissionTemplate(
-                template=family.id,
-                title=family.title[1],
-                purpose=family.purpose,
-                projections=list(family.projections),
-            )
-            for family in science_templates.FAMILIES.values()
-        ],
+        science_templates=[],  # drawn with code, so no package shows them
         schemas=schemas,
         guides=GUIDES,
         limitations=LIMITATIONS,

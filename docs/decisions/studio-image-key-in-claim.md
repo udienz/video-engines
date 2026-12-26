@@ -14,12 +14,12 @@ The owner reads route metadata and server limits, not secrets. Invalid entries r
 
 ## Decision
 
-The image router key is a service credential (`studio.image_api_key`): entered in the dashboard (Pengaturan, Produksi), sealed in the database like the Telegram and YouTube secrets, write-only for every owner route. Unlike them it is not only used inside the control plane: the answer to `POST /v1/studio/runner/claim` carries it, with the router address, model, price, and strategy, in `production.image`, for the task kinds whose session may make a picture (`develop`, `revise`, `translate`, `scene_visual`).
+The image router key is a service credential (`studio.image_api_key`): entered in the dashboard (Pengaturan, Produksi), sealed in the database like the Telegram and YouTube secrets, write-only for every owner route. Unlike them it is not only used inside the control plane: the answer to `POST /v1/studio/runner/claim` carries it, with the router address, model, price, and strategy, in `production.image`, for the task kinds whose session may make a picture (`develop`, `revise`, `translate`, `scene_visual`), and since 2026-12-26 for `package`, which makes the pictures the scenes still lack.
 
 The guards:
 
 - Only a token with scope `runner` gets a claim; the runner calls the API over TLS (or loopback on the same host).
-- The key is read from the vault when the claim is answered and is not written anywhere by the engine: not into the task row, the attempt, an audit event, or a log line. `discover` and `package` claims never carry it.
+- The key is read from the vault when the claim is answered and is not written anywhere by the engine: not into the task row, the attempt, an audit event, or a log line. A `discover` claim never carries it.
 - The runner writes it into a 0600 file in the task's private scratch folder, gives the session user (`ve-editor`) read access to that file only, passes `VE_IMAGE_KEY_FILE` to the session, and deletes the folder when the task ends.
 - `GET /v1/owner/credentials` shows only whether it is set; the connection test uses it in a request header and returns an error code, never the router's text.
 
@@ -39,3 +39,5 @@ We want every production setting in the dashboard: the owner could not see which
 - Rotating the key is one dashboard action; the next claim carries the new one.
 
 Update 2026-12-23: we removed the old runner environment as a fallback. Chat routes are the only model configuration of the runner; with none saved an AI task is held until one is added.
+
+Update 2026-12-26: a `package` claim carries the image settings too. A scene without a picture no longer fails the Video; the package build makes the picture, which is also the fallback of a 3D scene. The build runs no AI session, only the scripts of the runner release, and reads the key from the same 0600 file. Before this, a `package` claim never carried the key.

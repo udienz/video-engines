@@ -70,11 +70,16 @@ def missing_fields(built: dict) -> list[str]:
     return missing
 
 
-def incomplete_fields(root: Path, handoff_id: str) -> list[str]:
+def incomplete_fields(
+    root: Path, handoff_id: str, drawings: bool = True, pictures_later: bool = False
+) -> list[str]:
     """Field handoff yang kosong menurut `missing_fields`, dihitung lokal tanpa kirim. Galat build dikembalikan sebagai satu butir."""
     try:
         with tempfile.TemporaryDirectory() as directory:
-            built = build_bundle.build(root, handoff_id, Path(directory) / "check.zip")
+            built = build_bundle.build(
+                root, handoff_id, Path(directory) / "check.zip",
+                drawings=drawings, pictures_later=pictures_later,
+            )
     except Exception as exc:  # audit tidak boleh berhenti karena satu handoff
         return [f"build failed: {exc}"]
     built["front"].setdefault("handoff_id", handoff_id)
@@ -257,7 +262,8 @@ def _submit(built: dict, package: dict, decision: dict, url, token, context):
 def send(root, handoff_id, url, token, context=None, media_dir=None):
     with tempfile.TemporaryDirectory() as directory:
         bundle = Path(directory) / f"{handoff_id}.zip"
-        built = build_bundle.build(root, handoff_id, bundle, media_dir)
+        built = build_bundle.build(
+                root, handoff_id, bundle, media_dir)
         built["front"].setdefault("handoff_id", handoff_id)
         require_complete(built)  # sebelum unggahan apa pun
         ref = submit_handoff.upload_asset(url.rstrip("/"), token, bundle, context)
@@ -273,7 +279,8 @@ def send_master(root, handoff_id, master, url, token, context=None):
     if master.suffix.lower() != ".mp4" or not master.is_file():
         raise submit_handoff.SubmitError(f"{master}: master harus berkas .mp4 yang ada")
     with tempfile.TemporaryDirectory() as directory:
-        built = build_bundle.build(root, handoff_id, Path(directory) / "check.zip")  # bundelnya dibuang
+        built = build_bundle.build(
+                root, handoff_id, Path(directory) / "check.zip")  # bundelnya dibuang
     built["front"].setdefault("handoff_id", handoff_id)
     require_complete(built)
     voice = master.parent.parent / "audio" / "voice.json"  # <work>/<engine>/master.mp4 beside <work>/audio

@@ -7,6 +7,7 @@ a conservative token reservation made before each call. No provider SDK, no subp
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import re
@@ -141,15 +142,32 @@ def complete_json(
     transport: httpx.BaseTransport | None = None,
     max_attempts: int = 2,
     can_retry: Callable[[], bool] | None = None,
+    images: tuple[bytes, ...] = (),
 ) -> ModelReply:
     """Share one attempt budget across transient failover and one same-route schema retry."""
     target = target.validated()
     started = time.monotonic()
+    question = json.dumps(payload, ensure_ascii=False)
+    # JPEG bytes, for a step that looks at pictures. Without one the content stays plain text.
+    content: Any = question
+    if images:
+        content = [
+            {"type": "text", "text": question},
+            *(
+                {
+                    "type": "image_url",
+                    "image_url": {
+                        "url": "data:image/jpeg;base64," + base64.b64encode(image).decode()
+                    },
+                }
+                for image in images
+            ),
+        ]
     body = {
         "model": target.model,
         "messages": [
             {"role": "system", "content": system},
-            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+            {"role": "user", "content": content},
         ],
         "response_format": {
             "type": "json_schema",

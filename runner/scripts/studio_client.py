@@ -420,6 +420,8 @@ def package_reports(workdir: Path, claim: dict) -> dict:
         data = read_regular(folder / name)
         if data is not None:
             reports[key] = json.loads(data)
+    if images := image_provenance_from(workdir):
+        reports["images"] = images
     return reports
 
 

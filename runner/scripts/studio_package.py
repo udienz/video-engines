@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -27,9 +28,12 @@ import yaml  # type: ignore[import-untyped]
 
 import build_bundle
 import evaluate_gates
+import library_models
 import send_handoff
 import thumbnail
+import visual_plan
 
+PICTURE_SECONDS = 480  # of the 900 a package task has
 REF = "artifact:pending"  # Studio replaces it with the registered artifact
 PRODUCTION = ".studio/production.json"
 
@@ -61,31 +65,69 @@ def infer_theme(root: Path, built: dict) -> None:
         taxonomy["themes"] = matches
 
 
-def pictures_only(root: Path, video_id: str) -> None:
-    """Studio videos never show shapes drawn from code: every scene shows a picture.
+def missing_pictures(root: Path, video_id: str) -> None:
+    """Ask the image router for the pictures the scenes still lack, when the claim names one.
+
+    A package written by another agent may bring no picture, and a scene that shows a model needs
+    one behind it. A router that is slow or refuses costs only its own pictures.
+    """
+    folder = root / "videos" / video_id
+    scenes = json.loads((folder / "scenes.json").read_text(encoding="utf-8"))["scenes"]
+    if not os.environ.get("VE_IMAGE_URL") or all(scene.get("assets") for scene in scenes):
+        return
+    script = Path(__file__).with_name("scene_images.py")
+    try:
+        subprocess.run([sys.executable, str(script), str(folder)], cwd=root, timeout=PICTURE_SECONDS)
+    except subprocess.TimeoutExpired:
+        print("studio_package: the image router took too long; the other scenes lend their pictures")
+
+
+def pictures_and_models(root: Path, video_id: str) -> None:
+    """Studio videos never show shapes drawn from code: every scene shows a picture or a model.
 
     A scene whose picture could not be made shows its neighbour's, so one failed picture does not
-    hold the video. Template shots of a visual plan are dropped; storyboard drawings are not read.
+    hold the video. A 3D shot of a visual plan is a template drawn from code, so it becomes a shot
+    of its scene's picture; the other shots stay. Storyboard drawings are not read. The registered
+    models are placed later, by ``library_models.show``.
     """
     path = root / "videos" / video_id / "scenes.json"
     document = json.loads(path.read_text(encoding="utf-8"))
     scenes = document["scenes"]
     pictured = [index for index, scene in enumerate(scenes) if scene.get("assets")]
-    if not pictured:
+    if not pictured and not {s["id"] for s in scenes} <= library_models.wanted(root, scenes).keys():
         raise build_bundle.BundleError(
             "no scene has a picture; run scripts/scene_photos.py or scripts/scene_images.py"
         )
     for index, scene in enumerate(scenes):
-        if not scene.get("assets"):
+        if pictured and not scene.get("assets"):
             nearest = min(pictured, key=lambda other: (abs(other - index), other))
             scene["assets"] = list(scenes[nearest]["assets"])
             print(f"{scene['id']}: no picture, showing the one of {scenes[nearest]['id']}")
     video = document.get("video") or {}
-    shots = [shot for scene in (video.get("visual_plan") or {}).get("scenes", [])
-             for shot in scene.get("shots", [])]
-    if any(((shot.get("animation_brief") or {}).get("render") or {}).get("mode") == "3d" for shot in shots):
+    if video.get("visual_plan") and not _pictured_plan(document):
         del video["visual_plan"]
     path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def _pictured_plan(document: dict) -> bool:
+    """Show pictures in the 3D shots of the plan. False when the plan does not hold without them."""
+    plan = document["video"]["visual_plan"]
+    pictures = {s["id"]: s["assets"] for s in document["scenes"] if s.get("assets")}
+    changed = False
+    for scene in plan.get("scenes", []):
+        for shot in scene.get("shots", []):
+            brief = shot.get("animation_brief") or {}
+            if (brief.get("render") or {}).get("mode") != "3d":
+                continue
+            if not pictures.get(scene.get("id")):
+                return False
+            changed = True
+            del shot["animation_brief"]
+            shot["kind"], shot["motion"] = "still_image", "slow_push"
+            shot["asset"] = {
+                **(shot.get("asset") or {}), "ref": pictures[scene["id"]][0], "media_type": "graphic",
+            }
+    return not changed or not (visual_plan.validate(plan) or visual_plan.review(document))
 
 
 def align_revision(built: dict) -> None:
@@ -109,8 +151,9 @@ def make_thumbnail(root: Path, video_id: str, out: Path) -> bool:
 def build(root: Path, video_id: str) -> dict:
     out = root / "videos" / video_id / "package"
     out.mkdir(parents=True, exist_ok=True)
-    pictures_only(root, video_id)
-    gates = evaluate_gates.evaluate(root, video_id)
+    missing_pictures(root, video_id)
+    pictures_and_models(root, video_id)
+    gates = evaluate_gates.evaluate(root, video_id, drawings=False)
     (out / "gates.json").write_text(json.dumps(gates, ensure_ascii=False, indent=2) + "\n")
     if gates["outcome"] != "AUTO_ACCEPT":
         return gates

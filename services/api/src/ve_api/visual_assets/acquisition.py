@@ -1102,7 +1102,8 @@ def _import_step(
             commercial_use=license_entry.get("commercial_use"),
             redistribution=license_entry.get("redistribution"),
             derivative_allowed=license_entry.get("derivative_allowed"),
-            preview=True,
+            # A demand's own model is rendered for the look that decides on it.
+            preview=not (claim.params or {}).get("chosen"),
             demand_ids=[demand_id] if demand_id else [],
         )
         outcome = imports.import_bytes(

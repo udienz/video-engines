@@ -5,7 +5,7 @@ You are running inside a Video Studio task. Nobody can answer questions.
 1. Read `.studio/task.json`. Its `input` holds `scene_id`, `asset_id`, `visual_brief`, `strategy`, and
    optional owner `notes`. Read the scene in `videos/<video_id>/scenes.json` and the matching row in
    `videos/<video_id>/assets/ASSET-MANIFEST.md`.
-2. PICTURES ONLY: never build a picture from shapes, whatever `storyboard.json`, a skill or the
+2. Pictures only in this task (3D models are placed by the engine): never build a picture from shapes, whatever `storyboard.json`, a skill or the
    notes say. Do not write or revise `compose`, `compose2` or `scene_deck`, and draw no diagram or
    chart with code.
 3. Follow the `video-scene-visual` skill and make two or three new image options for this

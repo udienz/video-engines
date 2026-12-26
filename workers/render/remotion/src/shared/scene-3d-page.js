@@ -7,11 +7,12 @@
 // texture, which is all the page needs and all it should decide.
 import {
     ACESFilmicToneMapping, AmbientLight, CanvasTexture, Color, DirectionalLight, DoubleSide, Group,
-    LoadingManager, Mesh, MeshStandardMaterial, PlaneGeometry, Scene as ThreeScene, WebGLRenderer,
+    LoadingManager, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene as ThreeScene, WebGLRenderer,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { composeFrame, discard, modelHashes, rigHashes } from "./scene-3d-build.js";
 import { isCatalogueShot, modelFor, paintCatalogue } from "./scene-3d-catalogue-page.js";
+import { castShadows, dressScene, pictureTexture, stageLights, undressScene } from "./scene-3d-stage.js";
 import { prepareRig, rigInstance } from "./scene-3d-rig.js";
 
 const digests = new Map();
@@ -89,6 +90,33 @@ export const ready = () => Promise.all(
     [...digests.values(), ...models.values()].map((entry) => entry.ready),
 );
 
+const pictures = new Map();
+
+/** The picture of a stage cut to the frame, once per size. */
+const stagePicture = async (file, width, height, sharp) => {
+    const key = [file, width, height, sharp].join(":");
+    if (!pictures.has(key)) {
+        textureOf(file);
+        const {image} = await digests.get(file.split("/").pop().split(".")[0]).ready;
+        pictures.set(key, pictureTexture(
+            image, width, height, () => document.createElement("canvas"), sharp,
+        ));
+    }
+    return pictures.get(key);
+};
+
+const lights = new Map();
+
+/** The lights of a stage, kept between frames: each one owns a shadow map. */
+const lightsOf = (stage) => {
+    if (!lights.has(stage.floor)) {
+        const group = stageLights(stage);
+        group.userData.kept = true;
+        lights.set(stage.floor, group);
+    }
+    return lights.get(stage.floor);
+};
+
 const people = new Map();
 
 /** The posed model of one figure. A look is built once and posed again for every frame. */
@@ -131,7 +159,18 @@ export class Scene3D {
         this.renderer.setSize(width, height, false);
     }
 
-    async paint({shot, ms, duration, cues, assets, progress = 0, picture, width, height}) {
+    /**
+     * One frame at a time. The page paints frame 0 when it loads and again when the renderer seeks to
+     * it, and two paints that wait for the same files would otherwise change one scene together.
+     */
+    paint(frame) {
+        const turn = (this.turn ?? Promise.resolve()).then(() => this.draw(frame));
+        this.turn = turn.catch(() => {});
+        return turn;
+    }
+
+    async draw({shot, ms, duration, cues, assets, progress = 0, picture, width, height}) {
+        if (!shot.params?.stage) undressScene(this.renderer, this.scene);
         // A template from the 3D catalogue is its own picture, drawn in the shot's own box (the
         // composition's picture area), from the tree the catalogue module builds.
         if (isCatalogueShot(shot.template)) {
@@ -146,7 +185,20 @@ export class Scene3D {
         // the frame would be drawn without it. Every other asset is awaited after the render.
         const hashes = modelHashes(shot.params);
         // Match Remotion's centered, normalized Model(part=0), not raw GLB units.
-        await Promise.all(hashes.map((hash) => modelFor(hash, 0).ready));
+        const stage = shot.params.stage;
+        const file = stage?.picture && assets[stage.picture];
+        try {
+            await Promise.all(hashes.map((hash) => modelFor(hash, 0).ready));
+        } catch (error) {
+            // A stage has a picture of its own, so a model that cannot be drawn costs the scene its
+            // model and not the video.
+            if (!file) throw error;
+            for (const hash of hashes) models.delete(hash);
+            this.scene.remove(...this.scene.children);
+            this.scene.background = await stagePicture(file, width, height, true);
+            this.renderer.render(this.scene, new PerspectiveCamera());
+            return ready();
+        }
         await Promise.all(rigHashes(shot.params).map((hash) => {
             modelOf(hash);
             return models.get(hash).ready;
@@ -167,7 +219,14 @@ export class Scene3D {
         this.scene.background = new Color(frame.background);
         const last = [...this.scene.children];
         this.scene.remove(...last);
-        if (frame.lit) this.scene.add(this.ambient, this.directional);
+        if (stage) {
+            dressScene(this.renderer, this.scene);
+            if (file) this.scene.background = await stagePicture(file, width, height, false);
+            this.scene.add(lightsOf(stage));
+            castShadows(frame.root);
+        } else {
+            if (frame.lit) this.scene.add(this.ambient, this.directional);
+        }
         if (frame.ground) {
             const ground = new Mesh(
                 new PlaneGeometry(120, 120),
@@ -179,6 +238,12 @@ export class Scene3D {
         this.scene.add(frame.root);
         this.scene.updateMatrixWorld(true);
         this.renderer.render(this.scene, frame.camera);
+        if (stage && !this.warm) {
+            // The first pass of a fresh context compiles the shadow programs before their maps exist
+            // and leaves the backdrop out; the second one is complete.
+            this.renderer.render(this.scene, frame.camera);
+            this.warm = true;
+        }
         last.forEach(discard);
         return ready();
     }

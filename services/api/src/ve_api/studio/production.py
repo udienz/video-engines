@@ -38,7 +38,7 @@ from ve_orchestrator.vault import Vault, VaultOpenError, VaultUnavailableError
 log = logging.getLogger(__name__)
 
 # Task kinds whose session may make an AI picture (generate_image.py).
-PICTURE_KINDS = frozenset({"develop", "revise", "translate", "scene_visual"})
+PICTURE_KINDS = frozenset({"develop", "revise", "translate", "scene_visual", "package"})
 IMAGE_KEY = "studio.image_api_key"
 FALLBACK_KEY = "studio.image_fallback_api_key"
 DERIVED_PREFIX = "studio-render-"

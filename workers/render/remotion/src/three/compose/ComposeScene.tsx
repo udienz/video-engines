@@ -1,4 +1,5 @@
-import React, { useEffect, useLayoutEffect, useMemo, type ReactElement } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useState, type ReactElement } from "react";
+import { continueRender, delayRender, Img, staticFile } from "remotion";
 import { useThree } from "@react-three/fiber";
 import { ThreeCanvas } from "@remotion/three";
 import {
@@ -12,6 +13,7 @@ import { Model } from "../templates/model_showcase";
 import { actionAt, partTransforms, type Character } from "../compose2/parts";
 import { useAssetTexture } from "../compose2/texture";
 import { labelHalo } from "../../shared/scene-3d.js";
+import { dressScene, pictureTexture, stageLights } from "../../shared/scene-3d-stage.js";
 import { figurePose } from "./figure";
 import { Person } from "./Person";
 import { bendAt, eased, sceneStateAt, type Cue, type ObjectState, type Point, type Scene, type SceneObject } from "./state";
@@ -178,8 +180,32 @@ function Camera({ scene, progress, width, height }: {
     return null;
 }
 
-function ObjectView({ obj, state, flat, assets, action, person }: {
-    person?: ReactElement; obj: SceneObject; state: ObjectState; flat: boolean;
+/** The studio of a scene of registered models: see `scene-3d-stage.js`. */
+function Stage({ stage, picture, width, height }: {
+    stage: { floor?: number }; picture?: string; width: number; height: number;
+}) {
+    const { gl, scene, advance } = useThree();
+    const [handle] = useState(() => delayRender("Drawing the backdrop"));
+    const image = useAssetTexture(picture);
+    const lights = useMemo(() => stageLights(stage), [stage]);
+    useLayoutEffect(() => dressScene(gl, scene), [gl, scene]);
+    const backdrop = useMemo(() => image && pictureTexture(
+        image.image, width, height, () => document.createElement("canvas"),
+    ), [image, width, height]);
+    useEffect(() => {
+        if (picture && !backdrop) return;
+        advance(0);  // it arrived after the only pass ThreeCanvas makes for a frame
+        continueRender(handle);
+    }, [picture, backdrop, handle, advance]);
+    useEffect(() => () => continueRender(handle), [handle]);
+    return <>
+        <primitive object={lights} />
+        {backdrop && <primitive attach="background" object={backdrop} />}
+    </>;
+}
+
+function ObjectView({ obj, state, flat, assets, action, person, staged, onModelError }: {
+    staged?: boolean; onModelError?: () => void; person?: ReactElement; obj: SceneObject; state: ObjectState; flat: boolean;
     assets: Record<string, string>; action?: { name: string; progress: number };
 }) {
     const material = <Material flat={flat} color={state.color} opacity={state.opacity} />;
@@ -196,7 +222,7 @@ function ObjectView({ obj, state, flat, assets, action, person }: {
         child = <Label obj={obj} opacity={state.opacity} color={state.color} />;
     } else if (obj.kind === "model") {
         // Model normalizes its diagonal to four units; compose size is the final diagonal.
-        child = <group scale={obj.size / 4}><Model hash={obj.model} part={0} /></group>;
+        child = <group scale={obj.size / 4}><Model hash={obj.model} part={0} shadows={staged} onError={onModelError} /></group>;
     } else if (person) {
         child = person;
     } else if (obj.kind === "figure") {
@@ -236,10 +262,17 @@ export function ComposeScene({ scene, width, height, ms, duration, cues, assets 
 }) {
     const states = sceneStateAt(scene, ms, cues, duration);
     const flat = scene.projection === "flat";
-    return <ThreeCanvas width={Math.round(width)} height={Math.round(height)} gl={{ antialias: true }}>
+    const [broken, setBroken] = useState(false);
+    const picture = scene.stage?.picture && assets[scene.stage.picture];
+    if (broken && picture) {
+        return <Img src={staticFile(picture)} style={{ width, height, objectFit: "cover" }} />;
+    }
+    return <ThreeCanvas width={Math.round(width)} height={Math.round(height)} gl={{ antialias: true }}
+        shadows={scene.stage ? "percentage" : false}>
         <color attach="background" args={[scene.background]} />
         <Camera scene={scene} width={width} height={height} progress={Math.max(0, Math.min(1, ms / Math.max(1, duration)))} />
-        {(!flat || scene.objects.some((obj) => obj.rig)) && <>
+        {scene.stage && <Stage stage={scene.stage} picture={picture} width={width} height={height} />}
+        {!scene.stage && (!flat || scene.objects.some((obj) => obj.rig)) && <>
             <ambientLight intensity={1.0} />
             <directionalLight position={[4, 10, 8]} intensity={2.0} />
         </>}
@@ -249,6 +282,7 @@ export function ComposeScene({ scene, width, height, ms, duration, cues, assets 
         </mesh>}
         {scene.objects.map((obj) => <ObjectView key={obj.id} obj={obj} state={states.get(obj.id)!}
             flat={flat} assets={assets} action={actionAt(scene.motions, obj.id, ms, cues, duration)}
+            staged={Boolean(scene.stage)} onModelError={picture ? () => setBroken(true) : undefined}
             person={obj.rig && <Person obj={obj} scene={scene} ms={ms} cues={cues} duration={duration}
                 opacity={states.get(obj.id)!.opacity} />} />)}
     </ThreeCanvas>;

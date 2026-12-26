@@ -36,6 +36,7 @@ SHARED_FILES = (
     "scene-3d-rig.js",
     "scene-3d-build.js",
     "scene-3d-page.js",
+    "scene-3d-stage.js",
     "scene-deck.js",
 )
 # The 2.5D story scenes: their rules, and the page layer that draws the landscape and the overlay.
@@ -71,6 +72,7 @@ CATALOGUE_IDS = (
 # lookalike: the files are copied beside it and the import map points at the copy.
 ADDON_DIR = REMOTION_DIR / "node_modules" / "three" / "examples" / "jsm"
 ADDON_FILES = (
+    "environments/RoomEnvironment.js",
     "loaders/GLTFLoader.js",
     "utils/BufferGeometryUtils.js",
     "utils/SkeletonUtils.js",
@@ -217,6 +219,7 @@ def project(props: dict[str, Any], public: Path, target: Path, scale: float = 1.
         # A version 3 clip is already an MP4 the worker prepared; the page only seeks it.
         | {shot["clip"] for s in props["scenes"] for shot in s.get("shots", []) if "clip" in shot}
     ):
+        (assets / name).parent.mkdir(exist_ok=True)
         shutil.copy(public / name, assets / name)
     # The verified GLBs a shot names, by content address, as the bundle staged them.
     for scene in props["scenes"]:

@@ -26,14 +26,16 @@ import re
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, cast
 from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, text
 
+from ve_api.visual_assets.names import same_object
 from ve_api.visual_assets.settings import VisualAssetSettings
 from ve_contracts.visual_requirements import VisualRequirementsV1
+from ve_orchestrator import app_settings
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_persistence import audit
 from ve_shared.config import load_settings
@@ -151,6 +153,12 @@ def catalog_category(category: str) -> str:
     """The catalog category that answers a requirement's category."""
     name = normal(category)
     return "prop" if name in _OBJECTS else name
+
+
+def is_object(category: str) -> bool:
+    """Whether the need is one thing a model can show. The library files its models under a prop
+    or under their subject ("science.instruments"), and a requirement may use either."""
+    return catalog_category(category) == "prop" or "." in category
 
 
 def spec_of(row: Any) -> Spec:
@@ -358,7 +366,7 @@ def _drawn(conn: Connection, video_id: str) -> tuple[set[str], set[str]]:
     for scene in listed:
         visual = scene.get("visual")
         kind = visual.get("type") if isinstance(visual, dict) else None
-        if scene.get("assets") or kind in ("photo", "ai_image"):
+        if scene.get("assets") or kind in ("photo", "ai_image", "model"):
             scenes.add(str(scene.get("id")))
     return scenes, objects
 
@@ -583,11 +591,18 @@ def _rights_refused(row: Any) -> bool:
     )
 
 
-def _incompatible(spec: Spec, asset: Any, version: Any) -> str | None:
-    """Why this version cannot satisfy the spec, or None when it can."""
+def _incompatible(spec: Spec, asset: Any, version: Any, named: bool = False) -> str | None:
+    """Why this version cannot satisfy the spec, or None when it can.
+
+    ``named``: the caller knows that the asset is the object the need names. The features then only
+    describe it ("four strings"), and a catalog's tags seldom repeat such words.
+    """
     if _rights_refused(version):
         return "licence"
-    if normal(asset.category) != catalog_category(spec.category):
+    # A model filed under its subject (astronomy.planets) is as much an object as a prop is.
+    wanted = catalog_category(spec.category)
+    model = is_object(spec.category) and version.format == "glb"
+    if normal(asset.category) not in (wanted, normal(spec.category)) and not model:
         return f"category:{spec.category}"
     vocabulary = _vocabulary(asset, version)
     # `asset:<slug>` is the only vocabulary the shortlist offers for a migrated legacy
@@ -600,7 +615,7 @@ def _incompatible(spec: Spec, asset: Any, version: Any) -> str | None:
         if not (
             feature == f"asset:{asset.slug}"
             if feature.startswith("asset:")
-            else contains(vocabulary, feature)
+            else (named and model) or contains(vocabulary, feature)
         )
     ]
     if missing:
@@ -645,22 +660,37 @@ def _score(spec: Spec, asset: Any, version: Any, position: int) -> Candidate:
     # Several models share a word: "Moon globe with craters" is the globe, not a "Moon-like rock".
     name = set(normal(asset.name or "").split())
     score += round(50 * len(name & set(normal(spec.concept).split())) / max(1, len(name)))
+    # Among models of the same object the better looking one is shown (visual_assets.looks).
+    score += {"detailed": 30, "low_poly": -30}.get(_look(version).get("detail", ""), 0)
     exact = all(
         contains({normal(tag) for tag in asset.tags or []}, feature) for feature in spec.features
     )
     return Candidate(version, score, exact)
 
 
+def _look(version: Any) -> dict[str, Any]:
+    """What the visual check wrote about this version; empty before it looked."""
+    return dict(getattr(version, "look", None) or {})
+
+
+# The newest answer of the visual check (visual_assets.looks), which never changes a status.
+_LOOK_SQL = (
+    "(SELECT t.detail FROM visual_asset_validation t WHERE t.version_id = v.id "
+    "AND t.kind = 'visual' AND t.detail ? 'usable' ORDER BY t.created_at DESC LIMIT 1) AS look"
+)
+
+
 def _approved_versions(conn: Connection, category: str) -> list[Any]:
     rows = conn.execute(
         text(
-            "SELECT v.id AS version_id, v.asset_id, v.sha256, v.format, v.artifact_id, "
+            "SELECT v.id AS version_id, v.asset_id, v.sha256, v.format, v.artifact_id, "  # noqa: S608
             "v.manifest, v.version, a.slug, a.name, a.category, a.tags, a.created_at, "
-            "s.commercial_use, s.derivative_allowed, s.redistribution, s.verification_status "
-            "FROM visual_asset_version v JOIN visual_asset a ON a.id = v.asset_id "
+            "s.commercial_use, s.derivative_allowed, s.redistribution, s.verification_status, "
+            f"{_LOOK_SQL} FROM visual_asset_version v JOIN visual_asset a ON a.id = v.asset_id "
             "LEFT JOIN visual_asset_source s ON s.id = v.source_id "
             "JOIN artifact b ON b.id=v.artifact_id AND b.state='PROMOTED' AND b.sha256=v.sha256 "
-            "WHERE v.status = 'approved' AND lower(a.category) IN (lower(:category), :catalog) "
+            "WHERE v.status = 'approved' AND (lower(a.category) IN (lower(:category), :catalog) "
+            "OR (:object AND v.format = 'glb')) "
             # An AI picture never answers a requirement: a scene shows it only by choosing it.
             "AND NOT v.manifest ? 'generated' "
             # A model with a skeleton draws a person (visual_assets.humanoids), never a static prop.
@@ -670,7 +700,11 @@ def _approved_versions(conn: Connection, category: str) -> list[Any]:
             "AND s.license_id IS NOT NULL "
             "ORDER BY a.created_at, a.slug, v.version DESC"
         ),
-        {"category": category, "catalog": catalog_category(category)},
+        {
+            "category": category,
+            "catalog": catalog_category(category),
+            "object": is_object(category),
+        },
     ).all()
     return list(rows)
 
@@ -690,8 +724,8 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
         return []
     rows = conn.execute(
         text(
-            "SELECT v.id AS version_id, v.format, v.manifest, a.slug, a.name, a.category, a.tags "
-            "FROM visual_asset_version v JOIN visual_asset a ON a.id=v.asset_id "
+            "SELECT v.id AS version_id, v.format, v.manifest, a.slug, a.name, a.category, a.tags, "  # noqa: S608
+            f"{_LOOK_SQL} FROM visual_asset_version v JOIN visual_asset a ON a.id=v.asset_id "
             "JOIN visual_asset_source s ON s.id=v.source_id "
             "JOIN artifact x ON x.id=v.artifact_id AND x.sha256=v.sha256 AND x.state='PROMOTED' "
             "WHERE v.status='approved' AND s.verification_status='verified' "
@@ -708,6 +742,8 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
     for row in rows:
         if row.slug in seen:  # newest compatible version of each asset only
             continue
+        if _look(row).get("usable") is False:
+            continue
         features = sorted(
             tag for tag in _vocabulary(row, row) if len(tag) > 2 and set(tag.split()) <= words
         )
@@ -716,10 +752,10 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
         by_name = (style == "full-3d" and (named or not features)) or (
             style == "auto" and named and row.format == "glb"
         )
-        if by_name:
+        if by_name or (features and row.format == "glb"):
             # `asset:<slug>` names this exact model; rights, category, projection, format
             # and declared actions still have to pass.
-            features = sorted({*features, f"asset:{row.slug}"})
+            features = [*features, f"asset:{row.slug}"]
         if not features:
             continue
         # Auto draws each scene its own way: a model in a perspective scene, or an image.
@@ -747,7 +783,7 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
         seen.add(row.slug)
         entry = {
             "category": row.category,
-            "features": features[:8],
+            "features": features[:7] + features[-1:] if len(features) > 8 else features,
             "preferred_formats": [row.format],
             "projection": spec.projection,
         }
@@ -875,13 +911,30 @@ def library_illustrations(conn: Connection, brief: str) -> list[dict[str, Any]]:
     ]
 
 
-def _names_the_concept(asset: Any, spec: Spec) -> bool:
+def _named_object(spec: Spec, asset: Any) -> bool:
+    """Whether the need is an object that a model may show only under its own name."""
+    return bool(asset.format == "glb" and catalog_category(spec.category) == "prop")
+
+
+def _is_named(spec: Spec, asset: Any, names: Iterable[str] = ()) -> bool:
+    """Whether a model is the object the need names, whatever else the need says about it."""
+    return bool(
+        asset.format == "glb"
+        and is_object(spec.category)
+        and same_object([spec.concept, *names], asset.name or "", asset.tags or [])
+    )
+
+
+def _names_the_concept(asset: Any, spec: Spec, names: Iterable[str] = ()) -> bool:
     """Whether the asset's own words appear in what the requirement says it must show.
 
     A requirement may declare no ``features``. The category alone then decides nothing: every
     approved model of that category would be "compatible", so a wall painting would reuse a chair
     and the gate would report success while the wrong subject was frozen into the package.
     """
+    if _named_object(spec, asset):
+        # One shared word is too weak for a model: a wall clock is not the pocket watch.
+        return same_object([spec.concept, *names], asset.name or "", asset.tags or [])
     concept = normal(spec.concept)
     if normal(spec.category) != catalog_category(spec.category):
         # The session did not use the catalog's own category, so one shared word is too weak: a
@@ -897,17 +950,24 @@ def _names_the_concept(asset: Any, spec: Spec) -> bool:
     return bool(words & known)
 
 
-def find_reusable(conn: Connection, spec: Spec) -> Candidate | None:
+def find_reusable(conn: Connection, spec: Spec, names: Iterable[str] = ()) -> Candidate | None:
     """The best approved version for the spec, exact matches first, or None.
+
+    ``names`` are other names of the same object, which the demand search asks a model for.
 
     Automatic reuse needs one positive signal from the requirement itself. An owner attaching or
     approving a version for a demand is an explicit choice and is not filtered by this rule.
     """
     best: Candidate | None = None
     for position, row in enumerate(_approved_versions(conn, spec.category)):
-        if _incompatible(spec, row, row) is not None:
+        named = _is_named(spec, row, names)
+        if _incompatible(spec, row, row, named) is not None:
             continue
-        if not spec.features and not _names_the_concept(row, spec):
+        chosen = f"asset:{row.slug}" in spec.features
+        if _look(row).get("usable") is False:
+            continue
+        by_name = not chosen and (_named_object(spec, row) or not spec.features)
+        if by_name and not named and not _names_the_concept(row, spec, names):
             continue
         if _failing_validation(conn, row.version_id):
             continue
@@ -920,7 +980,7 @@ def find_reusable(conn: Connection, spec: Spec) -> Candidate | None:
 def model_could_serve(spec: Spec) -> bool:
     """Whether a 3D catalog model could replace the drawing of this need in a later Video."""
     return (
-        catalog_category(spec.category) == "prop"
+        is_object(spec.category)
         and spec.projection in ("perspective", "any")
         and (not spec.preferred_formats or "glb" in spec.preferred_formats)
     )
@@ -957,7 +1017,7 @@ def resolve_requirement(
         )
         if (
             still is not None
-            and _incompatible(spec, still, still) is None
+            and _incompatible(spec, still, still, named=True) is None
             and not _failing_validation(conn, still.version_id)
         ):
             return str(row.resolution)
@@ -1058,9 +1118,22 @@ def demand_for(conn: Connection, spec: Spec, now: datetime) -> UUID:
         {"f": fingerprint},
     ).scalar_one_or_none()
     if existing is not None:
+        # A search that found nothing is repeated for a new need, at most once a day: the catalogs
+        # grow, and a failed connection says nothing about them.
         conn.execute(
-            text("UPDATE visual_demand SET updated_at = :n WHERE id = :id"),
-            {"n": now, "id": existing},
+            text(
+                "UPDATE visual_demand SET waiting_reason = CASE WHEN waiting_reason = ANY(:over) "
+                "AND updated_at < :old THEN :again ELSE waiting_reason END, "
+                "updated_at = CASE WHEN waiting_reason = ANY(:over) AND updated_at >= :old "
+                "THEN updated_at ELSE :n END WHERE id = :id"
+            ),
+            {
+                "over": ["no_catalog_model", "catalog_search_failed"],
+                "old": now - timedelta(days=1),
+                "again": SEARCHING[0],
+                "n": now,
+                "id": existing,
+            },
         )
         return cast(UUID, existing)
     demand_id = uuid4()
@@ -1120,7 +1193,8 @@ def demand(conn: Connection, demand_id: UUID) -> Any:
 def links_of(conn: Connection, demand_id: UUID) -> list[Any]:
     rows = conn.execute(
         text(
-            "SELECT r.*, v.editorial_status FROM visual_requirement r "
+            "SELECT r.*, v.editorial_status, v.video_revision AS current_revision "
+            "FROM visual_requirement r "
             "JOIN studio_video v ON v.video_id = r.video_id "
             "WHERE r.demand_id = :d ORDER BY r.video_id, r.requirement_key"
         ),
@@ -1164,7 +1238,7 @@ def satisfy(
     reason = next(
         (
             why
-            for candidate, why in compatible_versions(conn, spec)
+            for candidate, why in compatible_versions(conn, spec, chosen=True)
             if candidate.version_id == version_id
         ),
         "unverified source, artifact or category",
@@ -1254,8 +1328,14 @@ def reconcile_demand(conn: Connection, demand_id: UUID, now: datetime) -> None:
         )
         return
     for link in links:
-        if link.resolution == "made":
-            continue  # its scenes already draw it; the model serves the next Video
+        if link.resolution == "made" and not (
+            # Its scenes have a picture, so it waits for nothing. A model that arrives before the
+            # package is made still takes the picture's place; a later one serves the next Video.
+            row.state == "satisfied"
+            and link.editorial_status == "in_review"
+            and link.video_revision == link.current_revision
+        ):
+            continue
         if row.state == "satisfied":
             resolution, version_id, note = "satisfied", row.satisfied_version_id, None
         elif row.state == "cancelled":
@@ -1320,7 +1400,7 @@ def resume_video(conn: Connection, video_id: str, now: datetime) -> bool:
     if video.gate == "auto" and not script_auto(video.mode, video.gate_policy):
         return False
     ready, _blocked = gate(conn, video_id, video.video_revision)
-    if not ready:
+    if not ready or models_pending(conn, video_id, video.video_revision, now):
         return False
     if busy_package_task(conn, video_id):
         return False
@@ -1387,6 +1467,86 @@ def gate(conn: Connection, video_id: str, revision: int) -> tuple[bool, list[dic
             }
         )
     return (not blocked), blocked
+
+
+# The states of a demand whose model may still arrive (visual_assets.demand_search).
+SEARCHING = ("no_compatible_asset", "catalog_model_importing", "model_checking")
+
+
+def models_pending(conn: Connection, video_id: str, revision: int, now: datetime) -> list[str]:
+    """The objects whose model is being searched for or made, while the package may wait for it.
+
+    The wait has an end that is written on the gate when it starts. After it, or when nothing can
+    find or make a model here, the scenes keep their pictures: a model never holds a Video.
+    """
+    settings = load_settings(VisualAssetSettings)
+    if not (settings.jobs_enabled and settings.asset_demands_enabled):
+        return []
+    stored = app_settings.stored(conn)
+    if stored.get("visual.acquire.enabled", settings.acquire_enabled) is not True:
+        return []
+    waiting = [
+        str(concept)
+        for concept in conn.execute(
+            text(
+                "SELECT DISTINCT r.concept FROM visual_requirement r "
+                "JOIN visual_demand d ON d.id = r.demand_id WHERE r.video_id = :v "
+                "AND r.video_revision = :r AND d.state = 'open' AND d.waiting_reason = ANY(:s) "
+                "ORDER BY r.concept"
+            ),
+            {"v": video_id, "r": revision, "s": list(SEARCHING)},
+        ).scalars()
+    ]
+    if not waiting:
+        return []
+    until = conn.execute(
+        text(
+            "SELECT report->'model_wait'->>'until' FROM studio_gate WHERE video_id = :v "
+            "AND video_revision = :r AND gate = 'script_review'"
+        ),
+        {"v": video_id, "r": revision},
+    ).scalar_one_or_none()
+    return [] if until and datetime.fromisoformat(until) <= now else waiting
+
+
+def hold_for_models(
+    conn: Connection, video_id: str, revision: int, waiting: list[str], now: datetime
+) -> None:
+    """Record that the package waits for models, and until when. The first end stays."""
+    minutes = app_settings.model3d(app_settings.stored(conn)).wait_minutes
+    report = {"concepts": waiting[:20], "until": (now + timedelta(minutes=minutes)).isoformat()}
+    started = conn.execute(
+        text(
+            "UPDATE studio_gate SET report = jsonb_set(COALESCE(report, '{}'::jsonb), "
+            "'{model_wait}', CAST(:rep AS jsonb)) WHERE video_id = :v AND video_revision = :r "
+            "AND gate = 'script_review' AND NOT COALESCE(report, '{}'::jsonb) ? 'model_wait'"
+        ),
+        {"v": video_id, "r": revision, "rep": json.dumps(report)},
+    ).rowcount
+    if started:
+        audit.record(
+            conn,
+            actor=ACTOR,
+            action="studio.visual.models_waiting",
+            entity_type="studio_video",
+            entity_id=video_id,
+            reason_code="studio.models_pending",
+            after={"revision": revision, **report},
+        )
+
+
+def release_waiting(conn: Connection, now: datetime) -> int:
+    """Package every Video whose models arrived, could not be had, or took too long."""
+    rows = conn.execute(
+        text(
+            "SELECT v.video_id, v.video_revision FROM studio_video v JOIN studio_gate g "
+            "ON g.video_id = v.video_id AND g.video_revision = v.video_revision "
+            "WHERE v.editorial_status = 'in_review' AND g.gate = 'script_review' "
+            "AND g.status IN ('auto', 'approved') AND g.report ? 'model_wait' "
+            "ORDER BY v.video_id LIMIT 50"
+        )
+    ).all()
+    return sum(resume_video(conn, row.video_id, now) for row in rows)
 
 
 def block_reason(blocked: list[dict[str, Any]]) -> str:
@@ -1639,7 +1799,7 @@ def attach_candidate(
         raise NotFoundError("No such version", code="visual.version_not_found")
     # The same check the approval runs, done here so a review never starts on a version the
     # demand can never accept. A draft is attached: its bytes may be reviewed before approval.
-    incompatible = _incompatible(spec_of(row), version, version)
+    incompatible = _incompatible(spec_of(row), version, version, named=True)
     if incompatible is not None:
         raise UnprocessableError(
             f"This asset does not satisfy the demand ({incompatible})",
@@ -1810,16 +1970,19 @@ def material(bindings: list[Any]) -> list[dict[str, Any]]:
     ]
 
 
-def compatible_versions(conn: Connection, spec: Spec) -> list[tuple[Any, str | None]]:
+def compatible_versions(
+    conn: Connection, spec: Spec, chosen: bool = False
+) -> list[tuple[Any, str | None]]:
     """Every approved version in the demand's category, with why it cannot serve, or None.
 
     The owner chooses with the reason in front of them, instead of discovering incompatibility
     after a failed attach. Same rules as the resolver: category, features, actions, projection,
-    factuality, format, licence and a failed validation all make a version unusable.
+    factuality, format, licence and a failed validation all make a version unusable. ``chosen``:
+    somebody picked the version for this object, so its features are not compared again.
     """
     rows: list[tuple[Any, str | None]] = []
     for row in _approved_versions(conn, spec.category):
-        reason = _incompatible(spec, row, row)
+        reason = _incompatible(spec, row, row, named=chosen or _is_named(spec, row))
         if reason is None and _failing_validation(conn, row.version_id):
             reason = "validation_failed"
         rows.append((row, reason))

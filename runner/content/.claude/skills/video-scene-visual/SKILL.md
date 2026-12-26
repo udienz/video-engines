@@ -25,7 +25,8 @@ collects the files.
      of the subject). Use `needs_human` only for an unsourced core claim, unsafe input, or a
      policy violation.
    - Never build a picture from shapes: no `compose`, `scene_deck`, templates, or diagrams and
-     charts drawn with code, in any visual style.
+     charts drawn with code, in any visual style. A finished 3D model file (GLB) is no such shape:
+     the engine places it for a scene whose `visual.type` is `model`.
    - `footage_illustrative`, `animation_*`, `motion_graphic`, `still_image`: an AI image is the
      first choice, at most three options because it uses quota. `scripts/generate_image.py` writes
      next to a manifest and edits it, so give it a scratch one outside the content folders:

@@ -12,45 +12,31 @@ Video Engines uses both to check an external submission with these same rules.
 from __future__ import annotations
 
 import argparse
-import contextlib
-import io
 import json
-import re
 import resource
-import sys
 from pathlib import Path
 
 import build_bundle
-import caption_zone
-import compose_scene
 import evaluate_gates
-import science_scene
 import send_handoff
 import video_manifest
 
+# Studio never shows storyboard drawings, and asks for missing pictures when it packages.
+STUDIO = {"drawings": False, "pictures_later": True}
 
-def drawings(folder: Path, scenes: dict, style: str) -> list[str]:
-    """Every invalid drawing and mismatched narration; the builder stops at the first."""
-    storyboard = json.loads((folder / "storyboard.json").read_text(encoding="utf-8"))
-    if not isinstance(storyboard, list) or len(storyboard) != len(scenes["scenes"]):
-        return ["storyboard.json: needs a list with one entry per scene"]
-    problems = []
-    projections = build_bundle.STYLE_PROJECTIONS.get(style, build_bundle.STYLE_PROJECTIONS["auto"])
-    for scene, entry in zip(scenes["scenes"], storyboard, strict=True):
+
+def storyboard(folder: Path, scenes: dict) -> tuple[list[str], list[str]]:
+    """Every mismatched narration, and the scenes with a drawing, which nothing shows."""
+    entries = json.loads((folder / "storyboard.json").read_text(encoding="utf-8"))
+    if not isinstance(entries, list) or len(entries) != len(scenes["scenes"]):
+        return ["storyboard.json: needs a list with one entry per scene"], []
+    problems, drawn = [], []
+    for scene, entry in zip(scenes["scenes"], entries, strict=True):
         if not isinstance(entry, dict) or entry.get("narration") != scene["narration"]:
             problems.append(f"{scene['id']}: storyboard.json narration differs from scenes.json")
-            continue
-        drawing = entry.get("compose")
-        if drawing is None:
-            continue
-        try:
-            if science_scene.named(drawing):
-                drawing = science_scene.drawn(drawing, scenes, style)
-            sentences = len(re.split(r"(?<=[.!?])\s+", scene["narration"].strip()))
-            compose_scene.validate(drawing, projections=projections, sentence_count=sentences)
-        except (ValueError, KeyError, TypeError) as exc:
-            problems.append(f"{scene['id']}: {exc}")
-    return problems
+        elif set(entry) - {"narration"}:
+            drawn.append(scene["id"])
+    return problems, [f"look: {', '.join(drawn)}: the drawing is not shown"] if drawn else []
 
 
 def check(root: Path, video_id: str) -> tuple[list[str], list[str]]:
@@ -71,34 +57,19 @@ def check(root: Path, video_id: str) -> tuple[list[str], list[str]]:
     ]
     if (folder / "storyboard.json").is_file():
         try:
-            task = json.loads((root / ".studio" / "task.json").read_text(encoding="utf-8"))
-            broken = drawings(folder, scenes, build_bundle.studio_style(task))
+            broken, advice = storyboard(folder, scenes)
         except (OSError, ValueError) as exc:
             broken = [f"storyboard.json: {exc}"]
         problems += broken
-        if not broken:
-            advice = captions(folder)
     if not problems:  # the package checks stop at the first problem, so they come last
-        gates = evaluate_gates.evaluate(root, video_id)["gates"]
+        gates = evaluate_gates.evaluate(root, video_id, **STUDIO)["gates"]
         problems += [f"{g['gate']}: {g['reason']}" for g in gates if g["result"] != "PASS"]
+        bare = [scene["id"] for scene in scenes["scenes"] if not scene.get("assets")]
+        if bare:
+            advice.append(f"look: {', '.join(bare)}: no picture yet; Studio makes it when it packages")
     if not problems:
-        problems += [f"missing: {name}" for name in send_handoff.incomplete_fields(root, video_id)]
+        problems += [f"missing: {name}" for name in send_handoff.incomplete_fields(root, video_id, **STUDIO)]
     return problems, advice
-
-
-def captions(folder: Path) -> list[str]:
-    """What caption_zone names. Some of it cannot be fixed: an arrow that shows a free flow may
-    stay, and the camera of a perspective scene is never checked."""
-    out, argv = io.StringIO(), sys.argv
-    sys.argv = ["caption_zone.py", str(folder)]
-    try:
-        with contextlib.redirect_stdout(out):
-            caption_zone.main()
-    finally:
-        sys.argv = argv
-    return [
-        f"look: {line}" for line in out.getvalue().splitlines() if not line.startswith("caption:")
-    ]
 
 
 def diagnostic(problem: str, root: Path, video_id: str) -> dict:

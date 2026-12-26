@@ -129,16 +129,7 @@ def _upload(api: TestClient, headers: dict[str, str], data: bytes) -> Any:
 
 
 def _pictured(*pictures: dict[str, Any]) -> dict[str, Any]:
-    """The example with pictures: a scene that shows one has no drawing."""
-    package = copy.deepcopy(EXAMPLE)
-    shown = {picture["scene_id"] for picture in pictures}
-    entry = next(f for f in package["files"] if f["path"].endswith("storyboard.json"))
-    story = json.loads(entry["body"])
-    for index, scene in enumerate(story):
-        if f"S{index + 1}" in shown:
-            del scene["compose"]
-    entry["body"] = json.dumps(story)
-    return _rehash({**package, "pictures": list(pictures)})
+    return {**copy.deepcopy(EXAMPLE), "pictures": list(pictures)}
 
 
 def _snapshot(engine: Engine) -> dict[str, int]:
@@ -155,7 +146,11 @@ def test_a_package_becomes_a_video_that_only_waits_for_packaging(
 ) -> None:
     before = _snapshot(engine)
     report = _preflight(api, client, EXAMPLE)
-    assert (report["ok"], report["problems"], report["advice"]) == (True, [], [])
+    assert (report["ok"], report["problems"], report["advice"]) == (
+        True,
+        [],
+        ["look: S1, S2, S3, S4, S5: no picture yet; Studio makes it when it packages"],
+    )
     assert (report["video_id"], report["plan"]["style"]) == (VIDEO, "auto")
     assert _snapshot(engine) == before  # a preflight keeps nothing
 
@@ -413,16 +408,13 @@ REFUSED: dict[str, tuple[Callable[[], Any], str]] = {
     "narration": (
         lambda: _edited(f"{FOLDER}/deliverable.md", "Massanya tetap sama", "Massanya sama"),
         "check.narration"),
-    "drawing": (
-        lambda: _edited(f"{FOLDER}/storyboard.json", '"radius": 0.6', '"radius": 0'),
+    "storyboard": (
+        lambda: _edited(f"{FOLDER}/storyboard.json", "Massanya tetap sama", "Massanya sama"),
         "check.scene"),
     "qa-note": (
         lambda: _edited(
             f"{FOLDER}/handoffs/reviews/{VIDEO}-r1.0.md", "**QA:** PASS", "**QA:** FAIL"),
         "check.gate."),
-    "picture": (
-        lambda: _edited(f"{FOLDER}/storyboard.json", '"projection": "layered"', '"projection": "x"'),
-        "check.scene"),
 }  # fmt: skip
 
 
@@ -517,7 +509,7 @@ def test_uploaded_pictures_become_the_pictures_of_their_scenes(
         "source_url": "https://commons.wikimedia.org/wiki/File:Es.jpg",
     }
     assert [len(scene.get("assets", [])) for scene in scenes["scenes"]] == [1, 0, 0, 0, 2]
-    assert [scene["visual"]["type"] for scene in scenes["scenes"]][:2] == ["photo", "drawing"]
+    assert [scene["visual"]["type"] for scene in scenes["scenes"]][:2] == ["photo", "ai_image"]
     assert scenes["publish"]["description"].splitlines()[-2:] == [
         "Foto: Budi / Wikimedia Commons (CC BY-SA 4.0), "
         "https://commons.wikimedia.org/wiki/File:Es.jpg",
@@ -583,16 +575,6 @@ def test_only_a_picture_that_opens_is_stored(
     assert _count(engine, "SELECT count(*) FROM artifact") == 0
 
 
-def test_a_scene_without_a_drawing_or_a_picture_is_refused(
-    api: TestClient, engine: Engine, client: dict[str, str]
-) -> None:
-    package = _pictured({"scene_id": "S1"})
-    del package["pictures"]
-    refused = _submit(api, client, package)
-    assert refused.status_code == 422, refused.text
-    assert _count(engine, "SELECT count(*) FROM studio_request") == 0
-
-
 def test_full_3d_keeps_its_models_as_requirements(
     api: TestClient, engine: Engine, client: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -612,22 +594,6 @@ def test_full_3d_keeps_its_models_as_requirements(
         ],
     }
     package = {**package, "files": copy.deepcopy(package["files"])}
-    pose = {"pos": [0, 1, 10], "target": [0, 1, 0], "fov": 40}
-    for entry in package["files"]:
-        if entry["path"].endswith("storyboard.json"):
-            story = json.loads(entry["body"])
-            for scene in story:
-                scene["compose"] = {
-                    "projection": "perspective",
-                    "background": "#dff1fb",
-                    "objects": [
-                        {"id": "berg", "kind": "sphere", "position": [0, 1, 0], "radius": 1,
-                         "color": "#e4f6ff"}
-                    ],
-                    "motions": [],
-                    "camera": {"move": "static", "from": pose, "to": pose},
-                }  # fmt: skip
-            entry["body"] = json.dumps(story)
     path = f"{FOLDER}/visual-requirements.json"
     package["files"].append(
         {"path": path, "body": json.dumps(needs), "media_type": "application/json", "sha256": ""}
@@ -710,7 +676,7 @@ def test_capabilities_name_what_a_client_may_send(api: TestClient, client: dict[
     assert bounds["science-long"][0] == 60 and bounds["science-long"][1] >= 600
     assert found["presets"][0]["visual_styles"] == ["auto"]  # no animation worker is online
     required = {d["path"] for d in found["documents"] if d["required"]}
-    assert "videos/<video_id>/VIDEO.md" in required and len(required) == 8
+    assert "videos/<video_id>/VIDEO.md" in required and len(required) == 9
     assert {"editorial-submission@1", "visual-requirements@1", "scenes.v1"} <= set(found["schemas"])
     assert found["limits"]["max_pictures"] == 40
     assert found["limits"]["picture_media_types"] == ["image/jpeg", "image/png"]

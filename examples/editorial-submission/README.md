@@ -35,13 +35,13 @@ One JSON object: what the Video is for, and every document as text. Pictures go 
 }
 ```
 
-`submit.py pack` builds this from a folder. [`package.json`](package.json) is a complete one: 5 scenes in 9 documents, 43 KB.
+`submit.py pack` builds this from a folder. [`package.json`](package.json) is a complete one: 5 scenes in 9 documents, 9 KB.
 
 | You can send | You cannot send |
 |---|---|
 | The script, its sources and research notes | Video, audio, or a link to a file |
 | A JPEG or PNG for a scene, with its credit | WebP, SVG or GIF pictures |
-| A drawing per scene: objects, colours, motion, camera | A choice of library pictures or illustrations |
+| What the picture of a scene shows, for Studio to make | A choice of library pictures or illustrations |
 | Screen text, description and tags for publishing | A command to publish |
 | How the voice says a name, and which 3D models a scene needs | A revision or a translation |
 
@@ -101,7 +101,7 @@ for item in json.load(open("package.json"))["files"]:
 PY
 ```
 
-Then write your own documents in the same shapes, in a new folder `work/`. [`studio-files.md`](../../runner/templates/studio-files.md) explains each file and lists every drawing field; [the compose guide](../../runner/templates/compose/README.md) explains layout and people. Skip the script commands under "Order" in `studio-files.md`: they need a checkout.
+Then write your own documents in the same shapes, in a new folder `work/`. [`studio-files.md`](../../runner/templates/studio-files.md) explains each file. Skip the script commands under "Order" in `studio-files.md`: they need a checkout.
 
 Write one small script that holds the scenes once and generates all the files. The narration must be the same, character for character, in `deliverable.md` (between “ and ”), `scenes.json` and `storyboard.json`, and hand-edited copies drift apart.
 
@@ -115,23 +115,17 @@ What has to be new or has to match:
 | `brand_id` | The one of the preset in `capabilities.json`, in the Topic, `deliverable.md` and `handoff.md` |
 | `width`, `height`, `fps` | Those of the preset |
 
-Drawing mistakes that cost a round:
+Every scene shows a picture or a 3D model. Say which in `visual` of `scenes.json`:
 
-- The value of a `scale` keyframe is one number (`0.2`), not three. `position` and `rotation` take three.
-- By default every projection works. A `visual_style` in `overrides` of the request narrows it: `cartoon-2d` needs `flat`, `cartoon-2.5d` needs `layered`, `full-3d` needs `perspective`, in every scene.
-- The caption covers y −2.8 to −3.5. Keep labels and subjects above it. When the host renders drawings with Remotion instead of HyperFrames, the caption sits at the top, y 4.2 to 3.5, and preflight does not check that. A title at y 3.9 and z 2 in a `layered` drawing, as in the example, clears both places.
+- `ai_image`: Studio makes the picture. `picture` holds one or two English sentences that say what fills the frame and from where it is seen.
+- `model`: one rigid object as a finished 3D model that turns slowly. Name it in `visual-requirements.json`, with the plain English name first in `concept`. Studio takes it from its library or finds it in a free catalog. Give `picture` too: it is the background, and the whole scene when no model can be had.
+- `photo`: a picture you upload, see step 5.
+- Shapes drawn with code (`compose`) are never shown. Leave them out.
 - Preflight does not measure the length. The voice reads about 1.8 Indonesian words per second (median of 89 renders): 215 words make 120 seconds, and 290 words stay under 180. Keep between `min_seconds` and `max_seconds` of the preset.
-
-A ready science drawing saves work. `science_templates` in the capabilities lists the names, and their parameters are in the public repository:
-
-```bash
-git clone -q --depth 1 https://github.com/udienz/video-engines ve-public
-python3 ve-public/runner/scripts/science_scene.py show water_cycle
-```
 
 ## 5. Add pictures, if a scene needs one
 
-Skip this step when every scene has a drawing. Use a photo for something the viewer has to recognise, such as a place, an animal or a person, and a drawing for how something works.
+Skip this step when Studio may make every picture. Use a photo for something the viewer has to recognise, such as a place, an animal or a person.
 
 Save the files in `work/pictures/`, as JPEG or PNG. The Video shows a picture in an area of 1080×1180 pixels and crops the rest, so choose one that still shows its subject in that shape and is at least 1080 pixels wide. A long Video is 16:9: use landscape pictures of at least 1920×1080. A picture may be 8 MiB; at quality 85 one of 1920 pixels is a few hundred KB, so scale a large original down to send it faster.
 
@@ -154,7 +148,7 @@ List them in `work/pictures.json`:
 - Use only a picture you may use, and open its page to see that it shows what the scene says. No step after you checks either.
 - In `storyboard.json`, the entry of that scene holds only `narration`.
 - Do not write `assets`, an asset manifest or the photo credit in `publish.description`. Studio adds them.
-- Do not set `visual_style` to anything but `auto`.
+- Set `visual_style` to `auto` or `full-3d`; the other styles take no pictures.
 
 ```bash
 python3 submit.py upload work
@@ -181,7 +175,7 @@ python3 submit.py pack work --request request.json --agent my-agent > mine.json
 python3 submit.py preflight mine.json
 ```
 
-`pack` computes the hashes and reads `work/pictures.json`, so run it again after every edit. Fix each entry of `problems` (`path` and `field` say where) until `ok` is `true`. A drawing reports one problem per scene at a time, so expect more than one round. `advice` never blocks, but read it: it names labels under the caption and arrows that touch nothing. `studio.picture_missing` means the file changed or was not uploaded: run `upload` again.
+`pack` computes the hashes and reads `work/pictures.json`, so run it again after every edit. Fix each entry of `problems` (`path` and `field` say where) until `ok` is `true`. `advice` never blocks: it names the scenes that still wait for a picture. `studio.picture_missing` means the file changed or was not uploaded: run `upload` again.
 
 Preflight stores nothing. Run it as often as you need.
 

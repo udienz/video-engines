@@ -445,6 +445,7 @@ class RenderAdapter:
                 "../shared/scene-3d.js",
                 "../three/compose/Person.tsx",
                 "../shared/scene-3d-rig.js",
+                "../shared/scene-3d-stage.js",
             )
         )
 
@@ -633,10 +634,11 @@ class RenderAdapter:
 
         target = ctx.scratch / "output.mp4"
         errors = ctx.scratch / f"{renderer}.log"
-        ctx.progress("render")
-        if renderer == "hyperframes":
-            code = self._render_hyperframes(props, public, target, ctx, errors, params.scale)
-        else:
+
+        def draw() -> int:
+            ctx.progress("render")
+            if renderer == "hyperframes":
+                return self._render_hyperframes(props, public, target, ctx, errors, params.scale)
             if chase_preview:
                 props["renderScale"] = params.scale
             props_file = ctx.scratch / "props.json"
@@ -651,7 +653,7 @@ class RenderAdapter:
                 chase_preview=chase_preview,
                 animation_worker=drawn_by_animation,
             )
-            code = run_renderer(
+            return run_renderer(
                 argv,
                 ctx,
                 errors,
@@ -659,6 +661,24 @@ class RenderAdapter:
                 if chase_preview or drawn_by_animation
                 else None,
             )
+
+        code = draw()
+        pictured = 0
+        if code != 0:
+            # A registered model that cannot be drawn costs its scene the model, not the video.
+            shots = [shot for scene in props["scenes"] for shot in scene.get("shots") or []]
+            pictured = sum(bundle.show_picture(shot) for shot in shots)
+            if pictured:
+                tail = errors.read_text(errors="replace")[-2000:]
+                log.warning(
+                    "render exit code %s; drawing %s model shots as pictures: %s",
+                    code,
+                    pictured,
+                    json.dumps(tail)[1:-1],
+                )
+                target.unlink(missing_ok=True)
+                shutil.rmtree(ctx.scratch / "hf-project", ignore_errors=True)
+                code = draw()
         if code != 0:
             self._fail(code, errors)
         if not target.is_file() or target.stat().st_size == 0:
@@ -674,6 +694,11 @@ class RenderAdapter:
                 "render.output_invalid", failure_class="fatal", detail={"reason": exc.reason}
             ) from None
         warnings = _motion_warnings(target, props, ctx)
+        if pictured:
+            warnings = [
+                *warnings,
+                {"code": "render.models_shown_as_pictures", "shots": str(pictured)},
+            ]
         return {
             OUTPUT_SLOT: OutputObject(
                 artifact_type=outputs[OUTPUT_SLOT]["artifact_type"],

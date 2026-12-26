@@ -25,8 +25,14 @@ def gate(name: str, result: str, reason: str) -> dict:
     return {"gate": name, "result": result, "reason": reason}
 
 
-def evaluate(root: Path, handoff_id: str) -> dict:
-    """{"outcome", "policy_version", "package_revision", "gates"}. Gagal tertutup."""
+def evaluate(
+    root: Path, handoff_id: str, drawings: bool = True, pictures_later: bool = False
+) -> dict:
+    """{"outcome", "policy_version", "package_revision", "gates"}. Gagal tertutup.
+
+    Studio never shows storyboard drawings (``drawings=False``), and makes the missing pictures when it
+    packages (``pictures_later=True``).
+    """
     gates: list[dict] = []
     revision = ""
     try:
@@ -51,7 +57,10 @@ def evaluate(root: Path, handoff_id: str) -> dict:
             gates.append(gate("qa", "HOLD", str(exc)))
         try:
             with tempfile.TemporaryDirectory() as directory:
-                build_bundle.build(root, handoff_id, Path(directory) / "bundle.zip")
+                build_bundle.build(
+                    root, handoff_id, Path(directory) / "bundle.zip",
+                    drawings=drawings, pictures_later=pictures_later,
+                )
             gates.append(gate("completeness", "PASS", "aset, checksum, dan narasi cocok"))
         except (build_bundle.BundleError, OSError, KeyError, StopIteration, ValueError) as exc:
             gates.append(gate("completeness", "HOLD", str(exc)))

@@ -108,19 +108,38 @@ Resource yang pemakaiannya berarti menjalankan kodenya (skrip build, hook, progr
 pernah diadaptasi: ia menjadi `development_proposal` dengan kode dan `next_action`, dan job berhenti
 di `needs_action`. Lisensi yang tidak jelas, non-komersial, tanpa turunan, atau tidak boleh
 diredistribusi juga menolak adaptasi dengan kode yang bisa ditindaklanjuti. Nama merek/font berbayar
-yang tercantum ditolak sebagai `visual.style.reserved_mark`. Persetujuan manusia tetap wajib sebelum
-aset atau gaya dipakai produksi; acquisition tidak pernah menyetujui dirinya sendiri.
+yang tercantum ditolak sebagai `visual.style.reserved_mark`. Akuisisi yang dimulai orang tetap menunggu
+persetujuan manusia; hanya model untuk permintaan video yang disetujui otomatis (bagian berikut).
 
 ## Pencarian otomatis untuk permintaan
 
-`visual_assets/demand_search.py` berjalan di koordinator, satu permintaan per putaran, kalau
-`VE_VISUAL_ASSET_DEMANDS_ENABLED` dan `visual.acquire.enabled` menyala. Ia menelusuri katalog bawaan
-(`sources.py`) dan memilih entri GLB yang nama lengkapnya disebut di `concept` permintaan dan yang
-tag-nya mencakup semua `features`. Entri itu menjadi job akuisisi biasa tanpa langkah model, lalu
-masuk ke permintaan sebagai kandidat yang menunggu tinjauan. Tiap permintaan dicari sekali;
-`waiting_reason` mencatat hasilnya (`no_catalog_model`, `catalog_model_importing`,
-`candidate_waits_for_review`, `catalog_search_failed`). Membuka ulang permintaan mengulang pencarian.
-Video tidak pernah menunggu pencarian ini.
+`visual_assets/demand_search.py` berjalan di koordinator kalau `VE_VISUAL_ASSET_DEMANDS_ENABLED` dan
+`visual.acquire.enabled` menyala, tanpa klik siapa pun. Urutannya: pustaka yang sudah disetujui, lalu
+katalog gratis bawaan (`sources.py`). `waiting_reason` permintaan selalu
+menyebut posisinya:
+
+| `waiting_reason` | Arti |
+|---|---|
+| `no_compatible_asset` | Belum dicari |
+| `catalog_model_importing` | Entri katalog sedang diimpor |
+| `model_checking` | Model dirender satu putaran dan dilihat |
+| `not_a_single_object`, `no_catalog_model`, `catalog_search_failed` | Selesai tanpa model; scene memakai gambarnya |
+| `candidate_waits_for_review` | Router yang membaca gambar tidak menjawab tiga kali; pemilik meninjau kandidatnya |
+
+**Kecocokan nama.** Router teks memberi sinonim serta nama Inggris dan Indonesia objek itu, dan
+`names.py` membandingkan nama utuh, bukan satu kata yang sama: "jam dinding" tidak menerima "jam saku".
+Tanpa router, hanya kata di `concept` yang dipakai.
+
+**Pemeriksaan.** Setiap kandidat dirender satu putaran (enam bingkai) dan dinilai model yang bisa membaca
+gambar (`looks.py`, setelan `visual.model3d.judge_model`): objeknya benar, utuh, bertekstur, dan `detail`
+(`detailed`, `low_poly`, `primitive`). Yang lolos lisensi, `ve_contracts.model.validate`, dan pemeriksaan ini
+disetujui otomatis. Objek yang salah, rusak, atau primitif dikesampingkan. Low-poly boleh dipakai, tetapi
+kalah dari model detail untuk objek yang sama. Pustaka lama dinilai dengan cara yang sama, satu model per
+putaran saat antrean sepi; hasilnya validasi `visual` dan tidak pernah mengubah status versinya.
+
+Setelannya ada di grup "Visual: Model 3D": model pemeriksa dan waktu tunggu. Model baru tidak dibuat dengan
+AI: kami memutuskan pada 26 Desember 2026 untuk tidak memakai penyedia berbayar, dan Dell tidak punya GPU
+untuk itu. Objek yang tidak ada di pustaka dan katalog memakai gambar scene-nya.
 
 ## Halaman Acquire (F05)
 
