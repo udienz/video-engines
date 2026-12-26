@@ -6,6 +6,8 @@ registry are the real ones.
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 from dataclasses import replace
 from datetime import timedelta
@@ -14,12 +16,13 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from PIL import Image
 from sqlalchemy import text
 from test_visual_acquire import IMAGE, NOW, Lab, lab  # noqa: F401  the fixture
 from test_visual_asset_work import glb
 
 from ve_api.studio import sculta, visuals
-from ve_api.visual_assets import demand_search, imports, jobs, looks
+from ve_api.visual_assets import demand_search, engines, imports, jobs, looks, stills
 from ve_api.visual_assets.fetch import Document, DownloadError
 from ve_api.visual_assets.imports import Deps
 from ve_api.visual_assets.settings import VisualAssetSettings
@@ -49,9 +52,11 @@ class World:
         self.lab = base
         self.catalog: dict[str, Any] = {}
         self.look: dict[str, Any] = dict(GOOD)
-        self.names: dict[str, Any] = {"names": [], "single_object": True}
+        self.names: dict[str, Any] = {"names": [], "single_object": True, "form": "object"}
         self.preview: dict[str, Any] = dict(GOOD)
-        self.recipe: dict[str, Any] = {"suitable": True, "parts": ["tubes"], "recipe": "x = 1"}
+        self.recipe: dict[str, Any] = {
+            "suitable": True, "parts": ["tubes"], "recipe": "x = 1", "motion": "",
+        }  # fmt: skip
         self.writer = "databyte/openai/gpt-5.6-luna"
         self.asked: list[dict[str, Any]] = []
         self.deps = Deps(
@@ -62,6 +67,8 @@ class World:
 
     def write(self, payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
         self.asked.append(payload)
+        if "illustration" in payload:
+            return {"suitable": True, "script": payload["illustration"]}, self.writer
         return self.recipe, self.writer
 
     def fetch(self, url: str, **_: Any) -> Document:
@@ -93,7 +100,7 @@ class World:
             spec.get("features", ()),
             (),
             spec.get("factuality", "any"),
-            (),
+            spec.get("formats", ()),
         )
         with self.lab.engine.begin() as conn:
             return visuals.demand_for(conn, wanted, NOW)
@@ -147,6 +154,13 @@ class World:
             jobs.tick(self.deps)
 
 
+def _drawing(script: str, **_: Any) -> bytes:
+    """A small picture of its own for every script."""
+    out = io.BytesIO()
+    Image.new("RGB", (8, 8), "#" + hashlib.sha256(script.encode()).hexdigest()[:6]).save(out, "PNG")
+    return out.getvalue()
+
+
 @pytest.fixture
 def world(lab: Lab, monkeypatch: pytest.MonkeyPatch) -> World:  # noqa: F811
     monkeypatch.setenv("VE_VISUAL_ASSET_DEMANDS_ENABLED", "1")
@@ -167,12 +181,19 @@ def world(lab: Lab, monkeypatch: pytest.MonkeyPatch) -> World:  # noqa: F811
     monkeypatch.setattr(sculta, "spec", lambda: "the language")
     monkeypatch.setattr(sculta, "prepare", lambda source: (source, []))
     monkeypatch.setattr(sculta, "build", lambda _source, kind: glb() if kind == "glb" else IMAGE)
+    # Nor the other engines, which the image build pins.
+    monkeypatch.setattr(engines, "reference", lambda name: f"the {name} language")
+    monkeypatch.setattr(engines, "rootcause", lambda _recipe: glb())
+    monkeypatch.setattr(engines, "animate", lambda model, _script: model)
+    monkeypatch.setattr(engines, "render", lambda _model, **_: IMAGE)
+    monkeypatch.setattr(engines, "illustrate", _drawing)
+    monkeypatch.setattr(engines, "digest", lambda _name: "0" * 64)
     return made
 
 
 def test_a_catalog_model_is_found_checked_and_approved_without_a_person(world: World) -> None:
     world.catalog = CATALOG
-    world.names = {"names": ["wall clock", "jam dinding"], "single_object": True}
+    world.names |= {"names": ["wall clock", "jam dinding"]}
     clock = world.need("Jam dinding tua dengan jarum hitam", features=("black hands", "round"))
     world.run(4)
     assert world.reason(clock)[0] == "satisfied"
@@ -214,7 +235,7 @@ def test_a_library_model_only_a_synonym_names_is_looked_at_first(world: World) -
     """A careless synonym once let a bush stand for a potato plant."""
     world.generation(False)
     world.catalog = CATALOG
-    world.names = {"names": ["wall clock"], "single_object": True}
+    world.names |= {"names": ["wall clock"]}
     world.need("Wall clock")
     world.run(4)
     assert len(world.models()) == 1
@@ -238,7 +259,7 @@ def test_every_question_fits_a_strict_router() -> None:
 
 def test_what_no_model_should_show_keeps_its_picture(world: World) -> None:
     world.catalog = CATALOG
-    world.names = {"names": ["wall clock"], "single_object": False}
+    world.names |= {"names": ["wall clock"], "single_object": False}
     demand = world.need("A crowd at the wall clock")
     world.run(3)
     assert world.reason(demand) == ("open", "not_a_single_object")
@@ -344,7 +365,7 @@ def test_a_generated_model_that_renders_wrong_is_never_approved(world: World) ->
     ("change", "factuality", "reason", "calls"),
     [
         ({"writer": "unknown/llama-9"}, "any", "generation_rights_unreviewed", 1),
-        ({"recipe": {"suitable": False, "parts": [], "recipe": ""}}, "any",
+        ({"recipe": {"suitable": False, "parts": [], "recipe": "", "motion": ""}}, "any",
          "not_a_single_object", 1),
         ({}, "documentary", "needs_documentary_source", 0),
     ],
@@ -378,3 +399,46 @@ def test_a_package_without_a_sidecar_still_asks_for_its_models(world: World) -> 
             {"d": demand},
         ).one()
     assert tuple(row) == ("model-s1", "A bamboo angklung", "no_compatible_asset")
+
+
+def _files(world: World) -> set[str]:
+    with world.lab.engine.connect() as conn:
+        return set(conn.execute(text("SELECT relative_path FROM visual_asset_file")).scalars())
+
+
+@pytest.mark.parametrize(
+    ("form", "motion", "builder"),
+    [("plant", "", "rootcause"), ("terrain", "", "rootcause"), ("object", "shake", "sculta")],
+)
+def test_each_need_goes_to_its_engine(world: World, form: str, motion: str, builder: str) -> None:
+    world.names["form"] = form
+    world.recipe["motion"] = motion
+    demand = world.need("Angklung")
+    world.run(6)
+    assert world.reason(demand) == ("satisfied", None)
+    (model,) = world.models()
+    assert model.manifest["procedural"]["engine"] == builder
+    assert ("motion.glb" in _files(world)) is bool(motion)
+
+
+def test_a_model_a_video_uses_gets_its_still(world: World) -> None:
+    world.video_need("A bamboo angklung")
+    world.run(8)
+    assert stills.PATH in _files(world)
+
+
+def test_a_drawing_is_made_once_and_reused_for_the_same_description(world: World) -> None:
+    def need(concept: str) -> UUID:
+        return world.need(concept, category="vector-portrait", formats=("png",))
+
+    demand = need("The layers of the Earth, cut open, with labels")
+    world.run(4)
+    assert world.reason(demand) == ("satisfied", None)
+    again = need("The layers of the Earth, cut open, with labels")
+    world.run(2)
+    assert world.reason(again)[0] == "satisfied"
+    assert len(world.models()) == 1 and len(world.asked) == 1
+    other = need("The layers of the atmosphere, cut open, with labels")
+    world.run(4)
+    assert world.reason(other) == ("satisfied", None)
+    assert len(world.models()) == 2

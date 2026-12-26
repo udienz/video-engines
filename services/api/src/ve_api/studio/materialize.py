@@ -17,7 +17,7 @@ from uuid import UUID
 from sqlalchemy import Connection, text
 
 from ve_api.studio import animation, visuals
-from ve_api.visual_assets import humanoids
+from ve_api.visual_assets import humanoids, stills
 from ve_artifacts import object_key
 
 ORIGINAL_INPUT_PATH = "original-input.md"
@@ -300,6 +300,25 @@ def _visual_bindings(conn: Connection, task_id: UUID, video_id: str | None) -> l
                     object_key=object_key(UUID(file["artifact_id"])),
                 )
             )
+    # The Jolteon still of a bound model, which a ``render`` scene shows instead of turning it.
+    for still in conn.execute(
+        text(
+            "SELECT b.requirement_key, f.sha256, f.bytes, a.object_key FROM visual_binding b "
+            "JOIN visual_asset_file f ON f.version_id = b.version_id "
+            "AND f.relative_path = :path JOIN artifact a ON a.id = f.artifact_id "
+            "WHERE b.video_id = :v AND b.video_revision = :r ORDER BY b.requirement_key"
+        ),
+        {"path": stills.PATH, "v": video_id, "r": int(revision or 1)},
+    ):
+        files.append(
+            MaterialFile(
+                f".studio/renders/{still.requirement_key}.png",
+                still.sha256,
+                still.bytes,
+                "asset",
+                object_key=still.object_key,
+            )
+        )
     files.append(
         _generated(
             visuals.BINDINGS_MATERIAL_PATH,

@@ -19,14 +19,14 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
 
 from ve_api.studio import visuals
-from ve_api.visual_assets import acquisition, generation, looks, names, registry, sources
+from ve_api.visual_assets import acquisition, generation, looks, names, registry, sources, stills
 from ve_api.visual_assets.router_client import RouterError
 from ve_orchestrator import app_settings, credentials
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
@@ -62,6 +62,8 @@ class Names(BaseModel):
 
     names: list[str] = Field(max_length=12)
     single_object: bool
+    # Which engine could make it when no catalog has it.
+    form: Literal["object", "plant", "rock", "terrain"]
 
 
 NAMES_PROMPT = (
@@ -71,8 +73,10 @@ NAMES_PROMPT = (
     "names, in the singular, without materials, colours or context unless they make it another "
     "object. Never add a related, broader or different object: a wall clock is not a pocket watch "
     "and not a clock tower. single_object: true when one separate thing (an object, animal, "
-    "vehicle, building, planet) can stand for it; false for people, crowds, landscapes, events, "
-    "text, diagrams and ideas."
+    "vehicle, building, planet, tree, rock, mountain) can stand for it; false for people, crowds, "
+    "cities, events, text, diagrams and ideas. form: plant for a tree, shrub, fern, grass or "
+    "other plant; rock for a rock, boulder or outcrop; terrain for a landform in general (a "
+    "mountain, volcano, ridge, valley, dune), never a particular named place; else object."
 )
 
 
@@ -88,7 +92,7 @@ def names_of(deps: Any, spec: visuals.Spec) -> Names:
         )
     except RouterError as exc:
         log.info("no other names for %r: %s", spec.concept, exc.code)
-        return Names(names=[], single_object=True)
+        return Names(names=[], single_object=True, form="object")
     return found.model_copy(update={"names": [n.strip()[:80] for n in found.names if n.strip()]})
 
 
@@ -195,6 +199,7 @@ def advance(deps: Any, now: datetime) -> None:
     _check(deps, now)
     _follow(deps, now)
     search_one(deps, now)
+    stills.render_one(deps)
 
 
 # --- generation -------------------------------------------------------------------------------
@@ -218,11 +223,15 @@ def _queue_generation(
     history: list[dict[str, Any]] | None = None,
 ) -> None:
     """Queue the next recipe. The extra time a Video waits for it is granted once."""
+    if row.category.startswith(visuals.VECTOR):
+        engine = "clipen"
+    else:
+        engine = "rootcause" if search.get("form") in ("plant", "rock", "terrain") else "sculta"
     round_ = int(search.get("round") or 0) + (1 if history is None else 0)
     minutes = app_settings.model3d(app_settings.stored(conn)).generate_minutes
     search = {k: v for k, v in search.items() if k not in ("version", "checks", "generation")}
     search.setdefault("generate_until", (now + timedelta(minutes=minutes)).isoformat())
-    job_id = generation.queue(conn, row.id, round_, history or [], now)
+    job_id = generation.queue(conn, row.id, round_, history or [], now, engine)
     _move(conn, row.id, GENERATING, {**search, "round": round_, "job": str(job_id)}, now)
 
 
@@ -283,13 +292,23 @@ def search_one(deps: Any, now: datetime) -> bool:
     if row is None:
         return False
     spec, search = visuals.spec_of(row), dict(row.search or {})
+    if spec.category.startswith(visuals.VECTOR):  # no catalog holds a drawing: reuse or make it
+        search |= {"names": [], "single_object": True}
+        with deps.engine.begin() as conn:
+            if not _reuse(conn, row, search, now):
+                _after_search(conn, row, search, now)
+        return True
     if not visuals.model_could_serve(spec):
         with deps.engine.begin() as conn:
             _move(conn, row.id, NONE_FOUND, search, now)
         return True
     if "names" not in search:
         answer = names_of(deps, spec)
-        search |= {"names": answer.names, "single_object": answer.single_object}
+        search |= {
+            "names": answer.names,
+            "single_object": answer.single_object,
+            "form": answer.form,
+        }
     with deps.engine.begin() as conn:
         if _reuse(conn, row, search, now):
             return True
@@ -413,6 +432,10 @@ def _check(deps: Any, now: datetime) -> None:
         wanted = ", also called ".join(dict.fromkeys([row.concept, *known[:1]]))
         if row.features:
             wanted += f" (with {', '.join(row.features)})"
+        if row.category.startswith(visuals.VECTOR):  # looked at when it was drawn
+            with deps.engine.begin() as conn:
+                _approve(conn, row, version_id, now)
+            continue
         checked = looks.check(deps, version_id, wanted, now)
         if checked.state == "waiting":
             continue

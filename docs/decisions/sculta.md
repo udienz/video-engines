@@ -130,7 +130,7 @@ Previous pins, to roll back from 0.5.1 (`alpha.mjs` and `package/lib/index.mjs` 
 ## Server-side generation of missing models
 
 2026-12-27. We decided that Studio builds a model itself when its library and the free catalogs have
-none ([how](../architecture/visual-acquire.md#model-buatan-sculta)). This path needs only the native
+none ([how](../architecture/visual-acquire.md#aset-buatan-enam-engine)). This path needs only the native
 binary: no Node, no `alpha.mjs`, no `VE_SCULTA_HOME`. The API image installs the pinned release at
 `/opt/video-engines/sculta` when it is built, and `studio/sculta.py` checks the binary's digest
 before each run. A version upgrade also changes `SCULTA_VERSION` and `SCULTA_SHA256` in

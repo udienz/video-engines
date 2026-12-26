@@ -20,6 +20,7 @@ from ve_worker_render import bundle as render
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runner/scripts"))
 import library_models
+import studio_package
 
 NARRATION = "Mikroskop tua ini membuat benda kecil terlihat jelas sekali."
 
@@ -170,3 +171,37 @@ def test_the_worker_shows_the_picture_when_the_model_is_broken(tmp_path: Path) -
     files[name] = base64.b64encode(files[name])
     (shot,) = unpacked(tmp_path, document, files)["scenes"][0]["shots"]
     assert shot["image"] and "models" not in shot and "template" not in shot
+
+
+def test_a_render_scene_shows_the_still_and_a_drawing_takes_its_own_scene(tmp_path: Path) -> None:
+    package(tmp_path, box((1, 2, 1)), ["S1", "S2"])
+    still, drawing = picture(), picture()[:-12] + picture()[-12:]
+    (tmp_path / ".studio/renders").mkdir()
+    (tmp_path / ".studio/renders/scope.png").write_bytes(still)
+    folder = tmp_path / ".studio/visual-assets/vector-s3"
+    folder.mkdir()
+    (folder / "d.png").write_bytes(drawing)
+    bindings = json.loads((tmp_path / ".studio/visual-bindings.json").read_text())["bindings"]
+    digest = hashlib.sha256(drawing).hexdigest()
+    bindings.append(
+        {
+            "requirement_key": "vector-s3", "format": "png", "scene_ids": ["S3"],
+            "files": [{"path": "d.png", "sha256": digest, "bytes": len(drawing)}],
+        }
+    )  # fmt: skip
+    (tmp_path / ".studio/visual-bindings.json").write_text(json.dumps({"bindings": bindings}))
+    video = tmp_path / "videos/v"
+    video.mkdir(parents=True)
+    kinds = ["render", "model", "vector", "vector"]
+    scenes = [
+        {"id": f"S{n + 1}", "narration": NARRATION, "visual": {"type": kind}}
+        for n, kind in enumerate(kinds)
+    ]
+    (video / "scenes.json").write_text(json.dumps({"width": 1080, "scenes": scenes}))
+    studio_package.engine_pictures(tmp_path, "v")
+    made = json.loads((video / "scenes.json").read_text())["scenes"]
+    assert [s.get("assets") for s in made] == [["AST-ENGINE-S1"], None, ["AST-ENGINE-S3"], None]
+    assert made[3]["visual"]["type"] == "ai_image"  # no drawing came, so a picture is asked for
+    assert (video / "assets/engine-s3.png").read_bytes() == drawing
+    # The still is the picture of S1; only S2 turns the model.
+    assert list(library_models.wanted(tmp_path, made)) == ["S2"]

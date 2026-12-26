@@ -116,7 +116,7 @@ persetujuan manusia; hanya model untuk permintaan video yang disetujui otomatis 
 `visual_assets/demand_search.py` berjalan di koordinator kalau `VE_VISUAL_ASSET_DEMANDS_ENABLED`
 menyala bersama `visual.acquire.enabled` atau `visual.model3d.generate`, tanpa klik siapa pun.
 Urutannya: pustaka yang sudah disetujui, katalog gratis bawaan (`sources.py`), lalu model buatan
-([Model buatan](#model-buatan-sculta)). `waiting_reason` permintaan selalu menyebut posisinya:
+([Aset buatan](#aset-buatan-enam-engine)). `waiting_reason` permintaan selalu menyebut posisinya:
 
 | `waiting_reason` | Arti |
 |---|---|
@@ -159,31 +159,47 @@ putaran saat antrean sepi; hasilnya validasi `visual` dan tidak pernah mengubah 
 Setelannya ada di grup "Visual: Model 3D": model pemeriksa, waktu tunggu paket (45 menit), pembuatan
 model (menyala), dan tambahan waktu tunggunya (20 menit).
 
-## Model buatan (Sculta)
+## Aset buatan: enam engine
 
-Objek yang tidak ada di pustaka dan katalog dibuat sebagai resep Sculta (`generation.py`, job
-`generate`). Tidak ada penyedia 3D berbayar dan tidak perlu GPU.
+Yang tidak ada di pustaka dan katalog dibuat sebagai resep (`generation.py`, job `generate`). Tidak
+ada penyedia 3D berbayar dan tidak perlu GPU. Engine dipilih dari kebutuhannya:
 
-1. Resep yang sudah diperiksa (`recipes/*.sculta`) dipakai bila namanya persis objek itu. Selain itu
-   router chat (model teks akuisisi, atau `visual.model3d.judge_model`) menulis resep dari referensi
-   bahasa rilis yang terpasang (`sculta spec`).
-2. Binari yang dipin membangun GLB dan pratinjau empat sisi (`studio/sculta.py`, `prlimit`,
-   `--no-fs`). `ve_contracts.model` memeriksa GLB, lalu pratinjau dilihat dengan kriteria yang sama
-   seperti model katalog. Bagian bantu yang sudah termuat dalam sebuah union dihapus lebih dulu,
-   supaya geometri yang sama tidak diekspor dua kali.
+| Kebutuhan | Engine |
+|---|---|
+| Satu objek (`object`) | Sculta menulis model; BoneDry menggerakkan bagiannya bila resep menyebut gerak |
+| Tanaman, batu, bentang alam umum (`plant`, `rock`, `terrain`) | RootCause |
+| Ilustrasi vektor, 2D atau 2.5D (kategori `vector-portrait`/`vector-landscape`) | Clipen |
+| Model di atas batas segitiga | Hullyeah; daun kartu dijarangkan karena edge collapse menghapusnya |
+| Pratinjau dan still `render` | Jolteon |
+
+`form` (object/plant/rock/terrain) datang dari langkah penamaan. Sculta 0.5.1 (GPL-3.0-or-later)
+dipin di `studio/sculta.py`; lima engine lain (MIT) di stage `engines`
+`python-service.Dockerfile` (rilis dipin SHA-256, RootCause dan Jolteon dibangun dari commit yang
+dipin) dan dibungkus `visual_assets/engines.py` (`prlimit`, batas waktu, env kosong).
+
+1. Resep Sculta yang sudah diperiksa (`recipes/*.sculta`) dipakai bila namanya persis objek itu.
+   Selain itu router chat (model teks akuisisi, atau `visual.model3d.judge_model`) menulis resep dari
+   referensi bahasa engine yang terpasang (`spec`).
+2. Engine membangun asetnya. `ve_contracts.model` memeriksa GLB (klip yang menggerakkan node boleh,
+   skin tidak), lalu pratinjau dilihat router. Bagian bantu Sculta yang sudah termuat dalam sebuah
+   union dihapus lebih dulu, supaya geometri yang sama tidak diekspor dua kali.
 3. Gagal di salah satu langkah berarti resep ditulis ulang dengan alasannya (pesan engine, atau
-   masalah yang dilihat di pratinjau beserta temuan `--critique`), paling banyak tiga kali per
-   permintaan, termasuk model jadi yang ditolak setelah dirender.
-4. Yang lolos didaftarkan sebagai aset `prop` dengan lisensi `LicenseRef-VideoEngines-Generated`,
-   resepnya sebagai berkas `source`, dan asalnya di manifest (`procedural`). Setelah render satu
-   putaran lolos, model disetujui dan dipakai ulang oleh video berikutnya.
+   masalah yang dilihat di pratinjau), paling banyak tiga kali per permintaan. Gerak yang gagal tidak
+   menghapus model: model disimpan diam.
+4. Yang lolos didaftarkan di Visual Asset Studio dengan lisensi `LicenseRef-VideoEngines-Generated`,
+   resepnya sebagai berkas `source`, dan asalnya di manifest (`procedural`). Model yang bergerak
+   membawa `motion.glb` sebagai berkas render. Ilustrasi dipakai ulang hanya untuk deskripsi yang
+   sama persis; model dipakai ulang menurut namanya.
+5. Setiap model yang dipakai sebuah Video mendapat still Jolteon (`render/hero.png`, `stills.py`).
 
 Job `generate` juga jalan saat produksi sibuk (satu panggilan model dan build beberapa detik), tetapi
 tidak saat memori atau disk kurang. Hak pakai hanya diberikan untuk model teks yang ketentuan
 keluarannya sudah dibaca ([sculta.md](../decisions/sculta.md#rights-of-generated-models)).
 
-Scene `model` dari paket tanpa `visual-requirements.json` memperoleh kebutuhannya dari
-`visual.picture`. Halaman video menampilkan per scene apakah modelnya tampil dan alasannya.
+Scene dari paket tanpa `visual-requirements.json` memperoleh kebutuhannya dari `visual.picture`
+(`model` dan `render`); scene `vector` selalu begitu. Bila aset tidak bisa dibuat, scene menunjukkan
+gambarnya: scene `vector` menjadi `ai_image`, scene `render` memutar modelnya. Halaman video
+menampilkan per scene apakah modelnya tampil dan alasannya.
 
 ## Halaman Acquire (F05)
 

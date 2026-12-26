@@ -46,6 +46,8 @@ log = logging.getLogger(__name__)
 ACTOR = audit.Actor("system", "studio")
 SIDECAR_KIND = "visual_requirements"
 SIDECAR_PATH = "visual-requirements.json"
+# The category of a drawn illustration, followed by the frame it is drawn for.
+VECTOR = "vector-"
 BINDINGS_PATH = "visual-bindings.json"
 BINDINGS_MATERIAL_PATH = ".studio/visual-bindings.json"
 ASSET_MATERIAL_DIR = ".studio/visual-assets"
@@ -260,7 +262,7 @@ def _from_scenes(document: Any) -> list[dict[str, Any]]:
 
 
 def _from_model_scenes(document: Any, facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The object of every ``model`` scene that no requirement covers.
+    """The object of every ``model`` or ``render`` scene that no requirement covers.
 
     A package sent without a sidecar still says which scenes want a model and what their picture
     shows, so nothing else has to be written by hand. Optional: the scene has its picture.
@@ -273,7 +275,7 @@ def _from_model_scenes(document: Any, facts: list[dict[str, Any]]) -> list[dict[
     found: list[dict[str, Any]] = []
     for scene in scenes:
         visual = scene.get("visual") if isinstance(scene, dict) else None
-        if not isinstance(visual, dict) or visual.get("type") != "model":
+        if not isinstance(visual, dict) or visual.get("type") not in ("model", "render"):
             continue
         scene_id = str(scene.get("id") or "")
         said = (visual.get("picture"), scene.get("screen_text"), scene.get("narration"))
@@ -294,6 +296,49 @@ def _from_model_scenes(document: Any, facts: list[dict[str, Any]]) -> list[dict[
                 "actions": [],
                 "factuality": "any",
                 "preferred_formats": ["glb"],
+                "continuity_key": None,
+                "source": "scenes",
+            }
+        )
+    return found
+
+
+def _from_vector_scenes(document: Any) -> list[dict[str, Any]]:
+    """The drawing of every ``vector`` scene: reused when the same one exists, else made."""
+    try:
+        body = json.loads(document.body)
+        frame = (
+            "landscape"
+            if int(body.get("width", 1080)) > int(body.get("height", 1920))
+            else ("portrait")
+        )
+        scenes = list(body["scenes"])
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return []
+    found: list[dict[str, Any]] = []
+    for scene in scenes:
+        visual = scene.get("visual") if isinstance(scene, dict) else None
+        if not isinstance(visual, dict) or visual.get("type") != "vector":
+            continue
+        scene_id = str(scene.get("id") or "")
+        said = (visual.get("picture"), scene.get("screen_text"), scene.get("narration"))
+        concept = next((s.strip() for s in said if isinstance(s, str) and s.strip()), "")
+        if not scene_id or not concept:
+            continue
+        found.append(
+            {
+                "requirement_key": f"vector-{normal(scene_id).replace(' ', '-')}"[:63],
+                "concept": concept[:200].strip(),
+                "category": f"{VECTOR}{frame}",
+                "scene_ids": [scene_id],
+                "shot_ids": [],
+                "required": False,
+                "projection": "any",
+                "style": None,
+                "features": [],
+                "actions": [],
+                "factuality": "any",
+                "preferred_formats": ["png"],
                 "continuity_key": None,
                 "source": "scenes",
             }
@@ -409,7 +454,7 @@ def _drawn(conn: Connection, video_id: str) -> tuple[set[str], set[str]]:
     for scene in listed:
         visual = scene.get("visual")
         kind = visual.get("type") if isinstance(visual, dict) else None
-        if scene.get("assets") or kind in ("photo", "ai_image", "model"):
+        if scene.get("assets") or kind in ("photo", "ai_image", "model", "render"):
             scenes.add(str(scene.get("id")))
     return scenes, objects
 
@@ -488,6 +533,7 @@ def sync_requirements(conn: Connection, video_id: str, now: datetime) -> dict[st
         # The 2D and 2.5D styles show no models.
         if not animation.visual_style(conn, video_id).startswith(animation.STYLE_PREFIX):
             facts += _from_model_scenes(scenes, facts)
+        facts += _from_vector_scenes(scenes)
     _narrow_bound(conn, video_id, facts)
     scenes_drawn, objects_drawn = _drawn(conn, video_id)
     keys = [fact["requirement_key"] for fact in facts]
@@ -979,6 +1025,8 @@ def _names_the_concept(asset: Any, spec: Spec, names: Iterable[str] = ()) -> boo
     approved model of that category would be "compatible", so a wall painting would reuse a chair
     and the gate would report success while the wrong subject was frozen into the package.
     """
+    if spec.category.startswith(VECTOR):  # a drawing is reused for the same description only
+        return normal(asset.name or "") == normal(spec.concept)
     if _named_object(spec, asset):
         # One shared word is too weak for a model: a wall clock is not the pocket watch.
         return same_object([spec.concept, *names], asset.name or "", asset.tags or [])
