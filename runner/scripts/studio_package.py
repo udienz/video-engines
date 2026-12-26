@@ -88,6 +88,12 @@ def pictures_only(root: Path, video_id: str) -> None:
     path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def align_revision(built: dict) -> None:
+    """The handoff revision decides; a revise session that also raised VIDEO.md holds nothing."""
+    if built.get("video"):
+        built["video"]["video_revision"] = int(built["front"]["revision"].split(".")[0])
+
+
 def make_thumbnail(root: Path, video_id: str, out: Path) -> bool:
     """A thumbnail never holds a video: a failure is printed and the package goes without one."""
     target = out / "thumbnail.jpg"
@@ -115,6 +121,7 @@ def build(root: Path, video_id: str) -> dict:
         drawings=False,
     )
     built["front"].setdefault("handoff_id", video_id)
+    align_revision(built)
     infer_theme(root, built)
     missing = send_handoff.missing_fields(built)
     if missing:
