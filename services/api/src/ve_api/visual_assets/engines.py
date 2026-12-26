@@ -43,6 +43,8 @@ MEMORY_BYTES = 1536 * 1024 * 1024
 MAX_ERROR_CHARS = 1500
 # Below the contract, so a later step that adds a few triangles stays inside it.
 FIT_TRIANGLES = 45_000
+# Larger models are scaled down for the render only.
+MAX_RENDER_SPAN = 20.0
 
 
 def binary(name: str) -> Path:
@@ -391,6 +393,27 @@ def animate(data: bytes, script: str) -> bytes:
     return without_rig(made) if parse(made)[0].get("skins") else made
 
 
+def _sized(data: bytes) -> bytes:
+    """The model at a few units across: Jolteon's path tracer takes minutes on one of 1 km."""
+    doc, chunk = parse(data)
+    bounds = [
+        doc["accessors"][p["attributes"]["POSITION"]]
+        for m in doc.get("meshes", [])
+        for p in m["primitives"]
+    ]
+    spans = [
+        max(b["max"][axis] for b in bounds) - min(b["min"][axis] for b in bounds)
+        for axis in range(3)
+        if all("min" in b for b in bounds)
+    ]
+    if not spans or max(spans) <= MAX_RENDER_SPAN:
+        return data
+    scene = doc["scenes"][doc.get("scene", 0)]
+    doc["nodes"].append({"scale": [4 / max(spans)] * 3, "children": scene["nodes"]})
+    scene["nodes"] = [len(doc["nodes"]) - 1]
+    return pack(doc, chunk)
+
+
 def render(data: bytes, *, width: int, height: int, sheet: bool = False) -> bytes:
     """Jolteon: a path-traced PNG of the model, or a four-view sheet of it."""
     if sheet:
@@ -399,7 +422,7 @@ def render(data: bytes, *, width: int, height: int, sheet: bool = False) -> byte
         # The framing follows the height, so a portrait frame needs a larger factor.
         view = ["--res", f"{width}x{height}", "--fill", "1.2" if height > width else "0.85"]
     with tempfile.TemporaryDirectory() as folder:
-        (Path(folder) / "in.glb").write_bytes(data)
+        (Path(folder) / "in.glb").write_bytes(_sized(data))
         run(
             "jolteon",
             [

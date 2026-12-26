@@ -128,7 +128,7 @@ ROOTCAUSE_PROMPT = (
     "parts: what makes a viewer name it at once. motion: empty.\n"
     'recipe: the script, starting with units("m") and seed(). Make exactly one model: one tree, '
     "plant, rock, ridge or massif, with the species or preset closest to what is asked. Keep "
-    "terrain small (size at most 128, tex_res at most 512). Do not add stages that only export "
+    "terrain at size 192 at most and tex_res 512 at most. Do not add stages that only export "
     "other files."
 )
 DRAWING_PROMPT = (
