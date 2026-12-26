@@ -52,6 +52,12 @@ RIGHTS: dict[str, tuple[str, str, str]] = {
         "CreativeML-OpenRAIL-M",
         "https://huggingface.co/spaces/CompVis/stable-diffusion-license",
     ),
+    "qwen-image-3.0-pro": (
+        "Qwen-Image 3.0 Pro",
+        "Alibaba-Cloud-Model-Studio-Terms",
+        "https://www.alibabacloud.com/help/en/legal/latest/"
+        "alibaba-cloud-international-website-product-terms-of-service-v-3-8-0",
+    ),
 }
 
 _ROW = re.compile(r"^\|\s*(?P<ref>[^|]+?)\s*\|.*?`(?P<sha>[0-9a-f]{64})`", re.MULTILINE)
