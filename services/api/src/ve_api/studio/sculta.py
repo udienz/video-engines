@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -36,6 +37,9 @@ BUILD_SECONDS = 15
 # The reviewed recipes build in under a second with 25 MiB; the API container is small.
 BUILD_MEMORY_BYTES = 512 * 1024 * 1024
 MAX_ERROR_CHARS = 1500
+MAX_LINT_LINES = 8
+_EVAL = ["eval", "--no-fs", "--strict", "--scene", "--smooth", "35"]
+_CONSUMED = re.compile(r"consumed helper part\(s\) \[([^\]]*)\]")
 
 
 class BuildError(Exception):
@@ -57,7 +61,8 @@ def _binary() -> Path:
     return path
 
 
-def _run(arguments: list[str], source: bytes, folder: str) -> bytes:
+def _run(arguments: list[str], source: bytes, folder: str) -> tuple[bytes, bytes]:
+    """What the engine printed, standard output and standard error."""
     command = [
         "/usr/bin/prlimit",
         "--cpu=8",
@@ -85,14 +90,32 @@ def _run(arguments: list[str], source: bytes, folder: str) -> bytes:
     if result.returncode:
         message = result.stderr.decode("utf-8", "replace")[-MAX_ERROR_CHARS:]
         raise BuildError("sculta.invalid_recipe", message or f"exit {result.returncode}")
-    return result.stdout
+    return result.stdout, result.stderr
 
 
 def spec() -> str:
     """The language reference of the installed release, for the model that writes a recipe."""
     with tempfile.TemporaryDirectory() as folder:
-        parts = [_run(["spec", *topic], b"", folder) for topic in ([], ["patterns"])]
+        parts = [_run(["spec", *topic], b"", folder)[0] for topic in ([], ["patterns"])]
     return b"\n".join(parts).decode("utf-8", "replace")
+
+
+def prepare(source: bytes) -> tuple[bytes, list[str]]:
+    """The recipe as it is built, and what the engine's lint says about it.
+
+    ``--scene`` exports every named part, also one that a later union already holds. Those are
+    deleted, or the model would carry the same geometry twice.
+    """
+    with tempfile.TemporaryDirectory() as folder:
+        out, err = _run(
+            [*_EVAL, "--critique", "--profile", "visual", "--out", "model.glb", "-"], source, folder
+        )
+    consumed = _CONSUMED.search(err.decode("utf-8", "replace"))
+    names = [name.strip() for name in consumed[1].split(",")] if consumed else []
+    source += "".join(f'\ndel("{name}")' for name in names if name.isidentifier()).encode()
+    report = out.decode("utf-8", "replace").splitlines()
+    lint = [line for line in report if line.startswith("lint[")]
+    return source, lint[:MAX_LINT_LINES]
 
 
 def build(source: bytes, suffix: str) -> bytes:
@@ -100,11 +123,7 @@ def build(source: bytes, suffix: str) -> bytes:
     name = f"model.{suffix}"
     view = ["--view", "quad", "--size", "1024"] if suffix == "png" else []
     with tempfile.TemporaryDirectory() as folder:
-        _run(
-            ["eval", "--no-fs", "--strict", "--scene", "--smooth", "35", *view, "--out", name, "-"],
-            source,
-            folder,
-        )
+        _run([*_EVAL, *view, "--out", name, "-"], source, folder)
         try:
             return (Path(folder) / name).read_bytes()
         except OSError:

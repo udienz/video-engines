@@ -62,6 +62,15 @@ def test_the_model_build_runs_only_the_pinned_binary(tmp_path, monkeypatch):
     assert error.value.code == "sculta.unavailable"
 
 
+def test_parts_a_union_already_holds_are_not_exported_twice(monkeypatch):
+    note = b"NOTE: --scene includes 2 consumed helper part(s) [leg, seat]; prefix them"
+    report = b"OK parts=3\nlint[WARN|FLOATING_SHELL]: last: 2 disconnected shells\n"
+    monkeypatch.setattr(sculta, "_run", lambda *_: (report, note))
+    source, lint = sculta.prepare(b"last = union([leg, seat])")
+    assert source == b'last = union([leg, seat])\ndel("leg")\ndel("seat")'
+    assert lint == ["lint[WARN|FLOATING_SHELL]: last: 2 disconnected shells"]
+
+
 def test_cache_verifies_both_outputs_and_repairs_corruption(tmp_path, monkeypatch):
     store = FilesystemStore(tmp_path)
     store.initialize()

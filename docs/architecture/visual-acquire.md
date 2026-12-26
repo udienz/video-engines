@@ -169,9 +169,11 @@ Objek yang tidak ada di pustaka dan katalog dibuat sebagai resep Sculta (`genera
    bahasa rilis yang terpasang (`sculta spec`).
 2. Binari yang dipin membangun GLB dan pratinjau empat sisi (`studio/sculta.py`, `prlimit`,
    `--no-fs`). `ve_contracts.model` memeriksa GLB, lalu pratinjau dilihat dengan kriteria yang sama
-   seperti model katalog.
-3. Gagal di salah satu langkah berarti resep ditulis ulang dengan alasannya, paling banyak tiga kali
-   per permintaan, termasuk model jadi yang ditolak setelah dirender.
+   seperti model katalog. Bagian bantu yang sudah termuat dalam sebuah union dihapus lebih dulu,
+   supaya geometri yang sama tidak diekspor dua kali.
+3. Gagal di salah satu langkah berarti resep ditulis ulang dengan alasannya (pesan engine, atau
+   masalah yang dilihat di pratinjau beserta temuan `--critique`), paling banyak tiga kali per
+   permintaan, termasuk model jadi yang ditolak setelah dirender.
 4. Yang lolos didaftarkan sebagai aset `prop` dengan lisensi `LicenseRef-VideoEngines-Generated`,
    resepnya sebagai berkas `source`, dan asalnya di manifest (`procedural`). Setelah render satu
    putaran lolos, model disetujui dan dipakai ulang oleh video berikutnya.

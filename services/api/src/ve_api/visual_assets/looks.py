@@ -72,7 +72,7 @@ LOOK_PROMPT = (
 PREVIEW_PROMPT = LOOK_PROMPT.replace(
     "a grid of six frames of one turn around the model, on a plain grey background. Ignore any "
     "caption text. ",
-    "four views of one model: front, back, top and three quarters. Ignore the view labels. ",
+    "four views of one model: front, right side, top and three quarters. Ignore the view labels. ",
 )
 
 

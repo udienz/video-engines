@@ -79,7 +79,10 @@ AUTHOR_PROMPT = (
     "boxes, balls or cylinders standing in for the object are refused. Give every part its own "
     "real colour with mat(). The object stands on z=0, is centred on x and y, is at most 5 units "
     "in any direction, and its front faces -y. Pass nothing to the scene that is not the object: "
-    "no floor, no backdrop.\n"
+    "no floor, no backdrop. Nothing floats: every part touches or overlaps the object. rot() "
+    "turns about the origin, so rotate a part first and place it with move() after.\n"
+    "Every named part is exported, so never union named parts into one more part; prefix a part "
+    "you only use to build another with _.\n"
     f"Hard limits: at most {MAX_TRIANGLES} triangles in total, at most 120 named parts (use "
     "union([...]) for repeated pieces, never inst()), no transmission, no load(), no textures."
 )
@@ -256,28 +259,30 @@ def _author(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any]) -> Step
     return Step(again=True, checkpoint=checkpoint)
 
 
-def _preview_objection(deps: Any, claim: Any, wanted: str, picture: bytes) -> str | None:
+def _preview_objection(
+    deps: Any, claim: Any, wanted: str, picture: bytes
+) -> tuple[str, list[str]] | None:
     """A cheap first look, before a render worker spends minutes on the model."""
     _extend_lease(deps, claim, looks.TIMEOUT_SECONDS * 2 + 60)
     look = looks.ask(
         deps, "look_at_recipe", looks.PREVIEW_PROMPT, {"wanted_object": wanted}, looks.Look, picture
     )
     if not look.object_matches:
-        return "model.other_object"
+        return "model.other_object", look.problems
     if not look.whole:
-        return "model.damaged"
+        return "model.damaged", look.problems
     if look.detail == "primitive":
-        return "model.primitive"
+        return "model.primitive", look.problems
     return None
 
 
 def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any]) -> Step:
     from ve_api.visual_assets import demand_search  # it queues the jobs this module runs
 
-    recipe = checkpoint["recipe"].encode()
     known = list((row.search or {}).get("names") or [])
     title = (known[0] if known else row.concept)[:200]
     try:
+        recipe, lint = sculta.prepare(checkpoint["recipe"].encode())
         model = sculta.build(recipe, "glb")
         body = packs.build({"model.glb": model}).body
         picture = sculta.build(recipe, "png")
@@ -289,11 +294,12 @@ def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any]) -> Step:
         return _refused(checkpoint, str(exc.code), str(exc))
     wanted = ", also called ".join(dict.fromkeys([row.concept, *known[:1]]))
     try:
-        why = _preview_objection(deps, claim, wanted, picture)
+        objection = _preview_objection(deps, claim, wanted, picture)
     except RouterError as exc:
         return Step(code=exc.code, checkpoint=checkpoint)
-    if why is not None:
-        return _refused(checkpoint, why, "the preview was refused for this reason")
+    if objection is not None:
+        why, problems = objection
+        return _refused(checkpoint, why, "; ".join(["the preview was refused", *problems, *lint]))
     now = datetime.now(UTC)
     tags = list(dict.fromkeys(visuals.normal(name) for name in [title, row.concept, *known]))
     version_id, code = _register(deps, row, checkpoint, title, tags[:16], recipe, body, now)

@@ -165,6 +165,7 @@ def world(lab: Lab, monkeypatch: pytest.MonkeyPatch) -> World:  # noqa: F811
     monkeypatch.setattr(looks, "_render", lambda *_: rendered)
     # Neither is Sculta itself: the pinned binary has its own tests (test_sculta.py).
     monkeypatch.setattr(sculta, "spec", lambda: "the language")
+    monkeypatch.setattr(sculta, "prepare", lambda source: (source, []))
     monkeypatch.setattr(sculta, "build", lambda _source, kind: glb() if kind == "glb" else IMAGE)
     return made
 
@@ -313,13 +314,16 @@ def test_a_model_no_catalog_has_is_generated_and_then_reused(world: World) -> No
 
 
 def test_three_refused_recipes_end_it_and_the_owner_may_try_again(world: World) -> None:
-    world.preview = {**GOOD, "detail": "primitive"}
+    world.preview = {**GOOD, "detail": "primitive", "problems": ["no tubes"]}
     demand = world.video_need("A bamboo angklung")  # one a Video still needs when reopened
     world.run(10)
     assert world.reason(demand) == ("open", "model_generation_failed")
     assert world.models() == []
     assert [len(p.get("refused_attempts", [])) for p in world.asked] == [0, 1, 2]
-    assert world.asked[1]["refused_attempts"][0]["code"] == "model.primitive"
+    assert world.asked[1]["refused_attempts"][0] == {
+        "code": "model.primitive",
+        "detail": "the preview was refused; no tubes",
+    }
     world.preview = GOOD
     with world.lab.engine.begin() as conn:
         visuals.set_state(conn, demand, "open", OWNER, NOW, "try again")
