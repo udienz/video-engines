@@ -2070,6 +2070,7 @@ export const en: Record<string, string> = {
   "riwayat akuisisi": "acquisition history",
   "Belum ada akuisisi.": "No acquisitions yet.",
   "Dibatalkan pemilik": "Cancelled by the owner",
+  "Diputuskan pemilik": "Decided by the owner",
   "Buka aset untuk pratinjau dan persetujuan": "Open the asset to preview and approve it",
   "Peristiwa": "Events",
   "Peristiwa akuisisi": "Acquisition events",

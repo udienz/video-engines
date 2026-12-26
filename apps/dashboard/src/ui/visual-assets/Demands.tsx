@@ -329,9 +329,10 @@ function Candidate({
     unwrap(
       api.POST("/v1/owner/visual-assets/demands/candidates/{candidate_id}/decision", {
         params: { path: { candidate_id: candidate.id } },
-        body: { decision: status, reason },
+        body: { decision: status, reason: reason || translate("Diputuskan pemilik") },
       }),
     );
+  const { busy, error, run } = useAct(changed);
   return (
     <div className="va-card-body">
       <div className="va-row">
@@ -350,27 +351,30 @@ function Candidate({
       {candidate.note && <p className="muted m-0">{candidate.note}</p>}
       {candidate.status === "proposed" && (
         <div className="actions">
-          <ReasonAction
-            label={translate("Setujui")}
-            subject={candidate.asset_slug ?? candidate.version_id}
-            required
-            run={decision("approved")}
-            done={changed}
-          />
+          <Button
+            variant="outline"
+            type="button"
+            disabled={busy}
+            aria-label={`${translate("Setujui")} ${candidate.asset_slug ?? candidate.version_id}`}
+            onClick={() => void run(() => decision("approved")(""))}
+          >
+            {translate("Setujui")}
+          </Button>
           <ReasonAction
             label={translate("Tolak")}
             subject={candidate.asset_slug ?? candidate.version_id}
-            required
+            required={false}
             run={decision("rejected")}
             done={changed}
           />
           <ReasonAction
             label={translate("Karantina")}
             subject={candidate.asset_slug ?? candidate.version_id}
-            required
+            required={false}
             run={decision("quarantined")}
             done={changed}
           />
+        {error && <Failure error={error} onRetry={changed} />}
         </div>
       )}
       {candidate.status !== "proposed" && candidate.decided_by && (
