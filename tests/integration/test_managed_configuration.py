@@ -541,6 +541,7 @@ def test_a_credential_cannot_be_read_back_through_any_route(client: TestClient) 
         "studio.image_fallback_api_key": False,
         "visual.acquire_router_api_key": False,
         "visual.smithsonian_api_key": False,
+        "visual.sketchfab_api_token": False,
     }
     assert client.get("/v1/owner/credentials/notify.telegram_bot_token").status_code == 405
 

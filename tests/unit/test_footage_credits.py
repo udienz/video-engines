@@ -53,6 +53,19 @@ def test_the_limit_counts_bytes_not_characters() -> None:
         fc.append_to(description, [credit()], 5000)
 
 
+def test_a_model_credit_states_its_attribution_without_a_stock_provider() -> None:
+    model = fc.Credit(
+        fc.MODEL, '"Mosque" by Ada (sketchfab.com), CC-BY-4.0', "CC-BY-4.0", "https://s.example/m"
+    )
+    out = fc.append_to(None, [model], 5000)
+    assert out == (
+        'Credits\n- 3D model "Mosque" by Ada (sketchfab.com), CC-BY-4.0: https://s.example/m'
+    )
+    both = fc.text([model, credit()])
+    assert both.startswith("Footage credits\nPhotos from Pexels (https://www.pexels.com).")
+    assert "- 3D model" in both and "- Photo by Ada" in both
+
+
 def test_author_and_link_text_from_the_provider_is_cleaned() -> None:
     bad = fc.Credit("pexels", "<b>Eve</b>\nSmith", "CC0\x00", "javascript:alert(1)")
     line = fc._line(bad)

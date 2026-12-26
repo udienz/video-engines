@@ -779,7 +779,8 @@ def discovery_limits(deps: Any, limits: AcquireLimits) -> Any:
 
 
 def catalog_fetch(deps: Any) -> Any:
-    """Send a managed API key only to the fixed Smithsonian API, never to media hosts."""
+    """Send a managed API key only to its own fixed API address, never to media hosts."""
+    from ve_api.visual_assets import sources
     from ve_orchestrator import credentials
 
     download = getattr(deps, "acquire_fetch", None) or fetch.download_document
@@ -794,6 +795,24 @@ def catalog_fetch(deps: Any) -> Any:
                     "Set the optional Smithsonian key from api.data.gov/signup in Settings.",
                 )
             kwargs.update(headers={"X-Api-Key": key}, max_redirects=0)
+        if url.startswith(f"{sources.SK_API}/models/") and url.endswith("/download"):
+            with deps.engine.connect() as conn:
+                token = credentials.read(conn, deps.vault, sources.SK_TOKEN)
+            if not token:
+                raise discovery.DiscoveryError(
+                    "source.sketchfab_token_missing",
+                    "Set the Sketchfab API token (sketchfab.com/settings/password) in Settings.",
+                )
+            kwargs.update(headers={"Authorization": f"Token {token}"}, max_redirects=0)
+            try:
+                return download(url, **kwargs)
+            except fetch.DownloadError as exc:
+                if "answered 401" not in exc.message:
+                    raise
+                raise discovery.DiscoveryError(
+                    "source.sketchfab_token_rejected",
+                    "Sketchfab refused the API token; replace it in Settings.",
+                ) from exc
         return download(url, **kwargs)
 
     return get
@@ -830,7 +849,7 @@ def _discover_step(
                 **exc.detail,
                 "next_action": (
                     exc.message
-                    if exc.code == "source.smithsonian_key_missing"
+                    if exc.code.startswith(("source.smithsonian_key", "source.sketchfab_token"))
                     else "open the URL in a browser, then pass a page or archive that "
                     "serves the files directly"
                 ),
@@ -934,7 +953,7 @@ def _materialize_entry(
 
     try:
         resolved = sources.resolve(url, disc_limits, get)
-    except sources.SourceError as exc:
+    except (sources.SourceError, discovery.DiscoveryError) as exc:
         raise AcquireError(exc.code, exc.message, exc.detail) from exc
     if resolved is None:
         raise AcquireError("source.unknown_entry", "The URL belongs to no built-in source")

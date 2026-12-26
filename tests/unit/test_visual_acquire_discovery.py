@@ -14,7 +14,7 @@ import zipfile
 
 import pytest
 
-from ve_api.visual_assets import adaptation, discovery, fetch
+from ve_api.visual_assets import acquisition, adaptation, discovery, fetch
 
 LIMITS = discovery.Limits(
     max_documents=20, max_download_bytes=4 * 1024 * 1024, timeout=5.0, max_redirects=3
@@ -418,3 +418,46 @@ def test_a_style_candidate_is_a_declared_document_not_a_picture() -> None:
     assert adaptation.is_style_candidate("styles/paper/pack.json", None)
     assert adaptation.is_style_candidate("styles/paper/README.md", None)
     assert not adaptation.is_style_candidate("styles/cover.png", "png")
+
+
+def test_sketchfab_offers_a_licensed_glb_and_sends_the_token_only_to_its_download_api() -> None:
+    from types import SimpleNamespace
+
+    from ve_api.visual_assets import sources
+
+    uid = "a" * 32
+    page = f"https://sketchfab.com/3d-models/mosque-{uid}"
+    api = f"{sources.SK_API}/models/{uid}"
+    model = {
+        "uid": uid,
+        "name": "Mosque",
+        "isDownloadable": True,
+        "license": {"slug": "by"},
+        "user": {"displayName": "Ada"},
+    }
+    answers = {api: _doc(json.dumps(model).encode())}
+    answers[f"{api}/download"] = _doc(json.dumps({"glb": {"url": "https://m/x?s=1"}}).encode())
+
+    found = sources.resolve(page, LIMITS, answers.__getitem__)
+    assert found is not None
+    assert found.files == {f"{uid}.glb": "https://m/x?s=1"}
+    assert (found.license_id, found.attribution) == (
+        "CC-BY-4.0",
+        '"Mosque" by Ada (sketchfab.com), CC-BY-4.0',
+    )
+    # A newly signed file address is still the same entry.
+    answers[f"{api}/download"] = _doc(json.dumps({"glb": {"url": "https://m/x?s=2"}}).encode())
+    again = sources.resolve(page, LIMITS, answers.__getitem__)
+    assert again is not None and again.manifest_bytes() == found.manifest_bytes()
+
+    model["license"] = {"slug": "by-nc"}
+    answers[api] = _doc(json.dumps(model).encode())
+    with pytest.raises(sources.SourceError) as refused:
+        sources.resolve(page, LIMITS, answers.__getitem__)
+    assert refused.value.code == "source.license_not_allowed"
+
+    sent: list[dict[str, object]] = []
+    deps = SimpleNamespace(acquire_fetch=lambda url, **kwargs: sent.append(kwargs))
+    acquisition.catalog_fetch(deps)(api)
+    acquisition.catalog_fetch(deps)("https://m/x?s=1")
+    assert sent == [{}, {}]
