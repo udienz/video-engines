@@ -170,9 +170,9 @@ anything: with `VE_VISUAL_RESOURCE_GATE=enforced`, a busy or unknown host defers
 reason code and the job waits in the rows. Preview concurrency is one, deliberately.
 
 The gate that makes a Video wait for an approved asset is two flags of its own, and the overlay
-defaults both to on for this stack (`VE_VISUAL_ASSETS_ENABLED`, `VE_VISUAL_ASSET_DEMANDS_ENABLED`).
-A production deployment leaves them off: compatible assets are still looked up and reused, but
-missing assets do not hold a Video or create demands. In this lab, a requirement the approved asset
+defaults both to on, as every stack does (`VE_VISUAL_ASSETS_ENABLED`, `VE_VISUAL_ASSET_DEMANDS_ENABLED`).
+An explicit `0` switches one off: compatible assets are still looked up and reused, but
+missing assets do not hold a Video or create demands. With the gate on, a requirement the approved asset
 cannot serve is refused rather than approximated: the blocked requirement carries the capability gap and the
 recovery text the owner reads. See [Studio](../architecture/studio.md) for the rule.
 

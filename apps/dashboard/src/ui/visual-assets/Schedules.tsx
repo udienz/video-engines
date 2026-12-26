@@ -101,7 +101,7 @@ export function Schedules() {
   const ids = { name: useId(), cron: useId(), enabled: useId() };
   const [name, setName] = useState("");
   const [cron, setCron] = useState("0 2 * * *");
-  const [enabled, setEnabled] = useState(false);
+  const [enabled, setEnabled] = useState(true);
   const [error, setError] = useState<Error>();
   const schedules = useOnce(
     useCallback(() => unwrap(api.GET("/v1/owner/visual-assets/work/schedules")), []),

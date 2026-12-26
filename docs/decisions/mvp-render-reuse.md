@@ -25,7 +25,7 @@ Option 2, under these rules:
 - Adopt only from an instance whose render and QC tasks all `SUCCEEDED`, whose fingerprint equals the new one, and whose QC verdict is a pass. Anything else runs as today.
 - Never adopt across Video IDs, workflow keys, or workflow versions: the fingerprint holds the workflow key, and the source instance must have run the same active version.
 - The audit trail says so: event `task.adopted` with the source task, instance, and fingerprint; the dashboard shows "reused from revision X" on the task.
-- A switch (`INTAKE_REUSE_RENDER`, default off) lets us turn it on after the first measured case.
+- A switch (`INTAKE_REUSE_RENDER`) turns it off. It ships on by default, after the first measured case (this replaces the earlier default off; see the rule of 2026-12-26 in `CLAUDE.md`).
 - The fingerprint version (`render_fingerprint.VERSION`) changes whenever an input is added; an old fingerprint never matches a new one.
 
 ## Consequences

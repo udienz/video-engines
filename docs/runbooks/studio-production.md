@@ -114,8 +114,7 @@ validates the complete bundle against its supported story contract.
 
 The owner can manage `studio.animation.2d_enabled` in Settings > Production.
 It accepts only boolean true/false; reset restores the host value of
-`VE_STUDIO_ANIMATION_2D_ENABLED` (false if unset). Enable it only after isolated
-acceptance and deployment approval. Request, schedule and handoff read this same
+`VE_STUDIO_ANIMATION_2D_ENABLED` (true if unset; `0` switches it off). Request, schedule and handoff read this same
 value; the actual online worker capability is still required. The independent
 2.5D capability is not disabled by the 2D switch. If 2D is unavailable, choose
 2.5D only after confirming that change in visual intent; no automatic substitution.

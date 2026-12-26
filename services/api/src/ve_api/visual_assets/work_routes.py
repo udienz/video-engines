@@ -127,7 +127,7 @@ class ScheduleCreate(BaseModel):
     # Only validate can run from a schedule; import and preview need an item the owner picks.
     kind: Annotated[str, Field(pattern="^validate$")] = "validate"
     params: dict[str, Any] = Field(default_factory=dict)
-    enabled: bool = False
+    enabled: bool = True
 
 
 class ScheduleUpdate(BaseModel):

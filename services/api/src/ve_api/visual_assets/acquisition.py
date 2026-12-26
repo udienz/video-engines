@@ -1287,7 +1287,7 @@ def acquire_enabled(conn: Connection, settings: Any) -> bool:
     value = app_settings.stored(conn).get("visual.acquire.enabled")
     if isinstance(value, bool):
         return value
-    return bool(getattr(settings, "acquire_enabled", False))
+    return bool(getattr(settings, "acquire_enabled", True))
 
 
 def default_router(conn: Connection, vault: Any, settings: Any) -> router_client.RouterTarget:

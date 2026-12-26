@@ -7821,7 +7821,7 @@ export interface components {
             cron: string;
             /**
              * Enabled
-             * @default false
+             * @default true
              */
             enabled: boolean;
             /**

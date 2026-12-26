@@ -130,11 +130,14 @@ services:
       VE_HTTP_PORT: "8000"
       # The visual asset coordinator runs beside the API. It defers heavy work while the host says
       # production is busy (VE_VISUAL_RESOURCE_GATE=enforced) and keeps its queue in the rows.
-      VE_VISUAL_JOBS_ENABLED: ${VE_VISUAL_JOBS_ENABLED:-0}
+      VE_VISUAL_JOBS_ENABLED: ${VE_VISUAL_JOBS_ENABLED:-1}
       VE_VISUAL_RESOURCE_GATE: ${VE_VISUAL_RESOURCE_GATE:-enforced}
-      # Waiting and demand creation are off by default; compatible catalog assets are still reused.
-      VE_VISUAL_ASSETS_ENABLED: ${VE_VISUAL_ASSETS_ENABLED:-0}
-      VE_VISUAL_ASSET_DEMANDS_ENABLED: ${VE_VISUAL_ASSET_DEMANDS_ENABLED:-0}
+      # Finished features are on by default; set one to 0 in the env file to switch it off.
+      VE_VISUAL_ASSETS_ENABLED: ${VE_VISUAL_ASSETS_ENABLED:-1}
+      VE_VISUAL_ASSET_DEMANDS_ENABLED: ${VE_VISUAL_ASSET_DEMANDS_ENABLED:-1}
+      VE_VISUAL_ACQUIRE_ENABLED: ${VE_VISUAL_ACQUIRE_ENABLED:-1}
+      VE_STUDIO_3D_SELECTION: ${VE_STUDIO_3D_SELECTION:-1}
+      VE_STUDIO_ANIMATION_2D_ENABLED: ${VE_STUDIO_ANIMATION_2D_ENABLED:-1}
       # The published workflow that an accepted editorial package starts; empty disables intake.
       VE_INTAKE_WORKFLOW_KEY: ${VE_INTAKE_WORKFLOW_KEY:-}
       # The workflow a package carrying a render bundle starts; empty keeps the key above. The

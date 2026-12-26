@@ -10,8 +10,8 @@ from ve_shared.config import CredentialSettings, DatabaseSettings, Port, Service
 
 class ApiSettings(ServiceSettings, DatabaseSettings, CredentialSettings):
     http_port: Port = 8000
-    # Enable only after the isolated Studio-to-worker acceptance job passes.
-    studio_animation_2d_enabled: bool = False
+    # On by default; a compatible worker online is still required before a 2D package is sent.
+    studio_animation_2d_enabled: bool = True
     # The verified production skills the Studio may ask a session to follow. They are read from the
     # runner bundle baked into the image; a deployment can point them at an installed bundle.
     studio_skills_dir: Path = Path("/opt/video-engines/runner/content/.claude/skills")

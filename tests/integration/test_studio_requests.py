@@ -154,6 +154,9 @@ def test_full_3d_request_requires_a_live_3d_worker(
         "worker animasi" in b for b in blocked["blockers"]
     )
     available.add((template_capability("scene-deck@1"), None))
+    api.app.state.settings = api.app.state.settings.model_copy(
+        update={"studio_animation_2d_enabled": False}
+    )
     blocked = api.post("/v1/studio/preflight", json=animation, headers=agent).json()
     assert blocked["blockers"]
     assert _post(api, agent, "2d-closed", animation).status_code == 422
@@ -236,6 +239,9 @@ def test_owner_gets_preset_mode_and_lists_presets(
             and template is None
             and kwargs.get("online_only") is True
         ),
+    )
+    api.app.state.settings = api.app.state.settings.model_copy(
+        update={"studio_animation_2d_enabled": False}
     )
     assert (
         api.get("/v1/owner/studio/presets")

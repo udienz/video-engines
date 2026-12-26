@@ -614,8 +614,8 @@ Studio and Scheduler share one path. A package claim carries the models and colo
 
 Registry lookup runs regardless of the visual gate switches. `VE_VISUAL_ASSETS_ENABLED` turns the
 waiting gate on. `VE_VISUAL_ASSET_DEMANDS_ENABLED` enables persistent demands: for a `made` need on its
-own, and for a missing need when the gate is also on. Both default to off, so a default deployment reuses compatible approved assets without
-waiting for missing assets or creating demands. The same rules serve Studio and Scheduler through
+own, and for a missing need when the gate is also on. Both default to on; an explicit `0` switches one off.
+With the gate off, compatible approved assets are still reused and missing assets hold nothing. The same rules serve Studio and Scheduler through
 `visuals.sync_requirements` and `visuals.gate`. Frozen bindings still undergo integrity validation.
 
 A requirement is only satisfied by a version that has what the requirement asks for — the actions,
