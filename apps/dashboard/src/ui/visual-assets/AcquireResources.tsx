@@ -277,6 +277,8 @@ function AcquireDetail({ job, changed }: { job: Acquisition; changed: () => void
   const candidate = job.candidate as Record<string, unknown> | null | undefined;
   const proposal = job.proposal as Record<string, unknown> | null | undefined;
   const detailError = job.error as Record<string, unknown> | null | undefined;
+  // A refused source keeps its reason inside `detail`.
+  const errorDetail = (detailError?.detail ?? {}) as Record<string, unknown>;
   const actions = job.allowed_actions ?? [];
   const versionId = candidate ? String(candidate.version_id ?? "") : "";
   const assetId = candidate ? String(candidate.asset_id ?? "") : "";
@@ -330,9 +332,11 @@ function AcquireDetail({ job, changed }: { job: Acquisition; changed: () => void
       />
       <BudgetFacts job={job} />
       {detailError && (
-        <p className="failure" role="alert">
-          <strong>{String(detailError.code ?? "")}</strong> {String(detailError.message ?? "")}
-        </p>
+        <div className="failure" role="alert">
+          <strong>{String(detailError.code ?? "")}</strong>{" "}
+          {String(detailError.message ?? errorDetail.message ?? "")}
+          {!!errorDetail.next_action && <p>{String(errorDetail.next_action)}</p>}
+        </div>
       )}
       {proposal && (
         <div className="va-checks">

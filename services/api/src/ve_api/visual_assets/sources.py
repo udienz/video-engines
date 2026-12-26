@@ -803,8 +803,9 @@ def _sk_browse(brief: str, limits: Any, get: Getter) -> list[Offering]:
             if not isinstance(entry, dict) or not entry.get("uid"):
                 continue
             size = ((entry.get("archives") or {}).get("glb") or {}).get("size")
-            # No faces means a point cloud or lines, which the renderer cannot draw.
-            if not size or size > limits.max_download_bytes or not entry.get("faceCount"):
+            # No faces is a point cloud or lines; the renderer draws neither those nor motion.
+            drawable = entry.get("faceCount") and not entry.get("animationCount")
+            if not size or size > limits.max_download_bytes or not drawable:
                 continue
             found.append(
                 Offering(

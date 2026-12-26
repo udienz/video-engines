@@ -206,7 +206,7 @@ describe("Visual Asset Studio", () => {
       provenance: null,
       candidate: { kind: "asset", asset_id: "a-1", version_id: "v-1", license_id: "CC0-1.0" },
       proposal: null,
-      error: null,
+      error: { code: "pack.unreadable", detail: { message: "Not a model", next_action: "Choose another" } },
       skill: null,
       created_at: NOW,
       started_at: NOW,
@@ -236,6 +236,7 @@ describe("Visual Asset Studio", () => {
       ).toBe(true),
     );
     expect(await screen.findByText(/cover\.png/)).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("pack.unreadable Not a modelChoose another");
     expect(screen.getByText("Buka aset untuk pratinjau dan persetujuan")).toBeTruthy();
   });
 
