@@ -58,6 +58,7 @@ const CREDENTIAL_TAB: Record<string, Tab> = {
   "backup.restic_password": "cadangan",
   "visual.acquire_router_api_key": "produksi",
   "visual.smithsonian_api_key": "produksi",
+  "visual.sketchfab_api_token": "produksi",
 };
 /** Edited as one connection in "Koneksi AI", never as a loose field or a loose key. */
 const IMAGE_CONNECTION = new Set([

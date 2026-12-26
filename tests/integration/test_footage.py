@@ -467,3 +467,23 @@ def test_credits_come_from_stored_provenance_of_this_submitter_only(service: Ser
         none = footage_credits.for_assets(conn, service.api.store, [], mine)
     assert [c.author for c in found] == ["Ada"]
     assert none == []
+
+    # A CC BY model is credited from the registry, with or without a submitter.
+    with service.api.engine.begin() as conn:
+        conn.execute(
+            text(
+                "WITH s AS (INSERT INTO visual_asset_source (source_url, license_id, attribution) "
+                "VALUES ('https://sketchfab.com/m', 'CC-BY-4.0', 'Mosque by Bo') RETURNING id), "
+                "a AS (INSERT INTO visual_asset (slug, name, category) "
+                "VALUES ('mosque', 'Mosque', 'prop') RETURNING id) "
+                "INSERT INTO visual_asset_version (asset_id, version, artifact_id, sha256, format, "
+                "source_id, created_by) SELECT a.id, 1, :artifact, :sha, 'glb', s.id, 'test' "
+                "FROM a, s"
+            ),
+            {"artifact": artifact_id, "sha": hashlib.sha256(other).hexdigest()},
+        )
+    with service.api.engine.connect() as conn:
+        both = footage_credits.for_assets(conn, service.api.store, assets, mine)
+        unsent = footage_credits.for_assets(conn, service.api.store, assets, None)
+    assert [c.author for c in both] == ["Mosque by Bo", "Ada"]
+    assert [c.author for c in unsent] == ["Mosque by Bo"]

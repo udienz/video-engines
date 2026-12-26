@@ -26,6 +26,7 @@ from sqlalchemy import Connection, text
 from ve_api.studio import visuals
 from ve_api.visual_assets import acquisition, looks, names, registry, sources
 from ve_api.visual_assets.router_client import RouterError
+from ve_orchestrator import credentials
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_persistence import audit
 
@@ -79,11 +80,13 @@ def names_of(deps: Any, spec: visuals.Spec) -> Names:
 
 
 def _match(
-    spec: visuals.Spec, known: list[str], tried: list[str], limits: Any, get: Any
+    spec: visuals.Spec, known: list[str], tried: list[str], limits: Any, get: Any, skip: set[str]
 ) -> tuple[sources.Offering, list[str]] | None:
     """The first untried catalog entry that is the object."""
     english = known[0] if known else spec.concept
     for source in sources.SOURCES.values():
+        if source.id in skip:
+            continue
         for offering in sources.browse(f"https://{source.hosts[0]}/", english, limits, get):
             if offering.source_id in tried or "glb" not in offering.formats:
                 continue
@@ -223,7 +226,9 @@ def search_one(deps: Any, now: datetime) -> bool:
                 user_agent=sources.USER_AGENT,
             )
 
-        found = _match(spec, search["names"], tried, bounds, get)
+        with deps.engine.connect() as conn:
+            token = credentials.read(conn, deps.vault, sources.SK_TOKEN)
+        found = _match(spec, search["names"], tried, bounds, get, set() if token else {"sketchfab"})
     with deps.engine.begin() as conn:
         if found is None:
             _move(conn, row.id, NONE_FOUND, search, now)

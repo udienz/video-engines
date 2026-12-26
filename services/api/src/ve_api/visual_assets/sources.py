@@ -24,6 +24,7 @@ from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
 
 from ve_api.visual_assets import fetch
+from ve_contracts.model import MAX_TRIANGLES
 
 # The agent string every request sends. Poly Haven's terms ask for an identifiable client, and one
 # constant keeps that true for every source instead of one adapter remembering it.
@@ -771,6 +772,90 @@ def _si_media(scene: Any, url: str, name: str, evidence: str, get: Getter) -> Re
     raise SourceError("source.license_not_cc0", "No explicit CC0 designation for this media file")
 
 
+# --- Sketchfab -----------------------------------------------
+
+SK_API = "https://api.sketchfab.com/v3"
+SK_TOKEN = "visual.sketchfab_api_token"  # noqa: S105  the name of a credential
+# Only these two licences are offered: no share-alike, non-commercial or no-derivatives terms.
+SK_LICENSES = {
+    "cc0": ("CC0-1.0", "https://creativecommons.org/publicdomain/zero/1.0/"),
+    "by": ("CC-BY-4.0", "https://creativecommons.org/licenses/by/4.0/"),
+}
+
+
+def _sk_browse(brief: str, limits: Any, get: Getter) -> list[Offering]:
+    """Downloadable models within the render triangle limit, CC0 before CC-BY. Search is public."""
+    found: list[Offering] = []
+    for slug, (license_id, _) in SK_LICENSES.items():
+        query = urlencode(
+            {
+                "type": "models",
+                "q": brief,
+                "downloadable": "true",
+                "license": slug,
+                "max_face_count": MAX_TRIANGLES,
+                "count": min(limits.max_documents, 24),
+            }
+        )
+        document = _json(get(f"{SK_API}/search?{query}"), "source.catalogue_unreadable")
+        rows = document.get("results") if isinstance(document, dict) else None
+        for entry in rows or []:
+            if not isinstance(entry, dict) or not entry.get("uid"):
+                continue
+            size = ((entry.get("archives") or {}).get("glb") or {}).get("size")
+            if not size or size > limits.max_download_bytes:
+                continue
+            found.append(
+                Offering(
+                    source_id=f"sketchfab:{entry['uid']}",
+                    title=str(entry.get("name") or entry["uid"]),
+                    url=str(entry.get("viewerUrl") or ""),
+                    formats=("glb",),
+                    tags=tuple(str(tag.get("name")) for tag in entry.get("tags") or ()),
+                    license_id=license_id,
+                    bytes=size,
+                )
+            )
+    return found[: limits.max_documents]
+
+
+def _sk_resolve(url: str, limits: Any, get: Getter) -> Resolved:
+    """The download answer needs the owner's token; the caller's getter adds it."""
+    import re
+
+    match = re.search(r"([0-9a-f]{32})/?$", urlsplit(url).path)
+    if match is None:
+        raise SourceError("source.unknown_entry", "The URL names no Sketchfab model")
+    uid = match.group(1)
+    model = _json(get(f"{SK_API}/models/{uid}"), "source.catalogue_unreadable")
+    if not isinstance(model, dict) or model.get("uid") != uid:
+        raise SourceError("source.unknown_entry", "The catalogue returned another model")
+    terms = SK_LICENSES.get(str((model.get("license") or {}).get("slug")))
+    if terms is None:
+        raise SourceError("source.license_not_allowed", "Only CC0 and CC BY models are imported")
+    if not model.get("isDownloadable"):
+        raise SourceError("source.no_compatible_file", "The author does not allow downloads")
+    endpoint = f"{SK_API}/models/{uid}/download"
+    answer = _json(get(endpoint), "source.catalogue_unreadable")
+    target = ((answer or {}).get("glb") or {}).get("url") if isinstance(answer, dict) else None
+    if not target:
+        raise SourceError("source.no_compatible_file", "This model publishes no GLB")
+    user = model.get("user") or {}
+    author = user.get("displayName") or user.get("username") or "unknown author"
+    title = str(model.get("name") or uid)
+    name = f"{uid}.glb"
+    return Resolved(
+        main=name,
+        files={name: str(target)},
+        license_id=terms[0],
+        license_url=terms[1],
+        attribution=f'"{title}" by {author} (sketchfab.com), {terms[0]}',
+        note=f"Sketchfab {uid}",
+        # The file address is signed again on every request.
+        pinned={name: endpoint},
+    )
+
+
 # --- the registry --------------------------------------------
 
 SOURCES: dict[str, Source] = {
@@ -845,6 +930,17 @@ SOURCES: dict[str, Source] = {
             attribution=SI_CREDIT,
             browse=_si_browse,
             resolve=_si_resolve,
+        ),
+        # Last: the CC0 catalogues above need no token and no attribution.
+        Source(
+            id="sketchfab",
+            title="Sketchfab",
+            hosts=("sketchfab.com", "www.sketchfab.com"),
+            license_id="CC-BY-4.0",
+            license_url="https://creativecommons.org/licenses/by/4.0/",
+            attribution="Sketchfab, CC0 or CC BY per model",
+            browse=_sk_browse,
+            resolve=_sk_resolve,
         ),
     )
 }

@@ -126,6 +126,14 @@ menyebut posisinya:
 | `not_a_single_object`, `no_catalog_model`, `catalog_search_failed` | Selesai tanpa model; scene memakai gambarnya |
 | `candidate_waits_for_review` | Router yang membaca gambar tidak menjawab tiga kali; pemilik meninjau kandidatnya |
 
+**Sketchfab** adalah katalog terakhir. Hanya model downloadable berlisensi CC0 atau CC BY, dalam batas
+segitiga render, yang ditawarkan. Cari bersifat publik; unduh memakai token pemilik
+(`visual.sketchfab_api_token`, Settings, dari sketchfab.com/settings/password) yang hanya dikirim ke
+`api.sketchfab.com/v3/models/<uid>/download`. Tanpa token, pencarian otomatis melewati Sketchfab, dan
+impor manual berhenti dengan `source.sketchfab_token_missing` (token ditolak:
+`source.sketchfab_token_rejected`). Model CC BY dikreditkan otomatis di deskripsi YouTube dari catatan
+sumber di registry (`footage_credits.py`).
+
 **Kecocokan nama.** Router teks memberi sinonim serta nama Inggris dan Indonesia objek itu, dan
 `names.py` membandingkan nama utuh, bukan satu kata yang sama: "jam dinding" tidak menerima "jam saku".
 Tanpa router, hanya kata di `concept` yang dipakai.
