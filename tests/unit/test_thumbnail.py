@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +16,7 @@ import thumbnail
 
 
 @pytest.mark.ffmpeg
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="FFmpeg is not installed")
 @pytest.mark.parametrize("size", [(1920, 1080), (1080, 1920)])
 def test_a_thumbnail_is_a_small_jpeg_in_the_shape_of_the_video(
     tmp_path: Path, size: tuple[int, int]

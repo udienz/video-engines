@@ -26,7 +26,7 @@ CONTRACTS = {
 
 # The handoff package schema intake accepts. A change to it is a contract change: update the pin.
 EDITORIAL_HANDOFF_PATH = ("schemas", "production-handoff.v1.schema.json")
-EDITORIAL_HANDOFF_SHA256 = "4b1c578d179666c3685735b28928a7fbe40610f4e9473868c41b049e9b2c5931"
+EDITORIAL_HANDOFF_SHA256 = "cdb6f0f0472ae8ed88741326c863f1d1a8446a902b2dcee8ed9ca69e6b0e6bad"
 
 
 @cache
