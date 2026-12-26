@@ -21,13 +21,13 @@ from ve_contracts.model import MAX_MODEL_BYTES
 from ve_orchestrator import artifacts
 from ve_orchestrator.errors import UnprocessableError
 
-VERSION = "0.4.7"
+VERSION = "0.5.1"
 PINS = {
-    "sculta": "34f0cfbb95359c78fa35e7bf4b84ea00ee40f2796a068c8bb4d3a6394fe35330",
+    "sculta": "d3bc1158380f010875fdbbeee04011630f69a3f8369b557be520b28473fac797",
     "alpha.mjs": "b8510ff0f4389c44edbd9cdda304a4ea7bcc8e657d8ea77a9f6749ebb2b45a6c",
     "package/lib/index.mjs": "eecd38c5bc1cb002d975226c5b183742c88e2f9a5ef33950736a6eb42202dc48",
-    "package/lib/edge.mjs": "92266aa9367e2fc7bfa6eef76a8d174ca5236ca58e003b20ac47a6992d2325ec",
-    "package/wasm/sculta.wasm": "480b64e43733e04c195a6591792a0e42acb9086bc082c122cec5c95818f7b7f9",
+    "package/lib/edge.mjs": "e0cb1523e63b132c67ea8aef970b1503c94714060780b6fcc742036b2e98266d",
+    "package/wasm/sculta.wasm": "1392ba0f5ca80f8e6409fd5624d656767a8a93ff405be5dfcacc371529299416",
 }
 LIMIT = MAX_MODEL_BYTES
 

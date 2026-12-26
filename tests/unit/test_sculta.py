@@ -81,7 +81,7 @@ def test_cache_verifies_both_outputs_and_repairs_corruption(tmp_path, monkeypatc
         return sculta.resolve(state, None, source, sculta.identity(source, size), cached)
 
     first = resolve()
-    assert first["version"] == "0.4.7" and first["factuality_label"] == "konseptual"
+    assert first["version"] == sculta.VERSION and first["factuality_label"] == "konseptual"
     assert first["source_sha256"] == hashlib.sha256(b"ring").hexdigest()
     assert resolve(first) == first and calls == [512]
     path = store.object_path(object_key(first["outputs"]["alpha.png"]["id"]))
