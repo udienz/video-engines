@@ -135,6 +135,8 @@ const personOf = (object) => {
 
 /** The digest-checked group of one GLB, or null while it loads: the 3D catalogue measures it. */
 export const verifiedModel = (hash) => modelOf(hash);
+/** The clips the model itself carries, once it has arrived. */
+export const modelClips = (hash) => models.get(hash)?.gltf?.animations ?? [];
 
 /** Resolves once every model asked for so far has been verified and parsed. */
 export const modelsReady = ready;
@@ -175,7 +177,7 @@ export class Scene3D {
         // composition's picture area), from the tree the catalogue module builds.
         if (isCatalogueShot(shot.template)) {
             return paintCatalogue(this, {
-                shot, progress, box: picture ?? {top: 0, left: 0, width, height},
+                shot, progress, ms, box: picture ?? {top: 0, left: 0, width, height},
             });
         }
         // A compose shot takes the whole frame, so the canvas goes back to it.
@@ -199,6 +201,7 @@ export class Scene3D {
             this.renderer.render(this.scene, new PerspectiveCamera());
             return ready();
         }
+        for (const hash of hashes) modelFor(hash, 0).pose(ms / 1000);
         await Promise.all(rigHashes(shot.params).map((hash) => {
             modelOf(hash);
             return models.get(hash).ready;

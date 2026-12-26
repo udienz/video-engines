@@ -7,6 +7,7 @@
 // caption becomes a sprite texture, and how a verified GLB is measured and scaled, which is what the
 // composition's `Model` component does with the same bytes.
 import {
+    AnimationMixer,
     Box3, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, Group,
     HemisphereLight, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
     MeshStandardMaterial, PerspectiveCamera, PointLight, RingGeometry, SphereGeometry, Sprite,
@@ -17,7 +18,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { applyPose } from "./scene-3d.js";
 import { discard } from "./scene-3d-build.js";
 import { catalogueFrame, catalogueManifest } from "./scene-3d-catalogue.js";
-import { modelsReady, verifiedModel } from "./scene-3d-page.js";
+import { modelClips, modelsReady, verifiedModel } from "./scene-3d-page.js";
 
 /** The geometries a catalogue tree can name, with the arguments the components pass. */
 const GEOMETRIES = {
@@ -115,6 +116,11 @@ export const modelFor = (hash, part) => {
         group.add(scene);
         group.scale.setScalar(4 / span);
         group.userData.kept = true;
+        const clips = modelClips(hash);
+        const mixer = clips.length ? new AnimationMixer(scene) : null;
+        for (const clip of clips) mixer.clipAction(clip).play();
+        const length = Math.max(0, ...clips.map((clip) => clip.duration)) || 1;
+        entry.pose = (seconds) => mixer?.setTime(seconds % length);
         entry.group = group;
         return group;
     })();
@@ -187,7 +193,7 @@ export const buildCatalogue = (nodes) => {
  * gets, and the tree. The models are loaded before anything is drawn, like the composition's
  * `delayRender`, so a screenshot never catches the frame without them.
  */
-export const paintCatalogue = async (app, { shot, progress = 0, box }) => {
+export const paintCatalogue = async (app, { shot, progress = 0, ms = 0, box }) => {
     // The shot's picture box, as `usePicture()` gives the composition: portrait keeps the 1180px
     // picture area, landscape the 70% box.
     const width = Math.round(box.width);
@@ -202,6 +208,7 @@ export const paintCatalogue = async (app, { shot, progress = 0, box }) => {
     });
     const hashes = modelHashesOf(frame.nodes);
     await Promise.all(hashes.map(([hash, part]) => modelFor(hash, part).ready));
+    for (const [hash, part] of hashes) modelFor(hash, part).pose(ms / 1000);
     const canvas = app.renderer.domElement;
     canvas.style.inset = "auto";
     canvas.style.top = `${box.top}px`;
