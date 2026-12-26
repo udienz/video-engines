@@ -7,6 +7,7 @@ registry are the real ones.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -17,11 +18,12 @@ from sqlalchemy import text
 from test_visual_acquire import IMAGE, NOW, Lab, lab  # noqa: F401  the fixture
 from test_visual_asset_work import glb
 
-from ve_api.studio import visuals
+from ve_api.studio import sculta, visuals
 from ve_api.visual_assets import demand_search, imports, jobs, looks
 from ve_api.visual_assets.fetch import Document, DownloadError
 from ve_api.visual_assets.imports import Deps
 from ve_api.visual_assets.settings import VisualAssetSettings
+from ve_orchestrator import app_settings
 from ve_persistence import audit
 
 pytestmark = pytest.mark.integration
@@ -48,10 +50,19 @@ class World:
         self.catalog: dict[str, Any] = {}
         self.look: dict[str, Any] = dict(GOOD)
         self.names: dict[str, Any] = {"names": [], "single_object": True}
+        self.preview: dict[str, Any] = dict(GOOD)
+        self.recipe: dict[str, Any] = {"suitable": True, "parts": ["tubes"], "recipe": "x = 1"}
+        self.writer = "databyte/openai/gpt-5.6-luna"
+        self.asked: list[dict[str, Any]] = []
         self.deps = Deps(
             engine=base.engine, store=base.store, storage=base.storage,
             settings=VisualAssetSettings(), acquire_fetch=self.fetch, look_router=self.see,
+            recipe_router=self.write,
         )  # fmt: skip
+
+    def write(self, payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
+        self.asked.append(payload)
+        return self.recipe, self.writer
 
     def fetch(self, url: str, **_: Any) -> Document:
         answers = {"https://api.polyhaven.com/assets?t=models": json.dumps(self.catalog).encode()}
@@ -65,7 +76,13 @@ class World:
         return Document(answers[url], url, "application/octet-stream", None)
 
     def see(self, step: str, _payload: dict[str, Any], _picture: bytes | None) -> dict[str, Any]:
-        return self.names if step == "name_object" else self.look
+        if step == "name_object":
+            return self.names
+        return self.preview if step == "look_at_recipe" else self.look
+
+    def generation(self, on: bool) -> None:
+        with self.lab.engine.begin() as conn:
+            app_settings.put(conn, "visual.model3d.generate", str(on).lower(), actor=OWNER)
 
     def need(self, concept: str, **spec: Any) -> UUID:
         wanted = visuals.Spec(
@@ -80,6 +97,25 @@ class World:
         )
         with self.lab.engine.begin() as conn:
             return visuals.demand_for(conn, wanted, NOW)
+
+    def video_need(self, picture: str) -> UUID:
+        """The demand of a Video whose one model scene came without a sidecar."""
+        from test_studio_visuals import VIDEO, _base
+
+        scene = {"id": "S1", "visual": {"type": "model", "picture": picture}}
+        with self.lab.engine.begin() as conn:
+            _base(conn, VIDEO)
+            conn.execute(
+                text(
+                    "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, "
+                    "media_type, body, body_sha256, created_by) VALUES ('video', :v, "
+                    "'scenes.json', 1, 'scenes', 'application/json', :b, "
+                    "encode(sha256(convert_to(:b, 'UTF8')), 'hex'), 'system:studio')"
+                ),
+                {"v": VIDEO, "b": json.dumps({"scenes": [scene]})},
+            )
+            visuals.sync_requirements(conn, VIDEO, NOW)
+            return conn.execute(text("SELECT id FROM visual_demand")).scalar_one()
 
     def reason(self, demand: UUID) -> tuple[str, str]:
         with self.lab.engine.connect() as conn:
@@ -127,6 +163,9 @@ def world(lab: Lab, monkeypatch: pytest.MonkeyPatch) -> World:  # noqa: F811
     )
     # The short render itself is covered by the preview tests.
     monkeypatch.setattr(looks, "_render", lambda *_: rendered)
+    # Neither is Sculta itself: the pinned binary has its own tests (test_sculta.py).
+    monkeypatch.setattr(sculta, "spec", lambda: "the language")
+    monkeypatch.setattr(sculta, "build", lambda _source, kind: glb() if kind == "glb" else IMAGE)
     return made
 
 
@@ -157,6 +196,7 @@ def test_a_catalog_model_is_found_checked_and_approved_without_a_person(world: W
 def test_the_look_decides_and_a_refused_model_is_not_tried_twice(
     world: World, look: dict[str, Any], taken: bool
 ) -> None:
+    world.generation(False)
     world.catalog = CATALOG
     world.look = {**GOOD, **look}
     clock = world.need("Wall clock")
@@ -171,6 +211,7 @@ def test_the_look_decides_and_a_refused_model_is_not_tried_twice(
 
 def test_a_library_model_only_a_synonym_names_is_looked_at_first(world: World) -> None:
     """A careless synonym once let a bush stand for a potato plant."""
+    world.generation(False)
     world.catalog = CATALOG
     world.names = {"names": ["wall clock"], "single_object": True}
     world.need("Wall clock")
@@ -204,6 +245,7 @@ def test_what_no_model_should_show_keeps_its_picture(world: World) -> None:
 
 
 def test_an_object_no_catalog_has_ends_with_a_reason(world: World) -> None:
+    world.generation(False)
     world.catalog = CATALOG
     demand = world.need("Seismograph")
     world.run(3)
@@ -240,5 +282,95 @@ def test_the_wait_for_a_model_ends(world: World, monkeypatch: pytest.MonkeyPatch
         assert waiting == ["Timun Mas escaping the giant"]
         visuals.hold_for_models(conn, VIDEO, 1, waiting, NOW)
         assert visuals.release_waiting(conn, NOW) == 0
+        # Still searching when the wait ends: generating the model gets its own 20 minutes.
         late = NOW + timedelta(minutes=46)
-        assert visuals.models_pending(conn, VIDEO, 1, late) == []
+        assert visuals.models_pending(conn, VIDEO, 1, late) == waiting
+        assert visuals.models_pending(conn, VIDEO, 1, late + timedelta(minutes=19)) == waiting
+        assert visuals.models_pending(conn, VIDEO, 1, late + timedelta(minutes=21)) == []
+
+
+def test_a_model_no_catalog_has_is_generated_and_then_reused(world: World) -> None:
+    world.catalog = CATALOG
+    demand = world.need("Angklung")
+    world.run(6)
+    assert world.reason(demand) == ("satisfied", None)
+    (model,) = world.models()
+    assert (model.status, model.license_id) == ("approved", "LicenseRef-VideoEngines-Generated")
+    made = model.manifest["procedural"]
+    assert (made["engine"], made["recipe_model"], made["copyright"], made["attempts"]) == (
+        "sculta",
+        world.writer,
+        "not_asserted",
+        1,
+    )
+    with world.lab.engine.connect() as conn:
+        roles = set(conn.execute(text("SELECT role FROM visual_asset_file")).scalars())
+    assert "source" in roles  # the recipe stays with the model
+    again = world.need("An angklung", category="science.instruments")
+    world.run(2)
+    assert world.reason(again)[0] == "satisfied"
+    assert len(world.models()) == 1 and len(world.asked) == 1
+
+
+def test_three_refused_recipes_end_it_and_the_owner_may_try_again(world: World) -> None:
+    world.preview = {**GOOD, "detail": "primitive"}
+    demand = world.video_need("A bamboo angklung")  # one a Video still needs when reopened
+    world.run(10)
+    assert world.reason(demand) == ("open", "model_generation_failed")
+    assert world.models() == []
+    assert [len(p.get("refused_attempts", [])) for p in world.asked] == [0, 1, 2]
+    assert world.asked[1]["refused_attempts"][0]["code"] == "model.primitive"
+    world.preview = GOOD
+    with world.lab.engine.begin() as conn:
+        visuals.set_state(conn, demand, "open", OWNER, NOW, "try again")
+    world.run(6)
+    assert world.reason(demand)[0] == "satisfied"
+
+
+def test_a_generated_model_that_renders_wrong_is_never_approved(world: World) -> None:
+    world.look = {**GOOD, "object_matches": False}
+    demand = world.need("Angklung")
+    world.run(14)
+    assert world.reason(demand) == ("open", "model_generation_failed")
+    assert [m.status for m in world.models()] == ["draft"]
+    assert len(world.asked) == 3
+
+
+@pytest.mark.parametrize(
+    ("change", "factuality", "reason", "calls"),
+    [
+        ({"writer": "unknown/llama-9"}, "any", "generation_rights_unreviewed", 1),
+        ({"recipe": {"suitable": False, "parts": [], "recipe": ""}}, "any",
+         "not_a_single_object", 1),
+        ({}, "documentary", "needs_documentary_source", 0),
+    ],
+)  # fmt: skip
+def test_what_must_not_be_generated_keeps_its_picture(
+    world: World, change: dict[str, Any], factuality: str, reason: str, calls: int
+) -> None:
+    for name, value in change.items():
+        setattr(world, name, value)
+    demand = world.need("Angklung", factuality=factuality)
+    world.run(6)
+    assert world.reason(demand) == ("open", reason)
+    assert world.models() == [] and len(world.asked) == calls
+
+
+def test_without_a_router_the_demand_says_what_to_configure(world: World) -> None:
+    world.deps = replace(world.deps, recipe_router=None)
+    demand = world.need("Angklung")
+    world.run(6)
+    assert world.reason(demand) == ("open", "generation_router_unconfigured")
+
+
+def test_a_package_without_a_sidecar_still_asks_for_its_models(world: World) -> None:
+    demand = world.video_need("A bamboo angklung")
+    with world.lab.engine.connect() as conn:
+        row = conn.execute(
+            text(
+                "SELECT r.requirement_key, r.concept, d.waiting_reason FROM visual_requirement r "
+                "JOIN visual_demand d ON d.id = r.demand_id WHERE d.id = :d"
+            ),
+            {"d": demand},
+        ).one()
+    assert tuple(row) == ("model-s1", "A bamboo angklung", "no_compatible_asset")

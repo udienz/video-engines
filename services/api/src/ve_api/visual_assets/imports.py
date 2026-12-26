@@ -561,6 +561,7 @@ class Deps:
     acquire_router: Any = None
     acquire_fetch: Any = None
     look_router: Any = None  # stands in for the picture reader in tests
+    recipe_router: Any = None  # stands in for the recipe writer in tests
 
 
 def process_item(

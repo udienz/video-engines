@@ -11,6 +11,7 @@ from sqlalchemy import Connection, text
 
 STYLE = "cartoon-2d"
 STYLE_25D = "cartoon-2.5d"
+STYLE_PREFIX = "cartoon-2"
 CAPABILITY = "media.render.animation"
 TEMPLATE = "story-run@1"
 STORY_25D_TEMPLATE = "story-run-2.5d@1"

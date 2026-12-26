@@ -163,6 +163,8 @@ def build(root: Path, video_id: str) -> dict:
         root, video_id, out / "render-bundle.zip", music if music.is_dir() else None, wanted_renderer(root),
         drawings=False,
     )
+    # Which scenes show their model, for the owner to read on the Video.
+    (out / "models.json").write_text(json.dumps(built["models"], indent=2) + "\n")
     built["front"].setdefault("handoff_id", video_id)
     align_revision(built)
     infer_theme(root, built)

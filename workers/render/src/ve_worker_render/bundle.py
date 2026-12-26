@@ -604,7 +604,8 @@ def unpack(
                                 # video does not fail.
                                 if not show_picture(shot):
                                     raise
-                                log.warning("%s: %s; showing the scene's picture", name, error)
+                                sid = scene.get("id")
+                                log.warning("%s: %s; scene %s shows its picture", name, error, sid)
                                 break
                             (public / "models").mkdir(exist_ok=True)
                             (public / name).write_bytes(data)

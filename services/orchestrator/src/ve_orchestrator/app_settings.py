@@ -210,10 +210,14 @@ MODEL3D_PREFIX = "visual.model3d."
 
 @dataclass(frozen=True)
 class Model3D:
-    """Who looks at a 3D model before use, and how long a package waits for one."""
+    """Who looks at a 3D model before use, how long a package waits for one, and whether a model
+    that no catalog has is generated."""
 
     judge_model: str = ""
     wait_minutes: int = 45
+    generate: bool = True
+    # Added to the wait of a demand whose model is being generated.
+    generate_minutes: int = 20
 
 
 def model3d(stored_values: dict[str, Any]) -> Model3D:
@@ -567,6 +571,23 @@ def _definitions() -> dict[str, Definition]:
             "Longest time a video waits for its 3D models before it uses pictures (minutes)",
             lambda value: type(value) is int and 0 <= value <= 240,
             "0 to 240; 0 does not wait",
+            MODEL3D_GROUP,
+            "integer",
+        ),
+        Definition(
+            MODEL3D_PREFIX + "generate",
+            "Generate a 3D model (Sculta) when the library and the catalogs have none",
+            _always,
+            "choose a value",
+            MODEL3D_GROUP,
+            "boolean",
+            allowed_values=BOOLEAN_VALUES,
+        ),
+        Definition(
+            MODEL3D_PREFIX + "generate_minutes",
+            "Extra time a video waits for a generated 3D model (minutes)",
+            lambda value: type(value) is int and 5 <= value <= 120,
+            "5 to 120",
             MODEL3D_GROUP,
             "integer",
         ),

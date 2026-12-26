@@ -26,6 +26,18 @@ COPY workers ./workers
 ARG SERVICE_PACKAGE
 RUN test -n "${SERVICE_PACKAGE}" \
     && uv sync --locked --no-dev --no-editable --package "${SERVICE_PACKAGE}"
+# The API builds a missing 3D model with the pinned Sculta release (ve_api.studio.sculta, which
+# also checks the binary's digest before each use). Every other service gets an empty directory.
+ARG SCULTA_VERSION=0.5.1
+ARG SCULTA_SHA256=21dab1a66b001a521b266c1b82877d50501f5e684f0ff15185d5ae989104d10d
+RUN mkdir /opt/sculta && if [ "${SERVICE_PACKAGE}" = "ve-api" ]; then \
+        base="https://github.com/wrong-nebula/sculta" \
+        && python -c 'import sys,urllib.request as u; u.urlretrieve(sys.argv[1], "/tmp/sculta.tgz")' \
+            "$base/releases/download/v${SCULTA_VERSION}/sculta-linux-x86_64-musl.tar.gz" \
+        && echo "${SCULTA_SHA256}  /tmp/sculta.tgz" | sha256sum -c - \
+        && tar -xzf /tmp/sculta.tgz -C /opt/sculta sculta \
+        && echo "Sculta ${SCULTA_VERSION}, GPL-3.0-or-later, source: $base" > /opt/sculta/NOTICE; \
+    fi
 
 FROM ${PYTHON_IMAGE}
 # The API opts in to ffmpeg for the stills of a rendered preview; every other service leaves this
@@ -42,6 +54,7 @@ RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin ve \
         /var/lib/video-engines/artifacts/staging /var/lib/video-engines/artifacts/objects \
         /var/lib/video-engines/scratch
 COPY --from=build /opt/venv /opt/venv
+COPY --from=build /opt/sculta /opt/video-engines/sculta
 COPY workers/render/remotion/src/three/templates /opt/video-engines/scene-templates
 ARG SERVICE_MODULE
 ENV PATH=/opt/venv/bin:${PATH} \

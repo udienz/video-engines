@@ -54,6 +54,14 @@ def test_strict_and_limits_survive_retry(tmp_path, monkeypatch, caplog):
     assert "correlation_id" in caplog.text and "torus" not in caplog.text
 
 
+def test_the_model_build_runs_only_the_pinned_binary(tmp_path, monkeypatch):
+    monkeypatch.setenv("VE_SCULTA_HOME", str(tmp_path))
+    (tmp_path / "sculta").write_bytes(b"#!/bin/sh\nexit 0\n")
+    with pytest.raises(sculta.BuildError) as error:
+        sculta.build(b"x = 1", "glb")
+    assert error.value.code == "sculta.unavailable"
+
+
 def test_cache_verifies_both_outputs_and_repairs_corruption(tmp_path, monkeypatch):
     store = FilesystemStore(tmp_path)
     store.initialize()

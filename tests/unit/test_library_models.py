@@ -145,7 +145,14 @@ def test_a_long_video_shows_a_limited_amount_of_3d(
     """Drawing 3D is slow without a GPU: a render that runs out of time would hold the Video."""
     monkeypatch.setattr(library_models, "MAX_MODEL_WORDS", len(NARRATION.split()))
     package(tmp_path, box((1, 3, 1)), ["S1", "S2"])
+    reported: list[Any] = []
+    show = library_models.show
+    monkeypatch.setattr(library_models, "show", lambda *args: reported.extend(show(*args)))
     document, files = shown(tmp_path, ["model", "model"])
+    assert [(r["scene_id"], r["shown"], r["reason"]) for r in reported] == [
+        ("S1", True, None),
+        ("S2", False, "models.share_reached"),
+    ]
     assert ["models" in s["shots"][0] for s in document["scenes"]] == [True, False]
     assert "S2: keeps its picture" in capsys.readouterr().out
     unpacked(tmp_path, document, files)

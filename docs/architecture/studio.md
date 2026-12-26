@@ -14,9 +14,10 @@ A session chooses `visual.type` per scene: `photo`, `ai_image` or `model`. A `mo
 object in `visual-requirements.json` and keeps an AI picture as its background and fallback. The rest
 is automatic:
 
-1. Approving the script looks for each object: the library, then the free catalogs
-   ([how](visual-acquire.md#pencarian-otomatis-untuk-permintaan)). The package waits for
-   that at most `visual.model3d.wait_minutes` (45), written on the gate as `model_wait`. A search that
+1. Approving the script looks for each object: the library, then the free catalogs, then a model
+   generated with Sculta ([how](visual-acquire.md#pencarian-otomatis-untuk-permintaan)). The package
+   waits for that at most `visual.model3d.wait_minutes` (45), written on the gate as `model_wait`,
+   and `visual.model3d.generate_minutes` (20) more, once, for a model being generated. A search that
    ends without a model releases the Video at once.
    A model the need itself names is taken; one that only a synonym names is looked at first, as every
    catalog model is.

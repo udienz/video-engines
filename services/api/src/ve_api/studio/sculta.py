@@ -30,6 +30,85 @@ PINS = {
     "package/wasm/sculta.wasm": "1392ba0f5ca80f8e6409fd5624d656767a8a93ff405be5dfcacc371529299416",
 }
 LIMIT = MAX_MODEL_BYTES
+# Where the runtime image keeps the pinned binary; VE_SCULTA_HOME points elsewhere.
+HOME = "/opt/video-engines/sculta"
+BUILD_SECONDS = 15
+# The reviewed recipes build in under a second with 25 MiB; the API container is small.
+BUILD_MEMORY_BYTES = 512 * 1024 * 1024
+MAX_ERROR_CHARS = 1500
+
+
+class BuildError(Exception):
+    """A model-only build that did not work out; ``detail`` is what the engine said."""
+
+    def __init__(self, code: str, detail: str = "") -> None:
+        super().__init__(f"{code}: {detail}")
+        self.code = code
+        self.detail = detail
+
+
+def _binary() -> Path:
+    path = Path(os.environ.get("VE_SCULTA_HOME") or HOME) / "sculta"
+    try:
+        if hashlib.sha256(path.read_bytes()).hexdigest() != PINS["sculta"]:
+            raise BuildError("sculta.unavailable", "the binary is not the pinned release")
+    except OSError:
+        raise BuildError("sculta.unavailable", "the pinned binary is not installed") from None
+    return path
+
+
+def _run(arguments: list[str], source: bytes, folder: str) -> bytes:
+    command = [
+        "/usr/bin/prlimit",
+        "--cpu=8",
+        f"--as={BUILD_MEMORY_BYTES}",
+        f"--fsize={LIMIT}",
+        "--core=0",
+        "--",
+        str(_binary()),
+        *arguments,
+    ]
+    try:
+        result = subprocess.run(  # noqa: S603
+            command,
+            input=source,
+            cwd=folder,
+            timeout=BUILD_SECONDS,
+            env={},
+            capture_output=True,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise BuildError("sculta.timeout", "the recipe takes too long; simplify it") from None
+    except OSError:
+        raise BuildError("sculta.unavailable", "the engine could not be started") from None
+    if result.returncode:
+        message = result.stderr.decode("utf-8", "replace")[-MAX_ERROR_CHARS:]
+        raise BuildError("sculta.invalid_recipe", message or f"exit {result.returncode}")
+    return result.stdout
+
+
+def spec() -> str:
+    """The language reference of the installed release, for the model that writes a recipe."""
+    with tempfile.TemporaryDirectory() as folder:
+        parts = [_run(["spec", *topic], b"", folder) for topic in ([], ["patterns"])]
+    return b"\n".join(parts).decode("utf-8", "replace")
+
+
+def build(source: bytes, suffix: str) -> bytes:
+    """The GLB of a recipe, or with ``png`` a four-view preview of it. No Node, no files read."""
+    name = f"model.{suffix}"
+    view = ["--view", "quad", "--size", "1024"] if suffix == "png" else []
+    with tempfile.TemporaryDirectory() as folder:
+        _run(
+            ["eval", "--no-fs", "--strict", "--scene", "--smooth", "35", *view, "--out", name, "-"],
+            source,
+            folder,
+        )
+        try:
+            return (Path(folder) / name).read_bytes()
+        except OSError:
+            raise BuildError("sculta.invalid_recipe", "the recipe made no model") from None
 
 
 def failure(reason: str) -> UnprocessableError:

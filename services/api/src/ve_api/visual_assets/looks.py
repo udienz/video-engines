@@ -68,6 +68,12 @@ LOOK_PROMPT = (
     "balls or cylinders stand in for the object. problems: short phrases, empty when there are "
     "none."
 )
+# The same questions about the preview a generated model is built with (``generation``).
+PREVIEW_PROMPT = LOOK_PROMPT.replace(
+    "a grid of six frames of one turn around the model, on a plain grey background. Ignore any "
+    "caption text. ",
+    "four views of one model: front, back, top and three quarters. Ignore the view labels. ",
+)
 
 
 def router(deps: Any) -> router_client.RouterTarget:

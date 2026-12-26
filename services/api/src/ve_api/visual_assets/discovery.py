@@ -80,6 +80,16 @@ LICENSES: dict[str, dict[str, Any]] = {
         "derivative_allowed": True,
         "redistribution": True,
     },
+    "LicenseRef-VideoEngines-Generated": {
+        # Only ``generation`` assigns this, to a model built here from a recipe whose author's
+        # output terms were read. No exclusive copyright is asserted.
+        "ids": (),
+        "url": "https://github.com/udienz/video-engines/blob/main/docs/decisions/sculta.md"
+        "#rights-of-generated-models",
+        "commercial_use": True,
+        "derivative_allowed": True,
+        "redistribution": True,
+    },
     "CC0-1.0": {
         "ids": ("cc0-1.0", "cc0 1.0", "creative commons zero"),
         "url": "https://creativecommons.org/publicdomain/zero/1.0/",

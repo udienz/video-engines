@@ -1250,10 +1250,11 @@ def build(
                 "id": scene["id"], "image": images[0], "words": [0, len(scene["narration"].split())],
                 "transition_in": {"type": "cut", "duration_ms": 0},
             }]
+    models = []
     if not drawings:
         import library_models
 
-        library_models.show(root, scenes, document, files)
+        models = library_models.show(root, scenes, document, files)
     if plan is None and not pictures_later:
         # A version 1/2 bundle carries its pictures per scene; a scene with neither images nor
         # shots is refused here (the render worker reports render.bundle_invalid after the claim).
@@ -1275,7 +1276,7 @@ def build(
     choose_renderer(document, renderer)
     casting.cast(root, document, files)
     _write_bundle(target, document, files)
-    return _bundle_result(root, scenes, front, passed, where, brief)
+    return {**_bundle_result(root, scenes, front, passed, where, brief), "models": models}
 
 
 def _bundle_result(

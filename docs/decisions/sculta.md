@@ -127,6 +127,25 @@ Previous pins, to roll back from 0.5.1 (`alpha.mjs` and `package/lib/index.mjs` 
 | package/lib/edge.mjs | 92266aa9367e2fc7bfa6eef76a8d174ca5236ca58e003b20ac47a6992d2325ec |
 | package/wasm/sculta.wasm | 480b64e43733e04c195a6591792a0e42acb9086bc082c122cec5c95818f7b7f9 |
 
+## Server-side generation of missing models
+
+2026-12-27. We decided that Studio builds a model itself when its library and the free catalogs have
+none ([how](../architecture/visual-acquire.md#model-buatan-sculta)). This path needs only the native
+binary: no Node, no `alpha.mjs`, no `VE_SCULTA_HOME`. The API image installs the pinned release at
+`/opt/video-engines/sculta` when it is built, and `studio/sculta.py` checks the binary's digest
+before each run. A version upgrade also changes `SCULTA_VERSION` and `SCULTA_SHA256` in
+`infrastructure/docker/python-service.Dockerfile`. The scene upload path above is unchanged.
+
+## Rights of generated models
+
+Sculta is GPL-3.0-or-later; that licence covers the program, not the models it builds. A recipe
+written by a chat model is used only when the output terms of that model family were read
+(`generation.TERMS`). Reviewed: `gpt-*`, under the
+[OpenAI Services Agreement](https://openai.com/policies/services-agreement/) (section 4.1: the
+customer owns the output, read 2026-12-27). The terms of the router in front of the model were not
+reviewed as a grant of rights. No exclusive copyright is asserted: output of a model may not be
+unique. Each asset records the recipe, its digest, the model that wrote it, and the engine release.
+
 ## Generic model contract
 
 Use `model_showcase@1` for static meshes. Keep procedural shapes on

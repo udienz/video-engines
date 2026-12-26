@@ -32,6 +32,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, text
 
+from ve_api.studio import animation
 from ve_api.visual_assets.names import same_object
 from ve_api.visual_assets.settings import VisualAssetSettings
 from ve_contracts.visual_requirements import VisualRequirementsV1
@@ -258,6 +259,48 @@ def _from_scenes(document: Any) -> list[dict[str, Any]]:
     return list(found.values())
 
 
+def _from_model_scenes(document: Any, facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The object of every ``model`` scene that no requirement covers.
+
+    A package sent without a sidecar still says which scenes want a model and what their picture
+    shows, so nothing else has to be written by hand. Optional: the scene has its picture.
+    """
+    try:
+        scenes = json.loads(document.body)["scenes"]
+    except (ValueError, KeyError, TypeError):
+        return []
+    covered = {scene_id for fact in facts for scene_id in fact["scene_ids"]}
+    found: list[dict[str, Any]] = []
+    for scene in scenes:
+        visual = scene.get("visual") if isinstance(scene, dict) else None
+        if not isinstance(visual, dict) or visual.get("type") != "model":
+            continue
+        scene_id = str(scene.get("id") or "")
+        said = (visual.get("picture"), scene.get("screen_text"), scene.get("narration"))
+        concept = next((s.strip() for s in said if isinstance(s, str) and s.strip()), "")
+        if not scene_id or scene_id in covered or not concept:
+            continue
+        found.append(
+            {
+                "requirement_key": f"model-{normal(scene_id).replace(' ', '-')}"[:63],
+                "concept": concept[:300],
+                "category": "prop",
+                "scene_ids": [scene_id],
+                "shot_ids": [],
+                "required": False,
+                "projection": "perspective",
+                "style": None,
+                "features": [],
+                "actions": [],
+                "factuality": "any",
+                "preferred_formats": ["glb"],
+                "continuity_key": None,
+                "source": "scenes",
+            }
+        )
+    return found
+
+
 def _latest_document(conn: Connection, video_id: str, kind: str) -> Any:
     return conn.execute(
         text(
@@ -438,9 +481,13 @@ def sync_requirements(conn: Connection, video_id: str, now: datetime) -> dict[st
     revision = video.video_revision
     sidecar = _latest_document(conn, video_id, SIDECAR_KIND)
     facts = _facts(conn, sidecar) if sidecar is not None else []
-    if not facts:
-        scenes = _latest_document(conn, video_id, "scenes")
-        facts = _from_scenes(scenes) if scenes is not None else []
+    scenes = _latest_document(conn, video_id, "scenes")
+    if scenes is not None:
+        if not facts:
+            facts = _from_scenes(scenes)
+        # The 2D and 2.5D styles show no models.
+        if not animation.visual_style(conn, video_id).startswith(animation.STYLE_PREFIX):
+            facts += _from_model_scenes(scenes, facts)
     _narrow_bound(conn, video_id, facts)
     scenes_drawn, objects_drawn = _drawn(conn, video_id)
     keys = [fact["requirement_key"] for fact in facts]
@@ -1044,7 +1091,7 @@ def resolve_requirement(
         )
         return "reusable"
     if made is not None:
-        wanted = flags()[1] and row.source == "sidecar" and model_could_serve(spec)
+        wanted = flags()[1] and model_could_serve(spec)
         conn.execute(
             text(
                 "UPDATE visual_requirement SET resolution = 'made', resolved_version_id = NULL, "
@@ -1125,16 +1172,18 @@ def demand_for(conn: Connection, spec: Spec, now: datetime) -> UUID:
     ).scalar_one_or_none()
     if existing is not None:
         # A search that found nothing is repeated for a new need, at most once a day: the catalogs
-        # grow, and a failed connection says nothing about them.
+        # grow, and a failed connection or generation says nothing about them.
         conn.execute(
             text(
                 "UPDATE visual_demand SET waiting_reason = CASE WHEN waiting_reason = ANY(:over) "
                 "AND updated_at < :old THEN :again ELSE waiting_reason END, "
+                "search = CASE WHEN waiting_reason = ANY(:over) AND updated_at < :old "
+                "THEN search - 'generate_until' ELSE search END, "
                 "updated_at = CASE WHEN waiting_reason = ANY(:over) AND updated_at >= :old "
                 "THEN updated_at ELSE :n END WHERE id = :id"
             ),
             {
-                "over": ["no_catalog_model", "catalog_search_failed"],
+                "over": list(RETRY_REASONS),
                 "old": now - timedelta(days=1),
                 "again": SEARCHING[0],
                 "n": now,
@@ -1475,8 +1524,38 @@ def gate(conn: Connection, video_id: str, revision: int) -> tuple[bool, list[dic
     return (not blocked), blocked
 
 
+_MODEL_REASON = re.compile(r"models\.[a-z_]{1,40}")
+_SCENE_ID = re.compile(r"[A-Za-z0-9_-]{1,32}")
+
+
+def package_models(raw: Any) -> list[dict[str, Any]]:
+    """The runner's report of which scenes show their model, read as untrusted data."""
+    found = []
+    for item in raw[:200] if isinstance(raw, list) else []:
+        if not isinstance(item, dict) or not isinstance(item.get("shown"), bool):
+            continue
+        scene_id, reason = item.get("scene_id"), item.get("reason")
+        if not isinstance(scene_id, str) or not _SCENE_ID.fullmatch(scene_id):
+            continue
+        if reason is not None and not _MODEL_REASON.fullmatch(str(reason)):
+            continue
+        found.append({"scene_id": scene_id, "shown": item["shown"], "reason": reason})
+    return found
+
+
 # The states of a demand whose model may still arrive (visual_assets.demand_search).
-SEARCHING = ("no_compatible_asset", "catalog_model_importing", "model_checking")
+GENERATING = "model_generating"
+SEARCHING = ("no_compatible_asset", "catalog_model_importing", "model_checking", GENERATING)
+# Ended without a model for a reason that may have passed: searched again for a new need, at most
+# once a day, or when the owner asks (``set_state``).
+RETRY_REASONS = (
+    "no_catalog_model",
+    "catalog_search_failed",
+    "model_generation_failed",
+    "generation_router_unconfigured",
+    "generation_engine_unavailable",
+    "generation_rights_unreviewed",
+)
 
 
 def models_pending(conn: Connection, video_id: str, revision: int, now: datetime) -> list[str]:
@@ -1489,30 +1568,48 @@ def models_pending(conn: Connection, video_id: str, revision: int, now: datetime
     if not (settings.jobs_enabled and settings.asset_demands_enabled):
         return []
     stored = app_settings.stored(conn)
-    if stored.get("visual.acquire.enabled", settings.acquire_enabled) is not True:
+    config = app_settings.model3d(stored)
+    acquiring = stored.get("visual.acquire.enabled", settings.acquire_enabled) is True
+    if not (acquiring or config.generate):
         return []
-    waiting = [
-        str(concept)
-        for concept in conn.execute(
-            text(
-                "SELECT DISTINCT r.concept FROM visual_requirement r "
-                "JOIN visual_demand d ON d.id = r.demand_id WHERE r.video_id = :v "
-                "AND r.video_revision = :r AND d.state = 'open' AND d.waiting_reason = ANY(:s) "
-                "ORDER BY r.concept"
-            ),
-            {"v": video_id, "r": revision, "s": list(SEARCHING)},
-        ).scalars()
-    ]
-    if not waiting:
-        return []
-    until = conn.execute(
+    rows = conn.execute(
         text(
-            "SELECT report->'model_wait'->>'until' FROM studio_gate WHERE video_id = :v "
+            "SELECT r.concept, d.id, d.factuality, d.search->>'generate_until' AS until "
+            "FROM visual_requirement r JOIN visual_demand d ON d.id = r.demand_id "
+            "WHERE r.video_id = :v AND r.video_revision = :r AND d.state = 'open' "
+            "AND d.waiting_reason = ANY(:s) ORDER BY r.concept"
+        ),
+        {"v": video_id, "r": revision, "s": list(SEARCHING)},
+    ).all()
+    if not rows:
+        return []
+    wait = conn.execute(
+        text(
+            "SELECT report->'model_wait' FROM studio_gate WHERE video_id = :v "
             "AND video_revision = :r AND gate = 'script_review'"
         ),
         {"v": video_id, "r": revision},
     ).scalar_one_or_none()
-    return [] if until and datetime.fromisoformat(until) <= now else waiting
+    if not wait or datetime.fromisoformat(wait["until"]) > now:
+        return sorted({str(row.concept) for row in rows})
+    if wait.get("minutes") == 0:  # the owner chose not to wait at all
+        return []
+    waiting = set()
+    for row in rows:
+        until = row.until
+        if until is None and config.generate and row.factuality != "documentary":
+            # The search used up the wait: generating the model gets its own time, once.
+            until = (now + timedelta(minutes=config.generate_minutes)).isoformat()
+            conn.execute(
+                text(
+                    "UPDATE visual_demand SET search = jsonb_set(search, '{generate_until}', "
+                    "to_jsonb(CAST(:u AS text))) WHERE id = :id"
+                ),
+                {"u": until, "id": row.id},
+            )
+        if until and datetime.fromisoformat(until) > now:
+            waiting.add(str(row.concept))
+    return sorted(waiting)
 
 
 def hold_for_models(
@@ -1520,7 +1617,11 @@ def hold_for_models(
 ) -> None:
     """Record that the package waits for models, and until when. The first end stays."""
     minutes = app_settings.model3d(app_settings.stored(conn)).wait_minutes
-    report = {"concepts": waiting[:20], "until": (now + timedelta(minutes=minutes)).isoformat()}
+    report = {
+        "concepts": waiting[:20],
+        "until": (now + timedelta(minutes=minutes)).isoformat(),
+        "minutes": minutes,
+    }
     started = conn.execute(
         text(
             "UPDATE studio_gate SET report = jsonb_set(COALESCE(report, '{}'::jsonb), "
@@ -1899,13 +2000,16 @@ def set_state(
     if state not in ("open", "paused", "cancelled"):
         raise UnprocessableError(f"{state} is not a demand state", code="visual.bad_state")
     row = demand(conn, demand_id)
-    if state == "open" and row.state not in ("paused", "cancelled"):
+    # Opening an open demand that ended without a model searches for it again.
+    again = row.state == "open" and row.waiting_reason in RETRY_REASONS
+    if state == "open" and row.state not in ("paused", "cancelled") and not again:
         raise ConflictError(f"The demand is {row.state}", code="visual.demand_not_paused")
     if state != "open" and row.state in ("satisfied", "cancelled"):
         raise ConflictError(f"The demand is {row.state}", code="visual.demand_closed")
     conn.execute(
         text(
             "UPDATE visual_demand SET state = :s, waiting_reason = :why, updated_at = :n, "
+            "search = search - 'generate_until', "
             "closed_at = CASE WHEN :s = 'cancelled' THEN :n ELSE NULL END WHERE id = :id"
         ),
         {

@@ -409,13 +409,14 @@ def image_provenance_from(workdir: Path) -> list[dict]:
 
 
 def package_reports(workdir: Path, claim: dict) -> dict:
-    """gates, package, and decision of ``studio_package.py``, for the pre-handoff gate."""
+    """gates, package, decision and shown models of ``studio_package.py``, for the pre-handoff gate."""
     folder = workdir / "videos" / claim["video_id"] / "package"
     reports = {}
     for key, name in (
         ("gates", "gates.json"),
         ("package", "package.json"),
         ("decision", "decision.json"),
+        ("models", "models.json"),
     ):
         data = read_regular(folder / name)
         if data is not None:
