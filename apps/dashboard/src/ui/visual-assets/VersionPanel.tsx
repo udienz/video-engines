@@ -142,44 +142,52 @@ export function VersionPanel({
 
       <div className="actions">
         {version.source && version.source.verification_status !== "verified" && (
-          <ReasonAction
-            label={translate("Verifikasi sumber")}
-            subject={translate("versi {version}", { version: version.version })}
-            required
-            run={(reason) =>
-              unwrap(
-                api.POST("/v1/owner/visual-assets/versions/{version_id}/verify-source", {
-                  params: { path: { version_id: version.id } },
-                  body: { reason },
-                }),
+          <Button
+            variant="outline"
+            type="button"
+            disabled={busy}
+            aria-label={`${translate("Verifikasi sumber")} ${translate("versi {version}", { version: version.version })}`}
+            onClick={() =>
+              void run(() =>
+                unwrap(
+                  api.POST("/v1/owner/visual-assets/versions/{version_id}/verify-source", {
+                    params: { path: { version_id: version.id } },
+                    body: { reason: translate("Diputuskan pemilik") },
+                  }),
+                ),
               )
             }
-            done={changed}
-          />
+          >
+            {translate("Verifikasi sumber")}
+          </Button>
         )}
-        <ReasonAction
-          label={translate("Setujui")}
-          subject={translate("versi {version}", { version: version.version })}
-          required
-          run={(reason) =>
-            unwrap(
-              api.POST("/v1/owner/visual-assets/versions/{version_id}/approve", {
-                params: { path: { version_id: version.id } },
-                body: { reason },
-              }),
-            )
-          }
-          done={changed}
-        />
+        <Button
+            variant="outline"
+            type="button"
+            disabled={busy}
+            aria-label={`${translate("Setujui")} ${translate("versi {version}", { version: version.version })}`}
+            onClick={() =>
+              void run(() =>
+                unwrap(
+                  api.POST("/v1/owner/visual-assets/versions/{version_id}/approve", {
+                    params: { path: { version_id: version.id } },
+                    body: { reason: translate("Diputuskan pemilik") },
+                  }),
+                ),
+              )
+            }
+          >
+            {translate("Setujui")}
+          </Button>
         <ReasonAction
           label={translate("Karantina")}
           subject={translate("versi {version}", { version: version.version })}
-          required
+          required={false}
           run={(reason) =>
             unwrap(
               api.POST("/v1/owner/visual-assets/versions/{version_id}/quarantine", {
                 params: { path: { version_id: version.id } },
-                body: { reason },
+                body: { reason: reason || translate("Diputuskan pemilik") },
               }),
             )
           }
@@ -188,12 +196,12 @@ export function VersionPanel({
         <ReasonAction
           label={translate("Usangkan")}
           subject={translate("versi {version}", { version: version.version })}
-          required
+          required={false}
           run={(reason) =>
             unwrap(
               api.POST("/v1/owner/visual-assets/versions/{version_id}/deprecate", {
                 params: { path: { version_id: version.id } },
-                body: { reason },
+                body: { reason: reason || translate("Diputuskan pemilik") },
               }),
             )
           }

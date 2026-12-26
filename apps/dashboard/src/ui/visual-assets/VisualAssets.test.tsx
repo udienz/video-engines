@@ -314,8 +314,6 @@ describe("Visual Asset Studio", () => {
     render(<VisualAssets route={["visual-assets", "assets", "a-1"]} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Verifikasi sumber versi 1" }));
-    fireEvent.change(screen.getByLabelText(/Alasan untuk verifikasi sumber/), { target: { value: "cek lisensi" } });
-    fireEvent.click(screen.getByRole("button", { name: "Konfirmasi verifikasi sumber" }));
 
     await vi.waitFor(() => expect(sent.some((call) => call.path.endsWith("/verify-source"))).toBe(true));
 
@@ -325,8 +323,6 @@ describe("Visual Asset Studio", () => {
     replies["GET /api/v1/owner/visual-assets/versions/v-1"] = approved;
     replies["POST /api/v1/owner/visual-assets/versions/v-1/approve"] = approved;
     fireEvent.click(await screen.findByRole("button", { name: "Setujui versi 1" }));
-    fireEvent.change(screen.getByLabelText(/Alasan untuk setujui/), { target: { value: "lolos" } });
-    fireEvent.click(screen.getByRole("button", { name: "Konfirmasi setujui" }));
     await vi.waitFor(() => expect(screen.getAllByText("Disetujui", { selector: "li *" })).not.toHaveLength(0));
   });
 });
