@@ -676,7 +676,7 @@ def test_capabilities_name_what_a_client_may_send(api: TestClient, client: dict[
     assert bounds["science-long"][0] == 60 and bounds["science-long"][1] >= 600
     assert found["presets"][0]["visual_styles"] == ["auto"]  # no animation worker is online
     required = {d["path"] for d in found["documents"] if d["required"]}
-    assert "videos/<video_id>/VIDEO.md" in required and len(required) == 8
+    assert "videos/<video_id>/VIDEO.md" in required and len(required) == 9
     assert {"editorial-submission@1", "visual-requirements@1", "scenes.v1"} <= set(found["schemas"])
     assert found["limits"]["max_pictures"] == 40
     assert found["limits"]["picture_media_types"] == ["image/jpeg", "image/png"]

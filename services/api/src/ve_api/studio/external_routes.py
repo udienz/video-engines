@@ -183,8 +183,8 @@ LIMITATIONS = [
     "with its image router. Shapes drawn with code (compose@1, scene templates) are never shown. "
     "Pictures need visual_style auto or full-3d. Video, audio and links to a file cannot be sent.",
     "Library pictures and illustrations cannot be chosen. A 3D model is named in "
-    "visual-requirements.json: Studio takes it from its library, finds it in a free catalog or has "
-    "it made, and shows a picture when it cannot.",
+    "visual-requirements.json: Studio takes it from its library or finds it in a free catalog, and "
+    "shows a picture when it cannot.",
     "A submission makes one new Video. Revisions and translations are made in Studio.",
 ]
 

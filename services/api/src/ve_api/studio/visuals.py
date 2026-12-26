@@ -155,6 +155,12 @@ def catalog_category(category: str) -> str:
     return "prop" if name in _OBJECTS else name
 
 
+def is_object(category: str) -> bool:
+    """Whether the need is one thing a model can show. The library files its models under a prop
+    or under their subject ("science.instruments"), and a requirement may use either."""
+    return catalog_category(category) == "prop" or "." in category
+
+
 def spec_of(row: Any) -> Spec:
     return Spec(
         concept=row.concept,
@@ -585,13 +591,18 @@ def _rights_refused(row: Any) -> bool:
     )
 
 
-def _incompatible(spec: Spec, asset: Any, version: Any) -> str | None:
-    """Why this version cannot satisfy the spec, or None when it can."""
+def _incompatible(spec: Spec, asset: Any, version: Any, named: bool = False) -> str | None:
+    """Why this version cannot satisfy the spec, or None when it can.
+
+    ``named``: the caller knows that the asset is the object the need names. The features then only
+    describe it ("four strings"), and a catalog's tags seldom repeat such words.
+    """
     if _rights_refused(version):
         return "licence"
     # A model filed under its subject (astronomy.planets) is as much an object as a prop is.
     wanted = catalog_category(spec.category)
-    if normal(asset.category) != wanted and not (wanted == "prop" and version.format == "glb"):
+    model = is_object(spec.category) and version.format == "glb"
+    if normal(asset.category) not in (wanted, normal(spec.category)) and not model:
         return f"category:{spec.category}"
     vocabulary = _vocabulary(asset, version)
     # `asset:<slug>` is the only vocabulary the shortlist offers for a migrated legacy
@@ -604,7 +615,7 @@ def _incompatible(spec: Spec, asset: Any, version: Any) -> str | None:
         if not (
             feature == f"asset:{asset.slug}"
             if feature.startswith("asset:")
-            else contains(vocabulary, feature)
+            else (named and model) or contains(vocabulary, feature)
         )
     ]
     if missing:
@@ -679,7 +690,7 @@ def _approved_versions(conn: Connection, category: str) -> list[Any]:
             "LEFT JOIN visual_asset_source s ON s.id = v.source_id "
             "JOIN artifact b ON b.id=v.artifact_id AND b.state='PROMOTED' AND b.sha256=v.sha256 "
             "WHERE v.status = 'approved' AND (lower(a.category) IN (lower(:category), :catalog) "
-            "OR (:catalog = 'prop' AND v.format = 'glb')) "
+            "OR (:object AND v.format = 'glb')) "
             # An AI picture never answers a requirement: a scene shows it only by choosing it.
             "AND NOT v.manifest ? 'generated' "
             # A model with a skeleton draws a person (visual_assets.humanoids), never a static prop.
@@ -689,7 +700,11 @@ def _approved_versions(conn: Connection, category: str) -> list[Any]:
             "AND s.license_id IS NOT NULL "
             "ORDER BY a.created_at, a.slug, v.version DESC"
         ),
-        {"category": category, "catalog": catalog_category(category)},
+        {
+            "category": category,
+            "catalog": catalog_category(category),
+            "object": is_object(category),
+        },
     ).all()
     return list(rows)
 
@@ -901,6 +916,15 @@ def _named_object(spec: Spec, asset: Any) -> bool:
     return bool(asset.format == "glb" and catalog_category(spec.category) == "prop")
 
 
+def _is_named(spec: Spec, asset: Any, names: Iterable[str] = ()) -> bool:
+    """Whether a model is the object the need names, whatever else the need says about it."""
+    return bool(
+        asset.format == "glb"
+        and is_object(spec.category)
+        and same_object([spec.concept, *names], asset.name or "", asset.tags or [])
+    )
+
+
 def _names_the_concept(asset: Any, spec: Spec, names: Iterable[str] = ()) -> bool:
     """Whether the asset's own words appear in what the requirement says it must show.
 
@@ -936,13 +960,14 @@ def find_reusable(conn: Connection, spec: Spec, names: Iterable[str] = ()) -> Ca
     """
     best: Candidate | None = None
     for position, row in enumerate(_approved_versions(conn, spec.category)):
-        if _incompatible(spec, row, row) is not None:
+        named = _is_named(spec, row, names)
+        if _incompatible(spec, row, row, named) is not None:
             continue
         chosen = f"asset:{row.slug}" in spec.features
         if _look(row).get("usable") is False:
             continue
         by_name = not chosen and (_named_object(spec, row) or not spec.features)
-        if by_name and not _names_the_concept(row, spec, names):
+        if by_name and not named and not _names_the_concept(row, spec, names):
             continue
         if _failing_validation(conn, row.version_id):
             continue
@@ -955,7 +980,7 @@ def find_reusable(conn: Connection, spec: Spec, names: Iterable[str] = ()) -> Ca
 def model_could_serve(spec: Spec) -> bool:
     """Whether a 3D catalog model could replace the drawing of this need in a later Video."""
     return (
-        catalog_category(spec.category) == "prop"
+        is_object(spec.category)
         and spec.projection in ("perspective", "any")
         and (not spec.preferred_formats or "glb" in spec.preferred_formats)
     )
@@ -992,7 +1017,7 @@ def resolve_requirement(
         )
         if (
             still is not None
-            and _incompatible(spec, still, still) is None
+            and _incompatible(spec, still, still, named=True) is None
             and not _failing_validation(conn, still.version_id)
         ):
             return str(row.resolution)
@@ -1200,7 +1225,7 @@ def satisfy(
     reason = next(
         (
             why
-            for candidate, why in compatible_versions(conn, spec)
+            for candidate, why in compatible_versions(conn, spec, chosen=True)
             if candidate.version_id == version_id
         ),
         "unverified source, artifact or category",
@@ -1761,7 +1786,7 @@ def attach_candidate(
         raise NotFoundError("No such version", code="visual.version_not_found")
     # The same check the approval runs, done here so a review never starts on a version the
     # demand can never accept. A draft is attached: its bytes may be reviewed before approval.
-    incompatible = _incompatible(spec_of(row), version, version)
+    incompatible = _incompatible(spec_of(row), version, version, named=True)
     if incompatible is not None:
         raise UnprocessableError(
             f"This asset does not satisfy the demand ({incompatible})",
@@ -1932,16 +1957,19 @@ def material(bindings: list[Any]) -> list[dict[str, Any]]:
     ]
 
 
-def compatible_versions(conn: Connection, spec: Spec) -> list[tuple[Any, str | None]]:
+def compatible_versions(
+    conn: Connection, spec: Spec, chosen: bool = False
+) -> list[tuple[Any, str | None]]:
     """Every approved version in the demand's category, with why it cannot serve, or None.
 
     The owner chooses with the reason in front of them, instead of discovering incompatibility
     after a failed attach. Same rules as the resolver: category, features, actions, projection,
-    factuality, format, licence and a failed validation all make a version unusable.
+    factuality, format, licence and a failed validation all make a version unusable. ``chosen``:
+    somebody picked the version for this object, so its features are not compared again.
     """
     rows: list[tuple[Any, str | None]] = []
     for row in _approved_versions(conn, spec.category):
-        reason = _incompatible(spec, row, row)
+        reason = _incompatible(spec, row, row, named=chosen or _is_named(spec, row))
         if reason is None and _failing_validation(conn, row.version_id):
             reason = "validation_failed"
         rows.append((row, reason))

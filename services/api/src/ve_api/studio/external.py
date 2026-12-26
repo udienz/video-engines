@@ -135,7 +135,7 @@ DOCUMENTS = (
     _document(
         "videos/<video_id>/storyboard.md",
         rf"{_VIDEO}storyboard\.md",
-        False,
+        True,
         "The storyboard as a table for people",
     ),
     _document(

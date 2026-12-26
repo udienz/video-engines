@@ -81,7 +81,7 @@ def names_of(deps: Any, spec: visuals.Spec) -> Names:
 def _match(
     spec: visuals.Spec, known: list[str], tried: list[str], limits: Any, get: Any
 ) -> tuple[sources.Offering, list[str]] | None:
-    """The first untried catalog entry that is the object, with the asked features covered."""
+    """The first untried catalog entry that is the object."""
     english = known[0] if known else spec.concept
     for source in sources.SOURCES.values():
         for offering in sources.browse(f"https://{source.hosts[0]}/", english, limits, get):
@@ -91,9 +91,7 @@ def _match(
                 continue
             title = visuals.normal(offering.title)
             tags = [title, *(tag for tag in offering.tags if visuals.normal(tag) != title)][:16]
-            vocabulary = {visuals.normal(tag) for tag in tags}
-            if all(visuals.contains(vocabulary, feature) for feature in spec.features):
-                return offering, tags
+            return offering, tags  # whether it has the asked features is seen in its render
     return None
 
 
@@ -225,7 +223,7 @@ def search_one(deps: Any, now: datetime) -> bool:
             chosen={
                 "name": offering.title,
                 "tags": tags,
-                "category": visuals.catalog_category(spec.category),
+                "category": "prop",
             },
         )
         tried.append(offering.source_id)

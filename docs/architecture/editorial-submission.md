@@ -79,7 +79,7 @@ The sender writes the script and says what each scene shows. Studio adds the voi
 | `videos/<video_id>/storyboard.json` | The narration of each scene, in scene order | Yes |
 | `videos/<video_id>/handoff.md` | Target platforms and the handoff decision | Yes |
 | `videos/<video_id>/handoffs/reviews/<video_id>-r<revision>.md` | The sender's own QA note | Yes |
-| `videos/<video_id>/storyboard.md` | The storyboard as a table for people | No |
+| `videos/<video_id>/storyboard.md` | The storyboard as a table for people, one row per scene | Yes |
 | `videos/<video_id>/visual-requirements.json` | Objects to match against the 3D models of the library | No |
 | `families/<family_slug>/lexicon.json` | How the voice says names | No |
 | `families/<family_slug>/research/`, `research/`, `concepts/`, `story-treatments/` | Supporting Markdown notes | No |

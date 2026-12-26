@@ -63,7 +63,14 @@ class World:
 
     def need(self, concept: str, **spec: Any) -> UUID:
         wanted = visuals.Spec(
-            concept, "object", "any", None, (), (), spec.get("factuality", "any"), ()
+            concept,
+            spec.get("category", "object"),
+            "any",
+            None,
+            spec.get("features", ()),
+            (),
+            spec.get("factuality", "any"),
+            (),
         )
         with self.lab.engine.begin() as conn:
             return visuals.demand_for(conn, wanted, NOW)
@@ -120,13 +127,14 @@ def world(lab: Lab, monkeypatch: pytest.MonkeyPatch) -> World:  # noqa: F811
 def test_a_catalog_model_is_found_checked_and_approved_without_a_person(world: World) -> None:
     world.catalog = CATALOG
     world.names = {"names": ["wall clock", "jam dinding"], "single_object": True}
-    clock = world.need("Jam dinding tua dengan jarum hitam")
+    clock = world.need("Jam dinding tua dengan jarum hitam", features=("black hands", "round"))
     world.run(4)
     assert world.reason(clock)[0] == "satisfied"
     (model,) = world.models()
     assert (model.name, model.status) == ("Wall Clock", "approved")
     # The next Video that names it takes it from the library, and nothing is downloaded again.
-    again = world.need("A wall clock")
+    # A subject category and words no tag repeats describe the object; they do not hide it.
+    again = world.need("A wall clock", category="science.instruments", features=("two hands",))
     world.run(1)
     assert world.reason(again)[0] == "satisfied" and len(world.models()) == 1
 
