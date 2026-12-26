@@ -100,7 +100,7 @@
     "scripts/send_handoff.py": "db472904315d29878de98040d78e182376c527dbfc086def7872ec1c3c6364b7",
     "scripts/studio_check.py": "f967c5a2e9bef2a8dc91d56e9906de410cecf7b39e126bddf8b05d3b770715e8",
     "scripts/studio_client.py": "cfd0270f07666e7377a12a4cd7c0ac3811c960bbdbbb65bad014d7abea2375a5",
-    "scripts/studio_package.py": "9c8c127d96e91d33908acc924931b4b8a5d0b87cbd34137ce4d8e8277cf7a38f",
+    "scripts/studio_package.py": "0df676659953af3ad696c46f124e92b150a90e081516fdba788f05c3869039b4",
     "scripts/submit_handoff.py": "87c3b32b305d36c51021c620a87adaf78c320ab0d2090524c90c7d33b37738f9",
     "scripts/sync_inventory.py": "e9d4f3b52137882bab87ad6b48ed532da3dac6a7b10738924d493cc150024959",
     "scripts/template_catalog.py": "ba8b84ce53ce0c78af2ba10f8acc42a4d4ed2be29fda7133a503cf3fee77d0e5",

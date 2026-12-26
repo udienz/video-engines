@@ -388,6 +388,12 @@ def test_every_style_gets_pictures_never_shapes(
     assert router and all("no flat geometric shapes" in prompt for prompt in router)
 
 
+def test_packaging_follows_the_handoff_revision() -> None:
+    built = {"video": {"video_revision": 2}, "front": {"revision": "1.1"}}
+    studio_package.align_revision(built)
+    assert built["video"]["video_revision"] == 1
+
+
 def test_packaging_shows_a_picture_in_every_scene(tmp_path: Path) -> None:
     """A scene without one borrows its neighbour's; a 3D template plan is dropped."""
     folder = tmp_path / "videos" / "v"
