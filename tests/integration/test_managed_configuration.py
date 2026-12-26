@@ -594,7 +594,7 @@ def test_animation_setting_api_default_update_validate_and_reset(
     def row() -> Any:
         return next(r for r in client.get("/v1/owner/managed-settings").json() if r["key"] == key)
 
-    assert row()["effective"] == "false"
+    assert row()["effective"] == "true"
     assert row()["stored"] is None
     assert row()["allowed_values"] == ["true", "false"]
     assert client.put(path, json={"value": "true"}, headers=WRITE).status_code == 204
@@ -607,7 +607,7 @@ def test_animation_setting_api_default_update_validate_and_reset(
     assert client.put(path, json={"value": "false"}, headers=WRITE).status_code == 204
     assert row()["stored"] == "false"
     assert client.put(path, json={"value": None}, headers=WRITE).status_code == 204
-    assert row()["stored"] is None and row()["effective"] == "false"
+    assert row()["stored"] is None and row()["effective"] == "true"
     with engine.connect() as conn:
         assert app_settings.animation_2d_enabled(conn, True) is True
 

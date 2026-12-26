@@ -27,6 +27,9 @@ from ve_persistence.migrate import alembic_config
 
 # Registering four models per API start is the subject of one test, not a cost of every other.
 os.environ.setdefault("VE_VISUAL_SEED_HUMANOIDS", "0")
+# The coordinator thread would race the tests that drive its passes themselves, and it searches
+# public catalogs.
+os.environ.setdefault("VE_VISUAL_JOBS_ENABLED", "0")
 
 REDIS_DATABASES = 16  # a default Redis has databases 0 to 15
 

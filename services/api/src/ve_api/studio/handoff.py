@@ -362,7 +362,7 @@ def send(
         ).one()
         visual_style = animation.visual_style(conn, plan.video_id)
         animation_2d_enabled = app_settings.animation_2d_enabled(
-            conn, getattr(defaults, "studio_animation_2d_enabled", False)
+            conn, getattr(defaults, "studio_animation_2d_enabled", True)
         )
     wants_animation = visual_style in (animation.STYLE, animation.STYLE_25D)
     required_render_capability: str | None = None

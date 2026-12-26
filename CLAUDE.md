@@ -101,6 +101,12 @@ These rules sit alongside the core principles and documentation rules below; whe
 
 - **Do not add administrative steps without a concrete user benefit.** Optimize for the shortest successful path from user intent to finished content, not for internal process formality. Prefer sensible defaults and automatic progression over additional fields, settings, toggles, acknowledgements, confirmations, or approvals.
 - **Install means ready to use.** When an owner creates or imports a custom production skill, automatically validate it and enable it when the necessary technical and security checks pass. Default missing optional metadata (including `user-invocable`) appropriately for the selected purpose. Do not require separate manual validation, activation, or metadata editing merely to make a valid skill selectable. Honor an explicit choice to keep a skill internal or disabled.
+- **Every new feature is on by default** (we decided this on 2026-12-26). A merged feature works without a flag, an `.env` entry or a settings change; a flag only switches it off (explicit `0`/`false`). This supersedes older "default off" rules.
+  - The default is the same in code, Compose, example env files, UI and docs, and Compose forwards every flag the code reads.
+  - Do not merge an unfinished feature switched off; finish it first.
+  - When a credential or worker is missing, the feature stays on, shows the reason and the fix, and holds up nothing else.
+  - Done means proven on and usable on a fresh install without extra configuration, and in PROD after the deploy. Passing tests is not enough.
+  - The only exceptions are publishing publicly, deleting data, weakening security, and development-only tools; give the reason in the pull request. Any other exception needs our explicit approval.
 - **Do not block valid production for administrative reasons.** Resolve optional metadata and other recoverable conditions automatically, using the same rules across UI, API, Studio, Scheduler, and runner. Never silently substitute the user's explicit choice. Keep only necessary security, authorization, integrity, real capability, and publication safeguards; if one genuinely prevents progress, explain the specific cause and provide the shortest recovery path.
 - Before adding any user-facing step or gate, identify its concrete benefit and why it cannot be handled safely and automatically. If there is no clear benefit, remove or omit it. Acceptance must demonstrate an uninterrupted ordinary user journey, not merely passing individual API tests.
 

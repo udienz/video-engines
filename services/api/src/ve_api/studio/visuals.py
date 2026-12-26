@@ -76,7 +76,7 @@ def flags() -> tuple[bool, bool]:
     """Whether the visual gate and its demands are on.
 
     ``VE_VISUAL_ASSETS_ENABLED`` turns the gate itself on, ``VE_VISUAL_ASSET_DEMANDS_ENABLED`` the
-    persistent demands it raises; both default off. Registry lookup does not need either switch.
+    persistent demands it raises; both default on. Registry lookup does not need either switch.
     """
     settings = load_settings(VisualAssetSettings)
     return settings.assets_enabled, settings.asset_demands_enabled
@@ -1355,9 +1355,9 @@ def busy_package_task(conn: Connection, video_id: str) -> bool:
 def gate(conn: Connection, video_id: str, revision: int) -> tuple[bool, list[dict[str, Any]]]:
     """Whether required visuals are all in place, and what is still waiting.
 
-    Off by default (``VE_VISUAL_ASSETS_ENABLED``): lookup still reuses compatible assets, but
-    missing assets do not hold the Video. On, every waiting requirement carries the capability
-    it lacks and the action that unblocks it, so a block is never a dead end.
+    On by default. ``VE_VISUAL_ASSETS_ENABLED=0`` switches it off: lookup still reuses compatible
+    assets, but missing assets do not hold the Video. On, every waiting requirement
+    carries the capability it lacks and the action that unblocks it, so a block is never a dead end.
     """
     assets, _ = flags()
     if not assets:

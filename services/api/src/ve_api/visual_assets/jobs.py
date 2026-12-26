@@ -95,29 +95,30 @@ def check_gate(settings: VisualAssetSettings, storage_dir: Path | None = None) -
         return Gate(True, "resource.permissive", {})
     detail: dict[str, Any] = {}
     status_file = settings.resource_status_file
-    if status_file is None or not status_file.is_file():
-        return Gate(False, "resource.unknown", {"reason": "no status file"})
-    try:
-        published = json.loads(status_file.read_text())
-    except (OSError, json.JSONDecodeError) as exc:
-        return Gate(False, "resource.unknown", {"reason": f"unreadable: {type(exc).__name__}"})
-    detail["published"] = published
-    try:
-        age = max(0.0, time.time() - status_file.stat().st_mtime)
-    except OSError as exc:
-        return Gate(False, "resource.unknown", {"reason": f"unreadable: {type(exc).__name__}"})
-    detail["status_age_seconds"] = round(age, 1)
-    if age > settings.resource_status_max_age_seconds:
-        # A publisher that stopped is not evidence that production is idle. The lab defers until
-        # a fresh status arrives, and the reason names the age so the owner can see the writer died.
-        return Gate(False, "resource.status_stale", detail)
-    if published.get("production_busy"):
-        return Gate(False, "resource.production_busy", detail)
+    # No configured file means nobody publishes a status here; a configured one must be trusted.
+    if status_file is not None:
+        if not status_file.is_file():
+            return Gate(False, "resource.unknown", {"reason": "no status file"})
+        try:
+            published = json.loads(status_file.read_text())
+        except (OSError, json.JSONDecodeError) as exc:
+            return Gate(False, "resource.unknown", {"reason": f"unreadable: {type(exc).__name__}"})
+        detail["published"] = published
+        try:
+            age = max(0.0, time.time() - status_file.stat().st_mtime)
+        except OSError as exc:
+            return Gate(False, "resource.unknown", {"reason": f"unreadable: {type(exc).__name__}"})
+        detail["status_age_seconds"] = round(age, 1)
+        if age > settings.resource_status_max_age_seconds:
+            # A publisher that stopped is not evidence that production is idle. The work waits for
+            # a fresh status, and the reason names the age so the owner can see the writer died.
+            return Gate(False, "resource.status_stale", detail)
+        if published.get("production_busy"):
+            return Gate(False, "resource.production_busy", detail)
     available = _mem_available()
     detail["mem_available_bytes"] = available
     if available is not None and available < settings.min_available_memory_bytes:
         return Gate(False, "resource.memory_low", detail)
-    status_file = settings.resource_status_file
     target = storage_dir or (status_file.parent if status_file is not None else Path("/"))
     try:
         free = shutil.disk_usage(target).free
@@ -654,13 +655,15 @@ def _dispatch_acquire(deps: Deps, claim: Claim, actor: audit.Actor) -> None:
                 acquisition.StepOutcome(
                     "needs_action",
                     "acquire.disabled",
-                    {"next_action": "enable acquisition in the visual lab configuration"},
+                    {"next_action": "turn on visual.acquire.enabled in Settings, then retry"},
                 ),
                 attempt_now,
             )
         return
     fallback_count = 0
-    if deps.acquire_router is None:
+    caller = deps.acquire_router
+    # An entry a demand search already matched has no model step, so it needs no router.
+    if caller is None and not (claim.params or {}).get("chosen"):
         code = "acquire.router_unconfigured"
         detail: dict[str, Any] = {}
         target = None
@@ -682,7 +685,11 @@ def _dispatch_acquire(deps: Deps, claim: Claim, actor: audit.Actor) -> None:
                     acquisition.StepOutcome(
                         "needs_action",
                         str(code),
-                        {"next_action": "configure the router URL, model and key", **detail},
+                        {
+                            "next_action": "set the router URL, model and key in Settings, "
+                            "then retry",
+                            **detail,
+                        },
                     ),
                     attempt_now,
                 )
@@ -704,8 +711,6 @@ def _dispatch_acquire(deps: Deps, claim: Claim, actor: audit.Actor) -> None:
                 max_attempts=int(budget.get("max_attempts", 2)),
             )
 
-    else:
-        caller = deps.acquire_router
     outcome = acquisition.advance(
         # A plain namespace keeps the router callable an object, not a bound method.
         SimpleNamespace(

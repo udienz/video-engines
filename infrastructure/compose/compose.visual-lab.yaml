@@ -82,13 +82,11 @@ services:
       VE_VISUAL_JOBS_ENABLED: ${VE_VISUAL_JOBS_ENABLED:-1}
       VE_VISUAL_RESOURCE_GATE: ${VE_VISUAL_RESOURCE_GATE:-enforced}
       VE_VISUAL_RESOURCE_STATUS_FILE: /var/lib/video-engines/visual-resource/status.json
-      # The visual gate itself. This lab exists to exercise it, so both are on here; a production
-      # deployment leaves them off until the owner accepts the gate (runbook X11). The image
-      # defaults to off, so the overlay is what turns the gate on in this stack.
+      # The visual gate itself, on here as in every other stack.
       VE_VISUAL_ASSETS_ENABLED: ${VE_VISUAL_ASSETS_ENABLED:-1}
       VE_VISUAL_ASSET_DEMANDS_ENABLED: ${VE_VISUAL_ASSET_DEMANDS_ENABLED:-1}
       # A package whose story is drawn from frozen visual bindings (compose@2) is refused while
-      # this is off. The lab exists to package and render exactly that, so it is on here.
+      # this is off.
       VE_STUDIO_ANIMATION_2D_ENABLED: ${VE_STUDIO_ANIMATION_2D_ENABLED:-1}
       # Publishing stays off whatever the destination table says: the boundary refuses a handoff
       # with publication.disabled, and the refusal is a lab decision, not a QC or handoff rule.

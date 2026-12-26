@@ -32,10 +32,10 @@ class VisualAssetSettings(CommonSettings):
     download_timeout_seconds: float = Field(default=30, gt=0, le=120)
     download_max_redirects: int = Field(default=3, ge=0, le=10)
 
-    # The optional visual gate (runbook X11). Both default off: registry lookup still runs,
-    # but no Video waits for an asset and no production demand is created.
-    assets_enabled: bool = False
-    asset_demands_enabled: bool = False
+    # The visual gate. On by default: a Video waits for a required asset it cannot draw, and the
+    # need becomes a demand. An explicit 0/false switches either off; registry lookup always runs.
+    assets_enabled: bool = True
+    asset_demands_enabled: bool = True
 
     # Register and approve the characters that ship with the release (humanoids.seed) at start.
     seed_humanoids: bool = True
@@ -43,7 +43,7 @@ class VisualAssetSettings(CommonSettings):
     seed_science: bool = True
 
     # Coordinator (execution runbook B03).
-    jobs_enabled: bool = False
+    jobs_enabled: bool = True
     jobs_interval_seconds: float = Field(default=30, gt=0, le=3600)
     jobs_batch: int = Field(default=20, ge=1, le=200)
     job_lease_seconds: int = Field(default=120, ge=30, le=3600)
@@ -53,8 +53,8 @@ class VisualAssetSettings(CommonSettings):
     job_retry_horizon_seconds: int = Field(default=3600, ge=60, le=86400)
     preview_concurrency: int = Field(default=1, ge=1, le=4)
 
-    # Production-first protection: a trusted status file, or the mark "permissive" for a lab
-    # that has no production beside it.
+    # Production-first protection: a trusted status file, or the mark "permissive" to skip every
+    # check. Without a configured file only the host's memory and disk are checked.
     resource_gate: Literal["enforced", "permissive"] = "enforced"
     resource_status_file: Path | None = None
     # A status file older than this is not trusted: a publisher that stopped says nothing about
@@ -71,9 +71,10 @@ class VisualAssetSettings(CommonSettings):
     preview_contact_frames: int = Field(default=6, ge=2, le=12)
     preview_contact_columns: int = Field(default=3, ge=1, le=6)
 
-    # Acquisition (Wave F, F-A1/F-A7). Off by default: the factory path must keep working when
-    # the router or the model step is unavailable. Bounds are finite and copied into each job.
-    acquire_enabled: bool = False
+    # Acquisition (Wave F, F-A1/F-A7). On by default: without a router the catalog search still
+    # works, and a job that needs a model step ends in needs_action. Bounds are finite and copied
+    # into each job.
+    acquire_enabled: bool = True
     acquire_router_base_url: str = ""
     acquire_router_model: str = ""
     acquire_max_turns: int = Field(default=12, ge=1, le=12)

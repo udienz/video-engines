@@ -369,9 +369,6 @@ def test_an_enforced_gate_defers_what_it_cannot_measure(lab: Lab) -> None:
     assert row.reason == "resource.unknown"
     assert items == 0
 
-    gate = jobs.check_gate(VisualAssetSettings(resource_gate="enforced", resource_status_file=None))
-    assert gate.ok is False and gate.code == "resource.unknown"
-
 
 def test_a_deferred_batch_runs_once_the_host_says_it_is_free(lab: Lab) -> None:
     _batch(lab, [_item("queued", _upload(lab, png(), "image/png"))])

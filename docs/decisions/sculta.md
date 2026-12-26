@@ -187,8 +187,8 @@ Merge Engines #375, #377 and the Studio integration in stack order, then merge
 [Editorial #200](https://github.com/udienz/video-editorial/pull/200) after compatible
 template manifests are on Engines main and both repositories pass CI. Check
 `sha256sum -c SHA256SUMS` in each of the three catalog directories and compare
-the three checksum files byte for byte. Before enabling
-`VE_STUDIO_3D_SELECTION=1` on the owner API, verify the deployed Editorial runner
+the three checksum files byte for byte. `VE_STUDIO_3D_SELECTION` is on
+by default (we decided this on 2026-12-26; `0` switches it off). Before a rollout, verify the deployed Editorial runner
 has the matching packager and both adapters have the expected manifests. The API
 image contains the template manifests. Sculta binaries and Node are optional
 generation-host tools that an operator installs separately.

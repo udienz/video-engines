@@ -373,6 +373,27 @@ def test_disabled_acquisition_needs_action_with_an_explicit_reason(lab: Lab) -> 
     assert row.reason == "acquire.disabled"
 
 
+def test_acquisition_without_a_router_stops_once_with_the_reason(lab: Lab) -> None:
+    job_id, _ = _create(lab)
+    deps = Deps(
+        engine=lab.engine,
+        store=lab.store,
+        storage=lab.storage,
+        acquire_fetch=fetcher(),
+        settings=lab.settings.model_copy(update={"acquire_enabled": True}),
+    )
+    with lab.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE visual_asset_job SET next_attempt_at = now() WHERE id = :id"),
+            {"id": job_id},
+        )
+    assert jobs.tick(deps) == 1
+    row = _row(lab, job_id)
+    assert (row.status, row.reason) == ("needs_action", "acquire.router_unconfigured")
+    assert "Settings" in row.result["error"]["detail"]["next_action"]
+    assert jobs.tick(deps) == 0
+
+
 def test_the_owner_api_requires_a_principal_and_replays_an_idempotent_create(lab: Lab) -> None:
     path = "/v1/owner/visual-assets/acquisitions"
     body = {"url": "https://example.test/style", "brief": "torn paper"}
@@ -924,7 +945,6 @@ def test_a_demand_finds_its_catalog_model_once_and_waits_for_review(
         store=lab.store,
         storage=lab.storage,
         settings=VisualAssetSettings(),
-        acquire_router=FakeCaller(),
         acquire_fetch=fixture,
     )
     clock = need("Wall clock with thin black hands")
@@ -934,7 +954,6 @@ def test_a_demand_finds_its_catalog_model_once_and_waits_for_review(
     jobs.tick(deps)
     assert reason(other) == "no_catalog_model"
     assert reason(clock) == "candidate_waits_for_review"
-    assert deps.acquire_router.calls == []
     with lab.engine.connect() as conn:
         found = conn.execute(
             text(

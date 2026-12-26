@@ -45,8 +45,10 @@ Token direservasi sebelum panggilan. Router yang tidak melaporkan `usage` ditagi
 ditandai `tokens_estimated = true`, bukan nol. Budget atau tenggat yang habis menghasilkan
 `needs_action` dengan kode dan `next_action` eksplisit, bukan eksekusi lanjut.
 
-Default `VE_VISUAL_ACQUIRE_ENABLED=false`: job yang diklaim saat fitur mati berakhir `needs_action`
-dengan `acquire.disabled`. URL router, model, dan API key (kredensial terenkripsi
+Default `VE_VISUAL_ACQUIRE_ENABLED=true`; `0` mematikannya, dan job yang diklaim saat fitur mati
+berakhir `needs_action` dengan `acquire.disabled`. Tanpa router, job yang butuh langkah model berakhir
+`needs_action` dengan `acquire.router_unconfigured`: tidak diulang otomatis dan tidak menahan Video.
+Job dari pencarian katalog otomatis tidak memakai router dan tetap berjalan. URL router, model, dan API key (kredensial terenkripsi
 `visual.acquire_router_api_key`) diatur lewat setting terkelola (`visual.acquire.enabled`,
 `visual.acquire.router_base_url`, `visual.acquire.router_model`); nilai lingkungan hanya menjadi
 nilai awal sampai owner menyimpan nilainya. Key tidak pernah ditulis ke log, audit, atau pesan galat.

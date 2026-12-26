@@ -20,7 +20,8 @@ FALLBACK = "Choose an available template and registered model, or keep the curre
 
 
 def enabled() -> bool:
-    return os.environ.get("VE_STUDIO_3D_SELECTION") == "1"
+    """On unless the deployment says 0 or false."""
+    return os.environ.get("VE_STUDIO_3D_SELECTION", "").strip().lower() not in ("0", "false")
 
 
 def templates() -> dict[str, Any]:

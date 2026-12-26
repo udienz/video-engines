@@ -350,9 +350,10 @@ def test_select_registered_visual_and_materialize_for_packaging(flow: Flow, monk
     data = b"validated model fixture"
     digest = hashlib.sha256(data).hexdigest()
     selected = {"asset_id": current, "template": "model_showcase@1", "models": [digest]}
+    monkeypatch.setenv("VE_STUDIO_3D_SELECTION", "0")
     denied = flow.api.post(f"{url}/visual", json=selected, headers=headers)
     assert denied.json()["error"]["code"] == "model.disabled"
-    monkeypatch.setenv("VE_STUDIO_3D_SELECTION", "1")
+    monkeypatch.delenv("VE_STUDIO_3D_SELECTION")
     denied = flow.api.post(f"{url}/visual", json=selected, headers=headers)
     assert denied.json()["error"]["code"] == "model.missing"
     monkeypatch.setattr(scene_owner, "validate_model", lambda _: 1)

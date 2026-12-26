@@ -14,30 +14,45 @@ from typing import Any
 
 import pytest
 
-from ve_api.studio import visuals
+from ve_api.config import ApiSettings
+from ve_api.studio import scene_models, visuals
 from ve_api.visual_assets import jobs
 from ve_api.visual_assets.settings import VisualAssetSettings
 
 
 @pytest.fixture(autouse=True)
 def clean_switches(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("VE_VISUAL_ASSETS_ENABLED", raising=False)
-    monkeypatch.delenv("VE_VISUAL_ASSET_DEMANDS_ENABLED", raising=False)
+    for name in (
+        "VE_VISUAL_ASSETS_ENABLED",
+        "VE_VISUAL_ASSET_DEMANDS_ENABLED",
+        "VE_VISUAL_JOBS_ENABLED",
+        "VE_VISUAL_ACQUIRE_ENABLED",
+        "VE_STUDIO_3D_SELECTION",
+    ):
+        monkeypatch.delenv(name, raising=False)
 
 
-def test_both_switches_are_off_by_default() -> None:
-    assert visuals.flags() == (False, False)
-
-
-def test_the_switches_follow_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("VE_VISUAL_ASSETS_ENABLED", "1")
-    assert visuals.flags() == (True, False)
-    monkeypatch.setenv("VE_VISUAL_ASSET_DEMANDS_ENABLED", "true")
+def test_every_feature_is_on_by_default() -> None:
     assert visuals.flags() == (True, True)
+    settings = VisualAssetSettings()
+    assert settings.jobs_enabled is True and settings.acquire_enabled is True
+    assert ApiSettings.model_fields["studio_animation_2d_enabled"].default is True
+    assert scene_models.enabled() is True
 
 
-def test_an_opted_out_deployment_is_never_blocked() -> None:
+def test_an_explicit_zero_switches_a_feature_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VE_VISUAL_ASSETS_ENABLED", "0")
+    assert visuals.flags() == (False, True)
+    monkeypatch.setenv("VE_VISUAL_ASSET_DEMANDS_ENABLED", "false")
+    assert visuals.flags() == (False, False)
+    for off in ("0", "false"):
+        monkeypatch.setenv("VE_STUDIO_3D_SELECTION", off)
+        assert scene_models.enabled() is False
+
+
+def test_an_opted_out_deployment_is_never_blocked(monkeypatch: pytest.MonkeyPatch) -> None:
     """The gate answers before it reads the database, so an off deployment keeps its workflows."""
+    monkeypatch.setenv("VE_VISUAL_ASSETS_ENABLED", "0")
     assert visuals.gate(object(), "any-video", 1) == (True, [])  # type: ignore[arg-type]
 
 
@@ -107,7 +122,7 @@ def test_bindings_of_every_storyboard_document_of_a_revision_count() -> None:
 # --- the resource gate trusts a fresh status only -------------------------------------------------
 
 
-def _enforced(status_file: Path, **overrides: Any) -> VisualAssetSettings:
+def _enforced(status_file: Path | None, **overrides: Any) -> VisualAssetSettings:
     return VisualAssetSettings(
         resource_gate="enforced",
         resource_status_file=status_file,
@@ -134,6 +149,19 @@ def test_a_status_file_that_stopped_updating_is_not_believed(tmp_path: Path) -> 
     gate = jobs.check_gate(_enforced(status))
     assert gate.ok is False and gate.code == "resource.status_stale"
     assert gate.detail["status_age_seconds"] > 300
+
+
+def test_without_a_configured_status_file_only_memory_and_disk_are_checked() -> None:
+    assert jobs.check_gate(_enforced(None)).code == "resource.ok"
+    full = _enforced(None).model_copy(update={"min_free_disk_bytes": 1 << 62})
+    assert jobs.check_gate(full).code == "resource.disk_low"
+
+
+def test_a_configured_status_file_that_is_missing_or_broken_still_waits(tmp_path: Path) -> None:
+    status = tmp_path / "status.json"
+    assert jobs.check_gate(_enforced(status)).code == "resource.unknown"
+    status.write_text("{not json")
+    assert jobs.check_gate(_enforced(status)).code == "resource.unknown"
 
 
 def test_a_stale_status_can_be_waited_for_with_a_longer_bound(tmp_path: Path) -> None:
