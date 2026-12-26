@@ -6,6 +6,7 @@ code. They do not prove YouTube accepts them: it has never been run against YouT
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -347,3 +348,38 @@ def test_each_answer_to_the_thumbnail_request_has_one_code(
         )
     error = caught.value
     assert (error.code, error.retry, error.rejects_credential) == (code, retry, rejects)
+
+
+def test_category_translations_notification_and_playlist_reach_youtube(tmp_path: Path) -> None:
+    path = tmp_path / "v.mp4"
+    path.write_bytes(b"x")
+    metadata = Metadata(
+        language="id-ID",
+        category_id="28",
+        notify_subscribers=False,
+        localizations={"en": {"title": "Why"}, "id": {"title": "own language"}},
+    )
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if str(request.url) == GOOGLE_TOKEN_URL:
+            return token_ok()
+        if request.url.host == "upload.example":
+            return httpx.Response(200, json={"id": "v"})
+        return started() if request.url.path.startswith("/upload") else httpx.Response(200, json={})
+
+    youtube = adapter(handler)
+    youtube.upload(Video(path, "T", metadata), OPTIONS, SECRETS)
+    start = seen[1]
+    assert start.url.params["part"] == "snippet,status,localizations"
+    assert start.url.params["notifySubscribers"] == "false"
+    body = json.loads(start.read())
+    assert body["snippet"]["categoryId"] == "28"
+    assert body["localizations"] == {"en": {"title": "Why", "description": ""}}
+
+    youtube.add_to_playlist("v", "PL0123456789", SECRETS)
+    assert json.loads(seen[-1].read())["snippet"] == {
+        "playlistId": "PL0123456789",
+        "resourceId": {"kind": "youtube#video", "videoId": "v"},
+    }

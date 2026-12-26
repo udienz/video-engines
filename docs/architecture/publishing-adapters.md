@@ -57,10 +57,10 @@ The owner decides which fields an adapter sends. The list is drawn up and agreed
 | YouTube field | Value | Source |
 |---|---|---|
 | `snippet.title` | the handoff title (the workflow name if there is none), cut to 100 characters | handoff |
-| `snippet.categoryId` | 27 (Education) unless changed | dashboard setting |
+| `snippet.categoryId` | a number | edit, then handoff `category_id`, then destination default, then the dashboard setting (27) |
 | `status.privacyStatus` | The dashboard setting `publish.youtube.privacy` (`public` since 2026-12-08), unless changed; always `private` when a time is scheduled, and always `private` for an automatic upload ([Automatic Private Handoff](automatic-private-handoff.md)), whatever the setting says | dashboard setting |
 | `snippet.description` | text, followed by the footage credit block when the bundle holds stock pictures the engine fetched ([rules](../decisions/mvp-footage-service.md)) | edit, then handoff `description`; credits from the engine's own provenance |
-| `snippet.tags` | list | edit, then handoff `tags` |
+| `snippet.tags` | list; over 500 characters in all (commas and quotes counted) the last tags are dropped | edit, then handoff `tags` |
 | `snippet.defaultLanguage` | language code | handoff `language` only ([not editable](video-finality.md#language)) |
 | `snippet.defaultAudioLanguage` | language code | handoff `audio_language` only |
 | `status.license` | `standard` becomes `youtube`; `creative_commons` becomes `creativeCommon` | edit, then handoff `license`, then destination default |
@@ -69,7 +69,14 @@ The owner decides which fields an adapter sends. The list is drawn up and agreed
 | `status.containsSyntheticMedia` | yes or no | edit, then handoff `contains_synthetic_media`, then destination default |
 | `status.selfDeclaredMadeForKids` | yes or no | destination default only (a statement about the audience, not part of the handoff) |
 | `status.publishAt` | a time, sent as UTC | the owner, per video, at handoff |
-| thumbnail (`thumbnails.set`) | the image | handoff asset with `role: thumbnail` |
+| thumbnail (`thumbnails.set`) | the image | handoff asset with `role: thumbnail`; switched off by the edit or the destination default `thumbnail` |
+| `localizations` | title and description in other languages, only with a `defaultLanguage` | handoff `localizations` |
+| `notifySubscribers` (upload parameter) | `false` when switched off | edit, then destination default |
+| playlist (`playlistItems.insert`) | playlist ID, added after the upload | edit, then destination default `playlist_id` |
+
+**Added on 2026-12-26.** Category per video, translations, notification, playlist, and the thumbnail switch. The publisher also appends to the description, when they fit: chapters for a video of 3 minutes or more (from the render timeline and each scene's screen text; at least 3 chapters of 10 seconds) and up to 3 hashtags from the tags. A description that already has timestamps or a hashtag keeps only its own. The playlist is tried up to 5 times; a failure leaves the video published, shows on QC & Approval, and is audited as `publication.playlist_failed`.
+
+**Studio thumbnail.** `studio_package.py` writes `package/thumbnail.jpg` without AI: the picture of `publish.thumbnail_scene` (else the first pictured scene), 1280×720 or 720×1280, at most 2 MB, with `publish.thumbnail_text` (else the title) drawn by FFmpeg. A thumbnail that cannot be made never holds the package. Whether YouTube shows a custom thumbnail on a Short is not verified.
 
 Defaults are per destination only, edited in Pengaturan next to each destination. The time is entered in the browser's time zone and sent as UTC; it must be at least 15 minutes ahead (our default, not confirmed with YouTube). The language codes are passed as the handoff gives them (for example `id` or `id-ID`); whether YouTube accepts both forms is not verified.
 
@@ -92,7 +99,7 @@ Defaults are per destination only, edited in Pengaturan next to each destination
 
 **Record.** Each request is a row in `publication_metadata_update` (changes, the fields before and after, the owner, the time, the state `PENDING`, `APPLIED`, or `FAILED`, and a stable error code), with audit events `publication.metadata_requested`, `publication.metadata_updated`, and `publication.metadata_failed`. The same idempotency key with the same changes is a replay that does not call YouTube again; with other changes it is a 409. A failed row is not retried by itself: a new key tries again. The artifact, the upload attempt, the Video, and its finality are not written.
 
-**Not in the table, so not sent:** caption files, playlists, recording date and location, and any field not listed above. Instagram and TikTok have no agreed table yet; the next step for each is to list the fields the platform accepts and ask the owner.
+**Not in the table, so not sent:** caption files, recording date and location, and any field not listed above. Instagram and TikTok have no agreed table yet; the next step for each is to list the fields the platform accepts and ask the owner.
 
 ## Before the first real upload
 

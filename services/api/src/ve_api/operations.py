@@ -274,6 +274,8 @@ class Publication(BaseModel):
     publish_at: datetime | None = None
     thumbnail_state: Literal["PENDING", "SET", "FAILED"] | None = None
     thumbnail_error: str | None = None
+    playlist_state: Literal["PENDING", "ADDED", "FAILED"] | None = None
+    playlist_error: str | None = None
 
 
 class FootageCredit(BaseModel):
@@ -369,6 +371,10 @@ class PublishOverrides(BaseModel):
     embeddable: bool | None = None
     public_stats_viewable: bool | None = None
     contains_synthetic_media: bool | None = None
+    category_id: str | None = None
+    playlist_id: str | None = None
+    notify_subscribers: bool | None = None
+    thumbnail: bool | None = None
 
 
 class PublicationRequest(BaseModel):
@@ -1197,7 +1203,7 @@ def list_reviews(
             conn,
             "SELECT p.artifact_id, p.id, p.destination, p.approval_id, p.created_by, p.created_at, "
             "t.state AS upload_state, t.remote_url, t.error_code, pl.publish_at, "
-            "t.thumbnail_state, t.thumbnail_error "
+            "t.thumbnail_state, t.thumbnail_error, t.playlist_state, t.playlist_error "
             "FROM publication p LEFT JOIN publication_attempt t ON t.publication_id = p.id "
             "LEFT JOIN publication_plan pl ON pl.publication_id = p.id "
             "WHERE p.artifact_id = ANY(:ids) ORDER BY p.created_at DESC",

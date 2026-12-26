@@ -9332,6 +9332,33 @@
             "title": "Id",
             "type": "string"
           },
+          "playlist_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playlist Error"
+          },
+          "playlist_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PENDING",
+                  "ADDED",
+                  "FAILED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playlist State"
+          },
           "publish_at": {
             "anyOf": [
               {
@@ -9498,6 +9525,17 @@
         "additionalProperties": false,
         "description": "What the owner edited at handoff. A field left out is not changed.",
         "properties": {
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
           "contains_synthetic_media": {
             "anyOf": [
               {
@@ -9546,6 +9584,28 @@
             ],
             "title": "License"
           },
+          "notify_subscribers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notify Subscribers"
+          },
+          "playlist_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playlist Id"
+          },
           "public_stats_viewable": {
             "anyOf": [
               {
@@ -9570,6 +9630,17 @@
               }
             ],
             "title": "Tags"
+          },
+          "thumbnail": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail"
           }
         },
         "title": "PublishOverrides",

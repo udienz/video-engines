@@ -33,6 +33,8 @@ ASSET_PATHS = {
     "AST-RENDER-BUNDLE": workflow.BUNDLE_PATH,
     "AST-NARRATION-SCRIPT": workflow.SCRIPT_PATH,
 }
+# A package may also carry a thumbnail; one without it is just as complete.
+OPTIONAL_ASSET_PATHS = {"AST-THUMBNAIL": workflow.THUMBNAIL_PATH}
 POLICY_DECIDER = "studio-policy"
 DESCRIPTIVE_FIELDS = (
     "title",
@@ -47,6 +49,8 @@ DESCRIPTIVE_FIELDS = (
     "embeddable",
     "public_stats_viewable",
     "contains_synthetic_media",
+    "category_id",
+    "localizations",
 )
 
 
@@ -125,8 +129,11 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
         return None
     revision = f"{video.video_revision}.{video.next_package_seq}"
     reported_assets = {a.get("asset_id"): a for a in reported.get("assets", [])}
-    if set(reported_assets) != set(ASSET_PATHS) or len(reported.get("assets", [])) != len(
-        ASSET_PATHS
+    extras = set(reported_assets) - set(ASSET_PATHS)
+    if (
+        not set(ASSET_PATHS) <= set(reported_assets)
+        or extras - set(OPTIONAL_ASSET_PATHS)
+        or len(reported.get("assets", [])) != len(reported_assets)
     ):
         raise UnexpectedAssetsError
     # An allowlist: who the package is about comes from Studio's records; only descriptive
@@ -153,13 +160,16 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
         status="APPROVED_FOR_HANDOFF",
         assets=[],
     )
-    for asset_id, path in ASSET_PATHS.items():
+    wanted = ASSET_PATHS | {a: OPTIONAL_ASSET_PATHS[a] for a in sorted(extras)}
+    for asset_id, path in wanted.items():
         ref = refs.get(f"videos/{plan.video_id}/{path}")
         if ref is None:
+            if asset_id in OPTIONAL_ASSET_PATHS:
+                continue
             raise UnexpectedAssetsError
         source = reported_assets[asset_id]
         package["assets"].append(
-            {"asset_id": asset_id, "required": True, "artifact_ref": ref}
+            {"asset_id": asset_id, "required": asset_id in ASSET_PATHS, "artifact_ref": ref}
             | {
                 k: source[k]
                 for k in ("role", "provenance", "rights")

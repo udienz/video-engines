@@ -427,6 +427,11 @@ function Output({
                   {translate("Thumbnail:")} <Badge value={p.thumbnail_state} />{" "}
                 </>
               )}
+              {p.playlist_state && (
+                <>
+                  {translate("Playlist:")} <Badge value={p.playlist_state} />{" "}
+                </>
+              )}
               {p.remote_url && (
                 <a href={p.remote_url}>
                   {translate("Buka video")}{" "}
@@ -436,6 +441,12 @@ function Output({
                 </a>
               )}
             </p>
+            {p.playlist_state === "FAILED" && (
+              <p className="failure" role="alert">
+                {reasonLabel(p.playlist_error)} <Code>{p.playlist_error}</Code>{" "}
+                {translate("Tambahkan video ke playlist lewat YouTube Studio.")}
+              </p>
+            )}
             {(p.error_code || p.thumbnail_error) && (
               <p className="failure" role="alert">
                 {reasonLabel(p.error_code ?? p.thumbnail_error)}{" "}

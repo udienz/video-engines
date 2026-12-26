@@ -4,6 +4,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useId, useState, type ReactNode } from "react";
 import { translate } from "../i18n";
 import type { Edits } from "./publishPlan";
+import { CATEGORIES, MAX_TAG_CHARS, playlistId, tagLength } from "./youtubeChoices";
 
 type Metadata = Record<string, unknown>;
 
@@ -54,7 +55,7 @@ function Flag({
   metadata,
 }: {
   label: string;
-  field: "embeddable" | "public_stats_viewable" | "contains_synthetic_media";
+  field: "embeddable" | "public_stats_viewable" | "contains_synthetic_media" | "notify_subscribers" | "thumbnail";
   edits: Edits;
   setEdits: (next: Edits) => void;
   metadata: Metadata;
@@ -95,7 +96,7 @@ export function PublishFields({
   publishAt: string;
   setPublishAt: (value: string) => void;
 }) {
-  const ids = { description: useId(), tags: useId() };
+  const ids = { description: useId(), tags: useId(), category: useId(), playlist: useId() };
   const license = useId();
   const schedule = useId();
   const [tagText, setTagText] = useState("");
@@ -143,7 +144,42 @@ export function PublishFields({
               setEdits({ ...edits, tags: tags.length > 0 ? [...new Set(tags)] : undefined });
             }}
           />
+          <span className="muted" role="status">
+            {translate("{used} dari {max} karakter", {
+              used: tagLength(edits.tags ?? (metadata.tags as string[] | undefined) ?? []),
+              max: MAX_TAG_CHARS,
+            })}
+          </span>
         </Field>
+        <Field id={ids.category} label={translate("Kategori")} from={metadata.category_id}>
+          <NativeSelect
+            id={ids.category}
+            aria-describedby={hintId(ids.category)}
+            value={edits.category_id ?? ""}
+            onChange={(e) => setEdits({ ...edits, category_id: e.target.value || undefined })}
+          >
+            <option value="">{translate("Ikuti editorial atau default tujuan")}</option>
+            {CATEGORIES.map(([value, label]) => (
+              <option key={value} value={value}>
+                {translate(label)}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+        <Field id={ids.playlist} label={translate("Playlist (ID atau tautan)")} from={metadata.playlist_id}>
+          <Input
+            id={ids.playlist}
+            name="playlist_id"
+            autoComplete="off"
+            spellCheck={false}
+            aria-describedby={hintId(ids.playlist)}
+            placeholder={sourceText(metadata.playlist_id)}
+            value={edits.playlist_id ?? ""}
+            onChange={(e) => setEdits({ ...edits, playlist_id: playlistId(e.target.value) || undefined })}
+          />
+        </Field>
+        <Flag label={translate("Beri tahu pelanggan")} field="notify_subscribers" {...{ edits, setEdits, metadata }} />
+        <Flag label={translate("Pasang thumbnail")} field="thumbnail" {...{ edits, setEdits, metadata }} />
         <Field id={license} label={translate("Lisensi")} from={metadata.license}>
           <NativeSelect
             id={license}

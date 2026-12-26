@@ -44,7 +44,7 @@ NO_TASK = 3
 PACKAGE_FILE = re.compile(r"^videos/[^/]+/package/")
 ASSET = re.compile(
     r"^(videos|families)/[^/]+/assets/(?!ASSET-MANIFEST\.md$)(?!src/).+"
-    r"|^videos/[^/]+/package/(render-bundle\.zip|narration-script\.json)$"
+    r"|^videos/[^/]+/package/(render-bundle\.zip|narration-script\.json|thumbnail\.jpg)$"
 )
 IMAGE_COST_LOG = ".studio/image-costs.jsonl"
 IMAGE_PROVENANCE_LOG = ".studio/image-provenance.jsonl"

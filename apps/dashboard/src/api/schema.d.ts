@@ -7325,6 +7325,10 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Playlist Error */
+            playlist_error?: string | null;
+            /** Playlist State */
+            playlist_state?: ("PENDING" | "ADDED" | "FAILED") | null;
             /** Publish At */
             publish_at?: string | null;
             /** Remote Url */
@@ -7373,6 +7377,8 @@ export interface components {
          * @description What the owner edited at handoff. A field left out is not changed.
          */
         PublishOverrides: {
+            /** Category Id */
+            category_id?: string | null;
             /** Contains Synthetic Media */
             contains_synthetic_media?: boolean | null;
             /** Description */
@@ -7381,10 +7387,16 @@ export interface components {
             embeddable?: boolean | null;
             /** License */
             license?: ("standard" | "creative_commons") | null;
+            /** Notify Subscribers */
+            notify_subscribers?: boolean | null;
+            /** Playlist Id */
+            playlist_id?: string | null;
             /** Public Stats Viewable */
             public_stats_viewable?: boolean | null;
             /** Tags */
             tags?: string[] | null;
+            /** Thumbnail */
+            thumbnail?: boolean | null;
         };
         /** Published */
         Published: {

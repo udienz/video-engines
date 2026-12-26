@@ -26,6 +26,7 @@ import video_manifest
 
 BUNDLE_ASSET = "AST-RENDER-BUNDLE"
 SCRIPT_ASSET = "AST-NARRATION-SCRIPT"  # what Video Engines speaks, once (role narration-script)
+THUMBNAIL_ASSET = "AST-THUMBNAIL"
 POLICY = evaluate_gates.POLICY
 # Metadata publikasi opsional dari blok `publish` pada berkas adegan; nama dan bentuknya mengikuti schema handoff.
 PUBLISH_KEYS = (
@@ -35,6 +36,8 @@ PUBLISH_KEYS = (
     "embeddable",
     "public_stats_viewable",
     "contains_synthetic_media",
+    "category_id",
+    "localizations",
 )
 CONTRACT = "0.2.1-draft"
 # Semua field ini wajib ada sebelum pengiriman; tanpa salah satunya paket tidak dikirim.
@@ -101,8 +104,30 @@ def master_asset(deliverable_id: str, master: Path, artifact_ref: str) -> dict:
     }
 
 
+def optional_metadata(publish: dict) -> dict:
+    """The publish block without optional values the intake schema would refuse the package for."""
+    clean = dict(publish)
+    if not re.fullmatch(r"[0-9]{1,3}", str(clean.get("category_id", ""))):
+        clean.pop("category_id", None)
+    texts = clean.pop("localizations", None)
+    kept = {}
+    for language, item in (texts.items() if isinstance(texts, dict) else []):
+        if not isinstance(item, dict) or not re.fullmatch(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*", language):
+            continue
+        title, description = item.get("title"), item.get("description", "")
+        if isinstance(title, str) and 0 < len(title) <= 100 and isinstance(description, str):
+            kept[language] = {"title": title, "description": description[:5000]}
+    if kept:
+        clean["localizations"] = dict(list(kept.items())[:10])
+    return clean
+
+
 def documents(
-    built: dict, artifact_ref: str, asset: dict | None = None, script_ref: str | None = None
+    built: dict,
+    artifact_ref: str,
+    asset: dict | None = None,
+    script_ref: str | None = None,
+    thumbnail_ref: str | None = None,
 ) -> tuple[dict, dict]:
     """Paket dan decision record. Aset sudah terdaftar, jadi gerbang registrasi terpenuhi.
 
@@ -145,7 +170,17 @@ def documents(
                 "rights": "milik proyek, hak dilindungi",
             }
         )
-    publish = scenes.get("publish", {})
+    if thumbnail_ref:
+        package["assets"].append(
+            {
+                "asset_id": THUMBNAIL_ASSET,
+                "role": "thumbnail",
+                "required": False,
+                "artifact_ref": thumbnail_ref,
+                "rights": "milik proyek, hak dilindungi",
+            }
+        )
+    publish = optional_metadata(scenes.get("publish", {}))
     package.update({key: publish[key] for key in PUBLISH_KEYS if key in publish})
     package.update({key: built["deliverable"][key] for key in ID_PREFIXES if key in built.get("deliverable", {})})
     if built.get("taxonomy"):

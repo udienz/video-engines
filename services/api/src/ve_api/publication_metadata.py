@@ -23,6 +23,7 @@ from ve_api.owner_auth import CurrentOwner
 from ve_orchestrator import publication
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution.transitions import utcnow
+from ve_orchestrator.publish_metadata import MAX_TAG_CHARS, tag_length
 from ve_orchestrator.publishing import UploadError, YouTubeAdapter, _secrets
 from ve_orchestrator.vault import VaultOpenError, VaultUnavailableError
 from ve_persistence import audit
@@ -30,8 +31,6 @@ from ve_persistence import audit
 router = APIRouter(prefix="/v1/owner/publications", tags=["owner-publications"])
 
 Key = Annotated[str, Field(min_length=8, max_length=100, pattern=r"^[A-Za-z0-9_.:-]+$")]
-# The platform limits the tags of one video to 500 characters in all.
-MAX_TAG_CHARS = 500
 
 
 class MetadataChanges(BaseModel):
@@ -56,7 +55,7 @@ class MetadataChanges(BaseModel):
         given = self.model_dump(exclude_none=True)
         if not given:
             raise ValueError("give at least one field to change")
-        if sum(len(t) for t in self.tags or []) > MAX_TAG_CHARS:
+        if tag_length(self.tags or []) > MAX_TAG_CHARS:
             raise ValueError(f"tags are longer than {MAX_TAG_CHARS} characters in all")
         return self
 

@@ -187,6 +187,15 @@ def _unique[T](values: list[T]) -> list[T]:
     return values
 
 
+class VideoText(BaseModel):
+    """The title and description of a video in one other language."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: Annotated[str, Field(min_length=1, max_length=100)]
+    description: Annotated[str, Field(max_length=5000)] = ""
+
+
 class EditorialHandoff(EditorialDocument):
     """The package, with the bounds the intake contract adds to the editorial schema."""
 
@@ -211,6 +220,8 @@ class EditorialHandoff(EditorialDocument):
     embeddable: bool | None = None
     public_stats_viewable: bool | None = None
     contains_synthetic_media: bool | None = None
+    category_id: Annotated[str, Field(pattern=r"^[0-9]{1,3}$")] | None = None
+    localizations: Annotated[dict[str, VideoText], Field(max_length=10)] | None = None
     assets: Annotated[list[EditorialAsset], Field(max_length=200)]
     decision: EditorialDecision
 
@@ -257,6 +268,8 @@ class EditorialHandoffV2(EditorialDocument):
     embeddable: bool | None = None
     public_stats_viewable: bool | None = None
     contains_synthetic_media: bool | None = None
+    category_id: Annotated[str, Field(pattern=r"^[0-9]{1,3}$")] | None = None
+    localizations: Annotated[dict[str, VideoText], Field(max_length=10)] | None = None
     assets: Annotated[list[EditorialAsset], Field(max_length=200)]
     decision: EditorialDecision
 

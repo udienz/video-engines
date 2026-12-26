@@ -59,10 +59,18 @@ class FakeAdapter:
         self.thumbnail_outcomes = list(thumbnails)
         self.calls: list[tuple[Video, Options, Secrets]] = []
         self.thumbnail_calls: list[tuple[str, Path, str]] = []
+        self.playlist_calls: list[tuple[str, str]] = []
+        self.playlist_outcomes: list[UploadError | None] = []
 
     def set_thumbnail(self, remote_id: str, path: Path, media_type: str, secrets: Secrets) -> None:
         self.thumbnail_calls.append((remote_id, path, media_type))
         outcome = self.thumbnail_outcomes.pop(0) if self.thumbnail_outcomes else None
+        if outcome is not None:
+            raise outcome
+
+    def add_to_playlist(self, remote_id: str, playlist_id: str, secrets: Secrets) -> None:
+        self.playlist_calls.append((remote_id, playlist_id))
+        outcome = self.playlist_outcomes.pop(0) if self.playlist_outcomes else None
         if outcome is not None:
             raise outcome
 
@@ -794,7 +802,7 @@ def test_the_adapter_gets_the_handoffs_values_then_the_owners_edits_then_the_def
     production.publication_id = done.publication_id
     plan(engine, production, {"description": "Edited by the owner", "embeddable": False})
     metadata = sent_to_adapter(engine, store).metadata
-    assert metadata.description == "Edited by the owner"  # the owner
+    assert metadata.description == "Edited by the owner\n\n#fractal"  # plus a hashtag
     assert metadata.tags == ("fractal",) and metadata.language == "id"  # the handoff
     assert metadata.license == "standard"  # the handoff beats the destination's default
     assert metadata.embeddable is False  # the owner beats the destination's default
@@ -865,7 +873,9 @@ def handoff_id(engine: Engine) -> Any:
         return conn.execute(text("SELECT publication_id FROM publication_attempt")).scalar_one()
 
 
-def thumbnail_setup(engine: Engine, store: FakeStore, tmp_path: Path) -> Any:
+def thumbnail_setup(
+    engine: Engine, store: FakeStore, tmp_path: Path, defaults: dict[str, Any] | None = None
+) -> Any:
     image = tmp_path / "thumb.png"
     image.write_bytes(b"png")
     artifact_id = promoted_artifact(engine, "media.image")
@@ -881,7 +891,25 @@ def thumbnail_setup(engine: Engine, store: FakeStore, tmp_path: Path) -> Any:
         engine,
         package=PACKAGE,
         assets=[{"asset_id": "THUMB", "artifact_id": str(artifact_id), "role": "thumbnail"}],
+        defaults=defaults,
     )
+
+
+def test_a_video_joins_its_playlist_after_a_retry_and_a_switched_off_thumbnail_is_not_set(
+    engine: Engine, store: FakeStore, tmp_path: Path
+) -> None:
+    thumbnail_setup(
+        engine, store, tmp_path, defaults={"playlist_id": "PL0123456789", "thumbnail": False}
+    )
+    adapter = FakeAdapter(Remote("vid1", "https://y/vid1"))
+    adapter.playlist_outcomes = [UploadError("publish.platform_unavailable", retry=True)]
+    run(engine, adapter, store)
+    assert attempt(engine).playlist_state == "PENDING"
+    run(engine, adapter, store, NOW + timedelta(hours=1))
+    assert attempt(engine).playlist_state == "ADDED"
+    assert adapter.playlist_calls == [("vid1", "PL0123456789")] * 2
+    assert (attempt(engine).thumbnail_state, adapter.thumbnail_calls) == (None, [])
+    assert "publication.playlist_added" in actions(engine)
 
 
 def test_a_thumbnail_asset_is_set_after_the_upload(
@@ -986,7 +1014,7 @@ def test_the_newest_metadata_change_reaches_the_adapter_and_the_review_but_the_o
     (review,) = api.get("/v1/owner/reviews", headers=REMOTE).json()["items"]
     assert review["publish_metadata"]["description"] == "Second correction"
     metadata = sent_to_adapter(engine, store).metadata
-    assert metadata.description == "Second correction"  # the newest change over the package
+    assert metadata.description == "Second correction\n\n#owner"  # newest change, plus a hashtag
     assert metadata.tags == ("owner",)  # the owner's edit over both
     assert metadata.license == "standard"  # untouched fields keep the package's value
 
