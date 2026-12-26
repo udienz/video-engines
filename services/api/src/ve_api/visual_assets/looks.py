@@ -45,7 +45,8 @@ class Look(BaseModel):
     whole: bool
     textured: bool
     detail: Literal["detailed", "low_poly", "primitive"]
-    problems: list[str] = Field(default_factory=list, max_length=8)
+    # No default: a strict router refuses a schema whose fields are not all required.
+    problems: list[str] = Field(max_length=8)
 
     @property
     def usable(self) -> bool:

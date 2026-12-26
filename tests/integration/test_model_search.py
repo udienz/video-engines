@@ -18,7 +18,7 @@ from test_visual_acquire import IMAGE, NOW, Lab, lab  # noqa: F401  the fixture
 from test_visual_asset_work import glb
 
 from ve_api.studio import visuals
-from ve_api.visual_assets import imports, jobs, looks
+from ve_api.visual_assets import demand_search, imports, jobs, looks
 from ve_api.visual_assets.fetch import Document, DownloadError
 from ve_api.visual_assets.imports import Deps
 from ve_api.visual_assets.settings import VisualAssetSettings
@@ -31,7 +31,13 @@ CATALOG = {
     "wall_clock": {"name": "Wall Clock"},
     "clock_tower": {"name": "Clock Tower"},
 }
-GOOD = {"object_matches": True, "whole": True, "textured": True, "detail": "detailed"}
+GOOD = {
+    "object_matches": True,
+    "whole": True,
+    "textured": True,
+    "detail": "detailed",
+    "problems": [],
+}
 
 
 class World:
@@ -161,6 +167,31 @@ def test_the_look_decides_and_a_refused_model_is_not_tried_twice(
     else:
         assert (state, reason) == ("open", "no_catalog_model")
         assert [m.status for m in world.models()] == ["draft"]
+
+
+def test_a_library_model_only_a_synonym_names_is_looked_at_first(world: World) -> None:
+    """A careless synonym once let a bush stand for a potato plant."""
+    world.catalog = CATALOG
+    world.names = {"names": ["wall clock"], "single_object": True}
+    world.need("Wall clock")
+    world.run(4)
+    assert len(world.models()) == 1
+    world.catalog = {}
+    world.look = {**GOOD, "object_matches": False}
+    other = world.need("Barometer")
+    world.run(4)
+    assert world.reason(other) == ("open", "no_catalog_model")
+    world.look = GOOD
+    same = world.need("Penunjuk waktu")
+    world.run(4)
+    assert world.reason(same)[0] == "satisfied"
+
+
+def test_every_question_fits_a_strict_router() -> None:
+    """OpenAI refuses a schema whose fields are not all required."""
+    for schema in (looks.Look, demand_search.Names):
+        asked = schema.model_json_schema()
+        assert set(asked["required"]) == set(asked["properties"])
 
 
 def test_what_no_model_should_show_keeps_its_picture(world: World) -> None:

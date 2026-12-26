@@ -950,16 +950,22 @@ def _names_the_concept(asset: Any, spec: Spec, names: Iterable[str] = ()) -> boo
     return bool(words & known)
 
 
-def find_reusable(conn: Connection, spec: Spec, names: Iterable[str] = ()) -> Candidate | None:
+def find_reusable(
+    conn: Connection, spec: Spec, names: Iterable[str] = (), without: Iterable[UUID] = ()
+) -> Candidate | None:
     """The best approved version for the spec, exact matches first, or None.
 
-    ``names`` are other names of the same object, which the demand search asks a model for.
+    ``names`` are other names of the same object, which the demand search asks a model for, and
+    ``without`` the versions a look already refused for it.
 
     Automatic reuse needs one positive signal from the requirement itself. An owner attaching or
     approving a version for a demand is an explicit choice and is not filtered by this rule.
     """
     best: Candidate | None = None
+    refused = set(without)
     for position, row in enumerate(_approved_versions(conn, spec.category)):
+        if row.version_id in refused:
+            continue
         named = _is_named(spec, row, names)
         if _incompatible(spec, row, row, named) is not None:
             continue
