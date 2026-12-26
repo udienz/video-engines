@@ -22,6 +22,7 @@ import { focusesByItself } from "../media";
 import { Badge, Code, Failure, Loaded } from "../parts";
 import { UnsavedNote, useUnsaved } from "../unsaved";
 import { SectionCard } from "./SectionCard";
+import { CATEGORIES, playlistId } from "./youtubeChoices";
 
 type Destination = Schemas["DestinationOut"];
 
@@ -294,7 +295,10 @@ const DEFAULT_FLAGS = [
   ["public_stats_viewable", "Statistik publik terlihat"],
   ["contains_synthetic_media", "Memuat media sintetis (AI)"],
   ["made_for_kids", "Dibuat untuk anak"],
+  ["notify_subscribers", "Beri tahu pelanggan"],
+  ["thumbnail", "Pasang thumbnail"],
 ] as const;
+const DEFAULT_TEXTS = ["license", "category_id", "playlist_id"];
 
 const asText = (value: string | boolean | undefined) =>
   value === undefined ? "" : typeof value === "boolean" ? (value ? "ya" : "tidak") : value;
@@ -303,7 +307,7 @@ const asText = (value: string | boolean | undefined) =>
 function DefaultsForm({ item, reload }: { item: Destination; reload: () => void }) {
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(
-      ["license", ...DEFAULT_FLAGS.map(([key]) => key)].map((key) => [key, asText(item.defaults[key])]),
+      [...DEFAULT_TEXTS, ...DEFAULT_FLAGS.map(([key]) => key)].map((key) => [key, asText(item.defaults[key])]),
     ),
   );
   const prefix = useId();
@@ -333,7 +337,7 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
   const body = Object.fromEntries(
     Object.entries(values).map(([key, value]) => [
       key,
-      value === "" ? null : key === "license" ? value : value === "ya",
+      value === "" ? null : DEFAULT_TEXTS.includes(key) ? value : value === "ya",
     ]),
   );
   return (
@@ -362,6 +366,31 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
               <option value="standard">{translate("Standar platform")}</option>
               <option value="creative_commons">Creative Commons</option>
             </NativeSelect>
+          </div>
+          <div className="field">
+            <label htmlFor={`${prefix}-category`}>{translate("Kategori")}</label>
+            <NativeSelect
+              id={`${prefix}-category`}
+              value={values.category_id}
+              onChange={(e) => edit("category_id", e.target.value)}
+            >
+              <option value="">{translate("Tidak dikirim")}</option>
+              {CATEGORIES.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {translate(label)}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+          <div className="field">
+            <label htmlFor={`${prefix}-playlist`}>{translate("Playlist (ID atau tautan)")}</label>
+            <Input
+              id={`${prefix}-playlist`}
+              autoComplete="off"
+              spellCheck={false}
+              value={values.playlist_id}
+              onChange={(e) => edit("playlist_id", playlistId(e.target.value))}
+            />
           </div>
           {DEFAULT_FLAGS.map(([key, label]) => (
             <div className="field" key={key}>

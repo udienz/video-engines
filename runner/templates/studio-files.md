@@ -96,10 +96,25 @@ three flags are booleans. A scene with a picture lists its id in `assets`; the p
   "publish": {
     "description": "Kenapa balon udara bisa naik.\n\nSumber:\n- https://www.grc.nasa.gov/www/k-12/airplane/hotair.html",
     "tags": ["balon udara", "sains"],
-    "license": "standard", "embeddable": true, "public_stats_viewable": true, "contains_synthetic_media": true
+    "license": "standard", "embeddable": true, "public_stats_viewable": true, "contains_synthetic_media": true,
+    "category_id": "28",
+    "thumbnail_text": "Balon bisa terbang?", "thumbnail_scene": "S1",
+    "localizations": {
+      "en": {"title": "Why does a hot air balloon rise?", "description": "Why a hot air balloon rises."}
+    }
   }
 }
 ```
+
+The last four `publish` fields are optional; fill them all:
+
+- `category_id`: the YouTube category of this video: `27` education, `28` science and technology,
+  `24` entertainment (stories and legends), `1` film and animation, `22` people and blogs.
+- `thumbnail_text`: 2 to 5 words that make a viewer curious, true to the video. `thumbnail_scene`:
+  the scene whose picture reads best small. Studio writes the words on that picture itself, so do
+  not ask for a picture with text.
+- `localizations`: the title and description in one other language (`en` for an Indonesian video,
+  `id` for an English one), saying the same facts and keeping the source URLs.
 
 ### storyboard.json
 

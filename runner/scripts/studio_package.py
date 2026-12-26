@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -27,6 +28,7 @@ import yaml  # type: ignore[import-untyped]
 import build_bundle
 import evaluate_gates
 import send_handoff
+import thumbnail
 
 REF = "artifact:pending"  # Studio replaces it with the registered artifact
 PRODUCTION = ".studio/production.json"
@@ -86,6 +88,18 @@ def pictures_only(root: Path, video_id: str) -> None:
     path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def make_thumbnail(root: Path, video_id: str, out: Path) -> bool:
+    """A thumbnail never holds a video: a failure is printed and the package goes without one."""
+    target = out / "thumbnail.jpg"
+    target.unlink(missing_ok=True)
+    try:
+        return thumbnail.make(root, video_id, target)
+    except (OSError, ValueError, KeyError, build_bundle.BundleError, subprocess.SubprocessError) as exc:
+        print(f"studio_package: no thumbnail: {exc}", file=sys.stderr)
+        target.unlink(missing_ok=True)
+        return False
+
+
 def build(root: Path, video_id: str) -> dict:
     out = root / "videos" / video_id / "package"
     out.mkdir(parents=True, exist_ok=True)
@@ -109,7 +123,9 @@ def build(root: Path, video_id: str) -> dict:
         (out / "gates.json").write_text(json.dumps(gates, ensure_ascii=False, indent=2) + "\n")
         return gates
     (out / "narration-script.json").write_bytes(built["script"])
-    package, decision = send_handoff.documents(built, REF, script_ref=REF)
+    package, decision = send_handoff.documents(
+        built, REF, script_ref=REF, thumbnail_ref=REF if make_thumbnail(root, video_id, out) else None
+    )
     (out / "package.json").write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n")
     (out / "decision.json").write_text(json.dumps(decision, ensure_ascii=False, indent=2) + "\n")
     return gates

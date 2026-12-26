@@ -342,7 +342,19 @@ def test_a_passing_package_is_sent_to_intake_and_a_hold_is_not(flow: Flow) -> No
             "media_type": "application/json",
         },
     ]
-    done = flow.complete(claim, files, reports=package_reports())
+    reports = package_reports()
+    flow.upload(claim, f"videos/{VIDEO}/package/thumbnail.jpg", b"jpeg")
+    files.append(
+        {
+            "path": f"videos/{VIDEO}/package/thumbnail.jpg",
+            "sha256": _sha(b"jpeg"),
+            "media_type": "image/jpeg",
+        }
+    )
+    reports["package"]["assets"].append(
+        {"asset_id": "AST-THUMBNAIL", "role": "thumbnail", "required": False, "rights": "own"}
+    )
+    done = flow.complete(claim, files, reports=reports)
     assert done.status_code == 200 and done.json()["video_status"] == "approved_for_handoff", (
         done.text
     )
@@ -354,7 +366,7 @@ def test_a_passing_package_is_sent_to_intake_and_a_hold_is_not(flow: Flow) -> No
             "SELECT string_agg(x.artifact_type, ',' ORDER BY x.artifact_type) FROM studio_asset a "
             "JOIN artifact x ON x.id = a.artifact_id WHERE a.path LIKE '%/package/%'"
         )
-        == "narration.script,render.bundle"
+        == "narration.script,render.bundle,studio.asset"
     )
     assert flow.one("SELECT editorial_status FROM studio_video") == "approved_for_handoff"
     assert flow.one("SELECT next_package_seq FROM studio_video") == 2
@@ -405,6 +417,7 @@ def test_a_passing_package_is_sent_to_intake_and_a_hold_is_not(flow: Flow) -> No
     again = flow.claim("package")
     flow.upload(again, f"videos/{VIDEO}/package/render-bundle.zip", b"zip-two")
     files[0]["sha256"] = _sha(b"zip-two")
+    del files[2]  # a later build without a thumbnail is as complete as one with it
     reports = package_reports()
     reports["package"].update(revision="1.1", package_revision="1.1")
     assert flow.complete(again, files, reports=reports).status_code == 200

@@ -132,6 +132,34 @@
       "type": "boolean",
       "description": "Apakah statistik tambahan video terlihat publik. Opsional; tanpa field ini, Video Engines memakai default tujuan publikasinya."
     },
+    "category_id": {
+      "type": "string",
+      "pattern": "^[0-9]{1,3}$",
+      "description": "YouTube video category ID. Optional."
+    },
+    "localizations": {
+      "type": "object",
+      "maxProperties": 10,
+      "description": "Title and description in other languages. Optional.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000
+          }
+        }
+      }
+    },
     "contains_synthetic_media": {
       "type": "boolean",
       "description": "Apakah video memuat media buatan atau hasil AI yang tampak nyata. Pernyataan tentang isi video; opsional, tanpa field ini Video Engines memakai default tujuan publikasinya."

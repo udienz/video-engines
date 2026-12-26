@@ -35,6 +35,7 @@ VIDEO_ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*_[a-z]{2,3}_(short|long)_[a-z0-9]
 PACKAGE_TASK_ATTEMPTS = 3
 BUNDLE_PATH = "package/render-bundle.zip"
 SCRIPT_PATH = "package/narration-script.json"
+THUMBNAIL_PATH = "package/thumbnail.jpg"
 SYSTEM = audit.Actor("system", "studio-policy")
 StopAt = Literal["ready", "publish"]
 STOP_READY: StopAt = "ready"

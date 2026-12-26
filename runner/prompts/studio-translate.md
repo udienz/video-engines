@@ -17,3 +17,6 @@ You are running inside a Video Studio task. Nobody can answer questions.
    `- **QA:** PASS` on separate lines, followed by the checks and findings. Record PASS only
    when the checks pass. Report unresolved QA failures with `needs_human` and a concrete reason.
 6. Write `.studio/result.json` as `{"outcome": "done" | "needs_human", "reason": "..."}`.
+
+In `publish`, rewrite `thumbnail_text` in the new language and replace `localizations` with the
+title and description in another language than this video's (see `templates/studio-files.md`).

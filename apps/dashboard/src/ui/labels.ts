@@ -35,6 +35,7 @@ const STATES: Record<string, [string, Tone]> = {
   PUBLISHED: ["Terunggah", "good"],
   UNCERTAIN: ["Belum pasti", "warn"],
   SET: ["Terpasang", "good"],
+  ADDED: ["Ditambahkan", "good"],
   credential_missing: ["Kredensial belum ada", "warn"],
   incomplete: ["Belum lengkap", "warn"],
   PROMOTED: ["Tersimpan", "good"],
@@ -80,6 +81,7 @@ const REASONS: Record<string, string> = {
   "publish.thumbnail_forbidden":
     "Platform melarang pemasangan thumbnail untuk kanal ini; periksa verifikasi kanal",
   "publish.thumbnail_refused": "Platform menolak gambar thumbnail",
+  "publish.playlist_not_found": "Playlist tidak ditemukan di kanal ini",
   "publish.error": "Kesalahan tak terduga saat upload",
   "destination.brand_unknown": "Paket tidak menyebut brand, jadi tujuan publikasi tidak bisa dipilih",
   "approval.qc_failed": "QC gagal; periksa temuan sebelum menyetujui atau gunakan override dengan alasan",

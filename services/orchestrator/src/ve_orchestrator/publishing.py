@@ -35,6 +35,7 @@ from ve_artifacts import ArtifactStore
 from ve_orchestrator import (
     app_settings,
     credentials,
+    description_extras,
     footage_credits,
     notifications,
     publication,
@@ -115,6 +116,8 @@ class Adapter(Protocol):
         self, remote_id: str, path: Path, media_type: str, secrets: Secrets
     ) -> None: ...
 
+    def add_to_playlist(self, remote_id: str, playlist_id: str, secrets: Secrets) -> None: ...
+
 
 # --- YouTube ---------------------------------------------------------------------------------
 
@@ -127,6 +130,7 @@ YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube"
 YOUTUBE_VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
 YOUTUBE_UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos"
 YOUTUBE_THUMBNAIL_URL = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set"
+YOUTUBE_PLAYLIST_ITEMS_URL = "https://www.googleapis.com/youtube/v3/playlistItems"
 CHUNK_BYTES = 8 * 1024 * 1024
 TIMEOUT = httpx.Timeout(10.0, read=120.0, write=120.0)
 
@@ -153,7 +157,10 @@ LICENSES = {"standard": "youtube", "creative_commons": "creativeCommon"}
 def _resource(video: Video, options: Options) -> dict[str, Any]:
     """The video resource sent with the upload. A field with no value is left out."""
     m = video.metadata
-    snippet: dict[str, Any] = {"title": video.title[:100], "categoryId": options.category_id}
+    snippet: dict[str, Any] = {
+        "title": video.title[:100],
+        "categoryId": m.category_id or options.category_id,
+    }
     for name, value in (
         ("description", m.description),
         ("defaultLanguage", m.language),
@@ -177,7 +184,18 @@ def _resource(video: Video, options: Options) -> dict[str, Any]:
     ):
         if flag is not None:
             status[name] = flag
-    return {"snippet": snippet, "status": status}
+    resource = {"snippet": snippet, "status": status}
+    # YouTube takes translations only for a video that names its default language.
+    if m.language and m.localizations:
+        own = m.language.split("-")[0].lower()
+        others = {
+            language: {"title": item["title"], "description": item.get("description", "")}
+            for language, item in m.localizations.items()
+            if language.split("-")[0].lower() != own
+        }
+        if others:
+            resource["localizations"] = others
+    return resource
 
 
 # The fields the owner may change on a video that is already published (agreed 2026-12-09, see
@@ -307,16 +325,20 @@ class YouTubeAdapter:
         raise UploadError("publish.token_refused")
 
     def _start(self, access: str, video: Video, options: Options, size: int) -> str:
+        resource = _resource(video, options)
+        params = {"uploadType": "resumable", "part": ",".join(resource)}
+        if video.metadata.notify_subscribers is False:
+            params["notifySubscribers"] = "false"
         response = self._request(
             "POST",
             YOUTUBE_UPLOAD_URL,
-            params={"uploadType": "resumable", "part": "snippet,status"},
+            params=params,
             headers={
                 "Authorization": f"Bearer {access}",
                 "X-Upload-Content-Type": video.media_type,
                 "X-Upload-Content-Length": str(size),
             },
-            json=_resource(video, options),
+            json=resource,
         )
         if response.status_code == 200:
             location = response.headers.get("location")
@@ -419,6 +441,24 @@ class YouTubeAdapter:
             raise UploadError("publish.thumbnail_not_ready", retry=True)
         raise UploadError("publish.thumbnail_refused")
 
+    def add_to_playlist(self, remote_id: str, playlist_id: str, secrets: Secrets) -> None:
+        access = self._access_token(secrets)
+        response = self._request(
+            "POST",
+            YOUTUBE_PLAYLIST_ITEMS_URL,
+            params={"part": "snippet"},
+            headers={"Authorization": f"Bearer {access}"},
+            json={
+                "snippet": {
+                    "playlistId": playlist_id,
+                    "resourceId": {"kind": "youtube#video", "videoId": remote_id},
+                }
+            },
+        )
+        if response.status_code == 404:
+            raise UploadError("publish.playlist_not_found")
+        self._check_update(response)
+
     def _send(self, location: str, video: Video, size: int) -> Remote:
         try:
             response = self._http.put(
@@ -448,7 +488,8 @@ _CANDIDATE = text(
            coalesce(r.package ->> 'title', w.display_name) AS title,
            r.package || coalesce(um.metadata, '{}'::jsonb) AS package, r.assets AS assets,
            r.submitter_credential_id AS submitter_id,
-           d.defaults AS defaults, ap.decision AS approval_decision,
+           d.defaults AS defaults, x.provenance -> 'timeline' AS timeline,
+           ap.decision AS approval_decision,
            pl.overrides AS overrides, pl.publish_at AS publish_at,
            t.id AS attempt_id, coalesce(t.attempts, 0) AS attempts
     FROM publication p
@@ -602,7 +643,11 @@ def run_pass(
                 continue
         tried += 1
         _upload(engine, adapters[row.platform], store, row, secrets, options, attempts, now)
-    return tried + _thumbnails(engine, vault, adapters, store, now)
+    return (
+        tried
+        + _thumbnails(engine, vault, adapters, store, now)
+        + _playlists(engine, vault, adapters, now)
+    )
 
 
 def _upload(
@@ -623,12 +668,24 @@ def _upload(
         if row.platform == "youtube":
             with engine.connect() as conn:
                 credits = footage_credits.for_assets(conn, store, row.assets, row.submitter_id)
-            metadata = replace(
-                metadata,
-                description=footage_credits.append_to(
-                    metadata.description, credits, publish_metadata.MAX_DESCRIPTION_BYTES
-                ),
+                titles = _scene_titles(conn, store, row.assets)
+            described = description_extras.extend(
+                metadata.description,
+                metadata.tags,
+                row.timeline,
+                titles,
+                publish_metadata.MAX_DESCRIPTION_BYTES,
             )
+            try:
+                described = footage_credits.append_to(
+                    described, credits, publish_metadata.MAX_DESCRIPTION_BYTES
+                )
+            except footage_credits.CreditsError:
+                # The required credits matter more than our own chapters and hashtags.
+                described = footage_credits.append_to(
+                    metadata.description, credits, publish_metadata.MAX_DESCRIPTION_BYTES
+                )
+            metadata = replace(metadata, description=described)
         publish_at = row.publish_at
         if row.approval_decision == "AUTO_APPROVED":
             # An automatic upload is private and unscheduled whatever the plan, the package, or
@@ -659,7 +716,8 @@ def _upload(
                     error_code=None,
                     next_attempt_at=None,
                     updated_at=now,
-                    **_thumbnail_start(row, now),
+                    **_thumbnail_start(row, metadata, now),
+                    **_playlist_start(metadata, now),
                 )
             )
             _audit(
@@ -707,8 +765,24 @@ def _thumbnail_asset(assets: Any) -> UUID | None:
     return None
 
 
-def _thumbnail_start(row: Any, now: datetime) -> dict[str, Any]:
-    if _thumbnail_asset(row.assets) is None:
+def _scene_titles(conn: Connection, store: ArtifactStore, assets: Any) -> dict[str, str]:
+    """The on-screen text of each scene of the render bundle, for the chapters of a long video."""
+    for item in assets or []:
+        if isinstance(item, dict) and item.get("role") == footage_credits.BUNDLE_ROLE:
+            try:
+                key = conn.execute(
+                    select(artifact.c.object_key).where(artifact.c.id == UUID(item["artifact_id"]))
+                ).scalar_one_or_none()
+                return description_extras.scene_titles(str(store.readable_path(key))) if key else {}
+            except (KeyError, ValueError, FileNotFoundError, PermissionError):
+                return {}
+    return {}
+
+
+def _thumbnail_start(
+    row: Any, metadata: publish_metadata.Metadata, now: datetime
+) -> dict[str, Any]:
+    if metadata.thumbnail is False or _thumbnail_asset(row.assets) is None:
         return {}
     return {"thumbnail_state": "PENDING", "thumbnail_next_at": now, "thumbnail_attempts": 0}
 
@@ -848,6 +922,84 @@ def _thumbnail_result(
                 },
                 now=now,
             )
+
+
+def _playlist_start(metadata: publish_metadata.Metadata, now: datetime) -> dict[str, Any]:
+    if metadata.playlist_id is None:
+        return {}
+    return {
+        "playlist_id": metadata.playlist_id,
+        "playlist_state": "PENDING",
+        "playlist_next_at": now,
+        "playlist_attempts": 0,
+    }
+
+
+_PLAYLIST_DUE = text(
+    """
+    SELECT t.publication_id, t.remote_id, t.playlist_id, t.playlist_attempts, p.destination,
+           d.platform
+    FROM publication_attempt t
+    JOIN publication p ON p.id = t.publication_id
+    JOIN publishing_destination d ON d.id = p.destination
+    WHERE t.state = 'PUBLISHED' AND t.playlist_state = 'PENDING'
+      AND t.playlist_next_at <= :now AND d.platform = ANY(:platforms)
+    ORDER BY t.updated_at
+    LIMIT 1
+    FOR UPDATE OF t SKIP LOCKED
+    """
+)
+
+
+def _playlists(engine: Engine, vault: Vault, adapters: Mapping[str, Adapter], now: datetime) -> int:
+    """Add uploaded videos to their playlist. The video stays published when this fails."""
+    done = 0
+    for _ in range(PASS_LIMIT):
+        with engine.begin() as conn:
+            row = conn.execute(_PLAYLIST_DUE, {"now": now, "platforms": sorted(adapters)}).first()
+            if row is None:
+                break
+            conn.execute(
+                update(publication_attempt)
+                .where(publication_attempt.c.publication_id == row.publication_id)
+                .values(playlist_next_at=now + timedelta(seconds=THUMBNAIL_CLAIM_SECONDS))
+            )
+            try:
+                secrets = _secrets(conn, vault, row.platform, row.destination)
+            except (VaultOpenError, VaultUnavailableError):
+                secrets = None
+        done += 1
+        code: str | None = None
+        retry_it = False
+        try:
+            if secrets is None:
+                raise UploadError("publish.credential_missing")
+            adapters[row.platform].add_to_playlist(row.remote_id, row.playlist_id, secrets)
+        except UploadError as exc:
+            code, retry_it = exc.code, exc.retry
+        except Exception:
+            log.exception("playlist failed", extra={"fields": {"destination": row.destination}})
+            code = "publish.error"
+        attempts = row.playlist_attempts + 1
+        values: dict[str, Any] = {"playlist_attempts": attempts, "playlist_error": code}
+        if code is None:
+            values.update(playlist_state="ADDED", playlist_next_at=None)
+        elif retry_it and attempts < THUMBNAIL_MAX_ATTEMPTS:
+            wait = timedelta(seconds=THUMBNAIL_WAIT_SECONDS * 2 ** (attempts - 1))
+            values.update(playlist_next_at=now + wait)
+        else:
+            values.update(playlist_state="FAILED", playlist_next_at=None)
+        with engine.begin() as conn:
+            conn.execute(
+                update(publication_attempt)
+                .where(publication_attempt.c.publication_id == row.publication_id)
+                .values(**values)
+            )
+            if values.get("playlist_state") == "ADDED":
+                _audit(conn, "publication.playlist_added", row.publication_id)
+            elif values.get("playlist_state") == "FAILED":
+                _audit(conn, "publication.playlist_failed", row.publication_id, error_code=code)
+    return done
 
 
 _LOST = text(
@@ -1009,11 +1161,13 @@ def resolve(
         raise ConflictError("Only a person can resolve an upload", code="approval.requires_owner")
     found = conn.execute(
         text(
-            "SELECT t.state, d.platform, x.assets FROM publication_attempt t "
+            "SELECT t.state, d.platform, d.defaults, x.assets, x.package, pl.overrides "
+            "FROM publication_attempt t "
             "JOIN publication p ON p.id = t.publication_id "
             "JOIN publishing_destination d ON d.id = p.destination "
             "JOIN approval a ON a.id = p.approval_id "
             "LEFT JOIN intake_record x ON x.workflow_instance_id = a.workflow_instance_id "
+            "LEFT JOIN publication_plan pl ON pl.publication_id = p.id "
             "WHERE t.publication_id = :p FOR UPDATE OF t"
         ),
         {"p": publication_id},
@@ -1049,6 +1203,7 @@ def resolve(
             code="publication.remote_id_required",
         )
     url = REMOTE_URLS.get(found.platform, "{id}").format(id=remote_id)
+    metadata = publish_metadata.resolve(found.overrides, found.package, found.defaults)
     conn.execute(
         update(publication_attempt)
         .where(publication_attempt.c.publication_id == publication_id)
@@ -1058,7 +1213,8 @@ def resolve(
             remote_url=url,
             error_code=None,
             updated_at=now,
-            **_thumbnail_start(found, now),
+            **_thumbnail_start(found, metadata, now),
+            **_playlist_start(metadata, now),
         )
     )
     audit.record(

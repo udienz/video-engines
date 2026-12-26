@@ -95,7 +95,8 @@ conservative default and note it in the QA note.
    one rigid object, `character` for a person or an animal with a role, and otherwise the word
    that fits (`place`, `diagram`, `texture`).
 4. `templates/studio-files.md` shows every file in the shape the checks accept, with a complete
-   example. Read it once before writing. Then run `python3 scripts/studio_check.py <video_id>`: it
+   example, including the optional `publish` fields (category, thumbnail words, translated title
+   and description). Read it once before writing. Then run `python3 scripts/studio_check.py <video_id>`: it
    lists every problem at once, also in the Topic, the publish fields and the gates. Fix them all
    and repeat until it prints OK. Never submit or upload from this session.
    Finish the facts and the wording before you make pictures. After OK, only write the QA note and

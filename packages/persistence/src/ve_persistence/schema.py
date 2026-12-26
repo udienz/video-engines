@@ -748,6 +748,8 @@ INTAKE_METADATA_FIELDS = (
     "embeddable",
     "public_stats_viewable",
     "contains_synthetic_media",
+    "category_id",
+    "localizations",
 )
 
 intake_metadata_update = Table(
@@ -1295,12 +1297,21 @@ publication_attempt = Table(
     Column("thumbnail_attempts", Integer, nullable=False, server_default=text("0")),
     Column("thumbnail_next_at", DateTime(timezone=True)),
     Column("thumbnail_error", Text, comment="Stable code of the last thumbnail failure"),
+    Column("playlist_id", Text, comment="Playlist the video goes into"),
+    Column("playlist_state", Text, comment="NULL when no playlist is chosen"),
+    Column("playlist_attempts", Integer, nullable=False, server_default=text("0")),
+    Column("playlist_next_at", DateTime(timezone=True)),
+    Column("playlist_error", Text, comment="Stable code of the last playlist failure"),
     _created_at(),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
     UniqueConstraint("publication_id"),
     CheckConstraint(
         "thumbnail_state IS NULL OR thumbnail_state IN ('PENDING', 'SET', 'FAILED')",
         name="thumbnail_state_valid",
+    ),
+    CheckConstraint(
+        "playlist_state IS NULL OR playlist_state IN ('PENDING', 'ADDED', 'FAILED')",
+        name="playlist_state_valid",
     ),
     CheckConstraint(_in("state", PUBLICATION_ATTEMPT_STATES), name="state_valid"),
     CheckConstraint("attempts >= 1", name="attempts_positive"),

@@ -6,6 +6,10 @@ export type Edits = {
   embeddable?: boolean;
   public_stats_viewable?: boolean;
   contains_synthetic_media?: boolean;
+  category_id?: string;
+  playlist_id?: string;
+  notify_subscribers?: boolean;
+  thumbnail?: boolean;
 };
 
 

@@ -26,6 +26,7 @@ ASSET_ARTIFACT_TYPE = "studio.asset"
 PACKAGE_ASSETS = {
     "package/render-bundle.zip": "render-bundle",
     "package/narration-script.json": "narration-script",
+    "package/thumbnail.jpg": "thumbnail",
 }
 PACKAGE_ARTIFACT_TYPES = {
     "package/render-bundle.zip": "render.bundle",
