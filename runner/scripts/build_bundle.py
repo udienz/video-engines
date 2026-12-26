@@ -568,7 +568,9 @@ def chosen_visuals(storyboard: list, scenes: dict) -> list:
     out = []
     for scene, entry, draws in zip(scenes["scenes"], storyboard, drawn, strict=True):
         choice = visual_choice(scene)
-        pictured = choice in ("photo", "ai_image") or (choice != "drawing" and not all(drawn))
+        pictured = choice in ("photo", "ai_image", "render", "vector") or (
+            choice != "drawing" and not all(drawn)
+        )
         unused = draws and scene.get("assets") and pictured
         out.append({"narration": entry["narration"]} if unused else entry)
     return out

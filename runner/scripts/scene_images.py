@@ -55,8 +55,12 @@ def prompt_for(scene: dict) -> str:
 
 
 def wants_ai_picture(scene: dict) -> bool:
-    """Whether this scene still needs an AI picture. No choice, or an unknown one, means yes."""
-    if scene.get("assets"):
+    """Whether this scene still needs an AI picture. No choice, or an unknown one, means yes.
+
+    A ``vector`` scene gets its drawing from Studio when it is packaged.
+    """
+    visual = scene.get("visual")
+    if scene.get("assets") or (isinstance(visual, dict) and visual.get("type") == "vector"):
         return False
     return True
 

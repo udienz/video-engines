@@ -16,10 +16,12 @@ conservative default and note it in the QA note.
    build a picture from shapes. No `compose`, `compose2`, `scene_deck`, actors, scene templates,
    science families, diagrams, charts, icons or stick figures, neither as a picture nor as a
    fallback, and no image file you draw with code. Every scene shows a photo, an approved library
-   picture, an AI picture, or a finished 3D model file (GLB) of the engine. Numbers and names go
-   in the narration and `screen_text`. Write no drawing entry in `storyboard.json`.
+   picture, an AI picture, a finished 3D model file (GLB) of the engine, or an illustration the
+   engine draws from your description (`vector`). Numbers and names go in the narration and
+   `screen_text`. Write no drawing entry in `storyboard.json`.
    Record the choice per scene in `scenes.json` as
-   `"visual": {"type": "photo" | "ai_image" | "model", "reason": "<one short line>"}`:
+   `"visual": {"type": "photo" | "ai_image" | "model" | "render" | "vector", "reason": "<one
+   short line>"}`:
    - `photo`: a real object, place, organism or event. This comes first for a real subject. Add
      `"search_terms"`: one to five English phrases of what the photo must show. A scene that
      shows what a named real object or place looks like is a `photo`.
@@ -38,6 +40,26 @@ conservative default and note it in the QA note.
      every scene that shows it. Always add `"picture"` as for `ai_image`, describing the place
      the object stands in with the object itself in it: that picture is the background, and it
      fills the scene when no model can be had.
+     The engine also makes what no library or catalog has: an object with its moving parts, a
+     plant, a tree, a rock, or a general landform (a mountain, volcano, ridge or dune, never a
+     particular named place). Say in `picture` how it moves when movement is the point.
+   - `render`: one object, plant or rock as a crisp studio-lit still, when detail matters more
+     than turning it (a close view of a specimen, an instrument, a finished product). Same rules,
+     `picture` and requirement as `model`; a landscape Video turns the model instead.
+   - `vector`: an illustration the engine draws for this scene, in 2D or layered 2.5D: how a
+     process works, a cross-section (the layers of the Earth, inside a volcano), an orbit or a
+     sky chart, a map of how things relate, a timeline, or a story picture in cartoon style.
+     Never for a real subject a photo can show, and never as evidence. Add `"picture"`: what is
+     drawn, with the exact labels in the Video's language, in at most 180 characters. The same
+     `picture` is drawn once and reused. Write no requirement for it.
+   Choose per scene what explains it best; no scene needs every kind. A guide by subject:
+   geology: `vector` cross-sections and sequences, `model` rocks and landforms, `photo` real
+   outcrops. Geography: `photo` real places, `vector` relations and processes, `model` a general
+   landform. Astronomy: `vector` orbits and scale, `model` or `render` planets and spacecraft,
+   `photo` observations. Science: `vector` mechanisms, `model` or `render` instruments.
+   Storytelling: `ai_image` characters and places, `vector` in a cartoon style, `model` props.
+   A 2D or 2.5D Video uses `vector` and `ai_image`; a 3D Video uses `model` and `render`, with
+   `vector` for what no object can show.
    Before any AI picture, run `python3 scripts/scene_photos.py search videos/<video_id>`.
    Judge every candidate by what its source says it shows, where and when: a matching title is not
    enough. A scene that names a place needs a photo from that place, never a similar one from
@@ -103,7 +125,8 @@ conservative default and note it in the QA note.
    `actions` an asset must support. Never name an asset, file or asset ID: the engine resolves the
    need against the approved registry. Every requirement must be made: each scene in its
    `scene_ids` shows it, as a photo or a picture, and none is left for later. Write `concept` in English and
-   start it with the plain name of the thing ("wall clock with ..."). For every `model` scene write
+   start it with the plain name of the thing ("wall clock with ..."). A `vector` scene needs none.
+   For every `model` or `render` scene write
    one requirement per object: category `prop`, projection `perspective`, `preferred_formats`
    `["glb"]`, all the scenes that show it in `scene_ids`, and `features` empty unless a part must be
    visible for the scene to be true. For an object of `input.local_visuals`, copy its `category`

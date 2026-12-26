@@ -16,7 +16,7 @@ def studio_style(task: dict[str, Any]) -> str:
     )
 
 
-VISUAL_TYPES = ("photo", "ai_image", "model", "drawing")
+VISUAL_TYPES = ("photo", "ai_image", "model", "render", "vector", "drawing")
 
 
 def visual_choice(scene: dict[str, Any]) -> str | None:

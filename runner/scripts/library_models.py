@@ -226,7 +226,9 @@ def wanted(root: Path, scenes: list[dict[str, Any]]) -> dict[str, list[dict[str,
             b for b in bindings
             if b.get("format") == "glb" and scene["id"] in (b.get("scene_ids") or [])
         ]
-        if models and visual_choice(scene) != "photo":
+        # A scene that shows the Jolteon still of its model has it as its picture.
+        still = any(ref.startswith("AST-ENGINE-") for ref in scene.get("assets") or [])
+        if models and not still and visual_choice(scene) not in ("photo", "vector"):
             found[scene["id"]] = models
     return found
 

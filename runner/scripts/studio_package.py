@@ -17,6 +17,7 @@ Exit 0 even when the gates hold: the outcome is in ``gates.json`` and Studio dec
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -32,6 +33,8 @@ import library_models
 import send_handoff
 import thumbnail
 import visual_plan
+from full_3d import visual_choice
+from scene_images import MANIFEST_HEADER
 
 PICTURE_SECONDS = 480  # of the 900 a package task has
 REF = "artifact:pending"  # Studio replaces it with the registered artifact
@@ -63,6 +66,62 @@ def infer_theme(root: Path, built: dict) -> None:
     ]
     if len(matches) == 1:
         taxonomy["themes"] = matches
+
+
+def engine_pictures(root: Path, video_id: str) -> None:
+    """Put the drawing of every ``vector`` scene and the still of every ``render`` scene in place.
+
+    Both come from Studio with the package. Without its drawing a ``vector`` scene becomes an
+    ``ai_image`` scene; without its still (or in a landscape Video) a ``render`` scene turns the
+    model instead.
+    """
+    folder = root / "videos" / video_id
+    path = folder / "scenes.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    bindings = []
+    if (root / build_bundle.BINDINGS_PATH).is_file():
+        bindings = list(build_bundle.bound_images(root).values())
+    portrait = int(document.get("height", 1920)) > int(document.get("width", 1080))
+    changed = False
+    for scene in document["scenes"]:
+        choice = visual_choice(scene)
+        if choice not in ("vector", "render") or scene.get("assets"):
+            continue
+        data = None
+        for binding in bindings:
+            key = binding["requirement_key"]
+            if scene["id"] not in (binding.get("scene_ids") or []):
+                continue
+            if choice == "vector" and binding.get("format") == "png":
+                data = build_bundle.bound_image(root, key, binding)[2]
+            elif choice == "render" and portrait and binding.get("format") == "glb":
+                still = root / ".studio" / "renders" / f"{key}.png"
+                data = still.read_bytes() if still.is_file() else None
+            if data:
+                break
+        if data is None:
+            if choice == "vector":
+                scene["visual"]["type"], changed = "ai_image", True
+                print(f"{scene['id']}: no drawing, asking for a picture instead")
+            continue
+        name = f"engine-{scene['id'].lower()}.png"
+        ref = f"AST-ENGINE-{scene['id'].upper()}"
+        manifest = folder / "assets" / "ASSET-MANIFEST.md"
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        (manifest.parent / name).write_bytes(data)
+        text = manifest.read_text(encoding="utf-8") if manifest.is_file() else "# Manifest aset\n"
+        if "| Ref | File |" not in text:
+            text = text.rstrip("\n") + "\n\n" + MANIFEST_HEADER
+        source = "ilustrasi vektor buatan sistem" if choice == "vector" else "render 3D buatan sistem"
+        row = (
+            f"| {ref} | `{name}` | {len(data)} | `{hashlib.sha256(data).hexdigest()}` "
+            f"| {source} | ilustratif | {scene['id']} |\n"
+        )
+        manifest.write_text(text.rstrip("\n") + "\n" + row, encoding="utf-8")
+        scene["assets"], changed = [ref], True
+        print(f"{scene['id']}: shows the {source}")
+    if changed:
+        path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def missing_pictures(root: Path, video_id: str) -> None:
@@ -151,6 +210,7 @@ def make_thumbnail(root: Path, video_id: str, out: Path) -> bool:
 def build(root: Path, video_id: str) -> dict:
     out = root / "videos" / video_id / "package"
     out.mkdir(parents=True, exist_ok=True)
+    engine_pictures(root, video_id)
     missing_pictures(root, video_id)
     pictures_and_models(root, video_id)
     gates = evaluate_gates.evaluate(root, video_id, drawings=False)
