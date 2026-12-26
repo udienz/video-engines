@@ -10,6 +10,40 @@
 # Build context is the repository root.
 
 ARG PYTHON_IMAGE=python:3.13.18-slim-bookworm
+ARG RUST_IMAGE=rust:1.91-bookworm
+
+# The other engines the API makes assets with (ve_api.visual_assets.engines), all MIT: releases
+# pinned by SHA-256, and the two without a release built from a pinned commit. Every other service
+# gets an empty directory.
+FROM ${RUST_IMAGE} AS engines
+ARG SERVICE_PACKAGE
+ARG ROOTCAUSE_COMMIT=3c993c50bb1ac86576d937660b1fc7a65131b9a1
+ARG JOLTEON_COMMIT=69f0825a118a519257e09b38261cd80d39f4ec34
+ARG HULLYEAH_VERSION=0.4.0
+ARG HULLYEAH_SHA256=772c232a56312ce4855d66f5ea34df7d39a2e8681815933a3aedc187dc7eaf94
+ARG BONEDRY_VERSION=0.2.0
+ARG BONEDRY_SHA256=bfde84eb3750ac05fd2ba50cca4dab8423e83b8ca3776bfcbca9ad2a5cafb1d1
+ARG CLIPEN_VERSION=0.6.0
+ARG CLIPEN_SHA256=db6864b8a6d522de1b142918a99ecf3ff94fedf2669e8523538e1358ebd7b0b5
+RUN mkdir /opt/engines && if [ "${SERVICE_PACKAGE}" = "ve-api" ]; then \
+        set -e; \
+        base="https://github.com/wrong-nebula"; cd /tmp; \
+        fetch() { curl -fsSL -o "$1.tgz" "$2" && echo "$3  $1.tgz" | sha256sum -c -; }; \
+        fetch hullyeah "$base/hullyeah/releases/download/v${HULLYEAH_VERSION}/hullyeah-v${HULLYEAH_VERSION}-linux-x86_64.tar.gz" "${HULLYEAH_SHA256}"; \
+        tar -xzf hullyeah.tgz -C /opt/engines --strip-components=1 "hullyeah-v${HULLYEAH_VERSION}-linux-x86_64/hullyeah"; \
+        fetch bonedry "$base/bonedry/releases/download/v${BONEDRY_VERSION}/bonedry-linux-x86_64.tar.gz" "${BONEDRY_SHA256}"; \
+        tar -xzf bonedry.tgz -C /opt/engines bonedry; \
+        fetch clipen "$base/clipen/releases/download/v${CLIPEN_VERSION}/clipen-linux-x86_64-musl.tar.gz" "${CLIPEN_SHA256}"; \
+        tar -xzf clipen.tgz -C /opt/engines clipen; \
+        for engine in "rootcause ${ROOTCAUSE_COMMIT} rootcause-cli" "jolteon ${JOLTEON_COMMIT} jolteon-cli"; do \
+            set -- $engine; \
+            git clone --quiet --filter=blob:none "$base/$1" "$1"; \
+            git -C "$1" checkout --quiet "$2"; \
+            (cd "$1" && cargo build --quiet --release --locked -p "$3" --bin "$1"); \
+            cp "$1/target/release/$1" /opt/engines/; \
+        done; \
+    fi
+
 
 FROM ${PYTHON_IMAGE} AS build
 ARG UV_VERSION=0.13.10
@@ -55,6 +89,7 @@ RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin ve \
         /var/lib/video-engines/scratch
 COPY --from=build /opt/venv /opt/venv
 COPY --from=build /opt/sculta /opt/video-engines/sculta
+COPY --from=engines /opt/engines /opt/video-engines/engines
 COPY workers/render/remotion/src/three/templates /opt/video-engines/scene-templates
 ARG SERVICE_MODULE
 ENV PATH=/opt/venv/bin:${PATH} \
