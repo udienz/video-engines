@@ -465,7 +465,23 @@ def test_sketchfab_offers_a_licensed_glb_and_sends_the_token_only_to_its_downloa
     rows = [
         {"uid": "b" * 32, "name": "Points", "faceCount": 0, "archives": {"glb": {"size": 9}}},
         {"uid": uid, "name": "Mesh", "faceCount": 12, "archives": {"glb": {"size": 9}}},
+        {
+            "uid": "c" * 32,
+            "name": "Spins",
+            "faceCount": 12,
+            "animationCount": 2,
+            "archives": {"glb": {"size": 9}},
+        },
     ]
     search = _doc(json.dumps({"results": rows}).encode())
     offers = sources.browse(page, "mosque", LIMITS, lambda _: search)
     assert {offer.title for offer in offers} == {"Mesh"}
+
+    # A pasted model the renderer cannot draw stops at discovery, before any model step.
+    model["license"] = {"slug": "cc0"}
+    answers[api] = _doc(json.dumps(model).encode())
+    answers["https://m/x?s=2"] = _doc(b"not a model")
+    with pytest.raises(discovery.DiscoveryError) as undrawable:
+        discovery.discover(page, limits=LIMITS, fetch_document=lambda u, **_: answers[u])
+    assert undrawable.value.code == "pack.unreadable"
+    assert "next_action" in undrawable.value.detail

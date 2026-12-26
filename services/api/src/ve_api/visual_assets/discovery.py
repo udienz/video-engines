@@ -503,6 +503,17 @@ def _pack_models(archive: bytes) -> list[str]:
     raise DiscoveryError("visual.discover_empty", "The pack carries no model file")
 
 
+def _require_renderable(resolved: sources.Resolved, get: Callable[[str], fetch.Document]) -> None:
+    """Sketchfab takes any upload, so refuse an undrawable model before a model step is paid for."""
+    from ve_api.visual_assets import packs
+
+    try:
+        packs.build({resolved.main: get(resolved.files[resolved.main]).body}, resolved.main)
+    except packs.PackError as exc:
+        next_action = "Choose another model: still, with triangles, at most 8 textures."
+        raise DiscoveryError(exc.code, exc.message, {"next_action": next_action}) from exc
+
+
 def _discover_catalog(url: str, limits: Limits, get: Callable[[str], fetch.Document]) -> Discovery:
     """One built-in source entry: the files its catalogue names, as a single model candidate.
 
@@ -520,6 +531,8 @@ def _discover_catalog(url: str, limits: Limits, get: Callable[[str], fetch.Docum
         raise DiscoveryError(exc.code, exc.message, exc.detail) from exc
     if resolved is None:  # pragma: no cover - source_for answered above
         raise DiscoveryError("visual.discover_empty", "The URL belongs to no built-in source")
+    if source.id == "sketchfab":
+        _require_renderable(resolved, get)
     stated = LICENSES.get(str(resolved.license_id or ""))
     candidate = Candidate(
         source_id=_stable_id(url, resolved.main),

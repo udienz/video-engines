@@ -850,7 +850,8 @@ def _discover_step(
                 "next_action": (
                     exc.message
                     if exc.code.startswith(("source.smithsonian_key", "source.sketchfab_token"))
-                    else "open the URL in a browser, then pass a page or archive that "
+                    else exc.detail.get("next_action")
+                    or "open the URL in a browser, then pass a page or archive that "
                     "serves the files directly"
                 ),
             },

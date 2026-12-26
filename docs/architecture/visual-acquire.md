@@ -134,6 +134,10 @@ impor manual berhenti dengan `source.sketchfab_token_missing` (token ditolak:
 `source.sketchfab_token_rejected`). Model CC BY dikreditkan otomatis di deskripsi YouTube dari catatan
 sumber di registry (`footage_credits.py`).
 
+Siapa pun bisa mengunggah ke Sketchfab, jadi pencarian melewati point cloud dan model beranimasi, dan
+URL yang ditempel diunduh serta diperiksa renderer saat discovery. Model yang tidak bisa digambar
+berhenti di `needs_action` dengan alasannya, sebelum ada panggilan model AI.
+
 **Kecocokan nama.** Router teks memberi sinonim serta nama Inggris dan Indonesia objek itu, dan
 `names.py` membandingkan nama utuh, bukan satu kata yang sama: "jam dinding" tidak menerima "jam saku".
 Tanpa router, hanya kata di `concept` yang dipakai.
