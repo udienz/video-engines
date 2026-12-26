@@ -88,7 +88,7 @@
     "scripts/import_receipts.py": "c85f9d0ce3072dcb4780c29fda7edb910b7bca0c07db1cba24a43aaa308e687b",
     "scripts/judge_footage.py": "c321a34ae727363b6710be2ec53cff66959464bceaf33d2bac30f579c104cc1d",
     "scripts/lexicon.py": "a46ba195fbe8db4cd6bce9ad12ef635a3bf2aa67fa5ffe82c61a750ccf2e20d3",
-    "scripts/library_models.py": "565f86f642934f4f4a5e3874854393baeae44b3cae911b1658e62beee4b610f1",
+    "scripts/library_models.py": "8231d7eae0b4874088ec11bd236b3013065c48a60a5d0e28268d563b7fdd32c9",
     "scripts/localize_assets.py": "6742e44b4da9cd8c4695fdbb098940ea92ef076c56851636823f24fef1982b8a",
     "scripts/map_legacy_videos.py": "aafd30ba040795e8949a80e5f0c487a5d8bb1598e3299fec7904cb7a2be21809",
     "scripts/migrate_legacy_videos.py": "b70f3ebcce5bdbd514240ab4ed264a2f0214254172a0186f91bb1ca740aa76f6",

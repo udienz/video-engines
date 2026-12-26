@@ -139,6 +139,18 @@ def test_a_model_that_cannot_be_used_leaves_the_picture(
     unpacked(tmp_path, document, files)
 
 
+def test_a_long_video_shows_a_limited_amount_of_3d(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Drawing 3D is slow without a GPU: a render that runs out of time would hold the Video."""
+    monkeypatch.setattr(library_models, "MAX_MODEL_WORDS", len(NARRATION.split()))
+    package(tmp_path, box((1, 3, 1)), ["S1", "S2"])
+    document, files = shown(tmp_path, ["model", "model"])
+    assert ["models" in s["shots"][0] for s in document["scenes"]] == [True, False]
+    assert "S2: keeps its picture" in capsys.readouterr().out
+    unpacked(tmp_path, document, files)
+
+
 def test_the_cartoon_styles_show_no_model(tmp_path: Path) -> None:
     package(tmp_path, box((1, 1, 1)), ["S1"], style="cartoon-2d")
     assert shown(tmp_path, ["model"])[0]["schema_version"] == 1

@@ -23,6 +23,8 @@ is automatic:
    `library_models.py` then places each frozen GLB: size and camera from the model's own outline, clear
    of the headline and the caption, lit and with a shadow in front of the blurred scene picture. A
    `photo` scene and the styles `cartoon-2d` and `cartoon-2.5d` show no model.
+   A Video shows at most about three minutes of 3D (`MAX_MODEL_WORDS`), because a render without a GPU
+   that runs out of time would hold the Video; its later scenes keep their pictures.
 3. A model that cannot be read or drawn costs its scene the model, never the Video: the package prints
    the reason, and the render worker draws the picture and reports `render.models_shown_as_pictures`.
 

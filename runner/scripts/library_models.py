@@ -26,6 +26,9 @@ from full_3d import studio_style, visual_choice
 
 MAX_MODELS = 12  # the render worker's limits, per bundle
 MAX_PICTURES = 24
+# About three minutes of speech. A second of 3D takes the worker up to a minute to draw without a
+# GPU, and a render that runs out of time would hold the whole Video.
+MAX_MODEL_WORDS = 420
 MAX_MODEL_SIZE = 20.0
 MIN_WORDS = 4  # of one shot, when a scene shows several models
 SIZES = ((1080, 1920), (1920, 1080))
@@ -253,10 +256,13 @@ def show(root: Path, scenes: dict[str, Any], document: dict[str, Any], files: di
         return
     outlines: dict[str, list[Point]] = {}
     pictures: list[str] = []
-    shown = 0
+    shown = spoken = 0
     for scene in document["scenes"]:
         shots: list[dict[str, Any]] = []
         total = len(scene["narration"].split())
+        if scene["id"] in chosen and spoken + total > MAX_MODEL_WORDS:
+            print(f"{scene['id']}: keeps its picture, the video already shows its share of 3D")
+            continue
         bindings = chosen.get(scene["id"], [])[: max(1, total // MIN_WORDS)]
         usable: list[tuple[str, str, bytes]] = []
         for binding in bindings:
@@ -285,6 +291,7 @@ def show(root: Path, scenes: dict[str, Any], document: dict[str, Any], files: di
         if not shots:
             continue
         shown += len(shots)
+        spoken += total
         scene.pop("images", None)
         scene["shots"] = shots
         files.update({name: data for _, name, data in usable})
