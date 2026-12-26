@@ -127,9 +127,9 @@ ROOTCAUSE_PROMPT = (
     "the language reference cannot make; then recipe is empty.\n"
     "parts: what makes a viewer name it at once. motion: empty.\n"
     'recipe: the script, starting with units("m") and seed(). Make exactly one model: one tree, '
-    "plant, rock, ridge or massif, with the species or preset closest to what is asked. Keep "
-    "terrain at size 192 at most and tex_res 512 at most. Do not add stages that only export "
-    "other files."
+    "plant, rock, ridge or massif, with the species or preset closest to what is asked. Build a "
+    "landform with size=192 and tex_res=512; it is shrunk to the triangle budget afterwards. Do "
+    "not add stages that only export other files."
 )
 DRAWING_PROMPT = (
     "You write one Clipen-Pipe script that draws the illustration the user message describes for a "
