@@ -138,12 +138,30 @@ def _open(conn: Connection, reasons: tuple[str, ...], limit: int = BATCH) -> lis
     )
 
 
-def _reuse(conn: Connection, row: Any, known: list[str], now: datetime) -> bool:
-    """Whether an approved model already is this object; the demand is then satisfied."""
-    found = visuals.find_reusable(conn, visuals.spec_of(row), known)
+def _reuse(conn: Connection, row: Any, search: dict[str, Any], now: datetime) -> bool:
+    """Whether an approved model may be this object; the demand is then satisfied or checked.
+
+    A model the need itself names is taken. One that only a synonym names is looked at first, like a
+    catalog model: a careless synonym once let a bush stand for a potato plant.
+    """
+    spec = visuals.spec_of(row)
+    found = visuals.find_reusable(conn, spec)
+    if found is not None:
+        visuals.satisfy(conn, row.id, found.row.version_id, ACTOR, now, "found in the library")
+        return True
+    refused = conn.execute(
+        text(
+            "SELECT version_id FROM visual_demand_candidate "
+            "WHERE demand_id = :d AND status = 'rejected'"
+        ),
+        {"d": row.id},
+    ).scalars()
+    found = visuals.find_reusable(conn, spec, search["names"], refused)
     if found is None:
         return False
-    visuals.satisfy(conn, row.id, found.row.version_id, ACTOR, now, "found in the library")
+    version_id = found.row.version_id
+    visuals.attach_candidate(conn, row.id, version_id, ACTOR, now, "found in the library")
+    _move(conn, row.id, CHECKING, {**search, "version": str(version_id), "checks": 0}, now)
     return True
 
 
@@ -184,7 +202,7 @@ def search_one(deps: Any, now: datetime) -> bool:
         answer = names_of(deps, spec)
         search |= {"names": answer.names, "single_object": answer.single_object}
     with deps.engine.begin() as conn:
-        if _reuse(conn, row, search["names"], now):
+        if _reuse(conn, row, search, now):
             return True
         if not search["single_object"]:
             _move(conn, row.id, NOT_AN_OBJECT, search, now)
@@ -346,7 +364,7 @@ def _approve(conn: Connection, row: Any, version_id: UUID, now: datetime) -> Non
     if candidate is None or candidate.status != "proposed":
         raise ConflictError("The candidate was decided already", code="model.candidate_decided")
     version = registry.version(conn, version_id)
-    reason = "catalog model that passed the licence, file and visual checks"
+    reason = "passed the licence, file and visual checks"
     if version.status == "draft":
         registry.change_status(
             conn,

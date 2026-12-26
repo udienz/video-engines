@@ -18,6 +18,8 @@ is automatic:
    ([how](visual-acquire.md#pencarian-otomatis-untuk-permintaan)). The package waits for
    that at most `visual.model3d.wait_minutes` (45), written on the gate as `model_wait`. A search that
    ends without a model releases the Video at once.
+   A model the need itself names is taken; one that only a synonym names is looked at first, as every
+   catalog model is.
 2. Packaging asks the image router for the pictures that are missing, and a scene that still has none
    shows its neighbour's. A Video with neither a picture nor a model fails with that reason.
    `library_models.py` then places each frozen GLB: size and camera from the model's own outline, clear
