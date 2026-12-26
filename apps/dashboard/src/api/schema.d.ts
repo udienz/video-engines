@@ -5354,6 +5354,8 @@ export interface components {
         DemandDetail: {
             /** Actions */
             actions: string[];
+            /** Can Retry */
+            can_retry: boolean;
             /** Candidate Rows */
             candidate_rows: components["schemas"]["DemandCandidate"][];
             /** Candidates */
@@ -7752,6 +7754,18 @@ export interface components {
             /** Video Id */
             video_id: string;
         };
+        /**
+         * SceneModel
+         * @description One scene with a model, as the last package built it.
+         */
+        SceneModel: {
+            /** Reason */
+            reason: string | null;
+            /** Scene Id */
+            scene_id: string;
+            /** Shown */
+            shown: boolean;
+        };
         /** SceneResult */
         SceneResult: {
             /** Asset Id */
@@ -9336,6 +9350,11 @@ export interface components {
             ready: boolean;
             /** Requirements */
             requirements: components["schemas"]["ve_api__visual_assets__demands__RequirementView"][];
+            /**
+             * Scene Models
+             * @default []
+             */
+            scene_models: components["schemas"]["SceneModel"][];
             /** Video Id */
             video_id: string;
             /** Video Revision */
@@ -9715,6 +9734,10 @@ export interface components {
             concept: string;
             /** Demand Id */
             demand_id: string | null;
+            /** Demand Reason */
+            demand_reason?: string | null;
+            /** Demand State */
+            demand_state?: string | null;
             /** Required */
             required: boolean;
             /** Requirement Key */

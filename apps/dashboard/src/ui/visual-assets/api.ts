@@ -66,6 +66,7 @@ export const KIND_LABEL: Record<string, string> = {
   preview: "Pratinjau",
   validate: "Validasi",
   acquire: "Akuisisi",
+  generate: "Buat model 3D",
 };
 
 export const KIND_EFFECT: Record<string, string> = {
@@ -73,6 +74,7 @@ export const KIND_EFFECT: Record<string, string> = {
   preview: "Merender cuplikan pendek memakai worker render yang sama dengan produksi.",
   validate: "Memeriksa ulang berkas teknis: sha256, ukuran, dan batas format.",
   acquire: "Mencari sumber, memeriksa lisensinya, dan mendaftarkan kandidat aset.",
+  generate: "Menulis resep Sculta, membangun model 3D, memeriksanya, lalu mendaftarkannya.",
 };
 
 export const kindLabel = (kind: string): string => translate(KIND_LABEL[kind] ?? kind);
@@ -175,6 +177,17 @@ const REASON_LABEL: Record<string, string> = {
   model_checking: "Model sedang diperiksa dari beberapa sudut",
   not_a_single_object: "Bukan satu benda utuh, jadi scene memakai gambar",
   candidate_waits_for_review: "Model ditemukan, tinjau kandidatnya",
+  model_generating: "Model 3D sedang dibuat",
+  model_generation_failed: "Tiga percobaan membuat model ditolak; scene memakai gambar",
+  generation_router_unconfigured: "Router teks belum bisa dipakai; periksa alamat, model, dan kuncinya di Pengaturan",
+  generation_engine_unavailable: "Sculta tidak terpasang di server API",
+  generation_rights_unreviewed: "Ketentuan pemakaian hasil model teks ini belum diperiksa; pilih model lain di Pengaturan",
+  needs_documentary_source: "Scene dokumenter butuh sumber asli, jadi model buatan tidak dipakai",
+  "models.size_unsupported": "Ukuran atau fps video ini tidak mendukung 3D",
+  "models.share_reached": "Video sudah mencapai batas durasi 3D",
+  "models.limit": "Video sudah memakai jumlah model terbanyak",
+  "models.unreadable": "Berkas model tidak bisa dibaca",
+  "models.does_not_fit": "Model tidak muat di bingkai",
 };
 
 /** Why a need or a demand stands where it is, in words when the server sent a known reason. */

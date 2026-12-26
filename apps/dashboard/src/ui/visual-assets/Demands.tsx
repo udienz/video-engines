@@ -464,6 +464,24 @@ export function DemandPage({ demandId }: { demandId: string }) {
                 <CompatibleList demandId={detail.id} onAttached={reload} />
               ) : null}
               <a href="#/visual-assets/import">{translate("Impor aset baru")}</a>
+              {detail.can_retry && (
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(() =>
+                      unwrap(
+                        api.POST("/v1/owner/visual-assets/demands/{demand_id}/reopen", {
+                          params: { path: { demand_id: detail.id } },
+                          body: { reason: "search again" },
+                        }),
+                      ),
+                    )
+                  }
+                >
+                  {translate("Cari atau buat lagi")}
+                </Button>
+              )}
               {detail.state === "open" && (
                 <ReasonAction
                   label={translate("Jeda")}

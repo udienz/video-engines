@@ -16,6 +16,30 @@ import { Paged } from "../Paged";
 const missing = (data: VideoVisuals): number =>
   data.requirements.filter((item) => item.required && resolutionTone(item.resolution) !== "good").length;
 
+/** Which scenes of the last package show their 3D model, and why the others show the picture. */
+function SceneModels({ models }: { models: NonNullable<VideoVisuals["scene_models"]> }) {
+  const kept = models.filter((item) => !item.shown);
+  return (
+    <>
+      <p>
+        {translate("{shown} dari {total} scene model tampil 3D di paket terakhir", {
+          shown: models.length - kept.length,
+          total: models.length,
+        })}
+      </p>
+      {kept.length > 0 && (
+        <ul>
+          {kept.map((item) => (
+            <li key={item.scene_id}>
+              <Code>{item.scene_id}</Code>: {reasonText(item.reason)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 /**
  * What the Video says it needs to show, whether the registry answers it, and what waits.
  *
@@ -48,6 +72,7 @@ export function StudioVisuals({ videoId }: { videoId: string }) {
               </span>
             )}
           </p>
+          {(data.scene_models ?? []).length > 0 && <SceneModels models={data.scene_models ?? []} />}
           {data.requirements.length === 0 ? (
             <p className="empty">
               {translate("Video ini tidak menyebut kebutuhan visual. Sesi yang menulis naskah bisa menambahkan")}{" "}
@@ -87,7 +112,16 @@ export function StudioVisuals({ videoId }: { videoId: string }) {
                               tone={resolutionTone(item.resolution)}
                             />
                           </td>
-                          <td data-label={translate("Alasan")}>{reasonText(item.resolution_reason)}</td>
+                          <td data-label={translate("Alasan")}>
+                            <div>
+                              {reasonText(item.resolution_reason)}
+                              {item.demand_reason && item.demand_state === "open" && (
+                                <p className="muted m-0">
+                                  {translate("Model: {reason}", { reason: reasonText(item.demand_reason) })}
+                                </p>
+                              )}
+                            </div>
+                          </td>
                           <td data-label={translate("Tindakan")}>
                             {item.demand_id ? (
                               <a href={`#/visual-assets/demands/${item.demand_id}`}>{translate("Buka permintaan model")}</a>

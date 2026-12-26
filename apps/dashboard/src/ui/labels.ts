@@ -377,6 +377,14 @@ const SETTING_TEXT: Record<string, [string, string]> = {
     "Waktu tunggu paket untuk model 3D (menit)",
     "Setelah itu video lanjut dengan gambar",
   ],
+  "visual.model3d.generate": [
+    "Buat model 3D bila perpustakaan dan katalog tidak punya",
+    "Nonaktif membuat scene memakai gambarnya",
+  ],
+  "visual.model3d.generate_minutes": [
+    "Tambahan waktu tunggu untuk model yang sedang dibuat (menit)",
+    "5 sampai 120",
+  ],
   "studio.skill.repair_attempts": [
     "Batas percobaan perbaikan skill dengan AI",
     "Pilih nol untuk memakai perbaikan otomatis tanpa AI saja",
