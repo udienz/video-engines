@@ -43,8 +43,8 @@ Do all of them in the main session. Defaults: vertical 1080x1920, 30 fps, 60 to
    `“...”`, and `topic_id` in its front matter.
 4. **Storyboard** (required). `storyboard.md`, one table row per scene:
    `| S1 | what the viewer sees | on-screen text |`.
-5. **Pictures.** A photo or an AI picture for every scene, never shapes drawn with
-   code (rules in the conventions, "Pictures"). List each file in `assets/ASSET-MANIFEST.md`
+5. **Pictures.** A photo, an AI picture or a finished 3D model for every scene, never shapes
+   drawn with code (rules in the conventions, "Pictures"). List each file in `assets/ASSET-MANIFEST.md`
    with size and SHA-256.
 6. **Scenes and handoff.** `scenes.json` (narration identical to the script,
    `publish` block with sources and credits; see `video-scene`) and `handoff.md`.
@@ -69,9 +69,9 @@ Do all of them in the main session. Defaults: vertical 1080x1920, 30 fps, 60 to
 - No branches, commits, pull requests, `gh`, or `send_handoff.py`.
 - `original-input.md` is the owner's input. Never change it. For `input_type = raw_script` keep
   its wording and facts; change only what the narration needs.
-- **Never build a picture from shapes**, in any visual style: no `compose`, `scene_deck`, 3D or
+- **Never build a picture from shapes**, in any visual style: no `compose`, `scene_deck`,
   scene templates, diagrams drawn with code or stick figures. Choose `visual.type` per scene
-  (`photo` or `ai_image`) as `prompts/studio-develop.md` describes. Fill the `photo` scenes with
+  (`photo`, `ai_image` or `model`, a finished GLB that the engine finds and places) as `prompts/studio-develop.md` describes. Fill the `photo` scenes with
   `scripts/scene_photos.py` (`search`, look, `choose`), then run
   `python3 scripts/scene_images.py videos/<video_id>` for all the others.
   Leave rendering to Engines.

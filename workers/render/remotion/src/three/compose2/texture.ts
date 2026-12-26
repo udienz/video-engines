@@ -37,6 +37,7 @@ export function useAssetTexture(file: string | undefined): Texture | null {
         });
         return () => {
             live = false;
+            continueRender(handle);  // a scene may be replaced by its picture before this arrives
         };
     }, [file, handle]);
     if (failure) throw Error(failure);

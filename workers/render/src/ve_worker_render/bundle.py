@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -43,6 +44,8 @@ from ve_worker_render.audio_archive import (
     sentences,
     wav_seconds,
 )
+
+log = logging.getLogger(__name__)
 
 # The Remotion project. An installed package does not hold it, so the worker image names it.
 REMOTION_DIR = Path(
@@ -594,16 +597,15 @@ def unpack(
                             if len(models) >= 12:
                                 raise BundleError("model.limit: use up to twelve models")
                             name = f"models/{digest}.glb"
-                            data = _read(archive, name, MAX_MODEL_BYTES)
-                            if hashlib.sha256(data).hexdigest() != digest:
-                                raise BundleError("model.integrity: rebuild the registered model")
                             try:
-                                if digest in rigs:
-                                    humanoid.inspect(data)
-                                else:
-                                    validate_model(data)
-                            except ValueError as error:
-                                raise BundleError(str(error)) from None
+                                data = _model(archive, name, digest, rigged=digest in rigs)
+                            except BundleError as error:
+                                # A staged scene has a picture of its own: it loses the model, the
+                                # video does not fail.
+                                if not show_picture(shot):
+                                    raise
+                                log.warning("%s: %s; showing the scene's picture", name, error)
+                                break
                             (public / "models").mkdir(exist_ok=True)
                             (public / name).write_bytes(data)
                             models.add(digest)
@@ -682,6 +684,33 @@ def unpack(
         "scenes": out,
         "music": track,
     }
+
+
+def _model(archive: zipfile.ZipFile, name: str, digest: str, *, rigged: bool) -> bytes:
+    """The verified bytes of one registered GLB."""
+    data = _read(archive, name, MAX_MODEL_BYTES)
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise BundleError("model.integrity: rebuild the registered model")
+    try:
+        if rigged:
+            humanoid.inspect(data)
+        else:
+            validate_model(data)
+    except ValueError as error:
+        raise BundleError(str(error)) from None
+    return data
+
+
+def show_picture(shot: dict[str, Any]) -> bool:
+    """Turn one staged model shot into a picture shot. False when it has no picture to show."""
+    stage = (shot.get("params") or {}).get("stage") or {}
+    picture = (shot.get("assets") or {}).get(stage.get("picture"))
+    if picture is None:
+        return False
+    for key in ("template", "params", "assets", "models", "modelCredit", "id"):
+        shot.pop(key, None)
+    shot.update(image=picture, motion="slow_push")
+    return True
 
 
 def _music(
@@ -1189,7 +1218,10 @@ def apply_narration(
                 timed[-1]["frames"] = (
                     round((LEAD_SECONDS + seconds) * props["fps"]) - timed[-1]["start"]
                 )
-            if (
+            params = scene["shots"][0].get("params") or {}
+            # A staged model without motions follows the length of its shot, not the sentences.
+            still = "stage" in params and not params["motions"]
+            if not still and (
                 not timed
                 or (legacy and len(timed) != 4)
                 or any(cue["frames"] < 6 for cue in timed)

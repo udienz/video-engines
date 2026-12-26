@@ -23,6 +23,7 @@ def at(items: list[Any], index: int) -> Any:
 MAX_MODEL_BYTES = 100 * 1024 * 1024
 # The import preflight default (``max_texture_dimension``).
 MAX_TEXTURE_EDGE = 4096
+MAX_TRIANGLES = 50_000
 
 
 def clean(value: Any) -> None:
@@ -184,5 +185,5 @@ def inspect_model(doc: dict[str, Any], buf: bytes, *, rigged: bool = False) -> i
         pending.extend(node.get("children", []))
         if "mesh" in node:
             triangles += at(totals, node["mesh"])
-    require(len(seen) == len(nodes) and 0 < triangles <= 50000)
+    require(len(seen) == len(nodes) and 0 < triangles <= MAX_TRIANGLES)
     return triangles

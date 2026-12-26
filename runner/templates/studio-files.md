@@ -11,7 +11,7 @@ that passes. Copy the shapes and replace the content; nothing else about the for
    (`long` for landscape). It prints `videos/<video_id>/VIDEO.md` and writes `FAMILY.md` and `VIDEO.md`: leave both.
 4. Write the files below in `videos/<video_id>/`.
 5. `python3 scripts/studio_check.py <video_id>` lists every problem at once. Fix them and run it
-   again until it prints `OK`. A line that starts with `look:` is advice about the drawing.
+   again until it prints `OK`. A line that starts with `look:` is advice.
 
 The narration of a scene is the same text, character for character, in `deliverable.md` (between
 “ and ”), `scenes.json` and `storyboard.json`. Write all three from one small script.
@@ -76,7 +76,9 @@ format: short
 
 ### scenes.json
 
-`visual.type` is `photo`, `ai_image` or `drawing` (only in `auto`). `license` is `standard` or `creative_commons`, and the
+`visual.type` is `photo`, `ai_image` or `model`: a finished 3D model file (GLB) that Studio finds or
+makes and places. Shapes drawn with code are never shown. `picture` says what the AI picture of an
+`ai_image` or `model` scene shows; for a model it is the background and the fallback. `license` is `standard` or `creative_commons`, and the
 three flags are booleans. A scene with a picture lists its id in `assets`; the picture scripts fill it in.
 
 ```json
@@ -90,7 +92,8 @@ three flags are booleans. A scene with a picture lists its id in `assets`; the p
       "id": "S1",
       "narration": "Udara di dalam balon dipanaskan. Balon pun naik.",
       "screen_text": "UDARA PANAS",
-      "visual": {"type": "drawing", "reason": "Shows a force, which a photo cannot."}
+      "visual": {"type": "model", "reason": "One object that is worth seeing from all sides.",
+                 "picture": "A red hot air balloon with a wicker basket over green fields, seen from below."}
     }
   ],
   "publish": {
@@ -118,25 +121,11 @@ The last four `publish` fields are optional; fill them all:
 
 ### storyboard.json
 
-One entry per scene, in scene order, with `narration` and `compose` (fields below).
+One entry per scene, in scene order, with its `narration`.
 
 ```json
 [
-  {
-    "narration": "Udara di dalam balon dipanaskan. Balon pun naik.",
-    "compose": {
-      "projection": "layered", "background": "#dff1fb",
-      "objects": [
-        {"id": "balloon", "kind": "sphere", "position": [0, 0, 0], "radius": 1.2, "color": "#d9534f"},
-        {"id": "basket", "kind": "box", "parent": "balloon", "position": [0, -1.7, 0], "size": [0.6, 0.4, 0.5], "color": "#8a5a2b"},
-        {"id": "title", "kind": "label", "position": [0, 3.2, 0], "text": "UDARA PANAS", "font_size": 0.4, "color": "#22313f"}
-      ],
-      "motions": [
-        {"type": "keyframes", "target": "balloon", "property": "position", "ease": "smooth",
-         "keys": [{"t": 0, "value": [0, -0.6, 0]}, {"t": 1, "value": [0, 0.8, 0]}]}
-      ]
-    }
-  }
+  {"narration": "Udara di dalam balon dipanaskan. Balon pun naik."}
 ]
 ```
 
@@ -152,7 +141,7 @@ One entry per scene, in scene order, with `narration` and `compose` (fields belo
 
 ### visual-requirements.json
 
-`requirement_key` equals the `id` of the object that draws it. Optional fields: `shot_ids`, `required`,
+One entry per object a `model` scene shows. Put the plain English name first in `concept`. Optional fields: `shot_ids`, `required`,
 `projection`, `style`, `actions`, `factuality`, `preferred_formats`, `continuity_key`. No other field and no null.
 `category` is lower case.
 
@@ -161,7 +150,8 @@ One entry per scene, in scene order, with `narration` and `compose` (fields belo
   "schema_version": 1,
   "requirements": [
     {"requirement_key": "balloon", "concept": "Hot air balloon with a wicker basket", "category": "prop",
-     "scene_ids": ["S1"], "features": ["round envelope", "basket"]}
+     "scene_ids": ["S1"], "features": ["round envelope", "basket"],
+     "projection": "perspective", "preferred_formats": ["glb"]}
   ]
 }
 ```
@@ -196,45 +186,5 @@ The file name is `<video_id>-r<revision>.md`. Keep the three labels as they are.
 Notes, one line per thing fixed or left open.
 ```
 
-## compose@1 fields
-
-A field that is not listed is refused. Colours are `#RRGGBB`. Ids match `[a-z][a-z0-9_-]{0,31}`.
-
-Object, every kind: `id`, `kind`, `position` [x,y,z], `rotation` (degrees), `scale` 0.01 to 20, `color`,
-`opacity` 0.15 to 1, `edges` (boolean), `parent` (an earlier id). Extra fields per kind:
-
-| Kind | Fields |
-|---|---|
-| `box` | `size` [w,h,d], `segments` 1 to 32 |
-| `rect`, `plane` | `size` [w,h] |
-| `sphere`, `circle` | `radius` |
-| `ellipse` | `radius` [x,y] |
-| `cylinder` | `radius_top`, `radius_bottom`, `height`, `segments` |
-| `cone` | `radius`, `height` |
-| `capsule` | `radius`, `height`, `segments` |
-| `torus` | `radius`, `tube`; not in `flat` |
-| `polygon` | `points`: 3 to 24 pairs [x,y] |
-| `line`, `arrow`, `rod` | `from` [x,y,z], `to` [x,y,z], `width` 0.01 to 2 |
-| `label` | `text` (1 to 80 characters, one line), `font_size` 0.2 to 3 |
-| `figure` | `body`, `height` 0.5 to 6, `palette` {primary, secondary, skin}, `face`, `accessory`, `facing`, `character`, `appearance` |
-
-Depth z: -10 to 10 in `flat`, -30 to 5 in `layered`, -50 to 50 in `perspective`; x and y -50 to 50.
-
-Motion, every type: `type`, `target`, and either `t` [start,end] from 0 to 1 or `sentences` [start,end]. Extra fields:
-
-| Type | Fields |
-|---|---|
-| `keyframes` | `property` (position, rotation, scale, opacity, color), `keys` 2 to 32 of {`t`, `value`} with rising `t`, `ease` (linear, smooth, in, out) |
-| `oscillate` | `property` (position, rotation), `axis` x, y or z, `amplitude`, `period_s` 0.1 to 30, `phase_deg`, `damping` 0 to 5 |
-| `spin` | `axis`, `turns_per_s` -5 to 5 |
-| `orbit` | `center` [x,y,z] or `around` (an id), `radius`, `period_s`, `axis` |
-| `path` | `points` 2 to 16, `ease`, `orient` (boolean) |
-| `bend` | `axis` x or z, `amplitude`, `profile` (linear, quadratic), `period_s`, `phase_deg`, `damping`; needs `segments` 4 or more |
-| `follow` | `leader` (an id), `point` (top, center), `offset` [x,y,z] |
-| `action` | `action` (idle, walk, run, jump, wave, point, look, talk, sit, fall, carry), `speed` 0.25 to 3; figures only |
-
-Camera: `move`, `ease` (linear, smooth), `from`, `to`. `flat` moves are static, pan and zoom, with poses
-{`center` [x,y], `zoom` 0.5 to 3}. Other projections move by static, orbit, dolly or fly, with poses {`pos`, `target`, `fov` 10 to
-100, `angle`, `dist`, `height`}.
-
-`templates/compose/README.md` explains layout, people and the science families.
+Older documents may hold a `compose` drawing in `storyboard.json`. It is ignored: the scene shows a
+picture or a model instead.

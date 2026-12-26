@@ -560,6 +560,7 @@ class Deps:
     vault: Any = None
     acquire_router: Any = None
     acquire_fetch: Any = None
+    look_router: Any = None  # stands in for the picture reader in tests
 
 
 def process_item(

@@ -118,7 +118,7 @@ DOCUMENTS = (
         "videos/<video_id>/storyboard.json",
         rf"{_VIDEO}storyboard\.json",
         True,
-        "The drawing of each scene (compose@1)",
+        "The narration of each scene, in scene order",
     ),
     _document(
         "videos/<video_id>/handoff.md",
@@ -496,11 +496,11 @@ def add_pictures(
     """Put the uploaded pictures into the package, so every later step sees them as its own."""
     if submission.pictures is None:
         return []
-    if planned.plan.style != "auto":
+    if planned.plan.style not in ("auto", "full-3d"):
         return [
             problem(
                 "studio.picture_style",
-                f"The style {planned.plan.style} draws every scene; pictures need auto",
+                f"The style {planned.plan.style} takes no uploaded pictures; use auto or full-3d",
                 name="request.overrides.visual_style",
             )
         ]

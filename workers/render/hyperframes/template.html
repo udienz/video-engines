@@ -270,6 +270,10 @@
         }));
     }
     headline.textContent = state.headline;
+    // A model on its stage fills the frame, so its headline is written over it.
+    const over = !!shot?.params?.stage;
+    headline.style.zIndex = over ? 1 : '';
+    headline.style.textShadow = over ? '0 0 14px #000, 0 2px 4px #000' : '';
     const line = document.createElement('span'); line.className = 'line';
     state.captionWords.forEach((c, index) => {
       const span = document.createElement('span'); span.textContent = c.word;

@@ -95,6 +95,8 @@ const SceneView: React.FC<{scene: Scene}> = ({scene}) => {
   const each = scene.frames / Math.max(1, scene.images.length);
   const shot = scene.shots?.find((s) => frame < s.start + s.frames) ?? scene.shots?.[scene.shots.length - 1];
   const screenText = shot?.screenText ?? scene.screenText;
+  // A model on its stage fills the frame, so its headline is written over it.
+  const over = shot?.params?.stage ? {zIndex: 1, textShadow: "0 0 14px #000, 0 2px 4px #000"} : {};
   const cue = scene.cues?.find((c) => frame < c.start + c.frames) ?? scene.cues?.[scene.cues.length - 1];
   const text = cue?.text ?? scene.narration;
   const span = cue?.frames ?? scene.frames;
@@ -104,7 +106,7 @@ const SceneView: React.FC<{scene: Scene}> = ({scene}) => {
   const captionWords = captionAt(caption, progress);
   return (
     <AbsoluteFill style={{backgroundColor: "#0b1020", color: "#e8ecf6", fontFamily: font}}>
-      <div style={{position: "absolute", top: wide ? height * 0.025 : 150, left: 60, right: 60, fontSize: wide ? height * 0.04 : 40, textAlign: "center"}}>{screenText}</div>
+      <div style={{position: "absolute", top: wide ? height * 0.025 : 150, left: 60, right: 60, fontSize: wide ? height * 0.04 : 40, textAlign: "center", ...over}}>{screenText}</div>
       {scene.shots?.map((s, i) => <ShotView key={i} shot={s} cues={scene.cues} />)}
       {scene.shots ? <AbsoluteFill style={{backgroundColor: "#000", opacity: dipOpacity(frame, scene.shots)}} /> : null}
       {scene.images.map((image, i) => {

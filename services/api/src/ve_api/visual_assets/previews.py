@@ -283,6 +283,50 @@ def bundle_3d(
     )
 
 
+# One turn of the model, only long enough for the frames of a contact sheet.
+CHECK_SECONDS = 2.0
+
+
+def bundle_check(source: Source, *, digest: str, name: str) -> bytes:
+    """A version 6 bundle of the model turning once in the light a Video shows it in.
+
+    The picture is for the visual check (``looks``), so the background is plain and light: a dark
+    instrument has to stay readable, and nothing else may be in the frame.
+    """
+    scene = {
+        "projection": "perspective",
+        "background": "#8d9299",
+        "stage": {},
+        "camera": {
+            "move": "orbit",
+            "ease": "linear",
+            "from": {"angle": 0, "dist": 12, "height": 3.2, "target": [0, 0, 0], "fov": 45},
+            "to": {"angle": 6.2832, "dist": 12},
+        },
+        "objects": [{"id": "model", "kind": "model", "model": digest, "size": 4.6}],
+        "motions": [],
+    }
+    shot = {
+        "id": "preview",
+        "words": [0, len(NARRATION_TEXT.split())],
+        "transition_in": {"type": "cut", "duration_ms": 0},
+        "template": "compose@2",
+        "assets": [],
+        "models": [digest],
+        "params": scene,
+    }
+    document = {
+        "schema_version": 6,
+        "title": name[:SCREEN_TEXT_MAX],
+        "renderer": "remotion",
+        "fps": 30,
+        "width": 1080,
+        "height": 1920,
+        "scenes": [{"narration": NARRATION_TEXT, "shots": [shot]}],
+    }
+    return _zip({f"models/{digest}.glb": source.data, "bundle.json": _json_bytes(document)})
+
+
 # Seconds a preview gives each clip of a person, long enough to see one full step or jump.
 CLIP_SECONDS = 1.6
 
@@ -530,7 +574,8 @@ def start(deps: Deps, *, job_id: UUID, actor: audit.Actor, now: Any) -> Started:
         ).one()
     kind = kind_of(source)
     name = str(asset.name)
-    seconds = float(deps.settings.preview_seconds)
+    check = params.get("check") is True
+    seconds = CHECK_SECONDS if check else float(deps.settings.preview_seconds)
     screen_text = str(params.get("screen_text") or f"{name} · {asset.category}")
     if kind == "2d":
         # A preset names the features it needs and lets the worker choose the backend; a plain
@@ -540,7 +585,9 @@ def start(deps: Deps, *, job_id: UUID, actor: audit.Actor, now: Any) -> Started:
         key = KEY_2D
     else:
         digest = sha256_hex_bytes(source.data)
-        if clips := rig_clips(source):
+        if check:
+            bundle = bundle_check(source, digest=digest, name=name)
+        elif clips := rig_clips(source):
             bundle = bundle_rig(
                 source, digest=digest, clips=clips, screen_text=screen_text, name=name
             )
@@ -593,7 +640,9 @@ def start(deps: Deps, *, job_id: UUID, actor: audit.Actor, now: Any) -> Started:
                 ),
             ],
             storage_provider=deps.storage.provider,
-            priority=BACKGROUND_PRIORITY if queued_by_system else OWNER_PRIORITY,
+            priority=BACKGROUND_PRIORITY
+            if queued_by_system and params.get("urgent") is not True
+            else OWNER_PRIORITY,
         )
         conn.execute(
             text(

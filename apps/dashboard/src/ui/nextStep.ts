@@ -1,6 +1,10 @@
 import type { Schemas } from "../api/client";
 import { translate } from "./i18n";
 import { kindLabel } from "./studioLabels";
+import { reasonText } from "./visual-assets/api";
+
+/** Studio still looks for the model; the owner has nothing to do. */
+const MODEL_ON_ITS_WAY = new Set(["no_compatible_asset", "catalog_model_importing", "model_checking"]);
 
 /** Who the Video waits for now. */
 export type Waiting = "owner" | "runner" | "system" | "none";
@@ -232,10 +236,11 @@ function baseStep(video: VideoState): NextStep {
     };
   }
   const waitingVisuals = video.visualWait ?? [];
+  const missing = waitingVisuals.map((item) => `${item.concept} (${reasonText(item.reason)})`).join("; ");
   if (status === "in_review" && video.pendingGate === "script_review") {
     const still = waitingVisuals.length
       ? translate(" Setelah disetujui, paket masih menunggu aset visual: {list}.", {
-          list: waitingVisuals.map((item) => `${item.concept} (${item.reason})`).join("; "),
+          list: missing,
         })
       : "";
     return {
@@ -249,9 +254,15 @@ function baseStep(video: VideoState): NextStep {
   if (waitingVisuals.length && (status === "approved" || status === "in_review")) {
     // An automatic gate leaves the Video in review while the package waits, so both statuses mean
     // the same thing to the owner: the script is done and a visual is missing.
-    const lines = waitingVisuals.map((item) => `${item.concept} (${item.reason})`).join("; ");
+    if (waitingVisuals.every((item) => MODEL_ON_ITS_WAY.has(item.reason))) {
+      return {
+        now: translate("Studio sedang menyiapkan model 3D: {list}. Paket disusun sendiri sesudahnya; tanpa model, scene memakai gambar.", { list: missing }),
+        waiting: "system",
+        actions: ["open_visuals", "open_tasks"],
+      };
+    }
     return {
-      now: translate("Paket menunggu aset visual: {list}. Buka tab Visual untuk melihat permintaan asetnya; memenuhinya menyusun paket sendiri.", { list: lines }),
+      now: translate("Paket menunggu aset visual: {list}. Buka tab Visual untuk melihat permintaan asetnya; memenuhinya menyusun paket sendiri.", { list: missing }),
       waiting: "owner",
       actions: ["open_visuals", "open_tasks"],
     };

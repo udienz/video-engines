@@ -8,6 +8,7 @@ export type Scene = {
     projection: "flat" | "layered" | "perspective";
     background: string;
     ground?: { color: string };
+    stage?: { picture?: string; floor?: number };
     camera?: Record<string, any>;
     objects: SceneObject[];
     motions: Motion[];

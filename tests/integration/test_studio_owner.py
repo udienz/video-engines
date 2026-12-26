@@ -1713,7 +1713,9 @@ def test_the_image_key_reaches_only_a_runner_claim_of_a_picture_task(
 
     owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
     package = flow.claim("package")
-    assert package["production"] == {"renderer": "hyperframes"}  # no key for a package task
+    # The package build makes the pictures the scenes still lack, so it gets the same settings.
+    assert package["production"] == {"renderer": "hyperframes", **claim["production"]}
+    assert "discover" not in production.PICTURE_KINDS  # a task that makes no picture gets no key
 
     with flow.engine.connect() as conn:
         tasks = conn.execute(text("SELECT input::text FROM studio_task")).scalars().all()

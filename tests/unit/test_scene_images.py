@@ -404,10 +404,10 @@ def test_packaging_shows_a_picture_in_every_scene(tmp_path: Path) -> None:
         "video": {"visual_plan": {"scenes": [{"shots": [shot]}]}},
     }
     (folder / "scenes.json").write_text(json.dumps(document))
-    studio_package.pictures_only(tmp_path, "v")
+    studio_package.pictures_and_models(tmp_path, "v")
     packed = json.loads((folder / "scenes.json").read_text())
     assert [scene["assets"] for scene in packed["scenes"]] == [["a"]] * 3
     assert "visual_plan" not in packed["video"]
     (folder / "scenes.json").write_text(json.dumps({"scenes": [{"id": "S1"}]}))
     with pytest.raises(studio_package.build_bundle.BundleError, match="no scene has a picture"):
-        studio_package.pictures_only(tmp_path, "v")
+        studio_package.pictures_and_models(tmp_path, "v")

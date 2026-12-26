@@ -297,7 +297,7 @@ def complete(
                     now=now,
                 )
                 return {"task_id": str(attempt.task_id), "status": status, **counts}
-        if attempt.kind != "package" and body.reports:
+        if body.reports:
             # Model and prompt of the AI pictures, matched by hash to this task's Video.
             bound = conn.execute(
                 text("SELECT video_id FROM studio_task WHERE task_id = :t"),

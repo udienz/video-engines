@@ -62,22 +62,18 @@ carries the label "Skema, tidak berskala" (schematic, not to scale).
 ## How a video uses it
 
 `studio/requests.py` matches the brief against the keywords, without an AI call, and gives the develop
-task two lists: `library_pictures` (auto style only) and `science_templates`. The same function serves
-a Studio request and a schedule. The session may use them or draw something else; an explicit style
-or a locked scene is kept. A storyboard names a template with
-`{"compose": {"template": "volcano", "values": {…}}}` and `runner/scripts/science_scene.py` expands it.
-See [the compose guide of the runner](../../runner/templates/compose/README.md).
+task `library_pictures` (styles auto and full-3d). The same function serves a Studio request and a
+schedule. The scene templates (`science_templates`, `runner/scripts/science_scene.py`) are drawn from
+code, so no Studio Video shows them; they stay for bundles made before 26 December 2026.
 
 The library page filters by subject, dimension and kind, and searches in Indonesian and English
 (`GET /v1/owner/visual-assets?domain=&dimension=&kind=&q=`). The filter choices and the template list
 come from `GET /v1/owner/visual-assets/choices`.
 
 A 3D model reaches a scene through `local_visuals`. The offer gives its name, category and matched
-words; the session draws the complete scene, adds `model_sizes`, and asks for the subject in
-`visual-requirements.json` with that category (a dot is allowed) and those features. When several
-approved models answer to the same words, the one whose name the `concept` contains is chosen.
-Packaging then puts the GLB in the place of the drawn object. When it cannot, the drawing stays, so
-the narration and the labels of a scene must be true for the drawing too.
+words; the session copies the category and those features into `visual-requirements.json` and gives the
+scenes `visual.type: model`. When several approved models are the same object, a detailed one wins over
+a low-poly one. Packaging places the GLB itself ([Pictures and 3D models](studio.md#pictures-and-3d-models)).
 
 ## AI pictures Studio already made
 

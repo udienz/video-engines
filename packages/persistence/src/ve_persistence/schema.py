@@ -2434,6 +2434,13 @@ visual_demand = Table(
     Column("state", Text, nullable=False, server_default=text("'open'")),
     Column("priority", Integer, nullable=False, server_default=text("50")),
     Column("waiting_reason", Text),
+    Column(
+        "search",
+        JSONB,
+        nullable=False,
+        server_default=text("'{}'::jsonb"),
+        comment="What the automatic search learned: names, tried catalog entries, why it stopped",
+    ),
     Column("satisfied_asset_id", UUID(as_uuid=True), ForeignKey("visual_asset.id")),
     Column("satisfied_version_id", UUID(as_uuid=True), ForeignKey("visual_asset_version.id")),
     Column("created_by", Text, nullable=False),

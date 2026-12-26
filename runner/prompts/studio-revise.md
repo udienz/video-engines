@@ -5,11 +5,17 @@ You are running inside a Video Studio task. Nobody can answer questions.
 1. Read `.studio/task.json` and `videos/<video_id>/metadata/review-notes.md` (the owner's notes).
 2. Follow the `video-rewrite` skill in its **Studio mode** section: change only what the notes
    ask for, keep scene IDs, and never reuse the ID of a removed scene.
-   PICTURES ONLY, in every style, and over anything a skill or the notes say: never build a
-   picture from shapes. No `compose`, `compose2`, `scene_deck`, 3D or scene templates, diagrams,
+   PICTURES AND 3D MODELS, in every style, and over anything a skill or the notes say: never
+   build a picture from shapes. No `compose`, `compose2`, `scene_deck`, scene templates, diagrams,
    charts, icons or stick figures, and no image file you draw with code. Keep each scene's
-   `visual` in `scenes.json` (`photo` or `ai_image`) unless the notes ask for another kind; a
+   `visual` in `scenes.json` (`photo`, `ai_image` or `model`) unless the notes ask for another kind; a
    scene that still says `drawing` becomes `ai_image`.
+   `model` shows one rigid object as a finished 3D model that the engine finds or makes and places
+   itself. Such a scene keeps its AI picture, which is the background and the fallback, and has one
+   entry per object in `visual-requirements.json`: category `prop`, projection `perspective`,
+   `preferred_formats` `["glb"]`, the plain English name first in `concept`. For an object of
+   `input.local_visuals`, copy its `category` and `features` exactly, `asset:...` included. People,
+   crowds, landscapes and evidence stay `photo` or `ai_image`.
    For a scene that changes to `photo`, or a photo the notes dislike, clear its `assets`, set
    `search_terms`, and run `scripts/scene_photos.py search` and `choose` as in develop. Remove the
    credit line of a photo that is no longer used.
@@ -24,7 +30,8 @@ You are running inside a Video Studio task. Nobody can answer questions.
    build as its own `package` task after the revision is accepted, and the runner drops
    what a `revise` attempt writes there.
 4. Keep `videos/<video_id>/visual-requirements.json` true to the revised script: add what a new
-   scene must show, drop what no scene needs any more. Never name an asset or its ID.
+   scene must show, drop what no scene needs any more. Never name an asset
+   or its ID, except the `asset:...` feature copied from `input.local_visuals`.
    Every requirement must be made: each of its scenes shows it.
    Write the revision QA note at `videos/<video_id>/handoffs/reviews/<video_id>-r<revision>.md`, with
    `<revision>` exactly the `revision` in the `handoff.md` front matter (when the revision stays

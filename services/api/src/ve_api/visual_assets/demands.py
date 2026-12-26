@@ -189,7 +189,7 @@ def _summary(row: Any) -> DemandSummary:
 def _next_action(state: str, candidates: int) -> str:
     if state == "open":
         return (
-            "Attach or approve a compatible asset, or pause the demand with a reason"
+            "Nothing while the search runs; attach a compatible asset to answer it yourself"
             if not candidates
             else "Review the attached candidate"
         )

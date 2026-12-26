@@ -519,10 +519,18 @@ def enqueue_package(conn: Connection, video_id: str, now: datetime) -> UUID | No
         text("SELECT video_revision FROM studio_video WHERE video_id = :v FOR UPDATE"),
         {"v": video_id},
     ).scalar_one()
+    reviewing = conn.execute(
+        text("SELECT editorial_status = 'in_review' FROM studio_video WHERE video_id = :v"),
+        {"v": video_id},
+    ).scalar_one()
     editorial.derive(conn, video_id, SYSTEM)
     ready, blocked = visuals.gate(conn, video_id, revision)
     if not ready:
         visuals.hold_for_visuals(conn, video_id, revision, blocked, now)
+        return None
+    # Only the first package of a revision waits; a repair of a made one uses what it has.
+    if reviewing and (waiting := visuals.models_pending(conn, video_id, revision, now)):
+        visuals.hold_for_models(conn, video_id, revision, waiting, now)
         return None
     bindings = visuals.freeze(conn, video_id, revision, now)
     conn.execute(

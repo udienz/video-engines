@@ -169,6 +169,12 @@ def main(argv: list[str] | None = None) -> int:
         manifest.write_text(text, encoding="utf-8")
     width, height = int(document.get("width", 1080)), int(document.get("height", 1920))
     refs: dict[str, str] = {}
+
+    def save() -> None:  # after every picture, so a run that is stopped keeps the ones it has
+        scenes_path.write_text(
+            json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+
     failed: list[str] = []
     scenes = document["scenes"]
     for scene in scenes:  # a picture that exists costs nothing, so it goes before any new one
@@ -217,6 +223,7 @@ def main(argv: list[str] | None = None) -> int:
                     gi.log_cost(os.environ.get("VE_IMAGE_COST_USD"), refs[scene_id])
                 gi.log_provenance(data, source["model"], prompt, source["provider"])
                 scene["assets"] = [refs[scene_id]]
+                save()
                 errors = []
                 break
             except (OSError, KeyError, IndexError, ValueError) as exc:
@@ -236,9 +243,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 break
     if refs:
-        scenes_path.write_text(
-            json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
+        save()
         rewrite_storyboard(folder / "storyboard.json", refs)
     if reused:
         print(f"{reused} gambar AI dari pustaka dipakai lagi, tanpa membuat gambar baru")

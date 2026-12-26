@@ -35,6 +35,10 @@ _STATE_OF_TASK: dict[str, State] = {
     "failed": "failed",
 }
 _OPEN = "('queued', 'claimed', 'hold')"
+_MODELLING = (
+    "v.editorial_status = 'in_review' AND g.gate = 'script_review' "
+    "AND g.status IN ('auto', 'approved') AND COALESCE(g.report, '{}'::jsonb) ? 'model_wait'"
+)
 
 
 class Progress(BaseModel):
@@ -140,6 +144,19 @@ def read(conn: Connection, video_ids: list[str]) -> dict[str, Progress]:
             params,
         )
     }
+    # A passed script whose package waits for models (visuals.hold_for_models).
+    modelling = {
+        row.video_id: row
+        for row in conn.execute(
+            text(
+                f"SELECT g.video_id, {_since('g.created_at')} FROM studio_gate g "  # noqa: S608
+                "JOIN studio_video v ON v.video_id = g.video_id "
+                "AND v.video_revision = g.video_revision "
+                f"WHERE g.video_id = ANY(CAST(:ids AS text[])) AND {_MODELLING}"
+            ),
+            params,
+        )
+    }
     packages = {
         row.video_id: row.wid
         for row in conn.execute(
@@ -200,6 +217,8 @@ def read(conn: Connection, video_ids: list[str]) -> dict[str, Progress]:
             item = _progress(_STEP_OF_KIND[task.kind], "failed", task.seconds)
         elif video.editorial_status == "on_hold":
             item = _progress("package", "held", video.seconds)
+        elif vid in modelling:
+            item = _progress("visual", "working", modelling[vid].seconds)
         if item is not None:
             found[vid] = item
     return found
@@ -257,7 +276,8 @@ def overview(conn: Connection) -> list[InProgressRow]:
             "AND (EXISTS (SELECT 1 FROM studio_task t WHERE t.video_id = v.video_id "
             f"AND t.status IN {_OPEN} AND NOT {SUPERSEDED_SQL}) "
             "OR EXISTS (SELECT 1 FROM studio_gate g WHERE g.video_id = v.video_id "
-            "AND g.video_revision = v.video_revision AND g.status = 'pending')) "
+            "AND g.video_revision = v.video_revision "
+            f"AND (g.status = 'pending' OR {_MODELLING}))) "
             "ORDER BY v.updated_at DESC LIMIT :limit"
         ),
         {"limit": OVERVIEW_LIMIT},

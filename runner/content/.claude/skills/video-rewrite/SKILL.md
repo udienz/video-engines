@@ -32,7 +32,7 @@ No branches, commits, pull requests, or sending: a runner
 collects the files. Read the owner's notes in `videos/<video_id>/metadata/review-notes.md`, change
 only what they ask for, keep scene IDs, and never reuse the ID of a removed scene. End by writing
 `.studio/result.json`. The task prompt is `prompts/studio-revise.md`.
-A revise keeps each scene's `visual` (`photo` or `ai_image`) unless the notes ask for another
+A revise keeps each scene's `visual` (`photo`, `ai_image` or `model`) unless the notes ask for another
 kind. Never build a picture from shapes (no `compose`, `scene_deck`, templates or diagrams drawn
 with code). Clear a scene's `assets` when the notes want a different picture there, then run
 `python3 scripts/scene_images.py videos/<video_id>`. A scene it could not fill is named in the QA

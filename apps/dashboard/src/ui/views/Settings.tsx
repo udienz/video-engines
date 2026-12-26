@@ -48,6 +48,7 @@ const GROUP_TAB: Record<string, Tab> = {
   "Studio: Produksi": "produksi",
   Skill: "skill",
   "Visual: Akuisisi": "produksi",
+  "Visual: Model 3D": "produksi",
 };
 const CREDENTIAL_TAB: Record<string, Tab> = {
   "notify.telegram_bot_token": "notifikasi",
@@ -86,6 +87,11 @@ const GROUP_CARD: Record<string, [string, string, string]> = {
     "frame",
     "Akuisisi aset Visual",
     "Job akuisisi memakai router AI teks di atas. Berlaku untuk job berikutnya.",
+  ],
+  "Visual: Model 3D": [
+    "frame",
+    "Model 3D",
+    "Diambil dari pustaka, lalu dicari di katalog gratis. Tanpa model, scene tetap memakai gambar.",
   ],
   Eksekusi: ["sliders", "Eksekusi", "Cara task dijalankan. Nilai awal cukup untuk pemakaian biasa."],
   "Batas waktu": ["clock", "Batas waktu per kelas task", "Task yang melewatinya dihentikan."],

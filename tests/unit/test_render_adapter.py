@@ -415,6 +415,7 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
         "../shared/scene-3d.js",
         "../three/compose/Person.tsx",
         "../shared/scene-3d-rig.js",
+        "../shared/scene-3d-stage.js",
     )
     for name in paths:
         component = prototype / name

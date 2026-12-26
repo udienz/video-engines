@@ -67,7 +67,7 @@ Contract [`editorial-submission@1`](../../packages/contracts/src/ve_contracts/sc
 
 ## The documents
 
-The sender writes the script and designs the drawings. Studio adds the voice, the render and QC. `capabilities.documents` lists every path a package may hold; any other path is refused.
+The sender writes the script and says what each scene shows. Studio adds the voice, the render and QC. `capabilities.documents` lists every path a package may hold; any other path is refused.
 
 | Document | Holds | Required |
 |---|---|---|
@@ -76,7 +76,7 @@ The sender writes the script and designs the drawings. Studio adds the voice, th
 | `videos/<video_id>/VIDEO.md` | Identity, language and format of the Video | Yes |
 | `videos/<video_id>/deliverable.md` | The script and its sources | Yes |
 | `videos/<video_id>/scenes.json` | Narration and screen text per scene; description, tags and licence for publishing | Yes |
-| `videos/<video_id>/storyboard.json` | The drawing of each scene: objects, colours, motion, camera. A scene that shows a picture has only its `narration` here | Yes |
+| `videos/<video_id>/storyboard.json` | The narration of each scene, in scene order | Yes |
 | `videos/<video_id>/handoff.md` | Target platforms and the handoff decision | Yes |
 | `videos/<video_id>/handoffs/reviews/<video_id>-r<revision>.md` | The sender's own QA note | Yes |
 | `videos/<video_id>/storyboard.md` | The storyboard as a table for people | No |
@@ -91,33 +91,21 @@ One scene in `scenes.json`:
   "id": "S1",
   "narration": "Kebanyakan benda padat tenggelam di cairannya sendiri. Es malah mengapung di atas air.",
   "screen_text": "ES MENGAPUNG",
-  "visual": {"type": "drawing", "reason": "Compares two solids at the water line."}
-}
-```
-
-The entry at the same position in `storyboard.json`:
-
-```json
-{
-  "narration": "Kebanyakan benda padat tenggelam di cairannya sendiri. Es malah mengapung di atas air.",
-  "compose": {
-    "projection": "layered",
-    "background": "#dff1fb",
-    "objects": [
-      {"id": "water", "kind": "rect", "position": [0, -2.9, -2], "size": [8, 5.8], "color": "#3f8fc9"},
-      {"id": "ice", "kind": "box", "position": [-1.35, -0.35, 0], "size": [1.5, 1.5, 1], "color": "#e4f6ff"},
-      {"id": "title", "kind": "label", "position": [0, 3.9, 2], "text": "ES MENGAPUNG", "font_size": 0.52, "color": "#17324d"}
-    ],
-    "motions": [
-      {"type": "oscillate", "target": "ice", "property": "position", "axis": "y", "amplitude": 0.1, "period_s": 3}
-    ]
+  "visual": {
+    "type": "ai_image",
+    "reason": "A solid next to its own liquid is seldom photographed.",
+    "picture": "A clear ice cube floating at the surface of a glass tank of water, seen from the side."
   }
 }
 ```
 
-In the envelope each document is one string in `body`. The complete [example](../../examples/editorial-submission/package.json) has 5 scenes in 9 documents and is 43 KB.
+`visual.type` is `photo` (you upload it), `ai_image` (Studio makes it from `picture` with its image router) or `model`: one rigid object as a finished 3D model file. Studio takes that model from its library or finds it in a free catalog, and shows the scene's picture when none can be had. The object goes in `visual-requirements.json`. An older package may still hold `compose` drawings in `storyboard.json`; they are accepted and never shown.
 
-[`studio-files.md`](../../runner/templates/studio-files.md) shows each of them, and [the compose guide](../../runner/templates/compose/README.md) shows how to draw a scene. Two files are normally written by a runner script, so here is their shape:
+The entry at the same position in `storyboard.json` repeats the narration: `{"narration": "Kebanyakan benda padat …"}`.
+
+In the envelope each document is one string in `body`. The complete [example](../../examples/editorial-submission/package.json) has 5 scenes in 9 documents and is 9 KB.
+
+[`studio-files.md`](../../runner/templates/studio-files.md) shows each of them. Two files are normally written by a runner script, so here is their shape:
 
 ```markdown
 ---
@@ -148,7 +136,7 @@ The narration of each scene is the same text in `deliverable.md`, `scenes.json` 
 
 ## Pictures
 
-A scene shows a drawing or a picture, and one Video can mix them. Upload the bytes first, one request per picture:
+Upload a picture for a scene that has to show a certain one; Studio makes the others. Upload the bytes first, one request per picture:
 
 ```bash
 curl -sS -H @auth.header -H 'Content-Type: image/jpeg' \
@@ -189,9 +177,9 @@ What Studio does with them:
 - It adds one line per photo to `publish.description`, such as `Foto: Budi / Wikimedia Commons (CC BY-SA 4.0), https://…`. An AI picture sets `publish.contains_synthetic_media` to `true` instead.
 - It keeps credit, licence and source with the picture. Nothing checks that you may use it: that is the sender's job.
 
-Leave `compose` out of the storyboard entry of a scene with a picture. Several pictures for one scene share its time in the order of the list. A portrait Video shows a picture in an area of 1080×1180 pixels between the screen text and the caption, and crops what does not fit, so send about that shape and at least 1080 pixels wide. A long Video is 16:9, so send landscape pictures of at least 1920×1080.
+Several pictures for one scene share its time in the order of the list. A portrait Video shows a picture in an area of 1080×1180 pixels between the screen text and the caption, and crops what does not fit, so send about that shape and at least 1080 pixels wide. A long Video is 16:9, so send landscape pictures of at least 1920×1080.
 
-Pictures need the visual style `auto`, because the other styles draw every scene. The owner can replace a picture on the Video page afterwards. An uploaded picture that no package uses stays in storage; no other sender can list it.
+Pictures work with the visual styles `auto` and `full-3d`. The owner can replace a picture on the Video page afterwards. An uploaded picture that no package uses stays in storage; no other sender can list it.
 
 ## Sending
 
@@ -242,7 +230,6 @@ The owner sees the same list in Settings > Intake, with a link to each Video. Pu
 - At most 64 files, all Markdown or JSON, and 50,000 characters in `request.input_text`.
 - At most 40 pictures and 100 MiB of them in one Video (a file shown in two scenes counts once), JPEG or PNG, 64 to 8192 pixels on each side and 40 megapixels in all. `capabilities.limits` has the current numbers.
 - A target length of 15 to 180 seconds for a short preset, and 60 seconds up to the owner's long limit (Settings > Production) for a long one; `capabilities` gives both. The real length follows from the narration, and no check measures it before the voice is made.
-- 1 to 60 objects and up to 120 motions in the drawing of a scene.
 - Two checks run at a time per API process, each for at most 60 seconds.
 
 ## Answers that are not 2xx

@@ -8,6 +8,7 @@ was set or cleared.
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -347,6 +348,10 @@ def environment_values(request: Request) -> dict[str, str | None]:
         "visual.acquire.enabled": app_settings.text_of(request.app.state.visual.acquire_enabled),
         "visual.acquire.router_base_url": request.app.state.visual.acquire_router_base_url or None,
         "visual.acquire.router_model": request.app.state.visual.acquire_router_model or None,
+        **{
+            app_settings.MODEL3D_PREFIX + name: app_settings.text_of(value)
+            for name, value in asdict(app_settings.Model3D()).items()
+        },
     }
     execution = request.app.state.execution
     for key in DEFINITIONS:

@@ -1,0 +1,323 @@
+"""Show the registered GLB models of a Video in its scenes.
+
+Studio freezes the approved models a Video needs (``.studio/visual-bindings.json``). Each binding
+names the scenes that need it, and those scenes show the model: lit, casting a shadow, in front of
+the scene's own picture. This module places the model and the camera, so a session only has to name
+the object. Nothing here draws a shape: a scene shows a photo, an AI picture or a registered model.
+
+A scene keeps its picture when its session chose a ``photo``, and whenever its model cannot be
+used. The reason is printed and the package goes on. The picture also travels with the model, so
+the render worker can still show it (docs/architecture/render-bundle.md).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import struct
+from itertools import product
+from operator import itemgetter
+from pathlib import Path
+from typing import Any
+
+import build_bundle
+from full_3d import studio_style, visual_choice
+
+MAX_MODELS = 12  # the render worker's limits, per bundle
+MAX_PICTURES = 24
+MAX_MODEL_SIZE = 20.0
+MIN_WORDS = 4  # of one shot, when a scene shows several models
+SIZES = ((1080, 1920), (1920, 1080))
+CUT = {"type": "cut", "duration_ms": 0}
+BACKGROUND = "#1b1e24"
+FOV = 32.0
+# Where the model may be, as fractions of the frame: below the headline and above the caption
+# (``caption_zone.BANDS``).
+SAFE = {"portrait": (0.16, 0.75), "landscape": (0.12, 0.81)}
+SIDE = 0.9  # of half the frame width
+# Slow moves around the model, in turn. Angle 0 looks at the front of a glTF model (+z).
+MOVES = (
+    {"from": {"angle": -0.45, "dist": 17.6, "height": 3.4}, "to": {"angle": 0.35, "dist": 16.4}},
+    {"from": {"angle": 0.6, "dist": 16.4, "height": 4.6}, "to": {"angle": -0.2, "dist": 17.6}},
+    {"from": {"angle": -0.85, "dist": 17.8, "height": 2.4}, "to": {"angle": -0.1, "dist": 16.2}},
+)
+SAMPLES = 1500  # vertices looked at in one mesh, and in the whole model
+Point = tuple[float, float, float]
+
+
+class ModelError(ValueError):
+    pass
+
+
+def _matrix(node: dict[str, Any]) -> list[list[float]]:
+    """The 3x4 local transform of a glTF node."""
+    if "matrix" in node:
+        m = node["matrix"]
+        return [[m[c * 4 + r] for c in range(4)] for r in range(3)]
+    x, y, z, w = node.get("rotation", (0, 0, 0, 1))
+    s = node.get("scale", (1, 1, 1))
+    t = node.get("translation", (0, 0, 0))
+    turn = (
+        (1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)),
+        (2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)),
+        (2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)),
+    )
+    return [[*(turn[r][c] * s[c] for c in range(3)), t[r]] for r in range(3)]
+
+
+def _join(a: list[list[float]], b: list[list[float]]) -> list[list[float]]:
+    return [
+        [sum(a[r][k] * b[k][c] for k in range(3)) + (a[r][3] if c == 3 else 0) for c in range(4)]
+        for r in range(3)
+    ]
+
+
+def _apply(m: list[list[float]], p: Point) -> Point:
+    x, y, z = (sum(m[r][c] * p[c] for c in range(3)) + m[r][3] for r in range(3))
+    return x, y, z
+
+
+def outline(data: bytes) -> list[Point]:
+    """Points of a GLB the way both renderers show it: centred, its box diagonal one unit long."""
+    if data[:4] != b"glTF":
+        raise ModelError("the model is not a GLB")
+    length = struct.unpack_from("<I", data, 12)[0]
+    doc = json.loads(data[20 : 20 + length])
+    blob = data[28 + length :]
+    low, high = [math.inf] * 3, [-math.inf] * 3
+    points: list[Point] = []
+
+    def mesh(index: int, world: list[list[float]]) -> None:
+        for primitive in doc["meshes"][index]["primitives"]:
+            accessor = doc["accessors"][primitive["attributes"]["POSITION"]]
+            if accessor["componentType"] != 5126 or accessor["type"] != "VEC3":
+                raise ModelError("the model has compressed vertices")
+            for corner in product(*zip(accessor["min"], accessor["max"], strict=True)):
+                for axis, value in enumerate(_apply(world, corner)):
+                    low[axis], high[axis] = min(low[axis], value), max(high[axis], value)
+            view = doc["bufferViews"][accessor["bufferView"]]
+            start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+            stride = view.get("byteStride") or 12
+            for n in range(0, accessor["count"], max(1, accessor["count"] // SAMPLES)):
+                points.append(_apply(world, struct.unpack_from("<3f", blob, start + n * stride)))
+
+    def walk(index: int, parent: list[list[float]]) -> None:
+        node = doc["nodes"][index]
+        world = _join(parent, _matrix(node))
+        if "mesh" in node:
+            mesh(node["mesh"], world)
+        for child in node.get("children", ()):
+            walk(child, world)
+
+    identity = [[1.0, 0, 0, 0], [0, 1.0, 0, 0], [0, 0, 1.0, 0]]
+    for root in doc["scenes"][doc.get("scene", 0)]["nodes"]:
+        walk(root, identity)
+    span = math.dist(low, high) if points else 0.0
+    if not math.isfinite(span) or not span:
+        raise ModelError("the model has no visible mesh")
+    middle = [(a + b) / 2 for a, b in zip(low, high, strict=True)]
+    ends = [pick(points, key=itemgetter(axis)) for axis in range(3) for pick in (min, max)]
+    points = points[:: max(1, len(points) // SAMPLES)] + ends
+    return [
+        ((x - middle[0]) / span, (y - middle[1]) / span, (z - middle[2]) / span)
+        for x, y, z in points
+    ]
+
+
+def _camera(move: dict[str, Any], k: float, drop: float) -> tuple[Point, list[Point]]:
+    """The camera at ``k`` (0..1) of a move: where it is, and its right, up and back axes."""
+    start, end = move["from"], {**move["from"], **move["to"]}
+    angle, dist, height = (start[n] + (end[n] - start[n]) * k for n in ("angle", "dist", "height"))
+    away = math.hypot(dist, height)
+    back = (math.sin(angle) * dist / away, height / away, math.cos(angle) * dist / away)
+    right = (math.cos(angle), 0.0, -math.sin(angle))
+    up = (
+        back[1] * right[2] - back[2] * right[1],
+        back[2] * right[0] - back[0] * right[2],
+        back[0] * right[1] - back[1] * right[0],
+    )
+    return (back[0] * away, back[1] * away + drop, back[2] * away), [right, up, back]
+
+
+def _dot(a: Point, b: Point) -> float:
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def frame(points: list[Point], move: dict[str, Any], portrait: bool) -> tuple[float, float]:
+    """The largest size that keeps a model in the safe area through the whole move, and the drop.
+
+    ``drop`` lowers the camera and its target together, which lifts the model above the caption.
+    """
+    aspect = 1080 / 1920 if portrait else 1920 / 1080
+    half = math.tan(math.radians(FOV / 2))
+    top, bottom = (1 - 2 * f for f in SAFE["portrait" if portrait else "landscape"])
+    drop = -(top + bottom) / 2 * half * move["from"]["dist"]
+    views = [_camera(move, k / 4, drop) for k in range(5)]
+
+    def fits(size: float) -> bool:
+        for eye, (right, up, back) in views:
+            for p in points:
+                ray = (p[0] * size - eye[0], p[1] * size - eye[1], p[2] * size - eye[2])
+                depth = -_dot(ray, back) * half
+                if depth <= 0.1 or abs(_dot(ray, right)) > SIDE * depth * aspect:
+                    return False
+                if not bottom * depth <= _dot(ray, up) <= top * depth:
+                    return False
+        return True
+
+    low, high = 0.0, MAX_MODEL_SIZE
+    for _ in range(12):
+        middle = (low + high) / 2
+        low, high = (middle, high) if fits(middle) else (low, middle)
+    if low < 0.5:
+        raise ModelError("the model does not fit the frame")
+    return low, drop
+
+
+def model_shot(
+    name: str, words: list[int], digest: str, points: list[Point], picture: str | None,
+    index: int, portrait: bool,
+) -> dict[str, Any]:
+    """One compose@2 shot of one model, checked by the contract the render worker checks."""
+    move = MOVES[index % len(MOVES)]
+    size, drop = frame(points, move, portrait)
+    size = round(size - 0.005, 2)
+    target = [0, round(drop, 3), 0]
+    stage: dict[str, Any] = {"floor": round(min(p[1] for p in points) * size, 3)}
+    if picture:
+        stage["picture"] = picture
+    params = {
+        "projection": "perspective",
+        "background": BACKGROUND,
+        "stage": stage,
+        "camera": {
+            "move": "orbit", "ease": "linear",
+            "from": {**move["from"], "target": target, "fov": FOV},
+            "to": {**move["to"], "target": target},
+        },
+        "objects": [{"id": "model", "kind": "model", "model": digest, "size": size}],
+        "motions": [],
+    }
+    assets = [picture] if picture else []
+    build_bundle.compose_scene_v2.validate(
+        params, projections={"perspective"}, sentence_count=1, assets=assets, models=[digest]
+    )
+    return {
+        "id": name, "template": "compose@2", "words": words, "transition_in": dict(CUT),
+        "assets": assets, "models": [digest], "params": params,
+    }
+
+
+def wanted(root: Path, scenes: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """The frozen GLB bindings of every scene that shows a model, by scene id."""
+    if not (root / build_bundle.BINDINGS_PATH).is_file():
+        return {}
+    task = root / ".studio" / "task.json"
+    if task.is_file() and studio_style(json.loads(task.read_text())).startswith("cartoon-2"):
+        return {}
+    bindings = build_bundle.bound_images(root).values()
+    found = {}
+    for scene in scenes:
+        models = [
+            b for b in bindings
+            if b.get("format") == "glb" and scene["id"] in (b.get("scene_ids") or [])
+        ]
+        if models and visual_choice(scene) != "photo":
+            found[scene["id"]] = models
+    return found
+
+
+def _picture_shots(scene: dict[str, Any]) -> list[dict[str, Any]]:
+    """The shots of a scene that lists its pictures, as version 6 writes them."""
+    words = len(scene["narration"].split())
+    images = scene.pop("images")
+    return [
+        {
+            "id": f"{scene['id']}-{n + 1}", "image": image, "motion": "slow_push",
+            "words": [words * n // len(images), words * (n + 1) // len(images)],
+            "transition_in": dict(CUT),
+        }
+        for n, image in enumerate(images)
+    ]
+
+
+def show(root: Path, scenes: dict[str, Any], document: dict[str, Any], files: dict[str, bytes]) -> None:
+    """Replace the picture of every scene that needs a registered model by that model."""
+    chosen = wanted(root, scenes["scenes"])
+    if not chosen:
+        return
+    size = document["width"], document["height"]
+    if size not in SIZES or document["fps"] != 30:
+        print(f"models: {size[0]}x{size[1]} at {document['fps']} fps shows pictures only")
+        return
+    outlines: dict[str, list[Point]] = {}
+    pictures: list[str] = []
+    shown = 0
+    for scene in document["scenes"]:
+        shots: list[dict[str, Any]] = []
+        total = len(scene["narration"].split())
+        bindings = chosen.get(scene["id"], [])[: max(1, total // MIN_WORDS)]
+        usable: list[tuple[str, str, bytes]] = []
+        for binding in bindings:
+            key = binding["requirement_key"]
+            try:
+                digest, name, data = build_bundle.bound_model(root, key, binding)
+                if digest not in outlines:
+                    if len(outlines) >= MAX_MODELS:
+                        raise ModelError(f"a video shows at most {MAX_MODELS} models")
+                    outlines[digest] = outline(data)
+                usable.append((digest, name, data))
+            except (build_bundle.BundleError, ValueError, KeyError, IndexError, TypeError, struct.error) as exc:
+                print(f"{scene['id']}: keeps its picture, model {key} not shown: {exc}")
+        if usable:
+            picture = _backdrop(scene, files, pictures)
+        try:
+            for n, (digest, _, _) in enumerate(usable):
+                words = [total * n // len(usable), total * (n + 1) // len(usable)]
+                shots.append(model_shot(
+                    f"{scene['id']}-M{n + 1}", words, digest, outlines[digest], picture,
+                    shown + n, size[0] < size[1],
+                ))
+        except ValueError as exc:
+            print(f"{scene['id']}: keeps its picture: {exc}")
+            continue
+        if not shots:
+            continue
+        shown += len(shots)
+        scene.pop("images", None)
+        scene["shots"] = shots
+        files.update({name: data for _, name, data in usable})
+        print(f"{scene['id']}: shows {len(shots)} registered model(s)")
+    if not shown:
+        return
+    for scene in document["scenes"]:
+        if "images" in scene:
+            scene["shots"] = _picture_shots(scene)
+        for shot in scene["shots"]:
+            if "image" in shot:
+                shot.setdefault("motion", "slow_push")
+        if not str(scene.get("screen_text") or "").strip():
+            scene.pop("screen_text", None)
+    document["schema_version"] = 6
+    used = {shot.get("image") for scene in document["scenes"] for shot in scene["shots"]}
+    kept = {f"assets/{digest}" for digest in pictures}
+    for name in [n for n in files if n.startswith("assets/")]:
+        still = Path(name).suffix.lower() in build_bundle.IMAGE_SUFFIXES
+        if still and name not in used and str(Path(name).with_suffix("")) not in kept:
+            del files[name]
+
+
+def _backdrop(scene: dict[str, Any], files: dict[str, bytes], pictures: list[str]) -> str | None:
+    """The digest of the scene's picture, carried by its content address for the stage."""
+    names = scene.get("images") or [s["image"] for s in scene.get("shots", []) if "image" in s]
+    name = next((n for n in names if Path(n).suffix.lower() in (".png", ".jpg")), None)
+    if name is None:
+        return None
+    digest = hashlib.sha256(files[name]).hexdigest()
+    if digest not in pictures:
+        if len(pictures) >= MAX_PICTURES:
+            return pictures[-1]
+        pictures.append(digest)
+        files[f"assets/{digest}{Path(name).suffix.lower()}"] = files[name]
+    return digest
