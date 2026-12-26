@@ -461,3 +461,11 @@ def test_sketchfab_offers_a_licensed_glb_and_sends_the_token_only_to_its_downloa
     acquisition.catalog_fetch(deps)(api)
     acquisition.catalog_fetch(deps)("https://m/x?s=1")
     assert sent == [{}, {}]
+
+    rows = [
+        {"uid": "b" * 32, "name": "Points", "faceCount": 0, "archives": {"glb": {"size": 9}}},
+        {"uid": uid, "name": "Mesh", "faceCount": 12, "archives": {"glb": {"size": 9}}},
+    ]
+    search = _doc(json.dumps({"results": rows}).encode())
+    offers = sources.browse(page, "mosque", LIMITS, lambda _: search)
+    assert {offer.title for offer in offers} == {"Mesh"}
