@@ -1118,9 +1118,22 @@ def demand_for(conn: Connection, spec: Spec, now: datetime) -> UUID:
         {"f": fingerprint},
     ).scalar_one_or_none()
     if existing is not None:
+        # A search that found nothing is repeated for a new need, at most once a day: the catalogs
+        # grow, and a failed connection says nothing about them.
         conn.execute(
-            text("UPDATE visual_demand SET updated_at = :n WHERE id = :id"),
-            {"n": now, "id": existing},
+            text(
+                "UPDATE visual_demand SET waiting_reason = CASE WHEN waiting_reason = ANY(:over) "
+                "AND updated_at < :old THEN :again ELSE waiting_reason END, "
+                "updated_at = CASE WHEN waiting_reason = ANY(:over) AND updated_at >= :old "
+                "THEN updated_at ELSE :n END WHERE id = :id"
+            ),
+            {
+                "over": ["no_catalog_model", "catalog_search_failed"],
+                "old": now - timedelta(days=1),
+                "again": SEARCHING[0],
+                "n": now,
+                "id": existing,
+            },
         )
         return cast(UUID, existing)
     demand_id = uuid4()

@@ -177,6 +177,13 @@ def test_an_object_no_catalog_has_ends_with_a_reason(world: World) -> None:
     demand = world.need("Seismograph")
     world.run(3)
     assert world.reason(demand) == ("open", "no_catalog_model")
+    # The next Video that needs it searches again, but not on the same day.
+    assert world.need("Seismograph") == demand
+    assert world.reason(demand) == ("open", "no_catalog_model")
+    with world.lab.engine.begin() as conn:
+        conn.execute(text("UPDATE visual_demand SET updated_at = :o"), {"o": NOW - timedelta(2)})
+    assert world.need("Seismograph") == demand
+    assert world.reason(demand) == ("open", "no_compatible_asset")
 
 
 def test_the_wait_for_a_model_ends(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
