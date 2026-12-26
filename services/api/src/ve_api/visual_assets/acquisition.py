@@ -935,7 +935,7 @@ def _materialize_entry(
     under the same bounds as any other download. The result is the single self-contained model the
     render contract reads, with the digest of every part it was built from.
     """
-    from ve_api.visual_assets import packs, sources
+    from ve_api.visual_assets import glb, packs, sources
 
     url = str(candidate.get("url") or "")
     if not url:
@@ -971,7 +971,7 @@ def _materialize_entry(
     files: dict[str, bytes] = {}
     # In a pack the candidate names one model inside the archive the entry publishes.
     chosen = str(candidate.get("path") or "")
-    member = resolved.main.lower().endswith(".zip") and chosen != resolved.main
+    member = resolved.main.lower().endswith((".zip", ".glb")) and chosen != resolved.main
     if (resolved.license_id, resolved.license_url, resolved.attribution) != (
         candidate.get("license_id"),
         candidate.get("license_url"),
@@ -991,7 +991,10 @@ def _materialize_entry(
                 {"path": path, "bytes": len(document.body)},
             )
         files[path] = document.body
+    whole = dict(files)
     try:
+        if member and resolved.main.lower().endswith(".glb"):
+            files = {chosen: glb.member(files[resolved.main], chosen)}
         packed = packs.build(files, chosen if member else resolved.main)
     except packs.PackError as exc:
         raise AcquireError(exc.code, exc.message, exc.detail) from exc
@@ -1005,8 +1008,8 @@ def _materialize_entry(
             if d["path"] == chosen
             or (d["path"].startswith(f"{folder}/") and not d["path"].endswith(packs.MODEL_PARTS))
         ]
-    if resolved.main.lower().endswith(".zip"):
-        archive = files[resolved.main]
+    if member or resolved.main.lower().endswith(".zip"):
+        archive = whole[resolved.main]
         dependencies.append(
             {"path": resolved.main, "bytes": len(archive), "sha256": _sha256(archive)}
         )

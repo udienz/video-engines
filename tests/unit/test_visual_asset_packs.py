@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from PIL import Image
 
+from ve_api.visual_assets import glb as glb_models
 from ve_api.visual_assets import packs
 
 OBJ = """mtllib my kit.mtl
@@ -137,3 +138,39 @@ def test_a_glb_with_a_plain_transform_and_a_texture_beside_it(
     assert "extensionsUsed" not in document
     assert document["images"][0]["mimeType"] == "image/png"
     assert "uri" not in document["images"][0]
+
+
+def test_a_pack_in_one_glb_gives_each_object_alone_with_only_its_own_data() -> None:
+    binary = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0) + struct.pack("<9f", *[5] * 9)
+    view = {"buffer": 0, "byteLength": len(binary), "byteStride": 12}
+    accessor = {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"}
+    placed = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 40, 0, 0, 1]
+    pack = glb(
+        {
+            "asset": {"version": "2.0"},
+            "buffers": [{"byteLength": len(binary)}],
+            "bufferViews": [view],
+            "accessors": [accessor, {**accessor, "byteOffset": 36}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": i}}]} for i in (0, 1)],
+            "nodes": [
+                {"name": "nature", "children": [1, 2, 3]},
+                {"name": "oak_01_7", "children": [4], "matrix": placed},
+                {"name": "oak_02_8", "children": [5]},
+                {"name": "rock_01_9", "children": [6]},
+                {"mesh": 0},
+                {"mesh": 0},
+                {"mesh": 1},
+            ],
+            "scenes": [{"nodes": [0]}],
+        },
+        binary,
+    )
+    # Numbered variants of one object are offered once.
+    assert glb_models.members(pack) == ["oak.glb", "rock.glb"]
+    document, body = read(packs.build({"rock.glb": glb_models.member(pack, "rock.glb")}).body)
+    assert len(document["meshes"]) == 1 and len(body) == 36
+    assert struct.unpack("<3f", body[:12]) == (5, 5, 5)
+    oak, _ = read(glb_models.member(pack, "oak.glb"))
+    assert oak["nodes"][1]["matrix"][12:15] == [0, 0, 0]
+    with pytest.raises(packs.PackError):
+        glb_models.member(pack, "car.glb")

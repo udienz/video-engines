@@ -503,15 +503,25 @@ def _pack_models(archive: bytes) -> list[str]:
     raise DiscoveryError("visual.discover_empty", "The pack carries no model file")
 
 
-def _require_renderable(resolved: sources.Resolved, get: Callable[[str], fetch.Document]) -> None:
+def _require_renderable(
+    resolved: sources.Resolved, get: Callable[[str], fetch.Document]
+) -> list[str]:
     """Sketchfab takes any upload, so refuse an undrawable model before a model step is paid for."""
-    from ve_api.visual_assets import packs
+    from ve_api.visual_assets import glb, packs
 
+    body = get(resolved.files[resolved.main]).body
     try:
-        packs.build({resolved.main: get(resolved.files[resolved.main]).body}, resolved.main)
+        packs.build({resolved.main: body}, resolved.main)
     except packs.PackError as exc:
+        try:
+            objects = glb.members(body)
+        except packs.PackError:
+            objects = []
+        if len(objects) > 1:
+            return objects[:MAX_PACK_MODELS]
         next_action = "Choose another model: still, with triangles, at most 8 textures."
         raise DiscoveryError(exc.code, exc.message, {"next_action": next_action}) from exc
+    return []
 
 
 def _discover_catalog(url: str, limits: Limits, get: Callable[[str], fetch.Document]) -> Discovery:
@@ -531,8 +541,8 @@ def _discover_catalog(url: str, limits: Limits, get: Callable[[str], fetch.Docum
         raise DiscoveryError(exc.code, exc.message, exc.detail) from exc
     if resolved is None:  # pragma: no cover - source_for answered above
         raise DiscoveryError("visual.discover_empty", "The URL belongs to no built-in source")
-    if source.id == "sketchfab":
-        _require_renderable(resolved, get)
+    # A file the renderer cannot draw whole may still be a pack of models it can.
+    objects = _require_renderable(resolved, get) if source.id == "sketchfab" else []
     stated = LICENSES.get(str(resolved.license_id or ""))
     candidate = Candidate(
         source_id=_stable_id(url, resolved.main),
@@ -551,6 +561,9 @@ def _discover_catalog(url: str, limits: Limits, get: Callable[[str], fetch.Docum
     members: list[str | None] = [resolved.main]
     if resolved.main.lower().endswith(".zip"):
         members = list(_pack_models(get(resolved.files[resolved.main]).body))
+    elif objects:
+        members = list(objects)
+    if members != [resolved.main]:
         candidates = [replace(candidate, source_id=_stable_id(url, m), path=m) for m in members]
     else:
         candidates = [candidate]
