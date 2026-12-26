@@ -138,6 +138,10 @@ Siapa pun bisa mengunggah ke Sketchfab, jadi pencarian melewati point cloud dan 
 URL yang ditempel diunduh serta diperiksa renderer saat discovery. Model yang tidak bisa digambar
 berhenti di `needs_action` dengan alasannya, sebelum ada panggilan model AI.
 
+GLB Sketchfab yang tidak bisa digambar utuh tetapi berisi beberapa objek bernama diperlakukan sebagai
+pack (`glb.members`): tiap objek menjadi kandidat (varian bernomor diwakili satu, paling banyak 400),
+dan hanya objek terpilih, dengan datanya sendiri, yang diimpor.
+
 **Kecocokan nama.** Router teks memberi sinonim serta nama Inggris dan Indonesia objek itu, dan
 `names.py` membandingkan nama utuh, bukan satu kata yang sama: "jam dinding" tidak menerima "jam saku".
 Tanpa router, hanya kata di `concept` yang dipakai.

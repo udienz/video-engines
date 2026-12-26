@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import struct
 from typing import Any
 
@@ -280,3 +281,150 @@ def sanitize(data: bytes, siblings: dict[str, bytes] | None = None) -> bytes:
     out.extend(struct.pack("<II", len(padded), BIN_CHUNK))
     out.extend(padded)
     return bytes(out)
+
+
+# --- a pack published as one GLB -----------------------------------------------
+
+_WIDTHS = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}
+_COUNTS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT2": 4, "MAT3": 9, "MAT4": 16}
+
+
+def _objects(document: dict[str, Any]) -> dict[str, list[int]]:
+    """Name to the node path of each object: a mesh, or a group that holds only meshes.
+
+    Numbered variants of one object (``oak_01``, ``oak_02``) count once, as the first.
+    """
+    nodes = document.get("nodes") or []
+    scenes = document.get("scenes") or [{}]
+    roots = scenes[int(document.get("scene") or 0)].get("nodes") or []
+    found: dict[str, list[int]] = {}
+    pending = [[int(index)] for index in roots]
+    seen: set[int] = set()
+    while pending:
+        path = pending.pop(0)
+        if path[-1] in seen:
+            continue
+        seen.add(path[-1])
+        node = nodes[path[-1]]
+        children = [int(index) for index in node.get("children") or []]
+        leaves = children and all(
+            "mesh" in nodes[c] and not nodes[c].get("children") for c in children
+        )
+        if "mesh" in node or leaves:
+            # Exporters append a running index, then authors number their variants.
+            name = re.sub(r"(?:[ _.-]*\d+)+$", "", str(node.get("name") or "")).strip()
+            name = re.sub(r"[/\\]", "-", name)[:80] or f"object-{path[-1]}"
+            found.setdefault(name, path)
+        else:
+            pending.extend([*path, child] for child in children)
+    return found
+
+
+def members(data: bytes) -> list[str]:
+    """The separate objects of a GLB, as file names a pack member can be chosen by."""
+    try:
+        return [f"{name}.glb" for name in _objects(_split(data)[0])]
+    except (IndexError, KeyError, TypeError, ValueError) as exc:
+        raise PackError("glb.unreadable", "The GLB document cannot be read") from exc
+
+
+def member(data: bytes, name: str) -> bytes:
+    """One object of a pack GLB with its ancestors' transforms and only the data it uses."""
+    document, binary = _split(data)
+    path = _objects(document).get(name.removesuffix(".glb"))
+    if path is None:
+        raise PackError("pack.no_model", "The chosen model is not in the entry")
+    nodes, views = document["nodes"], document.get("bufferViews") or []
+    kept = [dict(nodes[index]) for index in path]
+    for position, node in enumerate(kept[:-1]):
+        node["children"] = [position + 1]
+    target = kept[-1]
+    # The object's own place on the pack's display grid is not part of the object.
+    target.pop("translation", None)
+    if "matrix" in target:
+        target["matrix"] = [*target["matrix"][:12], 0, 0, 0, 1]
+    children = [dict(nodes[int(i)]) for i in target.get("children") or []]
+    if children:
+        target["children"] = list(range(len(kept), len(kept) + len(children)))
+    kept += children
+
+    body = bytearray()
+    new_views: list[dict[str, Any]] = []
+    accessors: list[dict[str, Any]] = []
+    moved: dict[int, int] = {}
+
+    def take(index: int) -> int:
+        """Copy the bytes of one accessor alone: a pack shares one view among all its objects."""
+        if index not in moved:
+            accessor = dict(document["accessors"][index])
+            if "sparse" in accessor or "bufferView" not in accessor:
+                raise PackError("glb.sparse", "The model uses a sparse accessor")
+            view = views[accessor["bufferView"]]
+            width = _WIDTHS[accessor["componentType"]] * _COUNTS[accessor["type"]]
+            stride = view.get("byteStride", width)
+            start = view.get("byteOffset", 0) + accessor.pop("byteOffset", 0)
+            length = (accessor["count"] - 1) * stride + width
+            if start < 0 or length <= 0 or start + length > len(binary):
+                raise PackError("glb.buffer", "An accessor points outside the binary chunk")
+            body.extend(b"\0" * (_align(len(body)) - len(body)))
+            new_views.append({**view, "byteOffset": len(body), "byteLength": length})
+            body.extend(binary[start : start + length])
+            accessor["bufferView"] = len(new_views) - 1
+            accessors.append(accessor)
+            moved[index] = len(accessors) - 1
+        return moved[index]
+
+    meshes: list[dict[str, Any]] = []
+    materials: list[dict[str, Any]] = []
+    used_materials: dict[int, int] = {}
+    for node in kept:
+        if "mesh" not in node:
+            continue
+        mesh = dict(document["meshes"][node["mesh"]])
+        primitives = []
+        for primitive in mesh["primitives"]:
+            primitive = dict(primitive)
+            primitive["attributes"] = {k: take(i) for k, i in primitive["attributes"].items()}
+            if "indices" in primitive:
+                primitive["indices"] = take(primitive["indices"])
+            if "material" in primitive:
+                index = primitive["material"]
+                if index not in used_materials:
+                    used_materials[index] = len(materials)
+                    materials.append(document["materials"][index])
+                primitive["material"] = used_materials[index]
+            primitives.append(primitive)
+        mesh["primitives"] = primitives
+        node["mesh"] = len(meshes)
+        meshes.append(mesh)
+
+    # Images stay in their own views; the sanitizer re-reads them.
+    images = []
+    for image in document.get("images") or []:
+        image = dict(image)
+        if "bufferView" in image:
+            raw = _image_bytes(views[image["bufferView"]], binary)
+            body.extend(b"\0" * (_align(len(body)) - len(body)))
+            new_views.append({"buffer": 0, "byteOffset": len(body), "byteLength": len(raw)})
+            body.extend(raw)
+            image["bufferView"] = len(new_views) - 1
+        images.append(image)
+
+    document = {
+        **document,
+        "nodes": kept,
+        "scenes": [{"nodes": [0]}],
+        "scene": 0,
+        "meshes": meshes,
+        "materials": materials,
+        "accessors": accessors,
+        "bufferViews": new_views,
+        "images": images,
+        "buffers": [{"byteLength": len(body)}],
+    }
+    payload = json.dumps(document, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    payload += b" " * (_align(len(payload)) - len(payload))
+    padded = bytes(body) + b"\0" * (_align(len(body)) - len(body))
+    total = 12 + 8 + len(payload) + 8 + len(padded)
+    head = struct.pack("<II", 2, total) + struct.pack("<II", len(payload), JSON_CHUNK)
+    return GLB_MAGIC + head + payload + struct.pack("<II", len(padded), BIN_CHUNK) + padded
