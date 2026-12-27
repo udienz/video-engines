@@ -279,12 +279,16 @@ def _extend_lease(deps: Any, claim: Any, seconds: float) -> None:
         )
 
 
+def _motions(history: list[dict[str, Any]]) -> int:
+    return sum(str(h.get("code")).startswith(MOTION) for h in history)
+
+
 def exhausted(history: list[dict[str, Any]]) -> bool:
     """Whether the model or its motion was refused ``MAX_ATTEMPTS`` times.
 
     They count apart: a model that passed keeps its look, and only its motion is written again.
     """
-    motions = sum(str(h.get("code")).startswith(MOTION) for h in history)
+    motions = _motions(history)
     return max(motions, len(history) - motions) >= MAX_ATTEMPTS
 
 
@@ -478,18 +482,22 @@ def _model(engine: str, source: str) -> tuple[Made, bytes, list[str]]:
     return Made(body, recipe, suffix, facts), picture, lint
 
 
-def _moving(deps: Any, claim: Any, row: Any, body: bytes, script: str, wanted: str) -> bytes:
-    """The model with its motion, after a look at it. ``BuildError`` says why there is none."""
+def _moving(
+    deps: Any, claim: Any, row: Any, body: bytes, script: str, wanted: str, last: bool
+) -> bytes:
+    """The model with its motion, after a look at it. ``BuildError`` says why there is none.
+
+    Parts that collide are always sent back once more; on the ``last`` try the look decides
+    whether the overlap is a crash anyone can see.
+    """
     if not script.strip():
         raise sculta.BuildError("motion.missing", "required_movement needs a motion script")
     moving, collisions = engines.animate(body, script)
-    if collisions:
-        raise sculta.BuildError(
-            "motion.collision",
-            f"these parts pass through each other: {', '.join(collisions)}. Move them clear, join "
-            'what moves together with joint(type="fixed"), or, only where touching is how it '
-            'works, add contact_exclude("a", "b") to the rig after all joints',
-        )
+    crash = (
+        f"these parts pass through each other: {', '.join(collisions)}. Move them clear, join "
+        'what moves together with joint(type="fixed"), or, only where touching is how it '
+        'works, add contact_exclude("a", "b") to the rig after all joints'
+    )
     try:
         contract.validate(moving)
     except ValueError as exc:
@@ -507,14 +515,16 @@ def _moving(deps: Any, claim: Any, row: Any, body: bytes, script: str, wanted: s
             "movement": list(row.actions or []) or "as the object moves when it is used",
             "narration": narration,
             "declared_contacts": re.findall(r"contact_exclude\(([^)]*)\)", script)[:12],
+            "measured_overlaps": collisions,
         },
         looks.Motion,
         sheet,
     )
     if not seen.usable:
-        raise sculta.BuildError(
-            "motion.wrong", "; ".join(["the movement was refused", *seen.problems])
-        )
+        why = ["the movement was refused", *seen.problems, *([crash] if collisions else [])]
+        raise sculta.BuildError("motion.wrong", "; ".join(why))
+    if collisions and not last:
+        raise sculta.BuildError("motion.collision", crash)
     return moving
 
 
@@ -554,7 +564,8 @@ def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: 
     motion = str(checkpoint.get("motion") or "") if engine == "sculta" else ""
     if motion or row.actions:
         try:
-            made.body = _moving(deps, claim, row, made.body, motion, wanted)
+            last = _motions(checkpoint["history"]) == MAX_ATTEMPTS - 1
+            made.body = _moving(deps, claim, row, made.body, motion, wanted, last)
             made.motion = motion.encode()
         except (sculta.BuildError, RouterError) as exc:
             why = str(getattr(exc, "detail", exc))

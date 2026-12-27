@@ -97,11 +97,14 @@ MOTION_PROMPT = (
     "the moments; false when only the whole object turns. "
     "correct: the parts move the way the real object does, about their real pivot, and reach what "
     "they act on: a pestle ends inside its mortar, a hammer on its anvil, a wheel turns on its "
-    "axle, and what pours or flows ends in what it fills. "
+    "axle, and what pours or flows ends in what it fills. What drives a part stands on the side "
+    "it pushes from: a cam that presses the tail of a lever down is above it, one below lifts it. "
     "together: in every moment each part still rests on, hangs from or joins the part that holds "
     "it; false for a gap, a floating part, or a part that passes through another. "
     "declared_contacts names parts the maker says are meant to touch: accept an axle in its "
     "bearing or a tool in what it works on, not a part that is simply in the way. "
+    "measured_overlaps names parts that were measured to pass through each other for a part of the clip: look at "
+    "those, refuse a visible crash, and accept a contact that only grazes. "
     "problems: short phrases that name the parts and what to change, empty when there are none."
 )
 # The same questions about the preview a generated model is built with (``generation``).

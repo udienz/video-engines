@@ -204,7 +204,8 @@ dipin) dan dibungkus `visual_assets/engines.py` (`prlimit`, batas waktu, env kos
    mode ketat BoneDry, tetapi hanya untuk pasangan yang bergerak satu terhadap yang lain dan hanya
    menembus di sebagian klip: `--strict` juga menolak kaki yang menempel pada alasnya dan poros di
    dalam bantalannya. Kontak yang datang dan pergi (alu di lesung) disebut skrip dengan
-   `contact_exclude("a", "b")` sesudah semua joint.
+   `contact_exclude("a", "b")` sesudah semua joint. Pada percobaan gerak terakhir, tumpang tindih yang
+   terukur diserahkan ke pemeriksaan gambar: benturan yang terlihat ditolak, gesekan tipis diterima.
    Klipnya lalu dilihat pada delapan gambar, empat momen dari dua sisi: bagiannya harus tampak bergerak, bergerak
    dengan benar, dan tetap tersambung. Bila kebutuhan menyebut `actions`, gerak yang gagal menolak
    percobaan itu; bila tidak, model disimpan diam. Model yang sudah lolos dilihat tidak dibuat ulang:

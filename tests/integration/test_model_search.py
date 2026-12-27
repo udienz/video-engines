@@ -511,7 +511,7 @@ def test_a_need_for_movement_is_generated_and_looked_at(world: World) -> None:
     [
         ("", "object", "model_generation_failed", ("motion.missing", "needs a motion script")),
         ("swing", "object", "model_generation_failed", ("motion.wrong", "never reaches")),
-        ("crash", "object", "model_generation_failed", ("motion.collision", "arm and post")),
+        ("crash", "object", "model_generation_failed", ("motion.wrong", "arm and post")),
         ("", "terrain", "movement_not_possible", None),
     ],
 )
@@ -552,6 +552,7 @@ def test_a_refused_motion_is_corrected_without_another_model(
     world.run(14)
     assert world.reason(demand)[0] == "satisfied"
     assert world.asked[1]["model_passed"] and world.asked[1]["previous_motion"] == "crash"
+    assert world.asked[1]["refused_attempts"][0]["code"] == "motion.collision"
     assert steps.count("look_at_recipe") == 1
 
 
