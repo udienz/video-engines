@@ -105,11 +105,11 @@ class World:
         with self.lab.engine.begin() as conn:
             return visuals.demand_for(conn, wanted, NOW)
 
-    def video_need(self, picture: str) -> UUID:
-        """The demand of a Video whose one model scene came without a sidecar."""
+    def video_need(self, picture: str, kind: str = "model") -> UUID:
+        """The demand of a Video whose one model or vector scene came without a sidecar."""
         from test_studio_visuals import VIDEO, _base
 
-        scene = {"id": "S1", "visual": {"type": "model", "picture": picture}}
+        scene = {"id": "S1", "visual": {"type": kind, "picture": picture}}
         with self.lab.engine.begin() as conn:
             _base(conn, VIDEO)
             conn.execute(
@@ -431,7 +431,7 @@ def test_a_drawing_is_made_once_and_reused_for_the_same_description(world: World
     def need(concept: str) -> UUID:
         return world.need(concept, category="vector-portrait", formats=("png",))
 
-    demand = need("The layers of the Earth, cut open, with labels")
+    demand = world.video_need("The layers of the Earth, cut open, with labels", "vector")
     world.run(4)
     assert world.reason(demand) == ("satisfied", None)
     again = need("The layers of the Earth, cut open, with labels")

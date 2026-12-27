@@ -454,7 +454,7 @@ def _drawn(conn: Connection, video_id: str) -> tuple[set[str], set[str]]:
     for scene in listed:
         visual = scene.get("visual")
         kind = visual.get("type") if isinstance(visual, dict) else None
-        if scene.get("assets") or kind in ("photo", "ai_image", "model", "render"):
+        if scene.get("assets") or kind in ("photo", "ai_image", "model", "render", "vector"):
             scenes.add(str(scene.get("id")))
     return scenes, objects
 
@@ -1101,7 +1101,7 @@ def resolve_requirement(
     """Set the resolution of one requirement, reusing what is approved before asking for more.
 
     ``made`` says how the Video's own scenes show it. Such a need is in place and holds nothing.
-    When demands are on and a catalog model could serve it, its demand stays open for later Videos.
+    When demands are on and a model or a drawing could serve it, its demand stays open.
     """
     row = conn.execute(
         text("SELECT * FROM visual_requirement WHERE id = :id FOR UPDATE"), {"id": requirement_id}
@@ -1139,7 +1139,8 @@ def resolve_requirement(
         )
         return "reusable"
     if made is not None:
-        wanted = flags()[1] and model_could_serve(spec)
+        # A later Video may show the model or reuse the drawing the engines make for this need.
+        wanted = flags()[1] and (model_could_serve(spec) or spec.category.startswith(VECTOR))
         conn.execute(
             text(
                 "UPDATE visual_requirement SET resolution = 'made', resolved_version_id = NULL, "
