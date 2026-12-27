@@ -103,8 +103,8 @@ MOTION_PROMPT = (
     "it; false for a gap, a floating part, or a part that passes through another. "
     "declared_contacts names parts the maker says are meant to touch: accept an axle in its "
     "bearing or a tool in what it works on, not a part that is simply in the way. "
-    "measured_overlaps names parts that were measured to pass through each other for a part of the clip: look at "
-    "those, refuse a visible crash, and accept a contact that only grazes. "
+    "measured_overlaps names parts that were measured to pass through each other for a part of "
+    "the clip: look at those, refuse a visible crash, and accept a contact that only grazes. "
     "problems: short phrases that name the parts and what to change, empty when there are none."
 )
 # The same questions about the preview a generated model is built with (``generation``).
