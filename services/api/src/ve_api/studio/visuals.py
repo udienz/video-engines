@@ -915,7 +915,7 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
             "projection": spec.projection,
         }
         if row.format == "glb":  # empty: the model stands still
-            entry["moves"] = sorted(_actions_of(row))
+            entry["actions"] = sorted(_actions_of(row))
         if not by_name:
             # The name tells apart models that answer to the same word.
             matches.append({**entry, "name": row.name})

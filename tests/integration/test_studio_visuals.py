@@ -279,7 +279,7 @@ def test_an_approved_exact_version_satisfies_without_a_demand(
     found = visuals.find_reusable(conn, spec)
     assert found and found.row.version_id == chair
     # A model that stands still never shows a movement, also when the session names it exactly.
-    assert match["moves"] == []
+    assert match["actions"] == []
     assert not visuals.find_reusable(conn, replace(spec, actions=("bantal turun-naik",)))
     sidecar(conn, VIDEO, [timun()], named=named)
     visuals.sync_requirements(conn, VIDEO, utcnow())

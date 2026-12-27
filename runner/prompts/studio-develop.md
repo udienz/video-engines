@@ -151,7 +151,7 @@ conservative default and note it in the QA note.
    one requirement per object, plant, rock or landform: category `prop`, projection `perspective`, `preferred_formats`
    `["glb"]`, all the scenes that show it in `scene_ids`, and `features` empty unless a part must be
    visible for the scene to be true. For an object of `input.local_visuals`, copy its `category`
-   and `features` exactly, including `asset:...`, which is the only asset name allowed. Its `moves`
+   and `features` exactly, including `asset:...`, which is the only asset name allowed. Its `actions`
    lists what its parts do; an empty list is a model that stands still, so do not copy its `asset:...`
    for a scene that needs `actions`. One scene
    shows at most two objects, never in contact with each other. Otherwise use the category `prop`

@@ -519,7 +519,7 @@ whether a scene shows that subject. A requirement is satisfied by such a model o
 `asset:<slug>` and the asset's own category; rights, projection, format, declared actions and
 validation still apply. `actions` lists only movement of parts that the narration explains. A GLB that
 stands still never satisfies a need with `actions`, also when it is named this way: the shortlist
-entry says what a model's parts do in `moves` (empty: it stands still), and the engine
+entry says what a model's parts do in `actions` (empty: it stands still), and the engine
 [generates a moving one](visual-acquire.md#aset-buatan-enam-engine) or the scene keeps its picture. A
 flat picture ignores `actions`: the composition moves it whole. A model nothing asks for is not bound, and the procedural object stays. When the
 model replaces the object, the primitives parented to it are that subject's procedural stand-in and
