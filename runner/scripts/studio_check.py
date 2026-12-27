@@ -17,9 +17,11 @@ import resource
 from pathlib import Path
 
 import build_bundle
+import choreography
 import evaluate_gates
 import send_handoff
 import video_manifest
+from full_3d import visual_choice
 
 # Studio never shows storyboard drawings, and asks for missing pictures when it packages.
 STUDIO = {"drawings": False, "pictures_later": True}
@@ -61,6 +63,24 @@ def length_advice(root: Path, scenes: dict) -> list[str]:
     ]
 
 
+def movement(scenes: dict) -> tuple[list[str], list[str]]:
+    """What is wrong with the choreography of each scene, and scenes whose picture cannot do it."""
+    problems, advice = [], []
+    for scene in scenes["scenes"]:
+        try:
+            beats = choreography.beats(scene)
+        except ValueError as exc:
+            problems.append(f"{scene['id']}: scenes.json {exc}")
+            continue
+        choice = visual_choice(scene)
+        if beats and choice not in ("vector", "model"):
+            advice.append(
+                f"look: {scene['id']}: a {choice or 'chosen'} picture has no parts that move; "
+                "use vector or model for a movement the narration explains"
+            )
+    return problems, advice
+
+
 def check(root: Path, video_id: str) -> tuple[list[str], list[str]]:
     """What must be fixed, and advice."""
     folder = root / "videos" / video_id
@@ -77,12 +97,15 @@ def check(root: Path, video_id: str) -> tuple[list[str], list[str]]:
         for scene in scenes["scenes"]
         if f"“{scene['narration']}”" not in brief
     ]
+    wrong, still = movement(scenes)
+    problems += wrong
     if (folder / "storyboard.json").is_file():
         try:
             broken, advice = storyboard(folder, scenes)
         except (OSError, ValueError) as exc:
             broken = [f"storyboard.json: {exc}"]
         problems += broken
+    advice += still
     if not problems:  # the package checks stop at the first problem, so they come last
         gates = evaluate_gates.evaluate(root, video_id, **STUDIO)["gates"]
         problems += [f"{g['gate']}: {g['reason']}" for g in gates if g["result"] != "PASS"]
@@ -109,6 +132,8 @@ def diagnostic(problem: str, root: Path, video_id: str) -> dict:
         return {"code": f"check.gate.{name}", "path": f"{video}/handoff.md", "message": rest}
     if name in ("scenes.json", "storyboard.json"):
         return {"code": f"check.{name.split('.')[0]}", "path": f"{video}/{name}", "message": rest}
+    if rest.startswith("scenes.json "):
+        return {"code": "check.choreography", "path": f"{video}/scenes.json", "field": name, "message": rest}
     if "deliverable.md lacks" in rest:
         return {"code": "check.narration", "path": f"{video}/deliverable.md", "field": name, "message": rest}
     if rest:

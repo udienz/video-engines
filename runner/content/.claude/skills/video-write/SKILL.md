@@ -70,7 +70,9 @@ Do all of them in the main session. Defaults: vertical 1080x1920, 30 fps, 60 to
 - `original-input.md` is the owner's input. Never change it. For `input_type = raw_script` keep
   its wording and facts; change only what the narration needs.
 - **Never build a picture from shapes**, in any visual style: no `compose`, `scene_deck`,
-  scene templates, diagrams drawn with code or stick figures. Choose `visual.type` per scene
+  scene templates, diagrams drawn with code or stick figures. Movement is not a shape: when the
+  narration explains something that moves, give that `vector` or `model` scene a
+  `visual.choreography` as the prompt describes, and the engine animates the approved asset. Choose `visual.type` per scene
   (`photo`, `model`, `render`, `vector` or `ai_image`) as `prompts/studio-develop.md` describes. A
   mechanism is one real mechanism, checked in a source, and the same in the narration, the
   `picture` and `visual-requirements.json`. Fill the `photo` scenes with

@@ -191,6 +191,12 @@ const REASON_LABEL: Record<string, string> = {
   "models.limit": "Video sudah memakai jumlah model terbanyak",
   "models.unreadable": "Berkas model tidak bisa dibaca",
   "models.does_not_fit": "Model tidak muat di bingkai",
+  "motion.not_made": "Bagian yang bergerak tidak berhasil dibuat; scene memakai gambar diam",
+  "motion.choreography_invalid": "Rencana gerak tidak cocok dengan narasi scene ini",
+  "motion.picture_has_no_parts": "Foto atau gambar AI tidak punya bagian yang bisa digerakkan",
+  "motion.size_unsupported": "Ukuran atau fps video ini tidak mendukung gambar bergerak",
+  "motion.limit": "Video sudah memakai jumlah lapisan gambar terbanyak",
+  "motion.unreadable": "Berkas gambar bergerak tidak bisa dipakai",
 };
 
 /** Why a need or a demand stands where it is, in words when the server sent a known reason. */

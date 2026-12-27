@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import math
 import os
 import struct
 import subprocess
@@ -28,6 +29,7 @@ from typing import Any
 from PIL import Image, ImageChops, ImageStat
 
 from ve_api.studio.sculta import BuildError
+from ve_contracts import choreography
 from ve_contracts.model import MAX_TRIANGLES
 
 # Where the runtime image keeps the binaries; VE_ENGINES_HOME points elsewhere.
@@ -643,6 +645,15 @@ def render(
         return _read(folder, "out.png", "jolteon.invalid_recipe")
 
 
+def with_moments(data: bytes, moments: list[dict[str, Any]]) -> bytes:
+    """The model, carrying in its clip which stretch of it shows which movement."""
+    doc, chunk = parse(data)
+    if moments and doc.get("animations"):
+        doc["animations"][0]["extras"] = {"moments": moments}
+        return pack(doc, chunk)
+    return data
+
+
 def illustrate(script: str, *, width: int, height: int) -> bytes:
     """Clipen: the PNG of a drawing whose artboard is ``width`` by ``height``."""
     with tempfile.TemporaryDirectory() as folder:
@@ -653,4 +664,81 @@ def illustrate(script: str, *, width: int, height: int) -> bytes:
             folder,
             60,
         )
-        return _read(folder, "out.png", "clipen.invalid_recipe")
+        data = _read(folder, "out.png", "clipen.invalid_recipe")
+    # Clipen stores the pixels uncompressed: over 8 MB a frame, more than a render bundle takes.
+    packed = io.BytesIO()
+    with Image.open(io.BytesIO(data)) as image:
+        image.save(packed, "PNG")
+    return packed.getvalue()
+
+
+def draw_layers(
+    scripts: list[tuple[str, str]], *, background: str, width: int, height: int
+) -> list[bytes]:
+    """One PNG per layer, back to front, with the margins of ``choreography.margins`` around it.
+
+    The first one is painted on ``background``. Coordinates still count from the frame's corner.
+    """
+    x, y = choreography.margins(width, height)
+    wide, high = width + 2 * x, height + 2 * y
+    made = []
+    for number, (name, script) in enumerate(scripts):
+        if "artboard(" in script:
+            raise BuildError("clipen.invalid_recipe", f"layer {name}: leave out artboard()")
+        paint = "none" if number else background
+        board = f'artboard(w={wide}, h={high}, at=({-x},{-y}), bg="{paint}")\n'
+        try:
+            made.append(illustrate(board + script, width=wide, height=high))
+        except BuildError as exc:
+            raise BuildError(exc.code, f"layer {name}: {exc.detail}") from None
+    return made
+
+
+def _placed(layer: Image.Image, state: dict[str, float], pivot: list[float]) -> Image.Image:
+    """One layer in one state: scaled and turned (clockwise) about its pivot, moved, faded."""
+    turn, scale = math.radians(state["turn"]), state["scale"]
+    cos, sin = math.cos(turn) / scale, math.sin(turn) / scale
+    x, y = pivot[0] + state["dx"], pivot[1] + state["dy"]
+    # Pillow asks where in the source each target pixel comes from.
+    back = (cos, sin, pivot[0] - cos * x - sin * y, -sin, cos, pivot[1] + sin * x - cos * y)
+    shown = layer.transform(
+        layer.size, Image.Transform.AFFINE, back, resample=Image.Resampling.BILINEAR
+    )
+    shown.putalpha(shown.getchannel("A").point(lambda a: round(a * state["opacity"])))
+    return shown
+
+
+def compose_layers(layers: list[bytes], drawing: dict[str, Any], moment: int) -> bytes:
+    """The whole drawing at the start (``moment`` 0) or at the height of a beat."""
+    state = choreography.states(drawing)[moment]
+    left, top = choreography.margins(drawing["width"], drawing["height"])
+    canvas: Image.Image | None = None
+    for data, layer in zip(layers, drawing["layers"], strict=True):
+        with Image.open(io.BytesIO(data)) as image:
+            shown = _placed(
+                image.convert("RGBA"),
+                state[layer["name"]],
+                [layer["pivot"][0] + left, layer["pivot"][1] + top],
+            )
+        canvas = shown if canvas is None else Image.alpha_composite(canvas, shown)
+    assert canvas is not None  # noqa: S101 - check_drawing asks for two layers
+    out = io.BytesIO()
+    frame = canvas.crop((left, top, left + drawing["width"], top + drawing["height"]))
+    frame.convert("RGB").save(out, format="PNG")
+    return out.getvalue()
+
+
+def drawing_sheet(layers: list[bytes], drawing: dict[str, Any]) -> bytes:
+    """The start of the drawing and the height of each beat, side by side."""
+    shots = []
+    for moment in range(len(choreography.states(drawing))):
+        with Image.open(io.BytesIO(compose_layers(layers, drawing, moment))) as image:
+            image.thumbnail((640, 640))
+            shots.append(image.copy())
+    width, height = shots[0].size
+    sheet = Image.new("RGB", (width * len(shots), height))
+    for n, shot in enumerate(shots):
+        sheet.paste(shot, (n * width, 0))
+    out = io.BytesIO()
+    sheet.save(out, format="PNG")
+    return out.getvalue()

@@ -38,17 +38,20 @@ const load = async (hash: string, part: number) => {
   const group = new Group();
   group.add(scene);
   group.scale.setScalar(4 / span);
-  // A model may move its own parts (BoneDry); its clips loop for as long as the shot lasts.
+  // A model may move its own parts (BoneDry). Its clips loop, unless the scene says when they play.
   const mixer = animations.length ? new AnimationMixer(scene) : null;
   for (const clip of animations) mixer?.clipAction(clip).play();
   const length = Math.max(0, ...animations.map(clip => clip.duration)) || 1;
-  return {group, pose: (seconds: number) => {mixer?.setTime(seconds % length);}};
+  return {group, length, pose: (seconds: number) => {mixer?.setTime(seconds % length);}};
 };
 
-/** `onError` lets a scene with a picture of its own show that instead of failing the video. */
+/**
+ * `onError` lets a scene with a picture of its own show that instead of failing the video.
+ * `clipAt` gives the seconds into the clip for a clip of the given length.
+ */
 export const Model: React.FC<{
-  hash: string; part: number; shadows?: boolean; onError?: () => void;
-}> = ({hash, part, shadows, onError}) => {
+  hash: string; part: number; shadows?: boolean; onError?: () => void; clipAt?: (length: number) => number;
+}> = ({hash, part, shadows, onError, clipAt}) => {
   const [model, setModel] = useState<Awaited<ReturnType<typeof load>>>();
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
@@ -74,6 +77,6 @@ export const Model: React.FC<{
     });
     return () => {active = false;};
   }, [hash, part]);
-  model?.pose(frame / fps);
+  model?.pose(clipAt ? clipAt(model.length) : frame / fps);
   return model ? <primitive object={model.group}/> : null;
 };

@@ -4,6 +4,9 @@ A session writes ``videos/<video_id>/visual-requirements.json`` beside ``scenes.
 document says what the script needs to show, never which asset to use: resolving a need is the
 engine's job, and a need with no compatible asset becomes an Asset Demand instead of a failure.
 
+What moves, and when, is the scene's own ``visual.choreography`` (``ve_contracts.choreography``).
+The ``actions`` here only choose an asset that has those moving parts.
+
 The model below mirrors ``schemas/visual-requirements.v1.schema.json``; the contract test keeps
 both verdicts equal. Nothing here calls a model, and nothing here refuses a Video Idea: the fields
 are free text apart from the identifiers the engine has to store.

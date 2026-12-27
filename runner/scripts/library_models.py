@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import build_bundle
+import choreography
 from full_3d import studio_style, visual_choice
 
 MAX_MODELS = 12  # the render worker's limits, per bundle
@@ -178,9 +179,62 @@ def frame(points: list[Point], move: dict[str, Any], portrait: bool) -> tuple[fl
     return low, drop
 
 
+def clip_of(data: bytes) -> list[dict[str, Any]] | None:
+    """What the model's own clip shows when (``extras.moments``), or None when it has no clip."""
+    length = struct.unpack_from("<I", data, 12)[0]
+    clips = json.loads(data[20 : 20 + length]).get("animations") or []
+    if not clips:
+        return None
+    extras = clips[0].get("extras")
+    moments = extras.get("moments") if isinstance(extras, dict) else None
+    return [m for m in moments if isinstance(m, dict)] if isinstance(moments, list) else []
+
+
+def clip_motions(
+    scene: dict[str, Any], words: list[int], moments: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The model's clip played while the narration explains each movement, and still in between.
+
+    A movement with a stretch of its own in the clip plays that stretch once. Any other one plays
+    the clip at its own pace for as long as the beat lasts. The pose never jumps: the clip runs on
+    to where the next stretch starts before the next beat does.
+    """
+    beats = choreography.readable_beats(scene)
+    spans = choreography.windows(scene["narration"], beats)
+    stretches = {m.get("action"): m for m in moments}
+    motions: list[dict[str, Any]] = []
+    at: float | None = 0.0  # where the clip is, in clip lengths; None once it ran at its own pace
+    free = words[0]
+    for span, beat in sorted(zip(spans, beats, strict=True), key=lambda item: item[0]):
+        start, end = max(span[0], free), min(span[1], words[1])
+        if start >= end:
+            continue
+        play: dict[str, Any] = {"type": "clip", "target": "model", "words": [start, end]}
+        stretch = stretches.get(choreography.action_of(beat))
+        if stretch is not None and not stretch["repeats"] and at is not None:
+            begin = math.floor(at) + stretch["start"]
+            begin += begin < at - 0.05
+            if motions and begin > at + 0.05 and start > free:
+                motions.append(
+                    {"type": "clip", "target": "model", "from": at, "to": begin,
+                     "words": [free, start], "ease": "smooth"}
+                )
+            elif motions:
+                begin = at
+            finish = math.floor(at) + stretch["end"]
+            finish += finish <= begin
+            play |= {"from": begin, "to": finish, "ease": "smooth"}
+            at = finish
+        else:
+            at = None
+        motions.append(play)
+        free = end
+    return motions
+
+
 def model_shot(
     name: str, words: list[int], digest: str, points: list[Point], picture: str | None,
-    index: int, portrait: bool,
+    index: int, portrait: bool, motions: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """One compose@2 shot of one model, checked by the contract the render worker checks."""
     move = MOVES[index % len(MOVES)]
@@ -200,7 +254,7 @@ def model_shot(
             "to": {**move["to"], "target": target},
         },
         "objects": [{"id": "model", "kind": "model", "model": digest, "size": size}],
-        "motions": [],
+        "motions": motions or [],
     }
     assets = [picture] if picture else []
     build_bundle.compose_scene_v2.validate(
@@ -252,18 +306,27 @@ def _scene(scene_id: str, reason: str | None = None) -> dict[str, Any]:
 
 
 def show(
-    root: Path, scenes: dict[str, Any], document: dict[str, Any], files: dict[str, bytes]
+    root: Path, scenes: dict[str, Any], document: dict[str, Any], files: dict[str, bytes],
+    moving: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Replace the picture of every scene that needs a registered model by that model.
 
-    Returns one entry per scene that has a model: whether it is shown, and if not, why.
+    Returns one entry per scene that has a model: whether it is shown, and if not, why. ``moving``
+    gets one entry per choreographed scene: whether the parts of its model move as it asks.
     """
+    asked = {
+        s["id"]: s for s in scenes["scenes"]
+        if visual_choice(s) == "model" and (s.get("visual") or {}).get("choreography")
+    }
+    moves: dict[str, str] = dict.fromkeys(asked, "motion.not_made")
     chosen = wanted(root, scenes["scenes"])
     if not chosen:
+        _report(moves, moving)
         return []
     size = document["width"], document["height"]
     if size not in SIZES or document["fps"] != 30:
         print(f"models: {size[0]}x{size[1]} at {document['fps']} fps shows pictures only")
+        _report(moves, moving)
         return [_scene(scene_id, "models.size_unsupported") for scene_id in chosen]
     report: list[dict[str, Any]] = []
     outlines: dict[str, list[Point]] = {}
@@ -294,11 +357,16 @@ def show(
         if usable:
             picture = _backdrop(scene, files, pictures)
         try:
-            for n, (digest, _, _) in enumerate(usable):
+            for n, (digest, _, data) in enumerate(usable):
                 words = [total * n // len(usable), total * (n + 1) // len(usable)]
+                motions = []
+                if scene["id"] in asked and (moments := clip_of(data)) is not None:
+                    motions = clip_motions(asked[scene["id"]], words, moments)
+                    if motions:
+                        moves[scene["id"]] = ""
                 shots.append(model_shot(
                     f"{scene['id']}-M{n + 1}", words, digest, outlines[digest], picture,
-                    shown + n, size[0] < size[1],
+                    shown + n, size[0] < size[1], motions,
                 ))
         except ValueError as exc:
             print(f"{scene['id']}: keeps its picture: {exc}")
@@ -315,8 +383,22 @@ def show(
         scene["shots"] = shots
         files.update({name: data for _, name, data in usable})
         print(f"{scene['id']}: shows {len(shots)} registered model(s)")
-    if not shown:
-        return report
+    _report(moves, moving)
+    if shown:
+        to_version_6(document, files)
+    return report
+
+
+def _report(moves: dict[str, str], moving: list[dict[str, Any]] | None) -> None:
+    for scene_id, reason in moves.items():
+        if reason:
+            print(f"{scene_id}: its choreography is not shown ({reason})")
+        if moving is not None:
+            moving.append({"scene_id": scene_id, "shown": not reason, "reason": reason or None})
+
+
+def to_version_6(document: dict[str, Any], files: dict[str, bytes]) -> None:
+    """Write every other scene as version 6 writes it, and leave out the files nothing names."""
     for scene in document["scenes"]:
         if "images" in scene:
             scene["shots"] = _picture_shots(scene)
@@ -326,13 +408,13 @@ def show(
         if not str(scene.get("screen_text") or "").strip():
             scene.pop("screen_text", None)
     document["schema_version"] = 6
-    used = {shot.get("image") for scene in document["scenes"] for shot in scene.get("shots", [])}
-    kept = {f"assets/{digest}" for digest in pictures}
+    shots = [shot for scene in document["scenes"] for shot in scene.get("shots", [])]
+    used = {shot.get("image") for shot in shots}
+    kept = {f"assets/{digest}" for shot in shots for digest in shot.get("assets", [])}
     for name in [n for n in files if n.startswith("assets/")]:
         still = Path(name).suffix.lower() in build_bundle.IMAGE_SUFFIXES
         if still and name not in used and str(Path(name).with_suffix("")) not in kept:
             del files[name]
-    return report
 
 
 def _backdrop(scene: dict[str, Any], files: dict[str, bytes], pictures: list[str]) -> str | None:

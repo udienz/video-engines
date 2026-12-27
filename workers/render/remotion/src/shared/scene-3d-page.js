@@ -10,6 +10,7 @@ import {
     LoadingManager, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene as ThreeScene, WebGLRenderer,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { clipSecondsAt } from "./scene-3d.js";
 import { composeFrame, discard, modelHashes, rigHashes } from "./scene-3d-build.js";
 import { isCatalogueShot, modelFor, paintCatalogue } from "./scene-3d-catalogue-page.js";
 import { castShadows, dressScene, pictureTexture, stageLights, undressScene } from "./scene-3d-stage.js";
@@ -201,7 +202,12 @@ export class Scene3D {
             this.renderer.render(this.scene, new PerspectiveCamera());
             return ready();
         }
-        for (const hash of hashes) modelFor(hash, 0).pose(ms / 1000);
+        for (const object of shot.params.objects.filter((item) => item.kind === "model")) {
+            const model = modelFor(object.model, 0);
+            model.pose(clipSecondsAt(
+                shot.params.motions, object.id, ms, cues, duration, model.length,
+            ));
+        }
         await Promise.all(rigHashes(shot.params).map((hash) => {
             modelOf(hash);
             return models.get(hash).ready;

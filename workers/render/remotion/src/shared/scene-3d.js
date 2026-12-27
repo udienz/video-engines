@@ -203,6 +203,31 @@ export function actionAt(motions, target, ms, cues, duration) {
     return { name: playing.name, progress: (ms - playing.start) / (playing.end - playing.start) };
 }
 
+/**
+ * Seconds into the clip a model carries, at `ms`. Without a `clip` motion the clip loops for as
+ * long as the shot lasts. With one the model holds its pose until the narration reaches the
+ * movement, plays the named stretch (or its natural pace), and holds the pose it ends in.
+ */
+export function clipSecondsAt(motions, target, ms, cues, duration, length) {
+    const clips = motions.filter((motion) => motion.type === "clip" && motion.target === target);
+    if (!clips.length) return ms / 1000;
+    const timed = clips.map((motion) => {
+        const [start, end] = motion.sentences
+            ? [cues[motion.sentences[0]]?.start, cues[motion.sentences[1] - 1]?.end]
+            : (motion.t ?? [0, 1]).map((t) => duration * t);
+        return { motion, start, end };
+    }).filter(({ start, end }) => start !== undefined && end > start)
+        .sort((a, b) => a.start - b.start);
+    let at = (timed[0]?.motion.from ?? 0) * length;
+    for (const { motion, start, end } of timed) {
+        if (ms < start) break;
+        const t = clamp01((ms - start) / (end - start));
+        if (motion.from === undefined) at += (Math.min(ms, end) - start) / 1000;
+        else at = mix(motion.from, motion.to, eased(t, motion.ease)) * length;
+    }
+    return at;
+}
+
 /** Every part's local transform at one progress of one action. */
 export function partTransforms(character, action, progress) {
     const out = new Map();

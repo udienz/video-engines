@@ -120,6 +120,7 @@ export const modelFor = (hash, part) => {
         const mixer = clips.length ? new AnimationMixer(scene) : null;
         for (const clip of clips) mixer.clipAction(clip).play();
         const length = Math.max(0, ...clips.map((clip) => clip.duration)) || 1;
+        entry.length = length;
         entry.pose = (seconds) => mixer?.setTime(seconds % length);
         entry.group = group;
         return group;

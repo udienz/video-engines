@@ -35,6 +35,7 @@ from sqlalchemy import Connection, text
 from ve_api.studio import animation
 from ve_api.visual_assets.names import same_object
 from ve_api.visual_assets.settings import VisualAssetSettings
+from ve_contracts import choreography
 from ve_contracts.visual_requirements import VisualRequirementsV1
 from ve_orchestrator import app_settings
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
@@ -270,6 +271,36 @@ def _from_scenes(document: Any) -> list[dict[str, Any]]:
     return list(found.values())
 
 
+def _moves(scene: dict[str, Any]) -> list[str]:
+    """The movements a scene is choreographed around, as a requirement names them."""
+    return [choreography.action_of(beat) for beat in choreography.readable_beats(scene)]
+
+
+def _choreographed(document: Any, facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The movements of a ``model`` scene, given to the one object it needs.
+
+    A session that choreographs a scene need not repeat its movements in the sidecar. With two
+    objects in the scene only the session knows which one moves, so then nothing is added.
+    """
+    try:
+        scenes = json.loads(document.body)["scenes"]
+    except (ValueError, KeyError, TypeError):
+        return facts
+    for scene in scenes if isinstance(scenes, list) else []:
+        visual = scene.get("visual") if isinstance(scene, dict) else None
+        if not isinstance(visual, dict) or visual.get("type") != "model":
+            continue
+        objects = [
+            fact
+            for fact in facts
+            if scene.get("id") in fact["scene_ids"] and "glb" in fact["preferred_formats"]
+        ]
+        if len(objects) == 1:
+            known = list(objects[0]["actions"])
+            objects[0]["actions"] = list(dict.fromkeys([*known, *_moves(scene)]))[:32]
+    return facts
+
+
 def _from_model_scenes(document: Any, facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The object of every ``model`` or ``render`` scene that no requirement covers.
 
@@ -302,7 +333,7 @@ def _from_model_scenes(document: Any, facts: list[dict[str, Any]]) -> list[dict[
                 "projection": "perspective",
                 "style": None,
                 "features": [],
-                "actions": [],
+                "actions": _moves(scene),
                 "factuality": "any",
                 "preferred_formats": ["glb"],
                 "continuity_key": None,
@@ -345,7 +376,7 @@ def _from_vector_scenes(document: Any) -> list[dict[str, Any]]:
                 "projection": "any",
                 "style": None,
                 "features": [],
-                "actions": [],
+                "actions": _moves(scene),
                 "factuality": "any",
                 "preferred_formats": ["png"],
                 "continuity_key": None,
@@ -555,6 +586,7 @@ def sync_requirements(conn: Connection, video_id: str, now: datetime) -> dict[st
         # The 2D and 2.5D styles show no models.
         if not animation.visual_style(conn, video_id).startswith(animation.STYLE_PREFIX):
             facts += _from_model_scenes(scenes, facts)
+        facts = _choreographed(scenes, facts)
         facts += _from_vector_scenes(scenes)
     _narrow_bound(conn, video_id, facts)
     scenes_drawn, objects_drawn = _drawn(conn, video_id)
@@ -749,6 +781,13 @@ def _incompatible(spec: Spec, asset: Any, version: Any, named: bool = False) -> 
         # A need lists only movement of parts. A model that stands still never shows it, and one
         # that moves shows it when its clip was made for a movement of the same part.
         lacking = [action for action in spec.actions if not _shows(actions, action)]
+    elif spec.category.startswith(VECTOR):
+        # A drawing moves only in the layers it was made with. One whose motion was tried for
+        # these very movements and refused serves as a still: another try would end the same way.
+        tried = (version.manifest or {}).get("motion_refused") or {}
+        given_up = {normal(str(action)) for action in tried.get("actions") or []}
+        known = actions | given_up
+        lacking = [action for action in spec.actions if normal(action) not in known]
     elif actions or normal(spec.category) == "character":
         lacking = [action for action in spec.actions if normal(action) not in actions]
     else:  # a flat picture has no parts: the composition moves it whole
@@ -1732,12 +1771,12 @@ def gate(conn: Connection, video_id: str, revision: int) -> tuple[bool, list[dic
     return (not blocked), blocked
 
 
-_MODEL_REASON = re.compile(r"models\.[a-z_]{1,40}")
+_MODEL_REASON = re.compile(r"(models|motion)\.[a-z_]{1,40}")
 _SCENE_ID = re.compile(r"[A-Za-z0-9_-]{1,32}")
 
 
 def package_models(raw: Any) -> list[dict[str, Any]]:
-    """The runner's report of which scenes show their model, read as untrusted data."""
+    """The runner's report of which scenes show their model or move, read as untrusted data."""
     found = []
     for item in raw[:200] if isinstance(raw, list) else []:
         if not isinstance(item, dict) or not isinstance(item.get("shown"), bool):

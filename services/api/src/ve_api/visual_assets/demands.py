@@ -139,7 +139,7 @@ class RequirementView(BaseModel):
 
 
 class SceneModel(BaseModel):
-    """One scene with a model, as the last package built it."""
+    """One scene with a model, or with a choreography, as the last package built it."""
 
     scene_id: str
     shown: bool
@@ -153,6 +153,7 @@ class VideoVisuals(BaseModel):
     blocked: list[dict[str, Any]]
     requirements: list[RequirementView]
     scene_models: list[SceneModel] = []
+    scene_moves: list[SceneModel] = []
     bindings: list[dict[str, Any]]
 
 
@@ -490,13 +491,14 @@ def video_visuals(request: Request, video_id: str, _: CurrentOwner) -> VideoVisu
             ),
             {"v": video_id, "r": revision},
         ).all()
-        models = conn.execute(
+        built = conn.execute(
             text(
-                "SELECT report->'models' FROM studio_gate WHERE video_id = :v "
-                "AND video_revision = :r AND gate = 'pre_handoff'"
+                "SELECT report->'models' AS models, report->'moving' AS moving "
+                "FROM studio_gate WHERE video_id = :v AND video_revision = :r "
+                "AND gate = 'pre_handoff'"
             ),
             {"v": video_id, "r": revision},
-        ).scalar_one_or_none()
+        ).one_or_none()
         ready, blocked = visuals.gate(conn, video_id, revision)
         bindings = visuals.material(visuals.bindings(conn, video_id, revision))
     return VideoVisuals(
@@ -504,7 +506,8 @@ def video_visuals(request: Request, video_id: str, _: CurrentOwner) -> VideoVisu
         video_revision=revision,
         ready=ready,
         blocked=blocked,
-        scene_models=[SceneModel(**item) for item in models or []],
+        scene_models=[SceneModel(**item) for item in (built.models if built else None) or []],
+        scene_moves=[SceneModel(**item) for item in (built.moving if built else None) or []],
         requirements=[
             RequirementView(
                 requirement_key=row.requirement_key,

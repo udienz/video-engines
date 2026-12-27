@@ -27,7 +27,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -45,6 +45,7 @@ from ve_api.visual_assets import (
     router_client,
 )
 from ve_api.visual_assets.router_client import RouterError
+from ve_contracts import choreography
 from ve_contracts import model as contract
 from ve_persistence import audit
 
@@ -78,6 +79,17 @@ TERMS: dict[str, tuple[str, str, str]] = {
 }
 
 
+class Moment(BaseModel):
+    """The stretch of a clip that shows one required movement, as shares of the clip."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    movement: int
+    start: float
+    end: float
+    repeats: bool
+
+
 class Recipe(BaseModel):
     """What the chat router answers."""
 
@@ -90,6 +102,8 @@ class Recipe(BaseModel):
     recipe: str = Field(max_length=MAX_RECIPE_BYTES)
     # A BoneDry script that moves parts of a Sculta model; empty when nothing moves.
     motion: str = Field(max_length=MAX_MOTION_BYTES)
+    # Which stretch of that clip shows each required movement.
+    moments: list[Moment] = Field(max_length=32)  # as many as a requirement has actions
 
 
 class Drawing(BaseModel):
@@ -99,6 +113,49 @@ class Drawing(BaseModel):
 
     suitable: bool
     script: str = Field(max_length=MAX_RECIPE_BYTES)
+
+
+class Layer(BaseModel):
+    """One layer of an animated drawing, and the state it starts in."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    script: str = Field(max_length=MAX_RECIPE_BYTES)
+    depth: int
+    pivot: list[float]
+    dx: float
+    dy: float
+    turn: float
+    scale: float
+    opacity: float
+
+
+class LayerMotion(BaseModel):
+    """What one layer does during one beat."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    beat: int
+    layer: str
+    dx: float
+    dy: float
+    turn: float
+    scale: float
+    opacity: float
+    ease: Literal["linear", "smooth", "in", "out"]
+    times: int
+
+
+class MovingDrawing(BaseModel):
+    """What the chat router answers for a drawing whose parts move with the narration."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    suitable: bool
+    background: str = Field(pattern=r"^(#[0-9a-fA-F]{6})?$")
+    layers: list[Layer] = Field(max_length=choreography.MAX_LAYERS)
+    motions: list[LayerMotion] = Field(max_length=choreography.MAX_BEATS * choreography.MAX_LAYERS)
 
 
 AUTHOR_PROMPT = (
@@ -135,7 +192,11 @@ AUTHOR_PROMPT = (
     "With required_movement the clip shows exactly that movement, large enough to see at a glance. "
     "Compute the range from your own coordinates: at its end the moving part reaches what it acts "
     "on (the pestle head inside the mortar) and never passes through it, and each joint sits where "
-    "the parts really pivot, in the same Z-up coordinates as the recipe. Meshed gears and linked "
+    "the parts really pivot, in the same Z-up coordinates as the recipe. actuate moves a joint for "
+    "the whole clip; for parts that move one after another (a valve that opens on the way up and "
+    "another on the way down) write one clip per step, each with its own animate(..., loop=false) "
+    "and every joint actuated in it, and end with clip = transition(first, second, duration=0.1). "
+    "Meshed gears and linked "
     "parts keep their real ratio (gear_couple). Parts that must touch while one moves (an axle in "
     'its bearing, a pestle in its mortar) are named with | contact_exclude("a", "b") on the rig, '
     "after all joints and before animate; any other overlap that comes and goes is a collision and "
@@ -143,7 +204,12 @@ AUTHOR_PROMPT = (
     "refused: leave recipe empty to keep previous_recipe as it is and correct previous_motion, or "
     "answer a changed recipe when a part is out of its place. built_parts says where each part of "
     "previous_recipe really is, [lowest x, y, z] and [highest x, y, z]: compare it with what you "
-    "meant, and take the anchors of the joints from it."
+    "meant, and take the anchors of the joints from it.\n"
+    "moments: for each required_movement (movement counts from 1) the stretch of the clip that "
+    "shows it, start and end as shares of the clip from 0 to 1, so the video can play it while the "
+    "narrator says it. repeats: true for a movement that goes on and on, such as a turning wheel; "
+    "then the whole clip is its stretch. When a movement has an opposite, such as a piston that "
+    "goes down and up, give each its own stretch. Empty without required_movement."
 )
 ROOTCAUSE_PROMPT = (
     "You write one Rootcause-Pipe recipe that builds the plant, rock or landform the user message "
@@ -180,6 +246,54 @@ DRAWING_PROMPT = (
     "thin line to it, never over another label, a line or a shape edge. "
     "Keep everything that matters between 22% and 70% of the height, where no headline or "
     "caption covers it."
+)
+
+MOVING_DRAWING_PROMPT = (
+    DRAWING_PROMPT.split("script: starts")[0].replace(
+        "one Clipen-Pipe script that draws", "the layers and the motion of"
+    )
+    + "The drawing explains something that moves. beats lists, in order, what the viewer must see "
+    "happen while the narrator speaks. Answer layers and motions that show exactly that.\n"
+    "suitable false: layers and motions are empty and background is an empty string.\n"
+    "background: the colour behind everything, #rrggbb.\n"
+    "layers: 2 to 8, from back to front, each one a Clipen-Pipe script on the same canvas of width "
+    "by height pixels with y pointing down. All layers are laid over each other without any shift, "
+    "so draw every layer where it belongs in the finished picture. Each one is painted a seventh "
+    "of the frame past every edge: whatever reaches an edge is drawn that far beyond it "
+    "(negative and "
+    "larger coordinates), so that no cut shows when it moves. Add gradient_offset to "
+    "every point inside linear(), radial() and freeform(), which count from the painted corner. "
+    "What moves apart is its own layer; what never moves shares one. A layer behind a moving one "
+    "continues under it, and a moving layer is larger than its opening, so that no hole "
+    "appears: for example "
+    "water that rises lies behind the water in front of it. "
+    "Put labels in the last layer, unless a label moves with its part. "
+    "script: no artboard() line. Every line is name = primitive(...) | fill(...) | stroke(...); "
+    "fill, stroke and opacity are never lines of their own, their colours are quoted strings and a "
+    "line width is width=; a shape without stroke() gets a thin black outline unless it says "
+    "| no_stroke(). For example: cone = polyline([(140,1300), (540,700), (940,1300)], "
+    'closed=true) | fill("#6b4a3a") | stroke("#2b1c14", width=6). '
+    + "Draw a clear, finished"
+    + DRAWING_PROMPT.split("Draw a clear, finished")[1]
+    + "\ndepth: 0 for what is in front, 1 to 3 for what is farther away. Use depths above 0 only "
+    "when the picture has a real foreground and distance; the camera then moves a little and the "
+    "layers shift against each other. A diagram that must be read exactly stays at 0.\n"
+    "pivot: [x, y] in pixels, the point the layer turns and grows about. "
+    "dx, dy, turn, scale, opacity of a layer: the state it starts in, as pixels away from where it "
+    "is drawn, degrees clockwise, a factor and 0 to 1. 0, 0, 0, 1, 1 is as drawn. Something that "
+    "only appears later starts with opacity 0.\n"
+    "motions: for every beat (counted from 1) one entry per layer that moves in it. dx, dy, turn, "
+    "scale and opacity are the state the layer has reached at the end of the beat, all five, "
+    "measured the same way; it stays like that until a later beat moves it. times 0 goes there "
+    "once; times 1 to 12 goes there and back that often and ends where it began, for a wave, a "
+    "shake or a pulse. ease: out for a sudden push that slows down, in for something that speeds "
+    "up, smooth otherwise, linear for steady travel. "
+    "The movement itself must explain the beat: move the thing the narrator names, in the real "
+    "direction, by an amount seen at a glance on a phone (at least a twentieth of the frame), and "
+    "let its effect follow in the layer it acts on. Never only fade the whole picture, never move "
+    "everything together, and never move what the narrator says stays still. Parts that touch "
+    "move by the same amount. refused_attempts, when given, says what was wrong with "
+    "previous_recipe, your last answer: correct that and keep what was right."
 )
 
 
@@ -315,30 +429,59 @@ def _size(row: Any) -> tuple[int, int]:
     return DRAWING_SIZES[row.category.rsplit("-", 1)[-1]]
 
 
-def _narration(conn: Connection, demand_id: UUID) -> str:
-    """What the scenes that need the asset say, so the model shows the mechanism they explain."""
+def _scenes(conn: Connection, demand_id: UUID) -> list[dict[str, Any]]:
+    """The scenes that need the asset, of the first Video that still needs it as it is."""
     for link in visuals.links_of(conn, demand_id):
         document = visuals.scenes_of(conn, link.video_id)
-        said = [
-            str(scene.get("narration") or "")
+        scenes = [
+            scene
             for scene in document.get("scenes", [])
             if scene.get("id") in (link.scene_ids or [])
         ]
-        if any(said) and link.video_revision == link.current_revision:
-            return " ".join(said)[:1000]
-    return ""
+        if link.video_revision == link.current_revision and any(
+            scene.get("narration") for scene in scenes
+        ):
+            return scenes
+    return []
 
 
-def _brief(row: Any, engine: str, narration: str) -> tuple[str, type[BaseModel], dict[str, Any]]:
+def _narration(conn: Connection, demand_id: UUID) -> str:
+    """What those scenes say, so the asset shows the mechanism they explain."""
+    said = [str(scene.get("narration") or "") for scene in _scenes(conn, demand_id)]
+    return " ".join(said)[:1000]
+
+
+def _beats(conn: Connection, row: Any) -> list[dict[str, str]]:
+    """What must be seen to happen, in the order of the demand's movements.
+
+    A demand without a scene that describes them still names the movements themselves.
+    """
+    found = {
+        choreography.action_of(beat): beat
+        for scene in _scenes(conn, row.id)
+        for beat in choreography.readable_beats(scene)
+    }
+    return [found.get(action, {"action": action}) for action in row.actions or []]
+
+
+def _brief(
+    row: Any, engine: str, narration: str, beats: list[dict[str, str]]
+) -> tuple[str, type[BaseModel], dict[str, Any]]:
     """What the router is told: the rules of the engine, the answer it must give, and the need."""
     if engine == "clipen":
         width, height = _size(row)
-        return DRAWING_PROMPT, Drawing, {
+        drawing = {
             "illustration": row.concept,
             "width": width,
             "height": height,
             "language_reference": engines.reference("clipen"),
-        }  # fmt: skip
+        }
+        if beats:
+            return MOVING_DRAWING_PROMPT, MovingDrawing, {
+                **drawing, "beats": beats, "narration": narration,
+                "gradient_offset": choreography.margins(width, height),
+            }  # fmt: skip
+        return DRAWING_PROMPT, Drawing, drawing
     search = dict(row.search or {})
     payload: dict[str, Any] = {
         "object": row.concept,
@@ -375,9 +518,9 @@ def _author(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine:
             }
             return Step(again=True, checkpoint=checkpoint)
     with deps.engine.connect() as conn:
-        narration = _narration(conn, row.id)
+        narration, beats = _narration(conn, row.id), _beats(conn, row)
     try:
-        system, schema, payload = _brief(row, engine, narration)
+        system, schema, payload = _brief(row, engine, narration, beats)
     except sculta.BuildError:
         return Step(code="generate.engine_unavailable", checkpoint=checkpoint)
     if history:
@@ -420,10 +563,16 @@ def _author(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine:
         return Step(code="generate.rights_unreviewed", checkpoint={**checkpoint, "model": model})
     if not answer.suitable:
         return Step(code="generate.not_suitable", checkpoint=checkpoint)
-    if isinstance(answer, Drawing):
+    if isinstance(answer, MovingDrawing):
+        checkpoint["recipe"] = json.dumps(answer.model_dump(exclude={"suitable"}))
+    elif isinstance(answer, Drawing):
         checkpoint["recipe"] = answer.script
     else:
-        checkpoint |= {"recipe": answer.recipe.strip() or passed, "motion": answer.motion}
+        checkpoint |= {
+            "recipe": answer.recipe.strip() or passed,
+            "motion": answer.motion,
+            "moments": [moment.model_dump() for moment in answer.moments],
+        }
     checkpoint["author"] = {"model": model}
     return Step(again=True, checkpoint=checkpoint)
 
@@ -453,6 +602,9 @@ class Made:
     # What the manifest says about how it was made, besides the engine itself.
     facts: dict[str, Any] = field(default_factory=dict)
     motion: bytes | None = None  # the script that animated the body
+    # The layers of a moving drawing and how they move, as (role, path, bytes, media type).
+    files: list[tuple[str, str, bytes, str]] = field(default_factory=list)
+    refused: str | None = None  # why a drawing that should move stands still
 
 
 def _model(engine: str, source: str) -> tuple[Made, bytes, list[str]]:
@@ -528,6 +680,71 @@ def _moving(
     return moving
 
 
+def _moving_drawing(deps: Any, claim: Any, row: Any, source: str, last: bool) -> tuple[Made, bytes]:
+    """A layered drawing with its motion, after a look at it, and the still that stands for it.
+
+    ``BuildError`` sends it back. On the ``last`` try a drawing that is sound but whose motion is
+    not is kept as a still that says so: a scene never loses its drawing over its motion.
+    """
+    width, height = _size(row)
+    answer = json.loads(source)
+    scripts = [(str(layer["name"]), str(layer["script"])) for layer in answer["layers"]]
+    if len(scripts) < choreography.MIN_LAYERS or not answer["background"]:
+        raise sculta.BuildError("motion.invalid", "it needs a background and at least two layers")
+    layers = engines.draw_layers(
+        scripts, background=answer["background"], width=width, height=height
+    )
+    facts: dict[str, Any] = {"width": width, "height": height, "layers": len(layers)}
+    refused: str | None = None
+    drawing: dict[str, Any] = {}
+    try:
+        drawing = choreography.check_drawing(
+            answer, width=width, height=height, count=len(row.actions)
+        ) | {"width": width, "height": height}
+        with deps.engine.connect() as conn:
+            beats, narration = _beats(conn, row), _narration(conn, row.id)
+        _extend_lease(deps, claim, looks.TIMEOUT_SECONDS * 2 + 60)
+        seen = looks.ask(
+            deps,
+            "look_at_motion",
+            looks.DRAWING_MOTION_PROMPT,
+            {"beats": beats, "narration": narration},
+            looks.Motion,
+            engines.drawing_sheet(layers, drawing),
+        )
+        if not seen.usable:
+            refused = "; ".join(["the movement was refused", *seen.problems])
+    except ValueError as exc:
+        refused = str(exc)
+    if refused is not None and not last:
+        raise sculta.BuildError("motion.wrong", refused)
+    if not drawing:  # the layers as they were drawn
+        still = [{"name": name, "pivot": [0, 0], **choreography.STILL} for name, _ in scripts]
+        nothing = {"beat": 1, "times": 1, "layer": still[0]["name"], **choreography.STILL}
+        drawing = {"width": width, "height": height, "layers": still, "motions": [nothing]}
+    picture = engines.compose_layers(layers, drawing, len(choreography.states(drawing)) - 1)
+    made = Made(picture, source.encode(), "json", facts, refused=refused)
+    if refused is None:
+        document = {
+            "schema_version": 1,
+            "bleed": choreography.BLEED,
+            "width": width,
+            "height": height,
+            "background": answer["background"],
+            "actions": list(row.actions),
+            **drawing,
+        }
+        made.motion = source.encode()
+        made.files = [
+            *(
+                ("image", f"layers/{n:02}-{name}.png", data, "image/png")
+                for n, ((name, _), data) in enumerate(zip(scripts, layers, strict=True))
+            ),
+            ("document", "motion.json", json.dumps(document).encode(), "application/json"),
+        ]
+    return made, picture
+
+
 def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: str) -> Step:
     from ve_api.visual_assets import demand_search  # it queues the jobs this module runs
 
@@ -537,8 +754,12 @@ def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: 
         if engine == "clipen":
             width, height = _size(row)
             source = checkpoint["recipe"]
-            picture = engines.illustrate(source, width=width, height=height)
-            made = Made(picture, source.encode(), "clp", {"width": width, "height": height})
+            if row.actions:
+                last = _motions(checkpoint["history"]) == MAX_ATTEMPTS - 1
+                made, picture = _moving_drawing(deps, claim, row, source, last)
+            else:
+                picture = engines.illustrate(source, width=width, height=height)
+                made = Made(picture, source.encode(), "clp", {"width": width, "height": height})
             prompt, key, wanted = looks.DRAWING_PROMPT, "wanted_picture", row.concept
         else:
             made, picture, lint = _model(engine, checkpoint["recipe"])
@@ -546,6 +767,8 @@ def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: 
                 checkpoint["built_parts"] = engines.places(made.body)
             prompt, key = looks.PREVIEW_PROMPT, "wanted_object"
             wanted = ", also called ".join(dict.fromkeys([row.concept, *known[:1]]))
+    except RouterError as exc:
+        return Step(code=exc.code, checkpoint=checkpoint)
     except sculta.BuildError as exc:
         if exc.code in ("sculta.unavailable", "engine.unavailable"):
             return Step(code="generate.engine_unavailable", checkpoint=checkpoint)
@@ -562,11 +785,12 @@ def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: 
         why, problems = objection
         return _refused(checkpoint, why, "; ".join(["the preview was refused", *problems, *lint]))
     motion = str(checkpoint.get("motion") or "") if engine == "sculta" else ""
-    if motion or row.actions:
+    if engine == "sculta" and (motion or row.actions):
         try:
             last = _motions(checkpoint["history"]) == MAX_ATTEMPTS - 1
             made.body = _moving(deps, claim, row, made.body, motion, wanted, last)
             made.motion = motion.encode()
+            made.body = _with_moments(row, checkpoint, made.body)
         except (sculta.BuildError, RouterError) as exc:
             why = str(getattr(exc, "detail", exc))
             if row.actions and exc.code == "engine.unavailable":
@@ -592,6 +816,16 @@ def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: 
     checkpoint["version_id"] = str(version_id)
     checkpoint.pop("previous", None)
     return Step(ok=True, checkpoint=checkpoint)
+
+
+def _with_moments(row: Any, checkpoint: dict[str, Any], body: bytes) -> bytes:
+    """The clip marked with what it shows when. A wrong mark costs the timing, not the model."""
+    try:
+        moments = choreography.check_moments(checkpoint.get("moments") or [], list(row.actions))
+    except ValueError as exc:
+        log.info("the clip plays at its own pace: %s", exc)
+        return body
+    return engines.with_moments(body, moments)
 
 
 def _engine_facts(engine: str) -> dict[str, Any]:
@@ -649,6 +883,12 @@ def _register(
         manifest_extra={
             # What the clip was seen to do. Only then may it serve a need for that movement.
             **({"actions": list(row.actions)} if made.motion and row.actions else {}),
+            # A drawing nobody could animate still serves the need it was tried for, as a still.
+            **(
+                {"motion_refused": {"actions": list(row.actions), "reason": made.refused[:500]}}
+                if made.refused
+                else {}
+            ),
             "stylised": True,
             "accuracy": "schematic",
             # Not under "generated": that key marks AI pictures, which never satisfy a demand.
@@ -656,7 +896,11 @@ def _register(
                 "type": "procedural_illustration" if drawing else "procedural_model",
                 **_engine_facts(engine),
                 **made.facts,
-                **({"motion": f"bonedry@{engines.VERSIONS['bonedry']}"} if made.motion else {}),
+                **(
+                    {"motion": f"bonedry@{engines.VERSIONS['bonedry']}"}
+                    if made.motion and not drawing
+                    else {}
+                ),
                 "recipe_sha256": hashlib.sha256(made.recipe).hexdigest(),
                 "recipe_model": author.get("model"),
                 "reviewed_recipe": author.get("reviewed"),
@@ -674,7 +918,8 @@ def _register(
         return None, outcome.code
     if not outcome.reused:
         files = [("source", f"source/recipe.{made.suffix}", made.recipe, "text/plain")]
-        if made.motion:
+        files += made.files
+        if made.motion and not drawing:
             files.append(("source", "source/motion.bd", made.motion, "text/plain"))
         for role, path, body, media_type in files:
             stored = imports.store_bytes(deps, body, media_type=media_type, actor=ACTOR)

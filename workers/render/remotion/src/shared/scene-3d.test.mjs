@@ -17,7 +17,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
-import {
+import { clipSecondsAt,
   actionAt, figurePose, partTransforms, poseAt, sceneStateAt, trackValue,
 } from "./scene-3d.js";
 
@@ -129,4 +129,19 @@ test("a camera reaches the same pose, movement by movement", () => {
     );
     assert.deepEqual(at, expected.at, `${expected.move} changed`);
   }
+});
+
+test("a clip plays only while its words are spoken, and holds its pose around them", () => {
+    const motions = [
+        { type: "clip", target: "pump", from: 0, to: 0.5, t: [0.2, 0.4], ease: "linear" },
+        { type: "clip", target: "pump", from: 0.5, to: 1, t: [0.6, 0.8], ease: "linear" },
+    ];
+    const at = (ms) => clipSecondsAt(motions, "pump", ms, [], 10000, 4);
+    assert.deepEqual([0, 2000, 3000, 4000, 5000, 7000, 9999].map(at), [0, 0, 1, 2, 2, 3, 4]);
+    // Its own pace, for as long as the words last.
+    const free = [{ type: "clip", target: "pump", t: [0.2, 0.4] }];
+    assert.equal(clipSecondsAt(free, "pump", 3500, [], 10000, 4), 1.5);
+    assert.equal(clipSecondsAt(free, "pump", 9000, [], 10000, 4), 2);
+    // A model nobody choreographed loops from the start of the shot, as before.
+    assert.equal(clipSecondsAt([], "pump", 9000, [], 10000, 4), 9);
 });

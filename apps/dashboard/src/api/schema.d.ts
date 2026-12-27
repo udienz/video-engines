@@ -7756,7 +7756,7 @@ export interface components {
         };
         /**
          * SceneModel
-         * @description One scene with a model, as the last package built it.
+         * @description One scene with a model, or with a choreography, as the last package built it.
          */
         SceneModel: {
             /** Reason */
@@ -9355,6 +9355,11 @@ export interface components {
              * @default []
              */
             scene_models: components["schemas"]["SceneModel"][];
+            /**
+             * Scene Moves
+             * @default []
+             */
+            scene_moves: components["schemas"]["SceneModel"][];
             /** Video Id */
             video_id: string;
             /** Video Revision */
