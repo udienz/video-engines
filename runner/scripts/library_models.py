@@ -16,6 +16,7 @@ import hashlib
 import json
 import math
 import struct
+from bisect import bisect_right
 from itertools import product
 from operator import itemgetter
 from pathlib import Path
@@ -47,6 +48,7 @@ MOVES = (
     {"from": {"angle": -0.85, "dist": 17.8, "height": 2.4}, "to": {"angle": -0.1, "dist": 16.2}},
 )
 SAMPLES = 1500  # vertices looked at in one mesh, and in the whole model
+POSES = 9  # moments of a model's own clip that must stay inside the frame
 Point = tuple[float, float, float]
 
 
@@ -82,8 +84,56 @@ def _apply(m: list[list[float]], p: Point) -> Point:
     return x, y, z
 
 
+def _poses(doc: dict[str, Any], blob: bytes) -> list[dict[int, dict[str, Any]]]:
+    """What the model's own clip changes on its nodes at a few moments, from start to end."""
+    clip = (doc.get("animations") or [{}])[0]
+    tracks = []
+    for channel in clip.get("channels") or []:
+        sampler, target = clip["samplers"][channel["sampler"]], channel["target"]
+        width = {"translation": 3, "scale": 3, "rotation": 4}.get(target["path"])
+        times, values = (doc["accessors"][sampler[name]] for name in ("input", "output"))
+        plain = all(a["componentType"] == 5126 and "bufferView" in a for a in (times, values))
+        if width is None or "node" not in target or not plain:
+            continue  # morph targets and packed tracks: the model is framed without them
+        cubic = sampler.get("interpolation") == "CUBICSPLINE"
+        read = []
+        for accessor, size in ((times, 1), (values, width)):
+            view = doc["bufferViews"][accessor["bufferView"]]
+            start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+            numbers = struct.unpack_from(f"<{accessor['count'] * size}f", blob, start)
+            read.append([numbers[n : n + size] for n in range(0, len(numbers), size)])
+        keys = read[1][1::3] if cubic else read[1]
+        tracks.append((target["node"], target["path"], [t for (t,) in read[0]], keys))
+    if not tracks:
+        return []
+    last = max(times[-1] for _, _, times, _ in tracks)
+    poses: list[dict[int, dict[str, Any]]] = []
+    for n in range(POSES):
+        now = last * n / (POSES - 1)
+        pose: dict[int, dict[str, Any]] = {}
+        for node, path, times, keys in tracks:
+            after = min(bisect_right(times, now), len(times) - 1)
+            before = max(0, after - 1)
+            gap = times[after] - times[before]
+            k = min(1.0, max(0.0, (now - times[before]) / gap)) if gap > 0 else 1.0
+            a, b = keys[before], keys[after]
+            if path == "rotation" and sum(x * y for x, y in zip(a, b, strict=True)) < 0:
+                b = tuple(-x for x in b)
+            value = [x + (y - x) * k for x, y in zip(a, b, strict=True)]
+            if path == "rotation":
+                norm = math.hypot(*value) or 1.0
+                value = [x / norm for x in value]
+            pose.setdefault(node, {})[path] = value
+        poses.append(pose)
+    return poses
+
+
 def outline(data: bytes) -> list[Point]:
-    """Points of a GLB the way both renderers show it: centred, its box diagonal one unit long."""
+    """Points of a GLB the way both renderers show it: centred, its box diagonal one unit long.
+
+    A model with a clip also has the points it reaches while the clip plays: a rod that is pulled
+    out of its barrel has to stay in the frame too.
+    """
     if data[:4] != b"glTF":
         raise ModelError("the model is not a GLB")
     length = struct.unpack_from("<I", data, 12)[0]
@@ -106,13 +156,15 @@ def outline(data: bytes) -> list[Point]:
             for n in range(0, accessor["count"], max(1, accessor["count"] // SAMPLES)):
                 points.append(_apply(world, struct.unpack_from("<3f", blob, start + n * stride)))
 
-    def walk(index: int, parent: list[list[float]]) -> None:
-        node = doc["nodes"][index]
+    def walk(
+        index: int, parent: list[list[float]], pose: dict[int, dict[str, Any]] | None = None
+    ) -> None:
+        node = {**doc["nodes"][index], **(pose or {}).get(index, {})}
         world = _join(parent, _matrix(node))
         if "mesh" in node:
             mesh(node["mesh"], world)
         for child in node.get("children", ()):
-            walk(child, world)
+            walk(child, world, pose)
 
     identity = [[1.0, 0, 0, 0], [0, 1.0, 0, 0], [0, 0, 1.0, 0]]
     for root in doc["scenes"][doc.get("scene", 0)]["nodes"]:
@@ -122,10 +174,16 @@ def outline(data: bytes) -> list[Point]:
         raise ModelError("the model has no visible mesh")
     middle = [(a + b) / 2 for a, b in zip(low, high, strict=True)]
     ends = [pick(points, key=itemgetter(axis)) for axis in range(3) for pick in (min, max)]
-    points = points[:: max(1, len(points) // SAMPLES)] + ends
+    kept = points[:: max(1, len(points) // SAMPLES)] + ends
+    for pose in _poses(doc, blob):
+        points = []
+        for root in doc["scenes"][doc.get("scene", 0)]["nodes"]:
+            walk(root, identity, pose)
+        kept += points[:: max(1, len(points) // (SAMPLES // POSES))]
+        kept += [pick(points, key=itemgetter(axis)) for axis in range(3) for pick in (min, max)]
     return [
         ((x - middle[0]) / span, (y - middle[1]) / span, (z - middle[2]) / span)
-        for x, y, z in points
+        for x, y, z in kept
     ]
 
 
