@@ -144,6 +144,7 @@ class LayerMotion(BaseModel):
     scale: float
     opacity: float
     ease: Literal["linear", "smooth", "in", "out"]
+    path: Literal["straight", "x_first", "y_first"]
     times: int
 
 
@@ -288,6 +289,8 @@ MOVING_DRAWING_PROMPT = (
     "once; times 1 to 12 goes there and back that often and ends where it began, for a wave, a "
     "shake or a pulse. ease: out for a sudden push that slows down, in for something that speeds "
     "up, smooth otherwise, linear for steady travel. "
+    "path: straight, or for an orbit or a swing a quarter of an ellipse: y_first leaves up or down "
+    "and arrives sideways, x_first leaves sideways and arrives up or down. "
     "The movement itself must explain the beat: move the thing the narrator names, in the real "
     "direction, by an amount seen at a glance on a phone (at least a twentieth of the frame), and "
     "let its effect follow in the layer it acts on. Never only fade the whole picture, never move "

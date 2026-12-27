@@ -27,6 +27,7 @@ MAX_LAYERS_SHOWN = 60  # of the render worker's images per bundle; the backdrops
 FLAT_HEIGHT = 10.0  # units of a flat frame, in both renderers
 DISTANCE, FOV = 12.0, 45.0  # the camera of a layered drawing
 STEP = 1.1  # units between two depths
+CURVE_KEYS = 17
 SWAY = 0.045  # radians the camera sways to each side, so that near and far layers part
 
 
@@ -59,6 +60,20 @@ def _drawing(
     if len(layers) != len(checked["layers"]):
         raise ValueError("a layer is missing")
     return {**document, **checked}, layers
+
+
+def _curve(was: list[float], goal: list[float], path: str, ease: str) -> list[dict[str, Any]]:
+    """The keys of a quarter of an ellipse: a straight way would cut the corner of an orbit."""
+    keys = []
+    for n in range(CURVE_KEYS):
+        t = n / (CURVE_KEYS - 1)
+        # The renderers' own easing (scene-3d.js), over the whole way instead of between two keys.
+        k = {"in": t * t, "out": t * (2 - t), "smooth": t * t * (3 - 2 * t)}.get(ease, t)
+        early, late = math.sin(k * math.pi / 2), 1 - math.cos(k * math.pi / 2)
+        shares = (late, early, k) if path == "y_first" else (early, late, k)
+        value = [round(a + (b - a) * s, 4) for a, b, s in zip(was, goal, shares, strict=True)]
+        keys.append({"t": t, "value": value})
+    return keys
 
 
 def shot(
@@ -128,10 +143,13 @@ def shot(
                 {"t": n / swings, "value": goal[name] if n % 2 else was[name]}
                 for n in range(swings + 1)
             ]
+            ease = motion["ease"]
+            if name == "position" and motion["path"] != "straight" and not motion["times"]:
+                keys, ease = _curve(was[name], goal[name], motion["path"], ease), "linear"
             motions.append(
                 {
                     "type": "keyframes", "target": motion["layer"], "property": name,
-                    "keys": keys, "ease": motion["ease"], "words": [start, end],
+                    "keys": keys, "ease": ease, "words": [start, end],
                 }
             )
         if not motion["times"]:

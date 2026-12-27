@@ -28,6 +28,7 @@ MAX_TIMES = 12
 # Every layer is painted this share of the frame past each edge, so that one that moves inward does
 # not show where it was cut.
 BLEED = 0.15
+PATHS = ("straight", "x_first", "y_first")
 EASES = ("linear", "smooth", "in", "out")
 # Text of a beat and how long it may be. Everything but ``until`` is required.
 BEAT = {"moves": 40, "action": 75, "from": 120, "to": 120, "purpose": 200, "cue": 120, "until": 120}
@@ -153,6 +154,7 @@ def check_drawing(raw: Any, *, width: int, height: int, count: int) -> dict[str,
     ``layers`` are back to front. ``dx``/``dy`` are pixels away from where the layer is drawn (y
     down), ``turn`` is degrees clockwise about ``pivot``. A layer starts in its own state; a motion
     names the state it goes to during its beat and stays in, or goes to and back ``times`` times.
+    ``path`` is the way there: straight, or a quarter of an ellipse that leaves along one axis.
     """
     if not isinstance(raw, dict):
         raise ValueError("motion: expected layers and motions")
@@ -202,13 +204,22 @@ def check_drawing(raw: Any, *, width: int, height: int, count: int) -> dict[str,
         times = int(_number(item.get("times"), f"{path}.times", 0, MAX_TIMES))
         if item.get("ease") not in EASES:
             raise ValueError(f"{path}.ease: expected one of {', '.join(EASES)}")
+        if item.get("path", "straight") not in PATHS:
+            raise ValueError(f"{path}.path: expected one of {', '.join(PATHS)}")
         goal = _state(item, path, width, height)
         frame = {"dx": width, "dy": height}
         was = now[item["layer"]]
         if any(abs(goal[k] - was[k]) / frame.get(k, 1) >= VISIBLE[k] for k in STATE):
             seen.add(beat)
         motions.append(
-            {"beat": beat, "layer": item["layer"], "ease": item["ease"], "times": times, **goal}
+            {
+                "beat": beat,
+                "layer": item["layer"],
+                "ease": item["ease"],
+                "path": item.get("path", "straight"),
+                "times": times,
+                **goal,
+            }
         )
         if not times:
             now[item["layer"]] = goal

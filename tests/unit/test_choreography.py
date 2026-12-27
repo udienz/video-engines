@@ -184,6 +184,19 @@ def test_the_layers_of_a_drawing_move_while_the_narrator_says_so(
     assert [(m["target"], round(m["start_seconds"])) for m in moves] == [("block", 3), ("water", 6)]
 
 
+def test_an_orbit_follows_its_ellipse_instead_of_cutting_the_corner() -> None:
+    """The Earth came nearer to the Sun on its way, which the narration says it does not."""
+    was, goal = [-4.0, 0.0, 0.0], [0.0, -1.5, 0.0]
+    keys = moving_drawings._curve(was, goal, "y_first", "in")
+    assert (keys[0]["value"], keys[-1]["value"]) == (was, goal)
+    for key in keys:
+        x, y, _ = key["value"]
+        assert (x / 4) ** 2 + (y / 1.5) ** 2 == pytest.approx(1, abs=1e-3)
+    assert check(drawing())["motions"][0]["path"] == "straight"
+    with pytest.raises(ValueError, match="path: expected one of"):
+        check(drawing(motions=[motion(1, "block", dy=-200, path="round")]))
+
+
 def test_a_changed_layer_or_an_old_drawing_leaves_the_still(tmp_path: Path) -> None:
     scenes, document = layered(tmp_path)
     before = copy.deepcopy(document)

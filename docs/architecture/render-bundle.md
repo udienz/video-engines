@@ -256,7 +256,7 @@ writes `visual.choreography` in `scenes.json` (`ve_contracts.choreography`): one
 what moves, what it does, its start and end, why, and the words of the narration that start and end it.
 
 1. Asset Studio makes the asset for those beats. A `vector` becomes 2 to 8 transparent PNG
-   layers that Clipen draws (15% past every edge, so a layer that moves inward shows no cut), with keyframed motions per beat; a `model` becomes a GLB with moving parts
+   layers that Clipen draws (15% past every edge, so a layer that moves inward shows no cut), with keyframed motions per beat, straight or along a quarter of an ellipse (`path`); a `model` becomes a GLB with moving parts
    and one stretch of its animation per beat. A layer is a finished drawing, never a renderer primitive.
 2. The answer is validated: every beat has a movement that is really there, every value is bounded. A
    drawing that keeps failing is registered as a still with its reason, and the scene shows that.

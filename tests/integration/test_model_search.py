@@ -747,7 +747,7 @@ def test_a_choreographed_drawing_is_made_in_layers_or_stays_a_still(
         ],
         "motions": [
             {"beat": 1, "layer": "floor", **still, "dy": -300 if works else 0,
-             "ease": "out", "times": 0}
+             "ease": "out", "path": "straight", "times": 0}
         ],
     }  # fmt: skip
 
