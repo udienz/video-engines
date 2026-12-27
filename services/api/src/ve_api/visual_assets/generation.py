@@ -128,8 +128,10 @@ ROOTCAUSE_PROMPT = (
     "parts: what makes a viewer name it at once. motion: empty.\n"
     'recipe: the script, starting with units("m") and seed(). Make exactly one model: one tree, '
     "plant, rock, ridge or massif, with the species or preset closest to what is asked. Build a "
-    "landform with size=192 and tex_res=512; it is shrunk to the triangle budget afterwards. Do "
-    "not add stages that only export other files."
+    "mountain with size=192 and tex_res=512; it is shrunk to the triangle budget afterwards. Build "
+    'dunes as desert_dunes(preset="barchan", size=96, cell_m=1.0, steps=48) | '
+    "ripples_pde(steps=60, amp_m=0.25); larger cells make them flat. Do not add stages that only "
+    "export other files."
 )
 DRAWING_PROMPT = (
     "You write one Clipen-Pipe script that draws the illustration the user message describes for a "
@@ -137,11 +139,17 @@ DRAWING_PROMPT = (
     "suitable: false for a picture that must be a real photograph, such as a real person or "
     "evidence that something happened; then script is empty.\n"
     "script: starts with artboard(w=WIDTH, h=HEIGHT, bg=...) using the given width and height. "
+    "Every other line is name = primitive(...) | fill(...) | stroke(...); fill, stroke and "
+    "opacity are never lines of their own, their colours are quoted strings and a line width is "
+    'width=. For example: cone = polyline([(140,1300), (540,700), (940,1300)], closed=true) | '
+    'fill("#6b4a3a") | stroke("#2b1c14", width=6). '
     "Draw a clear, finished flat illustration with depth: layers, soft colour steps and a few "
     "well chosen details, cartoon style for a story, a clean diagram for science, geography and "
-    "astronomy. Label the important parts with text(..., size=, at=(x,y), align=) in the given "
-    "language, at least 48 px. Keep everything that matters between 18% and 72% of the height, "
-    "where no headline or caption covers it."
+    "astronomy. Label the important parts in the given language, at least 48 px. The font is a "
+    'line font, so write text only as: label = text("Kawah", size=56, at=(540,700), '
+    'align="center") | no_fill() | stroke("#ffffff", width=6, cap="round", join="round"). '
+    "Keep everything that matters between 18% and 72% of the height, where no headline or "
+    "caption covers it."
 )
 
 
