@@ -456,6 +456,28 @@ def _paths(doc: dict[str, Any], chunk: bytes) -> dict[str, tuple[float, ...]]:
     return found
 
 
+def places(data: bytes) -> dict[str, list[list[float]]]:
+    """Where each part of a Sculta model really is: its lowest and highest x, y and z.
+
+    In the coordinates of the recipe, which has z up where the GLB has y up.
+    """
+    doc, _ = parse(data)
+    found = {}
+    for node in doc["nodes"]:
+        if "mesh" not in node or not node.get("name"):
+            continue
+        spots = [
+            doc["accessors"][primitive["attributes"]["POSITION"]]
+            for primitive in doc["meshes"][node["mesh"]]["primitives"]
+        ]
+        x, y, z = (min(spot["min"][axis] for spot in spots) for axis in range(3))
+        i, j, k = (max(spot["max"][axis] for spot in spots) for axis in range(3))
+        found[node["name"]] = [
+            [round(v, 2) for v in low_high] for low_high in ((x, -k, y), (i, -z, j))
+        ]
+    return found
+
+
 def _length(doc: dict[str, Any], chunk: bytes) -> float:
     """The seconds the first clip lasts."""
     samplers = doc["animations"][0]["samplers"]

@@ -170,6 +170,14 @@ def test_only_parts_that_move_against_each_other_collide() -> None:
     assert engines._overlaps("no report", doc, chunk) == []
 
 
+def test_the_author_is_told_where_the_parts_are_in_the_recipe_coordinates() -> None:
+    doc, chunk = engines.parse(ground(2))
+    doc["nodes"][0]["name"] = "cam"
+    spot = doc["accessors"][doc["meshes"][0]["primitives"][0]["attributes"]["POSITION"]]
+    spot |= {"min": [1, 2, -3], "max": [4, 5, 6.004]}
+    assert engines.places(engines.pack(doc, chunk)) == {"cam": [[1, -6, 2], [4, 3, 5]]}
+
+
 def test_a_clip_is_looked_at_moment_by_moment(monkeypatch: pytest.MonkeyPatch) -> None:
     moving = clip([(0, 0, 0, 1), (0, 1, 0, 0), (1, 0, 0, 0)])
     doc, _ = engines.parse(engines.pose(moving, 0.5))

@@ -13,8 +13,9 @@ holds the coordinator for more than one model call. The engine follows from the 
             Jolteon renders a preview, the router looks at it, and what passes is registered and
             proposed to its demand (``demand_search.propose``)
 
-A recipe that fails goes back to ``author`` with the reason, at most ``MAX_ATTEMPTS`` times for the
-model and as often for its motion. The finished model is still rendered and looked at like a catalog model before it is approved.
+A recipe that fails goes back to ``author`` with the reason, at most ``MAX_ATTEMPTS`` times for
+the model and as often for its motion. The finished model is still rendered and looked at like a
+catalog model before it is approved.
 """
 
 from __future__ import annotations
@@ -112,8 +113,9 @@ AUTHOR_PROMPT = (
     "real colour with mat(). The object stands on z=0, is centred on x and y, is at most 5 units "
     "in any direction, and its front faces -y. Pass nothing to the scene that is not the object: "
     "no floor, no backdrop. Nothing floats: every part touches or overlaps the object. rot() "
-    "takes positions only, rot(rx, ry, rz), and turns about the origin, so rotate a part first and "
-    "place it with move() after.\n"
+    "takes positions only, rot(rx, ry, rz), and turns about the origin, and scale() moves a part "
+    "away from the origin too, so shape and rotate a part at the origin and place it with move() "
+    "last.\n"
     "It must work like the real thing: narration, when given, says what the video explains, and "
     "the model is that same mechanism, not a look-alike or two devices in one. Work out the "
     "coordinates first: supports reach the axle they carry, what flows ends above and inside what "
@@ -139,7 +141,9 @@ AUTHOR_PROMPT = (
     "after all joints and before animate; any other overlap that comes and goes is a collision and "
     "is refused. The end of the clip meets its start. With model_passed only the motion was "
     "refused: leave recipe empty to keep previous_recipe as it is and correct previous_motion, or "
-    "answer a changed recipe only when the parts themselves stand in the way."
+    "answer a changed recipe when a part is out of its place. built_parts says where each part of "
+    "previous_recipe really is, [lowest x, y, z] and [highest x, y, z]: compare it with what you "
+    "meant, and take the anchors of the joints from it."
 )
 ROOTCAUSE_PROMPT = (
     "You write one Rootcause-Pipe recipe that builds the plant, rock or landform the user message "
@@ -375,6 +379,8 @@ def _author(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine:
     if history:
         payload["refused_attempts"] = [{k: h[k] for k in ("code", "detail")} for h in history]
         payload["previous_recipe"] = checkpoint.get("previous", "")
+        if checkpoint.get("built_parts"):
+            payload["built_parts"] = checkpoint["built_parts"]
         if checkpoint.get("previous_motion"):
             payload["previous_motion"] = checkpoint["previous_motion"]
     passed = str(checkpoint.get("passed") or "")
@@ -526,6 +532,8 @@ def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: 
             prompt, key, wanted = looks.DRAWING_PROMPT, "wanted_picture", row.concept
         else:
             made, picture, lint = _model(engine, checkpoint["recipe"])
+            if engine == "sculta":
+                checkpoint["built_parts"] = engines.places(made.body)
             prompt, key = looks.PREVIEW_PROMPT, "wanted_object"
             wanted = ", also called ".join(dict.fromkeys([row.concept, *known[:1]]))
     except sculta.BuildError as exc:
