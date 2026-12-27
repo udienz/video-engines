@@ -58,8 +58,9 @@ conservative default and note it in the QA note.
    - `vector`: an illustration the engine draws for this scene, in 2D or layered 2.5D: how a
      process works, a cross-section (the layers of the Earth, inside a volcano), an orbit or a
      sky chart, a map of how things relate, a timeline, or a story picture in cartoon style.
-     Never for a real subject a photo can show, and never as evidence. Add `"picture"`: what is
-     drawn, with the exact labels in the Video's language, in at most 180 characters. The same
+     Never for a real subject a photo can show, and never as evidence. Not for what a `model` or
+     `render` shows better: the slope, valley, plant or rock a scene opens on, or a device whose
+     parts move while the narration explains them. Add `"picture"`: what is drawn, with the exact labels in the Video's language, in at most 180 characters. The same
      `picture` is drawn once and reused. Write no requirement for it.
    A MECHANISM MUST BE REAL. Before you write about how a device or a process works, read in a
    source how it works, and describe that one mechanism the same way in the narration, `picture`
@@ -72,7 +73,8 @@ conservative default and note it in the QA note.
    geology: `vector` cross-sections and sequences, `model` or `render` rocks and landforms, `photo`
    real, named outcrops. Geography: `photo` real, named places, `vector` relations and processes, `model` or
    `render` a landform or vegetation in general. Astronomy: `vector` orbits and scale, `model` or `render` planets and spacecraft,
-   `photo` observations. Science: `vector` mechanisms, `model` or `render` instruments.
+   `photo` observations. Science and technology: `model` with `actions` a device at work, `render`
+   instruments, `vector` a cross-section, a flow or a cause and effect no object shows.
    Storytelling: `ai_image` characters and places, `vector` in a cartoon style, `model` props.
    A 2D or 2.5D Video uses `vector` and `ai_image`; a 3D Video uses `model` and `render`, with
    `vector` for what no object can show.

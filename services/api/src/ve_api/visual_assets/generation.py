@@ -147,7 +147,8 @@ ROOTCAUSE_PROMPT = (
     'recipe: the script, starting with units("m") and seed(). Make exactly one model: one tree, '
     "plant, rock, ridge or massif, with the species or preset closest to what is asked. Build a "
     "mountain, ridge or canyon with size=192 and tex_res=512; it is shrunk to the triangle "
-    "budget afterwards. Build "
+    "budget afterwards. strata, fractures, moss, bury and material are stages of rock only, never "
+    "of a ridge, massif or dune. Build "
     'dunes as desert_dunes(preset="barchan", size=96, cell_m=1.0, steps=48) | '
     "ripples_pde(steps=60, amp_m=0.25); larger cells make them flat. Do not add stages that only "
     "export other files."

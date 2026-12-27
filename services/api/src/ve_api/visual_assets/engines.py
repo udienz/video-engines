@@ -575,7 +575,7 @@ def render(
         view = ["--sheet", "4view", "--res", "512x512"]
     else:
         # The framing follows the height, so a portrait frame needs a larger factor.
-        view = ["--res", f"{width}x{height}", "--fill", "1.2" if height > width else "0.85"]
+        view = ["--res", f"{width}x{height}", "--fill", "1.2" if height > width else "1.1"]
     if transparent:
         view.append("--transparent")
     if azimuth is not None:
