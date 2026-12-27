@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
@@ -163,12 +164,13 @@ def _open(conn: Connection, reasons: tuple[str, ...], limit: int = BATCH) -> lis
 def _reuse(conn: Connection, row: Any, search: dict[str, Any], now: datetime) -> bool:
     """Whether an approved model may be this object; the demand is then satisfied or checked.
 
-    A model the need itself names is taken. One that only a synonym names is looked at first, like a
-    catalog model: a careless synonym once let a bush stand for a potato plant.
+    A model the need itself names is taken. One that only a synonym names, or whose words do not
+    show a detail the need asks for, is looked at first, like a catalog model: a careless synonym
+    once let a bush stand for a potato plant, and a name alone a smooth rock for a cracked one.
     """
     spec = visuals.spec_of(row)
     found = visuals.find_reusable(conn, spec)
-    if found is not None:
+    if found is not None and not visuals.unproven_details(spec, found.row):
         visuals.satisfy(conn, row.id, found.row.version_id, ACTOR, now, "found in the library")
         return True
     refused = conn.execute(
@@ -245,9 +247,13 @@ def _regenerate(
     made: dict[str, Any],
     why: str,
     now: datetime,
+    unseen: Sequence[str] = (),
 ) -> None:
     """The generated model was refused: another recipe, unless the attempts are used up."""
-    history = [*made["history"], {"code": why, "detail": "the finished model was refused"}]
+    detail = "the finished model was refused"
+    if unseen:
+        detail += f"; cannot be seen: {', '.join(unseen)}"
+    history = [*made["history"], {"code": why, "detail": detail}]
     if not generation.exhausted(history):
         _queue_generation(conn, row, search, now, history)
         return
@@ -441,7 +447,8 @@ def _check(deps: Any, now: datetime) -> None:
             with deps.engine.begin() as conn:
                 _approve(conn, row, version_id, now)
             continue
-        checked = looks.check(deps, version_id, wanted, now)
+        details = [f for f in row.features or [] if not f.startswith("asset:")]
+        checked = looks.check(deps, version_id, wanted, now, details=details)
         if checked.state == "waiting":
             continue
         with deps.engine.begin() as conn:
@@ -462,7 +469,8 @@ def _check(deps: Any, now: datetime) -> None:
                     why = str(exc.code)
             _set_aside(conn, row.id, version_id, why, now)
             if search.get("generation"):
-                _regenerate(conn, row, search, search["generation"], why, now)
+                unseen = getattr(checked.look, "missing", [])
+                _regenerate(conn, row, search, search["generation"], why, now, unseen)
             else:
                 _next(conn, row, search, why, now)
 
@@ -476,6 +484,8 @@ def _objection(look: looks.Look | None) -> str | None:
         return "model.damaged"
     if look.detail == "primitive":
         return "model.primitive"
+    if isinstance(look, looks.DetailLook) and look.missing:
+        return "model.detail_missing"
     return None
 
 

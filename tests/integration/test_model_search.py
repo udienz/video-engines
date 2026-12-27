@@ -54,6 +54,7 @@ class World:
         self.catalog: dict[str, Any] = {}
         self.build = glb()
         self.look: dict[str, Any] = dict(GOOD)
+        self.missing: list[str] = []  # required details the look cannot see
         self.names: dict[str, Any] = {"names": [], "single_object": True, "form": "object"}
         self.preview: dict[str, Any] = dict(GOOD)
         self.recipe: dict[str, Any] = {
@@ -88,12 +89,16 @@ class World:
             raise DownloadError("visual.url_unreachable", url)
         return Document(answers[url], url, "application/octet-stream", None)
 
-    def see(self, step: str, _payload: dict[str, Any], _picture: bytes | None) -> dict[str, Any]:
+    def see(self, step: str, payload: dict[str, Any], _picture: bytes | None) -> dict[str, Any]:
         if step == "name_object":
             return self.names
         if step == "look_at_motion":
             return self.motion
-        return self.preview if step == "look_at_recipe" else self.look
+        if step == "look_at_recipe":
+            return self.preview
+        if "required_details" in payload:
+            return {**self.look, "missing": self.missing}
+        return self.look
 
     def generation(self, on: bool) -> None:
         with self.lab.engine.begin() as conn:
@@ -220,9 +225,9 @@ def test_a_catalog_model_is_found_checked_and_approved_without_a_person(world: W
     (model,) = world.models()
     assert (model.name, model.status) == ("Wall Clock", "approved")
     # The next Video that names it takes it from the library, and nothing is downloaded again.
-    # A subject category and words no tag repeats describe the object; they do not hide it.
+    # A subject category and words no tag repeats do not hide it: the model is looked at again.
     again = world.need("A wall clock", category="science.instruments", features=("two hands",))
-    world.run(1)
+    world.run(3)
     assert world.reason(again)[0] == "satisfied" and len(world.models()) == 1
 
 
@@ -270,9 +275,37 @@ def test_a_library_model_only_a_synonym_names_is_looked_at_first(world: World) -
     assert world.reason(same)[0] == "satisfied"
 
 
+@pytest.mark.parametrize(("missing", "taken"), [([], True), (["open cracks"], False)])
+def test_a_library_model_is_looked_at_for_a_detail_nothing_says_it_has(
+    world: World, missing: list[str], taken: bool
+) -> None:
+    """A smooth "Red rock" was bound to "fractured rock with open cracks" without a look."""
+    from test_studio_visuals import VIDEO, _base, sidecar
+
+    world.generation(False)
+    world.catalog = CATALOG
+    world.need("Wall clock")
+    world.run(4)
+    world.catalog, world.missing = {}, missing
+    need = {
+        "requirement_key": "clock", "concept": "Cracked wall clock", "category": "prop",
+        "scene_ids": ["S1"], "features": ["open cracks"],
+    }  # fmt: skip
+    with world.lab.engine.begin() as conn:
+        _base(conn, VIDEO)
+        sidecar(conn, VIDEO, [need])
+        visuals.sync_requirements(conn, VIDEO, datetime.now(UTC))
+        demand = conn.execute(
+            text("SELECT demand_id FROM visual_requirement WHERE video_id = :v"), {"v": VIDEO}
+        ).scalar_one()
+    assert demand is not None  # the name alone no longer binds it
+    world.run(4)
+    assert world.reason(demand) == (("satisfied", None) if taken else ("open", "no_catalog_model"))
+
+
 def test_every_question_fits_a_strict_router() -> None:
     """OpenAI refuses a schema whose fields are not all required."""
-    for schema in (looks.Look, demand_search.Names):
+    for schema in (looks.Look, looks.DetailLook, demand_search.Names):
         asked = schema.model_json_schema()
         assert set(asked["required"]) == set(asked["properties"])
 
