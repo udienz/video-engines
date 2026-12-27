@@ -118,7 +118,9 @@ AUTHOR_PROMPT = (
     "motion: empty, unless the object plainly moves when used (a wheel turns, blades spin, a "
     "pendulum swings, bamboo tubes shake) and motion_reference is given: then a BoneDry script "
     "that starts with load(), names the parts exactly as your recipe does, and makes one gentle "
-    "looping clip of 2 to 4 seconds in which nothing comes apart from the object."
+    "looping clip of 2 to 4 seconds in which nothing comes apart from the object. A joint moves "
+    'only its child, so join every other part that moves with it by joint(type="fixed", '
+    "parent=<the moving part>, child=<part>): a wheel turns with its spokes, hub and paddles."
 )
 ROOTCAUSE_PROMPT = (
     "You write one Rootcause-Pipe recipe that builds the plant, rock or landform the user message "
@@ -152,7 +154,7 @@ DRAWING_PROMPT = (
     "Each letter is about 0.7 of the size wide: keep every whole label between x=60 and the "
     "width minus 60, at most five short labels, each in clear space beside what it names with a "
     "thin line to it, never over another label, a line or a shape edge. "
-    "Keep everything that matters between 18% and 72% of the height, where no headline or "
+    "Keep everything that matters between 22% and 70% of the height, where no headline or "
     "caption covers it."
 )
 
