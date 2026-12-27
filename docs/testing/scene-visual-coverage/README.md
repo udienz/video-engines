@@ -29,8 +29,11 @@ pictures name the fallback model, `qwen-image-3.0-pro`. The original routes were
 
 ## Rendered Videos
 
-The narration and render steps of all three approved Videos succeeded. Each output is H.264
-1080 × 1920 with AAC, 16.9 seconds. The QC step stayed queued because the lab runs no QC worker.
+The narration, render and QC steps of all three approved Videos succeeded. Each output is H.264
+1080 × 1920 with AAC, 16.9 seconds. The `media.qc` report of each, written by the render worker,
+has the verdict `PASS`: readable, video and audio streams present, known duration, 1080 × 1920,
+H.264, AAC, and the file decodes. These checks are technical; the pictures were compared with the
+narration by looking at the frames below.
 
 Three frames of each: mixed (top), model only (middle), image only (bottom).
 
