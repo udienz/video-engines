@@ -26,7 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
 
 from ve_api.studio import visuals
-from ve_api.visual_assets import acquisition, generation, looks, names, registry, sources, stills
+from ve_api.visual_assets import acquisition, generation, looks, names, registry, sources
 from ve_api.visual_assets.router_client import RouterError
 from ve_orchestrator import app_settings, credentials
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
@@ -39,6 +39,8 @@ WAITING, IMPORTING, CHECKING, GENERATING = visuals.SEARCHING
 NONE_FOUND = "no_catalog_model"
 NOT_AN_OBJECT = "not_a_single_object"
 DOCUMENTARY = "needs_documentary_source"
+NO_MOVEMENT = "movement_not_possible"
+NATURE = ("plant", "rock", "terrain")
 GENERATION_FAILED = "model_generation_failed"
 # Why a generate job ended without a model; anything else is ``GENERATION_FAILED``.
 GENERATION_ENDS = {
@@ -199,7 +201,6 @@ def advance(deps: Any, now: datetime) -> None:
     _check(deps, now)
     _follow(deps, now)
     search_one(deps, now)
-    stills.render_one(deps)
 
 
 # --- generation -------------------------------------------------------------------------------
@@ -211,6 +212,8 @@ def _after_search(conn: Connection, row: Any, search: dict[str, Any], now: datet
         _move(conn, row.id, NONE_FOUND, search, now)
     elif row.factuality == "documentary":  # a generated model is schematic, never evidence
         _move(conn, row.id, DOCUMENTARY, search, now)
+    elif row.actions and search.get("form") in NATURE:  # RootCause makes models that stand still
+        _move(conn, row.id, NO_MOVEMENT, search, now)
     else:
         _queue_generation(conn, row, search, now)
 
@@ -226,7 +229,7 @@ def _queue_generation(
     if row.category.startswith(visuals.VECTOR):
         engine = "clipen"
     else:
-        engine = "rootcause" if search.get("form") in ("plant", "rock", "terrain") else "sculta"
+        engine = "rootcause" if search.get("form") in NATURE else "sculta"
     round_ = int(search.get("round") or 0) + (1 if history is None else 0)
     minutes = app_settings.model3d(app_settings.stored(conn)).generate_minutes
     search = {k: v for k, v in search.items() if k not in ("version", "checks", "generation")}
@@ -322,7 +325,8 @@ def search_one(deps: Any, now: datetime) -> bool:
         acquiring = acquisition.acquire_enabled(conn, deps.settings)
     # A demand whose Video already waited its full time goes on to generation after one try.
     hurried = bool(tried) and "generate_until" in search
-    if acquiring and len(tried) < CATALOG_TRIES and not hurried:
+    # The catalogs hold models that stand still, which never show a movement the scene explains.
+    if acquiring and len(tried) < CATALOG_TRIES and not hurried and not spec.actions:
         try:
             found = _search_catalogs(deps, spec, search["names"], tried)
         except Exception:  # a catalog that cannot be read must not keep the model from being made

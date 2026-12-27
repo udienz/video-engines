@@ -183,6 +183,7 @@ const REASON_LABEL: Record<string, string> = {
   generation_engine_unavailable: "Sculta tidak terpasang di server API",
   generation_rights_unreviewed: "Ketentuan pemakaian hasil model teks ini belum diperiksa; pilih model lain di Pengaturan",
   needs_documentary_source: "Scene dokumenter butuh sumber asli, jadi model buatan tidak dipakai",
+  movement_not_possible: "Gerakan tanaman, batu, atau bentang alam belum bisa dibuat; scene memakai gambar",
   "models.size_unsupported": "Ukuran atau fps video ini tidak mendukung 3D",
   "models.share_reached": "Video sudah mencapai batas durasi 3D",
   "models.limit": "Video sudah memakai jumlah model terbanyak",

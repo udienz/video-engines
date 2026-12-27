@@ -524,6 +524,8 @@ def enqueue_package(conn: Connection, video_id: str, now: datetime) -> UUID | No
         {"v": video_id},
     ).scalar_one()
     editorial.derive(conn, video_id, SYSTEM)
+    if visuals.withdrawn(conn, video_id, revision):  # quarantined since the needs were resolved
+        visuals.sync_requirements(conn, video_id, now)
     ready, blocked = visuals.gate(conn, video_id, revision)
     if not ready:
         visuals.hold_for_visuals(conn, video_id, revision, blocked, now)
@@ -654,7 +656,11 @@ def after_package(
     # hides the real cause behind "missing package/render-bundle.zip".
     problems = server_checks(conn, str(video_id)) if built else []
     # A binding of this revision whose version was quarantined, or whose bytes changed, must stop
-    # the handoff: what the package rendered is then not what the registry approves.
+    # the handoff: what the package rendered is then not what the registry approves. A quarantined
+    # one is replaced and the package made again; anything else waits for a person.
+    if gone := visuals.withdrawn(conn, str(video_id), video.video_revision):
+        visuals.package_again(conn, str(video_id), min(gone), now)
+        return None
     stale = visuals.verify(conn, str(video_id), video.video_revision)
     if stale:
         problems += stale

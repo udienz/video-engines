@@ -285,7 +285,10 @@ def _visual_bindings(conn: Connection, task_id: UUID, video_id: str | None) -> l
     ).scalar_one_or_none()
     if video_id is None:
         return []
-    rows = visuals.bindings(conn, video_id, int(revision or 1))
+    # A version withdrawn after the binding was made is not served: its scene shows its picture.
+    gone = visuals.withdrawn(conn, video_id, int(revision or 1))
+    bound = visuals.bindings(conn, video_id, int(revision or 1))
+    rows = [row for row in bound if row.version_id not in gone]
     if not rows:
         return []
     files: list[MaterialFile] = []
@@ -306,9 +309,14 @@ def _visual_bindings(conn: Connection, task_id: UUID, video_id: str | None) -> l
             "SELECT b.requirement_key, f.sha256, f.bytes, a.object_key FROM visual_binding b "
             "JOIN visual_asset_file f ON f.version_id = b.version_id "
             "AND f.relative_path = :path JOIN artifact a ON a.id = f.artifact_id "
+            "JOIN visual_asset_version v ON v.id = b.version_id AND v.status = 'approved' "
             "WHERE b.video_id = :v AND b.video_revision = :r ORDER BY b.requirement_key"
         ),
-        {"path": stills.PATH, "v": video_id, "r": int(revision or 1)},
+        {
+            "path": stills.path_for(visuals.scenes_of(conn, video_id)),
+            "v": video_id,
+            "r": int(revision or 1),
+        },
     ):
         files.append(
             MaterialFile(

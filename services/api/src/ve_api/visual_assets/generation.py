@@ -3,7 +3,8 @@
 One demand is one ``visual_asset_job`` of kind ``generate``. A claim does one step, so a job never
 holds the coordinator for more than one model call. The engine follows from the need:
 
-* ``sculta``: one object. BoneDry then moves its parts when the recipe says they move.
+* ``sculta``: one object. BoneDry then moves its parts when the recipe says they move. A need that
+  names ``actions`` gets a model that shows them, or none.
 * ``rootcause``: a plant, a rock or a landform.
 * ``clipen``: a vector illustration.
 
@@ -21,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -109,18 +111,32 @@ AUTHOR_PROMPT = (
     "real colour with mat(). The object stands on z=0, is centred on x and y, is at most 5 units "
     "in any direction, and its front faces -y. Pass nothing to the scene that is not the object: "
     "no floor, no backdrop. Nothing floats: every part touches or overlaps the object. rot() "
-    "turns about the origin, so rotate a part first and place it with move() after.\n"
+    "takes positions only, rot(rx, ry, rz), and turns about the origin, so rotate a part first and "
+    "place it with move() after.\n"
+    "It must work like the real thing: narration, when given, says what the video explains, and "
+    "the model is that same mechanism, not a look-alike or two devices in one. Work out the "
+    "coordinates first: supports reach the axle they carry, what flows ends above and inside what "
+    "it fills, a tool stands over what it strikes, and the parts keep their real proportions.\n"
     "Every named part is exported, so never union named parts into one more part; prefix a part "
     "you only use to build another with _.\n"
     f"Hard limits: at most {contract.MAX_TRIANGLES} triangles in total, at most 120 named parts "
     "(use union([...]) for repeated pieces, never inst()), no transmission, no load(), no "
     "textures.\n"
-    "motion: empty, unless the object plainly moves when used (a wheel turns, blades spin, a "
-    "pendulum swings, bamboo tubes shake) and motion_reference is given: then a BoneDry script "
+    "motion: empty, unless motion_reference is given and required_movement names a movement or the "
+    "object plainly moves when used (a wheel turns, blades spin, a pendulum swings, bamboo tubes "
+    "shake): then a BoneDry script "
     "that starts with load(), names the parts exactly as your recipe does, and makes one gentle "
     "looping clip of 2 to 4 seconds in which nothing comes apart from the object. A joint moves "
     'only its child, so join every other part that moves with it by joint(type="fixed", '
-    "parent=<the moving part>, child=<part>): a wheel turns with its spokes, hub and paddles."
+    "parent=<the moving part>, child=<part>): a wheel turns with its spokes, hub and paddles. "
+    "With required_movement the clip shows exactly that movement, large enough to see at a glance. "
+    "Compute the range from your own coordinates: at its end the moving part reaches what it acts "
+    "on (the pestle head inside the mortar) and never passes through it, and each joint sits where "
+    "the parts really pivot, in the same Z-up coordinates as the recipe. Meshed gears and linked "
+    "parts keep their real ratio (gear_couple). Parts that must touch while one moves (an axle in "
+    'its bearing, a pestle in its mortar) are named with | contact_exclude("a", "b") on the rig, '
+    "after all joints and before animate; any other overlap is a collision and is refused. The end "
+    "of the clip meets its start."
 )
 ROOTCAUSE_PROMPT = (
     "You write one Rootcause-Pipe recipe that builds the plant, rock or landform the user message "
@@ -278,7 +294,21 @@ def _size(row: Any) -> tuple[int, int]:
     return DRAWING_SIZES[row.category.rsplit("-", 1)[-1]]
 
 
-def _brief(row: Any, engine: str) -> tuple[str, type[BaseModel], dict[str, Any]]:
+def _narration(conn: Connection, demand_id: UUID) -> str:
+    """What the scenes that need the asset say, so the model shows the mechanism they explain."""
+    for link in visuals.links_of(conn, demand_id):
+        document = visuals.scenes_of(conn, link.video_id)
+        said = [
+            str(scene.get("narration") or "")
+            for scene in document.get("scenes", [])
+            if scene.get("id") in (link.scene_ids or [])
+        ]
+        if any(said) and link.video_revision == link.current_revision:
+            return " ".join(said)[:1000]
+    return ""
+
+
+def _brief(row: Any, engine: str, narration: str) -> tuple[str, type[BaseModel], dict[str, Any]]:
     """What the router is told: the rules of the engine, the answer it must give, and the need."""
     if engine == "clipen":
         width, height = _size(row)
@@ -293,6 +323,8 @@ def _brief(row: Any, engine: str) -> tuple[str, type[BaseModel], dict[str, Any]]
         "object": row.concept,
         "also_called": list(search.get("names") or [])[:4],
         "features": list(row.features or []),
+        "required_movement": list(row.actions or []),
+        "narration": narration,
     }
     if engine == "rootcause":
         payload["language_reference"] = engines.reference("rootcause")
@@ -304,6 +336,8 @@ def _brief(row: Any, engine: str) -> tuple[str, type[BaseModel], dict[str, Any]]
     try:
         payload["motion_reference"] = engines.reference("bonedry")
     except sculta.BuildError:
+        if row.actions:
+            raise
         log.info("BoneDry is not installed: the model stays still")
     return AUTHOR_PROMPT, Recipe, payload
 
@@ -311,7 +345,7 @@ def _brief(row: Any, engine: str) -> tuple[str, type[BaseModel], dict[str, Any]]
 def _author(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: str) -> Step:
     known = list((row.search or {}).get("names") or [])
     history = checkpoint["history"]
-    if not history and engine == "sculta":
+    if not history and engine == "sculta" and not row.actions:  # the reviewed ones stand still
         file = reviewed_recipe([row.concept, *known])
         if file is not None:
             checkpoint |= {
@@ -319,8 +353,10 @@ def _author(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine:
                 "author": {"reviewed": file},
             }
             return Step(again=True, checkpoint=checkpoint)
+    with deps.engine.connect() as conn:
+        narration = _narration(conn, row.id)
     try:
-        system, schema, payload = _brief(row, engine)
+        system, schema, payload = _brief(row, engine, narration)
     except sculta.BuildError:
         return Step(code="generate.engine_unavailable", checkpoint=checkpoint)
     if history:
@@ -402,8 +438,10 @@ def _model(engine: str, source: str) -> tuple[Made, bytes, list[str]]:
     try:
         model, shrunk = engines.within_contract(model)
     except sculta.BuildError as exc:
+        if exc.code != "engine.unavailable":
+            raise  # a damaged model is written again, with the reason
         log.warning("the model was not shrunk: %s", exc.code)
-        shrunk = None  # the contract check refuses it and says why
+        shrunk = {}  # the contract check refuses it and says why
     body = packs.build({"model.glb": model}).body
     try:
         picture = engines.render(body, width=512, height=512, sheet=True)
@@ -412,19 +450,48 @@ def _model(engine: str, source: str) -> tuple[Made, bytes, list[str]]:
         if engine != "sculta":
             raise
         picture, renderer = sculta.build(recipe, "png"), "sculta"
-    facts = {"preview_renderer": renderer, **({"optimizer": shrunk} if shrunk else {})}
+    facts = {"preview_renderer": renderer, **shrunk}
     return Made(body, recipe, suffix, facts), picture, lint
 
 
-def _moving(body: bytes, script: str) -> tuple[bytes, bytes] | None:
-    """The model with its motion, or None: a motion that fails never costs the model."""
+def _moving(deps: Any, claim: Any, row: Any, body: bytes, script: str, wanted: str) -> bytes:
+    """The model with its motion, after a look at it. ``BuildError`` says why there is none."""
+    if not script.strip():
+        raise sculta.BuildError("motion.missing", "required_movement needs a motion script")
+    moving, collisions = engines.animate(body, script)
+    if collisions:
+        raise sculta.BuildError(
+            "motion.collision",
+            f"these parts pass through each other: {', '.join(collisions)}. Move them clear, join "
+            'what moves together with joint(type="fixed"), or, only where touching is how it '
+            'works, add contact_exclude("a", "b") to the rig after all joints',
+        )
     try:
-        moving = engines.animate(body, script)
         contract.validate(moving)
-    except (sculta.BuildError, ValueError) as exc:
-        log.info("the motion was not used: %s", str(getattr(exc, "detail", exc))[:300])
-        return None
-    return moving, script.encode()
+    except ValueError as exc:
+        raise sculta.BuildError("motion.invalid", str(exc)) from None
+    sheet = engines.motion_sheet(moving)
+    with deps.engine.connect() as conn:
+        narration = _narration(conn, row.id)
+    _extend_lease(deps, claim, looks.TIMEOUT_SECONDS * 2 + 60)
+    seen = looks.ask(
+        deps,
+        "look_at_motion",
+        looks.MOTION_PROMPT,
+        {
+            "wanted_object": wanted,
+            "movement": list(row.actions or []) or "as the object moves when it is used",
+            "narration": narration,
+            "declared_contacts": re.findall(r"contact_exclude\(([^)]*)\)", script)[:12],
+        },
+        looks.Motion,
+        sheet,
+    )
+    if not seen.usable:
+        raise sculta.BuildError(
+            "motion.wrong", "; ".join(["the movement was refused", *seen.problems])
+        )
+    return moving
 
 
 def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: str) -> Step:
@@ -456,9 +523,20 @@ def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: 
     if objection is not None:
         why, problems = objection
         return _refused(checkpoint, why, "; ".join(["the preview was refused", *problems, *lint]))
-    motion = checkpoint.get("motion") if engine == "sculta" else None
-    if motion and (moving := _moving(made.body, motion)):
-        made.body, made.motion = moving
+    motion = str(checkpoint.get("motion") or "") if engine == "sculta" else ""
+    if motion or row.actions:
+        try:
+            made.body = _moving(deps, claim, row, made.body, motion, wanted)
+            made.motion = motion.encode()
+        except (sculta.BuildError, RouterError) as exc:
+            why = str(getattr(exc, "detail", exc))
+            if row.actions and exc.code == "engine.unavailable":
+                return Step(code="generate.engine_unavailable", checkpoint=checkpoint)
+            if row.actions and isinstance(exc, RouterError):
+                return Step(code=exc.code, checkpoint=checkpoint)
+            if row.actions:  # a still model would not show what the scene explains
+                return _refused(checkpoint, str(exc.code), why)
+            log.info("the motion was not used: %s", why[:300])
     now = datetime.now(UTC)
     version_id, code = _register(deps, row, checkpoint, engine, made, now)
     if version_id is None:
@@ -529,6 +607,8 @@ def _register(
         actor=ACTOR,
         now=now,
         manifest_extra={
+            # What the clip was seen to do. Only then may it serve a need for that movement.
+            **({"actions": list(row.actions)} if made.motion and row.actions else {}),
             "stylised": True,
             "accuracy": "schematic",
             # Not under "generated": that key marks AI pictures, which never satisfy a demand.

@@ -1182,6 +1182,7 @@ export const en: Record<string, string> = {
   "Router teks belum bisa dipakai; periksa alamat, model, dan kuncinya di Pengaturan": "The text router cannot be used; check its address, model and key in Settings",
   "Sculta tidak terpasang di server API": "Sculta is not installed on the API server",
   "Ketentuan pemakaian hasil model teks ini belum diperiksa; pilih model lain di Pengaturan": "The output terms of this text model are not reviewed; choose another model in Settings",
+  "Gerakan tanaman, batu, atau bentang alam belum bisa dibuat; scene memakai gambar": "The movement of a plant, rock or landform cannot be made yet; the scene uses its picture",
   "Scene dokumenter butuh sumber asli, jadi model buatan tidak dipakai": "A documentary scene needs a real source, so no generated model is used",
   "Ukuran atau fps video ini tidak mendukung 3D": "This video size or frame rate does not support 3D",
   "Video sudah mencapai batas durasi 3D": "The video reached its share of 3D",

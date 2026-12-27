@@ -1,0 +1,197 @@
+"""What the engine wrapper itself decides; the pinned binaries run only in the image."""
+
+from __future__ import annotations
+
+import io
+import json
+import struct
+from pathlib import Path
+from typing import Any
+
+import pytest
+from PIL import Image
+
+from ve_api.studio.sculta import BuildError
+from ve_api.visual_assets import engines
+from ve_contracts import model as contract
+
+
+def picture(colour: str, size: int = 8) -> bytes:
+    out = io.BytesIO()
+    Image.new("RGBA", (size, size), colour).save(out, "PNG")
+    return out.getvalue()
+
+
+def ground(side: int, *, collapsed: bool = False, textured: bool = True) -> bytes:
+    """A square of ``2 * side**2`` triangles with one texture over it."""
+    row = side + 1
+    corners = [(x, y) for y in range(row) for x in range(row)]
+    points = b"".join(struct.pack("<3f", x, 0, y) for x, y in corners)
+    uvs = b"".join(
+        struct.pack("<2f", *((0, 0) if collapsed else (x / side, y / side))) for x, y in corners
+    )
+    index = [
+        i
+        for y in range(side)
+        for x in range(side)
+        for a in (y * row + x,)
+        for i in (a, a + 1, a + row, a + 1, a + row + 1, a + row)
+    ]
+    chunks = [points, uvs, struct.pack(f"<{len(index)}I", *index), picture("green")]
+    views, body = [], b""
+    for chunk in chunks:
+        views.append({"buffer": 0, "byteOffset": len(body), "byteLength": len(chunk)})
+        body += chunk + b"\0" * (-len(chunk) % 4)
+    colour: dict[str, Any] = {"baseColorTexture": {"index": 0}} if textured else {}
+    return engines.pack(
+        {
+            "asset": {"version": "2.0"},
+            "buffers": [{"byteLength": len(body)}],
+            "bufferViews": views,
+            "accessors": [
+                {"bufferView": 0, "componentType": 5126, "count": len(corners), "type": "VEC3",
+                 "min": [0, 0, 0], "max": [side, 0, side]},
+                {"bufferView": 1, "componentType": 5126, "count": len(corners), "type": "VEC2"},
+                {"bufferView": 2, "componentType": 5125, "count": len(index), "type": "SCALAR"},
+            ],
+            "images": [{"mimeType": "image/png", "bufferView": 3}] if textured else [],
+            "textures": [{"source": 0}] if textured else [],
+            "materials": [{"name": "rock", "pbrMetallicRoughness": colour}],
+            "meshes": [{"primitives": [
+                {"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "indices": 2, "material": 0}
+            ]}],
+            "nodes": [{"mesh": 0}],
+            "scenes": [{"nodes": [0]}],
+        },
+        body,
+    )  # fmt: skip
+
+
+def shrinks_to(
+    monkeypatch: pytest.MonkeyPatch, small: bytes, colours: tuple[str, str] = ("green", "green")
+) -> list[str]:
+    """Hullyeah answers ``small``; Jolteon shows the full model and then ``small``."""
+    pipes: list[str] = []
+    shown = iter(colours)
+
+    def run(name: str, arguments: list[str], folder: str, _seconds: int) -> str:
+        if name == "hullyeah":
+            pipes.append(arguments[arguments.index("-e") + 1])
+            (Path(folder) / "out.glb").write_bytes(small)
+        else:
+            (Path(folder) / "out.png").write_bytes(picture(next(shown), 512))
+        return ""
+
+    monkeypatch.setattr(engines, "run", run)
+    return pipes
+
+
+def test_a_shrunk_model_keeps_its_texture(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Edge collapse alone left one texture coordinate: a mountain became a flat green shape."""
+    full = ground(170)
+    pipes = shrinks_to(monkeypatch, ground(20))
+    model, facts = engines.within_contract(full)
+    assert contract.validate(model) == 800
+    assert facts == {"optimizer": "hullyeah", "triangles_before": 57_800, "appearance_change": 0.0}
+    assert pipes[0].endswith("| uv_pack(angle=45, margin=0.01) | bake_maps(res=1024)")
+
+
+@pytest.mark.parametrize(
+    ("collapsed", "colours", "code"),
+    [
+        (True, ("green", "green"), "hullyeah.texture_lost"),
+        (False, ("green", "red"), "hullyeah.appearance_changed"),
+    ],
+)
+def test_a_damaged_shrunk_model_is_refused(
+    monkeypatch: pytest.MonkeyPatch, collapsed: bool, colours: tuple[str, str], code: str
+) -> None:
+    shrinks_to(monkeypatch, ground(20, collapsed=collapsed), colours)
+    with pytest.raises(BuildError) as error:
+        engines.within_contract(ground(170))
+    assert error.value.code == code
+
+
+def test_a_model_within_the_budget_and_a_plain_one_are_not_baked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pipes = shrinks_to(monkeypatch, ground(20, textured=False))
+    small = ground(150)
+    assert engines.within_contract(small) == (small, {}) and pipes == []
+    engines.within_contract(ground(170, textured=False))
+    assert pipes == ['m = load("in.glb") | decimate(tris=45000)']
+
+
+def clip(turns: list[tuple[float, float, float, float]]) -> bytes:
+    """The ground with a clip that gives its node these rotations, one a second."""
+    doc, body = engines.parse(ground(2))
+    times = struct.pack(f"<{len(turns)}f", *range(len(turns)))
+    values = b"".join(struct.pack("<4f", *turn) for turn in turns)
+    for payload, kind in ((times, "SCALAR"), (values, "VEC4")):
+        doc["bufferViews"].append(
+            {"buffer": 0, "byteOffset": len(body), "byteLength": len(payload)}
+        )
+        doc["accessors"].append(
+            {"bufferView": len(doc["bufferViews"]) - 1, "componentType": 5126,
+             "count": len(turns), "type": kind}
+        )  # fmt: skip
+        body += payload
+    doc["buffers"][0]["byteLength"] = len(body)
+    doc["animations"] = [
+        {
+            "samplers": [{"input": 3, "output": 4}],
+            "channels": [{"sampler": 0, "target": {"node": 0, "path": "rotation"}}],
+        }
+    ]
+    return engines.pack(doc, body)
+
+
+def test_only_parts_that_move_against_each_other_collide() -> None:
+    """Feet that rest on a base overlap in every frame, and that is no collision."""
+    doc, chunk = engines.parse(clip([(0, 0, 0, 1), (0, 1, 0, 0)]))
+    names = ["beam", "pestle", "post", "base"]
+    doc["nodes"] = [{"mesh": 0, "name": name} for name in names]
+    channel = doc["animations"][0]["channels"][0]
+    doc["animations"][0]["channels"] = [
+        {**channel, "target": {"node": n, "path": "rotation"}} for n in (0, 1)
+    ]
+    pairs = [("beam", "pestle"), ("post", "base"), ("beam", "post"), ("beam", "post")]
+    issues = [{"code": "SWEPT_INTERPENETRATION", "links": list(pair)} for pair in pairs]
+    printed = json.dumps({"lint": {"issues": issues}}) + "\nwarnings"
+    assert engines._overlaps(printed, doc, chunk) == ["beam and post"]
+    assert engines._overlaps("no report", doc, chunk) == []
+
+
+def test_a_clip_is_looked_at_moment_by_moment(monkeypatch: pytest.MonkeyPatch) -> None:
+    moving = clip([(0, 0, 0, 1), (0, 1, 0, 0), (1, 0, 0, 0)])
+    doc, _ = engines.parse(engines.pose(moving, 0.5))
+    assert doc["nodes"][0]["rotation"] == [0, 1, 0, 0] and "animations" not in doc
+    seen: list[Any] = []
+
+    def render(still: bytes, *, azimuth: int, **_: Any) -> bytes:
+        seen.append((azimuth, engines.parse(still)[0]["nodes"][0]["rotation"]))
+        return picture("grey", 512)
+
+    monkeypatch.setattr(engines, "render", render)
+    with Image.open(io.BytesIO(engines.motion_sheet(moving))) as sheet:
+        assert sheet.size == (2048, 1024)
+    assert len(seen) == 2 * engines.POSES and seen[0][1] != seen[2][1]
+
+
+@pytest.mark.parametrize(
+    ("turns", "moves"),
+    [([(0, 0, 0, 1), (0, 1, 0, 0)], True), ([(0, 0, 0, 1), (0, 0, 0, 1)], False)],
+)
+def test_a_clip_in_which_nothing_moves_is_refused(
+    monkeypatch: pytest.MonkeyPatch, turns: list[tuple[float, float, float, float]], moves: bool
+) -> None:
+    def run(_name: str, _arguments: list[str], folder: str, _seconds: int) -> str:
+        (Path(folder) / "out.glb").write_bytes(clip(turns))
+        return ""
+
+    monkeypatch.setattr(engines, "run", run)
+    if moves:
+        assert contract.validate(engines.animate(ground(2), "swing")[0]) == 8
+        return
+    with pytest.raises(BuildError, match="nothing moves"):
+        engines.animate(ground(2), "swing")

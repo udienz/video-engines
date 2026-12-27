@@ -25,15 +25,19 @@ conservative default and note it in the QA note.
    - `photo`: a real object, place, organism or event. This comes first for a real subject. Add
      `"search_terms"`: one to five English phrases of what the photo must show. A scene that
      shows what a named real object or place looks like is a `photo`.
-   - `ai_image`: what no suitable photo shows: a legend, a character, a mechanism, a cutaway or
-     an inside view. Never present it as evidence. Add `"picture"`: one or two English sentences
+   - `ai_image`: what no suitable photo, model or drawing shows: a legend, a character, a crowd, an
+     inside view. Not the default: first ask whether `model`, `render` or `vector` explains the
+     scene. Never present it as evidence. Add `"picture"`: one or two English sentences
      that say what fills the frame, from where it is seen, and what it must not look like.
      Describe a recurring character with the same words in every scene.
    - `model`: the scene is about one rigid object, and seeing it turn in space helps: an
      instrument, a tool, a vehicle, a machine, an ancient object, a planet, a spacecraft, a
-     building on its own. In `auto`, use it where it fits; in `full-3d`, use it in every scene that
-     can be about such an object. People, crowds, wide landscapes, events and evidence that
-     something real happened or looks a certain way stay `photo` or `ai_image`. You do not make,
+     building on its own, a plant, a rock, or a landform or natural environment in general (a
+     mountain, valley, volcano, ridge, dune field, vegetation, a geological feature). In `auto`, use it where it fits; in `full-3d`, use it in every scene that
+     can be about such an object. People, crowds, a particular named place, events and evidence that
+     something real happened or looks a certain way stay `photo`, or `ai_image` where no evidence is
+     claimed. A landscape that only illustrates ("a valley between steep mountains") is a `model` or
+     `render`; "Lembah Anai" is a `photo`. You do not make,
      search or place the model: you name the object in `visual-requirements.json` (step 3), and
      the engine takes it from its library or finds it in a free catalog, and adds
      camera, light and shadow. An object `input.local_visuals` offers is shown as a model in
@@ -42,20 +46,32 @@ conservative default and note it in the QA note.
      fills the scene when no model can be had.
      The engine also makes what no library or catalog has: an object with its moving parts, a
      plant, a tree, a rock, or a general landform (a mountain, volcano, ridge or dune, never a
-     particular named place). Say in `picture` how it moves when movement is the point.
+     particular named place).
+     When the scene explains a movement (a beam tips, a wheel turns, a piston pumps), use `model`,
+     name that movement in the requirement's `actions` (step 3) and say in `picture` how it moves:
+     only a model whose parts really move is then shown. The engine makes one when it has none, and
+     the scene keeps its picture when none can be made.
    - `render`: one object, plant or rock as a crisp studio-lit still, when detail matters more
      than turning it (a close view of a specimen, an instrument, a finished product). Same rules,
-     `picture` and requirement as `model`; a landscape Video turns the model instead.
+     `picture` and requirement as `model`, in a vertical and in a landscape Video.
+     Never for a scene that explains a movement.
    - `vector`: an illustration the engine draws for this scene, in 2D or layered 2.5D: how a
      process works, a cross-section (the layers of the Earth, inside a volcano), an orbit or a
      sky chart, a map of how things relate, a timeline, or a story picture in cartoon style.
      Never for a real subject a photo can show, and never as evidence. Add `"picture"`: what is
      drawn, with the exact labels in the Video's language, in at most 180 characters. The same
      `picture` is drawn once and reused. Write no requirement for it.
+   A MECHANISM MUST BE REAL. Before you write about how a device or a process works, read in a
+   source how it works, and describe that one mechanism the same way in the narration, `picture`
+   and the requirement: the same parts, the same order of cause and effect, the same direction of
+   movement. Never join two devices that work differently, and never let the narration say
+   "the wheel" when the model is a tipping beam. In the requirement's `concept`, after the plain
+   name, list the parts, what holds, touches or fills what, and rough proportions, as the source
+   gives them.
    Choose per scene what explains it best; no scene needs every kind. A guide by subject:
-   geology: `vector` cross-sections and sequences, `model` rocks and landforms, `photo` real
-   outcrops. Geography: `photo` real places, `vector` relations and processes, `model` a general
-   landform. Astronomy: `vector` orbits and scale, `model` or `render` planets and spacecraft,
+   geology: `vector` cross-sections and sequences, `model` or `render` rocks and landforms, `photo`
+   real, named outcrops. Geography: `photo` real, named places, `vector` relations and processes, `model` or
+   `render` a landform or vegetation in general. Astronomy: `vector` orbits and scale, `model` or `render` planets and spacecraft,
    `photo` observations. Science: `vector` mechanisms, `model` or `render` instruments.
    Storytelling: `ai_image` characters and places, `vector` in a cartoon style, `model` props.
    A 2D or 2.5D Video uses `vector` and `ai_image`; a 3D Video uses `model` and `render`, with
@@ -122,7 +138,10 @@ conservative default and note it in the QA note.
    Beside `scenes.json`, write `visual-requirements.json` (contract `visual-requirements@1`):
    one entry per subject, prop, place or texture the Video must actually show, with
    `requirement_key`, `concept`, `category`, the `scene_ids` that need it, and the `features` and
-   `actions` an asset must support. Never name an asset, file or asset ID: the engine resolves the
+   `actions` an asset must support. `actions` lists only movement of parts against each other that the
+   narration explains, one short phrase each that names the part ("pestle rises and falls"). Leave it
+   empty for a turning camera, for an object that only turns or travels as a whole, and when nothing
+   moves. Never name an asset, file or asset ID: the engine resolves the
    need against the approved registry. Every requirement must be made: each scene in its
    `scene_ids` shows it, as a photo or a picture, and none is left for later. Write `concept` in English and
    start it with the plain name of the thing ("wall clock with ..."). A `vector` scene needs none.
@@ -130,7 +149,9 @@ conservative default and note it in the QA note.
    one requirement per object: category `prop`, projection `perspective`, `preferred_formats`
    `["glb"]`, all the scenes that show it in `scene_ids`, and `features` empty unless a part must be
    visible for the scene to be true. For an object of `input.local_visuals`, copy its `category`
-   and `features` exactly, including `asset:...`, which is the only asset name allowed. One scene
+   and `features` exactly, including `asset:...`, which is the only asset name allowed. Its `moves`
+   lists what its parts do; an empty list is a model that stands still, so do not copy its `asset:...`
+   for a scene that needs `actions`. One scene
    shows at most two objects, never in contact with each other. Otherwise use the category `prop`
    for one rigid object, `character` for a person or an animal with a role, and otherwise the word
    that fits (`place`, `diagram`, `texture`).

@@ -16,7 +16,8 @@ from uuid import UUID
 import pytest
 from sqlalchemy import Connection, Engine, text
 
-from ve_api.studio import visuals
+from ve_api.studio import visuals, workflow
+from ve_api.visual_assets import registry
 from ve_orchestrator.errors import ConflictError, UnprocessableError
 from ve_orchestrator.execution.transitions import utcnow
 
@@ -277,8 +278,9 @@ def test_an_approved_exact_version_satisfies_without_a_demand(
     )
     found = visuals.find_reusable(conn, spec)
     assert found and found.row.version_id == chair
-    # A static prop named exactly is moved by the composition; free-text actions do not refuse it.
-    assert visuals.find_reusable(conn, replace(spec, actions=("bantal turun-naik",)))
+    # A model that stands still never shows a movement, also when the session names it exactly.
+    assert match["moves"] == []
+    assert not visuals.find_reusable(conn, replace(spec, actions=("bantal turun-naik",)))
     sidecar(conn, VIDEO, [timun()], named=named)
     visuals.sync_requirements(conn, VIDEO, utcnow())
     (row,) = requirements(conn)
@@ -427,12 +429,26 @@ def test_a_missing_action_is_incompatible(conn: Connection) -> None:
     assert conn.execute(text("SELECT count(*) FROM visual_demand_candidate")).scalar_one() == 0
 
 
-def test_a_static_prop_is_not_refused_for_the_motion_of_its_scene(conn: Connection) -> None:
-    asset(conn, "timun-rock", category="prop", tags=["green dress"], manifest={})
-    sidecar(conn, VIDEO, [{**timun(), "category": "prop", "concept": "Timun rock in a field"}])
+@pytest.mark.parametrize(
+    ("format", "moves", "resolution"),
+    [
+        ("glb", [], "demand"),  # it stands still, so it cannot explain the movement
+        ("glb", ["wheel turns"], "demand"),  # it moves, but not the part the scene explains
+        ("glb", ["heavy pestle lifts and drops"], "reusable"),
+        ("png", [], "reusable"),  # a flat picture has no parts: the composition moves it whole
+    ],
+)
+def test_a_need_for_movement_takes_only_a_model_that_shows_it(
+    conn: Connection, format: str, moves: list[str], resolution: str
+) -> None:
+    asset(
+        conn, "rice-pounder", category="prop", tags=["rice pounder"], format=format,
+        manifest={"actions": moves} if moves else {},
+    )  # fmt: skip
+    need = {**timun([]), "category": "prop", "concept": "Rice pounder with a pestle"}
+    sidecar(conn, VIDEO, [{**need, "actions": ["pestle rises and falls"]}])
     visuals.sync_requirements(conn, VIDEO, utcnow())
-    (row,) = requirements(conn)
-    assert row.demand_id is None  # bound at once, nothing waits for a person
+    assert requirements(conn)[0].resolution == resolution
 
 
 def test_approving_a_candidate_satisfies_and_packages_once(conn: Connection) -> None:
@@ -468,9 +484,54 @@ def test_a_quarantined_fulfilling_version_reopens_and_blocks_again(conn: Connect
         {"v": version},
     )
     visuals.reconcile_demand(conn, row.demand_id, utcnow())
-    assert conn.execute(text("SELECT state FROM visual_demand")).scalar_one() == "open"
+    (reopened,) = demands(conn)
+    # Searched for again by itself, not parked under a reason nothing acts on.
+    assert (reopened.state, reopened.waiting_reason) == ("open", visuals.SEARCHING[0])
     assert requirements(conn)[0].resolution == "demand"
     assert visuals.gate(conn, VIDEO, 1)[0] is False
+
+
+def _package_tasks(conn: Connection) -> list[tuple[str, list[str]]]:
+    rows = conn.execute(
+        text("SELECT status, input FROM studio_task WHERE kind = 'package' ORDER BY created_at")
+    )
+    return [
+        (row.status, [b["version_id"] for b in row.input.get("visual_bindings", [])])
+        for row in rows
+    ]
+
+
+@pytest.mark.parametrize("claimed", [False, True])
+def test_a_withdrawn_version_leaves_the_package_and_is_replaced(
+    conn: Connection, claimed: bool
+) -> None:
+    """Queued: made anew at once. Claimed: replaced when the runner sends it. Never held."""
+    from ve_api.studio import materialize
+
+    _, bad = asset(conn, "timun-bad", tags=["green dress"], manifest={"actions": ["run"]})
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    task = workflow.enqueue_package(conn, VIDEO, utcnow())
+    assert task is not None and _package_tasks(conn) == [("queued", [str(bad)])]
+    _, good = asset(conn, "timun-good", tags=["green dress"], manifest={"actions": ["run"]}, size=9)
+    if claimed:
+        conn.execute(text("UPDATE studio_task SET status = 'claimed'"))
+    registry.change_status(
+        conn, version_id=bad, target="quarantined", actor=visuals.ACTOR, reason="wrong",
+        expected_status="approved",
+    )  # fmt: skip
+    visuals.withdraw(conn, bad, utcnow())
+    if claimed:
+        # The model is no longer handed out, and what the runner built with it is not sent.
+        served = {item.path for item in materialize.build_manifest(conn, task)}
+        assert not any("timun-bad" in path for path in served)
+        attempt = SimpleNamespace(video_id=VIDEO)
+        assert workflow.after_package(conn, attempt, {}, utcnow()) is None  # type: ignore[arg-type]
+    old = "claimed" if claimed else "cancelled"
+    assert sorted(_package_tasks(conn)) == [(old, [str(bad)]), ("queued", [str(good)])]
+    assert visuals.verify(conn, VIDEO, 1) == []
+    status = text("SELECT editorial_status FROM studio_video WHERE video_id = :v")
+    assert conn.execute(status, {"v": VIDEO}).scalar_one() == "approved"
 
 
 def test_scene_assets_without_a_sidecar_never_block(conn: Connection) -> None:
@@ -829,7 +890,7 @@ def test_a_need_is_made_by_its_scenes_or_reported_as_missing(
 ) -> None:
     """The engine never turns a need into an optional one, and a drawn one holds nothing."""
     storyboard_document(conn, [{"narration": "a", "compose": {"objects": objects}}])
-    sidecar(conn, VIDEO, [{**timun(), "category": category}])
+    sidecar(conn, VIDEO, [{**timun(), "category": category, "actions": []}])
     visuals.sync_requirements(conn, VIDEO, utcnow())
 
     (row,) = requirements(conn)

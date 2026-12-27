@@ -5,7 +5,7 @@ directory. The image build pins what goes in: release archives by SHA-256, and t
 without a release by source commit (``infrastructure/docker/python-service.Dockerfile``).
 
 * RootCause builds plants and rocks from a recipe.
-* Hullyeah shrinks a model that is over the render contract and bakes its colours back.
+* Hullyeah shrinks a model that is over the render contract and bakes its textures onto it.
 * BoneDry gives a model with named parts a looping motion clip.
 * Jolteon renders a finished model: the preview the look judges, and the still a scene may show.
 * Clipen draws a vector illustration from a script.
@@ -16,6 +16,7 @@ Sculta keeps its own wrapper (``studio/sculta.py``), which also serves manual up
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import struct
@@ -23,6 +24,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any
+
+from PIL import Image, ImageChops, ImageStat
 
 from ve_api.studio.sculta import BuildError
 from ve_contracts.model import MAX_TRIANGLES
@@ -45,6 +48,10 @@ MAX_ERROR_CHARS = 1500
 FIT_TRIANGLES = 45_000
 # Larger models are scaled down for the render only.
 MAX_RENDER_SPAN = 20.0
+# How much the colours of an object may change when it is shrunk, of 255 (``appearance_change``).
+# The baked mountain measured 5; the same one with its texture lost measured 36.
+MAX_APPEARANCE_CHANGE = 15.0
+POSES = 4  # moments of a clip that are looked at
 
 
 def binary(name: str) -> Path:
@@ -52,6 +59,13 @@ def binary(name: str) -> Path:
     if not path.is_file() or not os.access(path, os.X_OK):
         raise BuildError("engine.unavailable", f"{name} is not installed")
     return path
+
+
+def installed(name: str) -> bool:
+    try:
+        return bool(binary(name))
+    except BuildError:
+        return False
 
 
 def digest(name: str) -> str:
@@ -199,6 +213,10 @@ def fit(data: bytes, *, target: int = FIT_TRIANGLES) -> bytes:
     if any(_foliage(doc, p) for m in doc.get("meshes", []) for p in m["primitives"]):
         return thin(data, target)
     pipe = f'm = load("in.glb") | decimate(tris={target})'
+    if doc.get("images"):
+        # Edge collapse drops the texture coordinates, so the surface gets new ones and the
+        # textures of the full model are baked onto it.
+        pipe += " | uv_pack(angle=45, margin=0.01) | bake_maps(res=1024)"
     with tempfile.TemporaryDirectory() as folder:
         (Path(folder) / "in.glb").write_bytes(data)
         run(
@@ -207,9 +225,39 @@ def fit(data: bytes, *, target: int = FIT_TRIANGLES) -> bytes:
             folder,
             300,
         )
-        smaller = _read(folder, "out.glb", "hullyeah.invalid_recipe")
-    # Hullyeah keeps UVs and material names but not the textures.
-    return with_textures(smaller, data)
+        return _read(folder, "out.glb", "hullyeah.invalid_recipe")
+
+
+def lost_texture(data: bytes) -> bool:
+    """Whether a textured surface has no usable texture coordinates: it shows one flat colour."""
+    doc, chunk = parse(data)
+    materials = doc.get("materials", [])
+    for primitive in (p for m in doc.get("meshes", []) for p in m["primitives"]):
+        index = primitive.get("material")
+        pbr = materials[index].get("pbrMetallicRoughness", {}) if index is not None else {}
+        if "baseColorTexture" not in pbr:
+            continue
+        number = primitive["attributes"].get("TEXCOORD_0")
+        if number is None or len(set(_rows(doc, chunk, number))) < 3:
+            return True
+    return False
+
+
+def appearance_change(before: bytes, after: bytes) -> float:
+    """How far apart two models look: the mean colour difference (0 to 255) over the object."""
+    sheets = []
+    for data in (before, after):
+        with Image.open(
+            io.BytesIO(render(data, width=512, height=512, sheet=True, transparent=True))
+        ) as sheet:
+            # Premultiplied and small: a moved edge or a finer grain is not another look.
+            sheets.append(
+                sheet.convert("RGBA").convert("RGBa").resize((64, 64), Image.Resampling.LANCZOS)
+            )
+    covered = ImageStat.Stat(ImageChops.lighter(*(s.getchannel(3) for s in sheets))).sum[0] / 255
+    if not covered:
+        raise BuildError("jolteon.invalid_recipe", "the model cannot be seen")
+    return sum(ImageStat.Stat(ImageChops.difference(*sheets)).sum[:3]) / 3 / covered
 
 
 def _rows(doc: dict[str, Any], chunk: bytes, number: int) -> list[bytes]:
@@ -342,55 +390,154 @@ def thin(data: bytes, target: int) -> bytes:
     return pack(doc, bytes(body))
 
 
-def with_textures(data: bytes, original: bytes) -> bytes:
-    """``data`` with the textured materials of ``original``, matched by material name."""
-    doc, chunk = parse(data)
-    source, source_chunk = parse(original)
-    if not source.get("images"):
-        return data
-    textured = {m.get("name"): m for m in source.get("materials", [])}
-    body = bytearray(chunk + b"\0" * (-len(chunk) % 4))
-    views = doc.setdefault("bufferViews", [])
-    images = []
-    for image in source["images"]:
-        view = source["bufferViews"][image["bufferView"]]
-        start = view.get("byteOffset", 0)
-        views.append({"buffer": 0, "byteOffset": len(body), "byteLength": view["byteLength"]})
-        body += source_chunk[start : start + view["byteLength"]]
-        body += b"\0" * (-len(body) % 4)
-        images.append({"mimeType": image["mimeType"], "bufferView": len(views) - 1})
-    doc["images"], doc["textures"] = images, source.get("textures", [])
-    if source.get("samplers"):
-        doc["samplers"] = source["samplers"]
-    doc["materials"] = [textured.get(m.get("name"), m) for m in doc.get("materials", [])]
-    doc["buffers"][0]["byteLength"] = len(body)
-    return pack(doc, bytes(body))
+def within_contract(data: bytes) -> tuple[bytes, dict[str, Any]]:
+    """The model as it can be rendered, and how it was shrunk when it was over the budget.
 
-
-def within_contract(data: bytes) -> tuple[bytes, str | None]:
-    """The model as it can be rendered, and how it was shrunk when it was over the budget."""
-    if triangles(data) <= MAX_TRIANGLES:
-        return data, None
+    A model Hullyeah shrank must still look like the full one, or it is refused.
+    """
+    before = triangles(data)
+    if before <= MAX_TRIANGLES:
+        return data, {}
     doc, _ = parse(data)
-    cards = any(_foliage(doc, p) for m in doc.get("meshes", []) for p in m["primitives"])
-    return fit(data), "leaf_thinning" if cards else "hullyeah"
+    if any(_foliage(doc, p) for m in doc.get("meshes", []) for p in m["primitives"]):
+        # Fewer, larger leaves never match pixel by pixel; the look judges the result.
+        return fit(data), {"optimizer": "leaf_thinning", "triangles_before": before}
+    smaller = fit(data)
+    advice = f"; build it with at most {MAX_TRIANGLES} triangles and one material per surface"
+    if lost_texture(smaller):
+        raise BuildError("hullyeah.texture_lost", f"shrinking it lost its textures{advice}")
+    change = round(appearance_change(data, smaller), 1)
+    if change > MAX_APPEARANCE_CHANGE:
+        raise BuildError("hullyeah.appearance_changed", f"shrinking it changed its colours{advice}")
+    return smaller, {
+        "optimizer": "hullyeah",
+        "triangles_before": before,
+        "appearance_change": change,
+    }
 
 
-def animate(data: bytes, script: str) -> bytes:
-    """BoneDry: the model with one looping motion clip."""
+def _floats(doc: dict[str, Any], chunk: bytes, number: int) -> list[tuple[float, ...]]:
+    size = _COUNT[doc["accessors"][number]["type"]]
+    return [struct.unpack(f"<{size}f", row) for row in _rows(doc, chunk, number)]
+
+
+def _turn(a: tuple[float, ...], b: tuple[float, ...]) -> tuple[float, float, float, float]:
+    """The rotation ``b`` followed by ``a``, as glTF quaternions."""
+    (x, y, z, w), (i, j, k, r) = a, b
+    return (
+        w * i + x * r + y * k - z * j,
+        w * j - x * k + y * r + z * i,
+        w * k + x * j - y * i + z * r,
+        w * r - x * i - y * j - z * k,
+    )
+
+
+def _paths(doc: dict[str, Any], chunk: bytes) -> dict[str, tuple[float, ...]]:
+    """How each named part travels through the first clip. Parts that move as one do so alike."""
+    clip = doc["animations"][0]
+    tracks: dict[int, dict[str, list[tuple[float, ...]]]] = {}
+    for channel in clip["channels"]:
+        values = _floats(doc, chunk, clip["samplers"][channel["sampler"]]["output"])
+        tracks.setdefault(channel["target"]["node"], {})[channel["target"]["path"]] = values
+    found = {}
+    for number, track in tracks.items():
+        turns = track.get("rotation", [(0, 0, 0, 1)])
+        places = track.get("translation", [(0, 0, 0)])
+        path: list[float] = []
+        for n in range(8):
+            q = turns[n * (len(turns) - 1) // 7]
+            at = places[n * (len(places) - 1) // 7]
+            x, y, z, w = _turn(q, (-turns[0][0], -turns[0][1], -turns[0][2], turns[0][3]))
+            sign = -1 if w < 0 else 1
+            moved = _turn(_turn((x, y, z, w), (*places[0], 0)), (-x, -y, -z, w))
+            path += [sign * v for v in (x, y, z, w)]
+            path += [at[axis] - moved[axis] for axis in range(3)]
+        found[str(doc["nodes"][number].get("name"))] = tuple(path)
+    return found
+
+
+def _overlaps(printed: str, doc: dict[str, Any], chunk: bytes) -> list[str]:
+    """The pairs that collide: BoneDry saw them overlap, and one moves against the other.
+
+    This is its strict check without the parts that only rest on each other. The flag itself names
+    those too (feet on their base), so it would refuse nearly every detailed model. A contact the
+    script declares with ``contact_exclude`` is not in the report.
+    """
+    try:
+        report = json.JSONDecoder().raw_decode(printed[printed.index("{") :])[0]
+        issues = report["lint"]["issues"]
+    except (ValueError, KeyError, TypeError):
+        return []
+    paths = _paths(doc, chunk)
+    pairs = [
+        i["links"] for i in issues if i.get("code") == "SWEPT_INTERPENETRATION" and i.get("links")
+    ]
+    still = (0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0) * 8
+
+    def apart(one: str, other: str) -> bool:
+        both = zip(paths.get(one, still), paths.get(other, still), strict=True)
+        return any(abs(a - b) > 0.01 for a, b in both)
+
+    moving = [" and ".join(p) for p in pairs if apart(p[0], p[-1])]
+    return list(dict.fromkeys(moving))[:12]
+
+
+def animate(data: bytes, script: str) -> tuple[bytes, list[str]]:
+    """BoneDry: the model with one looping motion clip, and the parts that collide in it."""
     with tempfile.TemporaryDirectory() as folder:
         (Path(folder) / "in.glb").write_bytes(data)
         (Path(folder) / "motion.bd").write_text(script, encoding="utf-8")
-        run(
+        printed = run(
             "bonedry",
             ["eval", "--in", "in.glb", "--out", "out.glb", "--format", "glb", "motion.bd"],
             folder,
             120,
         )
         made = _read(folder, "out.glb", "bonedry.invalid_recipe")
-    if not parse(made)[0].get("animations"):
+    if parse(made)[0].get("skins"):
+        made = without_rig(made)
+    doc, chunk = parse(made)
+    if not any(
+        len(set(_rows(doc, chunk, sampler["output"]))) > 1
+        for clip in doc.get("animations", [])
+        for sampler in clip["samplers"]
+    ):
         raise BuildError("bonedry.invalid_recipe", "nothing moves")
-    return without_rig(made) if parse(made)[0].get("skins") else made
+    return made, _overlaps(printed, doc, chunk)
+
+
+def pose(data: bytes, share: float) -> bytes:
+    """The model standing still at ``share`` (0 to 1) of its first clip."""
+    doc, chunk = parse(data)
+    clip = doc.pop("animations")[0]
+    end = max(_floats(doc, chunk, s["input"])[-1][0] for s in clip["samplers"])
+    for channel in clip["channels"]:
+        sampler = clip["samplers"][channel["sampler"]]
+        times = [row[0] for row in _floats(doc, chunk, sampler["input"])]
+        at = min(range(len(times)), key=lambda i: abs(times[i] - share * end))
+        if sampler.get("interpolation") == "CUBICSPLINE":
+            at = 3 * at + 1  # the value between its two tangents
+        node = doc["nodes"][channel["target"]["node"]]
+        if "matrix" in node:
+            raise BuildError("bonedry.invalid_recipe", "a moving part has a fixed matrix")
+        node[channel["target"]["path"]] = list(_floats(doc, chunk, sampler["output"])[at])
+    return pack(doc, chunk)
+
+
+def motion_sheet(data: bytes) -> bytes:
+    """Moments of the clip side by side, from one side and from one corner."""
+    shots = []
+    for azimuth in (0, 40):
+        for n in range(POSES):
+            still = pose(data, n / POSES)
+            shots.append(render(still, width=512, height=512, azimuth=azimuth))
+    sheet = Image.new("RGB", (512 * POSES, 1024))
+    for n, shot in enumerate(shots):
+        with Image.open(io.BytesIO(shot)) as image:
+            sheet.paste(image.convert("RGB"), (n % POSES * 512, n // POSES * 512))
+    out = io.BytesIO()
+    sheet.save(out, format="PNG")
+    return out.getvalue()
 
 
 def _sized(data: bytes) -> bytes:
@@ -414,13 +561,25 @@ def _sized(data: bytes) -> bytes:
     return pack(doc, chunk)
 
 
-def render(data: bytes, *, width: int, height: int, sheet: bool = False) -> bytes:
+def render(
+    data: bytes,
+    *,
+    width: int,
+    height: int,
+    sheet: bool = False,
+    transparent: bool = False,
+    azimuth: int | None = None,
+) -> bytes:
     """Jolteon: a path-traced PNG of the model, or a four-view sheet of it."""
     if sheet:
         view = ["--sheet", "4view", "--res", "512x512"]
     else:
         # The framing follows the height, so a portrait frame needs a larger factor.
         view = ["--res", f"{width}x{height}", "--fill", "1.2" if height > width else "0.85"]
+    if transparent:
+        view.append("--transparent")
+    if azimuth is not None:
+        view += ["--az", str(azimuth), "--el", "12"]
     with tempfile.TemporaryDirectory() as folder:
         (Path(folder) / "in.glb").write_bytes(_sized(data))
         run(

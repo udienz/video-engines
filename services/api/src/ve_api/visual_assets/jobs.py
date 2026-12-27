@@ -38,6 +38,7 @@ from ve_api.visual_assets import (
     previews,
     registry,
     science,
+    stills,
     validation,
 )
 from ve_api.visual_assets.imports import Deps, Outcome
@@ -986,9 +987,11 @@ def tick(deps: Deps, *, storage_dir: Path | None = None) -> int:
         ).scalar()
         made = _claimed(conn, datetime.now(UTC), 1, deps.settings, generate=True) if locked else []
     ran += _run(deps, made, datetime.now(UTC))
+    if gate.ok:
+        demand_search.advance(deps, now)
+    stills.render_one(deps, now)  # seconds of work a package may be waiting for
     if not gate.ok:
         return ran
-    demand_search.advance(deps, now)
     # The owner's own work goes first. A preview only waits for the render worker, for minutes at a
     # time, so it does not hold the library back.
     if (

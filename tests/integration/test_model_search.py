@@ -10,7 +10,7 @@ import hashlib
 import io
 import json
 from dataclasses import replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
@@ -18,7 +18,7 @@ from uuid import UUID, uuid4
 import pytest
 from PIL import Image
 from sqlalchemy import text
-from test_visual_acquire import IMAGE, NOW, Lab, lab  # noqa: F401  the fixture
+from test_visual_acquire import HEADERS, IMAGE, NOW, Lab, lab  # noqa: F401  the fixture
 from test_visual_asset_work import glb
 
 from ve_api.studio import sculta, visuals
@@ -51,12 +51,17 @@ class World:
     def __init__(self, base: Lab) -> None:
         self.lab = base
         self.catalog: dict[str, Any] = {}
+        self.build = glb()
         self.look: dict[str, Any] = dict(GOOD)
         self.names: dict[str, Any] = {"names": [], "single_object": True, "form": "object"}
         self.preview: dict[str, Any] = dict(GOOD)
         self.recipe: dict[str, Any] = {
             "suitable": True, "parts": ["tubes"], "recipe": "x = 1", "motion": "",
         }  # fmt: skip
+        self.motion: dict[str, Any] = {
+            "moves": True, "correct": True, "together": True, "problems": [],
+        }  # fmt: skip
+        self.drawn: list[tuple[int, int]] = []
         self.writer = "databyte/openai/gpt-5.6-luna"
         self.asked: list[dict[str, Any]] = []
         self.deps = Deps(
@@ -85,6 +90,8 @@ class World:
     def see(self, step: str, _payload: dict[str, Any], _picture: bytes | None) -> dict[str, Any]:
         if step == "name_object":
             return self.names
+        if step == "look_at_motion":
+            return self.motion
         return self.preview if step == "look_at_recipe" else self.look
 
     def generation(self, on: bool) -> None:
@@ -98,14 +105,14 @@ class World:
             "any",
             None,
             spec.get("features", ()),
-            (),
+            spec.get("actions", ()),
             spec.get("factuality", "any"),
             spec.get("formats", ()),
         )
         with self.lab.engine.begin() as conn:
             return visuals.demand_for(conn, wanted, NOW)
 
-    def video_need(self, picture: str, kind: str = "model") -> UUID:
+    def video_need(self, picture: str, kind: str = "model", **frame: int) -> UUID:
         """The demand of a Video whose one model or vector scene came without a sidecar."""
         from test_studio_visuals import VIDEO, _base
 
@@ -119,9 +126,9 @@ class World:
                     "'scenes.json', 1, 'scenes', 'application/json', :b, "
                     "encode(sha256(convert_to(:b, 'UTF8')), 'hex'), 'system:studio')"
                 ),
-                {"v": VIDEO, "b": json.dumps({"scenes": [scene]})},
+                {"v": VIDEO, "b": json.dumps({**frame, "scenes": [scene]})},
             )
-            visuals.sync_requirements(conn, VIDEO, NOW)
+            visuals.sync_requirements(conn, VIDEO, datetime.now(UTC))
             return conn.execute(text("SELECT id FROM visual_demand")).scalar_one()
 
     def reason(self, demand: UUID) -> tuple[str, str]:
@@ -180,12 +187,24 @@ def world(lab: Lab, monkeypatch: pytest.MonkeyPatch) -> World:  # noqa: F811
     # Neither is Sculta itself: the pinned binary has its own tests (test_sculta.py).
     monkeypatch.setattr(sculta, "spec", lambda: "the language")
     monkeypatch.setattr(sculta, "prepare", lambda source: (source, []))
-    monkeypatch.setattr(sculta, "build", lambda _source, kind: glb() if kind == "glb" else IMAGE)
+    monkeypatch.setattr(sculta, "build", lambda _, kind: made.build if kind == "glb" else IMAGE)
     # Nor the other engines, which the image build pins.
     monkeypatch.setattr(engines, "reference", lambda name: f"the {name} language")
     monkeypatch.setattr(engines, "rootcause", lambda _recipe: glb())
-    monkeypatch.setattr(engines, "animate", lambda model, _script: model)
-    monkeypatch.setattr(engines, "render", lambda _model, **_: IMAGE)
+    monkeypatch.setattr(
+        engines,
+        "animate",
+        lambda model, script: (model, ["arm and post"] if script == "crash" else []),
+    )
+    monkeypatch.setattr(engines, "motion_sheet", lambda _model: IMAGE)
+    monkeypatch.setattr(engines, "installed", lambda _name: True)
+
+    def render(_model: bytes, *, width: int, height: int, sheet: bool = False) -> bytes:
+        if not sheet:
+            made.drawn.append((width, height))
+        return IMAGE
+
+    monkeypatch.setattr(engines, "render", render)
     monkeypatch.setattr(engines, "illustrate", _drawing)
     monkeypatch.setattr(engines, "digest", lambda _name: "0" * 64)
     return made
@@ -422,10 +441,116 @@ def test_each_need_goes_to_its_engine(world: World, form: str, motion: str, buil
     assert ("source/motion.bd" in _files(world)) is bool(motion)
 
 
-def test_a_model_a_video_uses_gets_its_still(world: World) -> None:
-    world.video_need("A bamboo angklung")
+@pytest.mark.parametrize(
+    ("kind", "frame", "path"),
+    [
+        ("render", {}, stills.PORTRAIT),
+        ("render", {"width": 1920, "height": 1080}, stills.LANDSCAPE),
+        ("model", {}, None),  # a scene that turns its model asks for no still
+    ],
+)
+def test_a_render_scene_gets_the_still_of_its_frame(
+    world: World, kind: str, frame: dict[str, int], path: str | None
+) -> None:
+    world.video_need("A bamboo angklung", kind, **frame)
     world.run(8)
-    assert stills.PATH in _files(world)
+    assert {f for f in _files(world) if f.startswith("render/")} == ({path} if path else set())
+    assert world.drawn == ([stills.SIZES[path]] if path else [])
+
+
+@pytest.mark.parametrize("works", [True, False])
+def test_the_package_waits_for_its_still_and_never_for_a_failed_one(
+    world: World, monkeypatch: pytest.MonkeyPatch, works: bool
+) -> None:
+    """The model arrived four seconds before its still once, and the scene lost the still."""
+    monkeypatch.setenv("VE_VISUAL_JOBS_ENABLED", "1")
+    from test_studio_visuals import VIDEO
+
+    packages = text("SELECT count(*) FROM studio_task WHERE kind = 'package'")
+    draw = stills.render_one
+    monkeypatch.setattr(stills, "render_one", lambda *_: None)
+    world.video_need("A bamboo angklung", "render")
+    world.run(8)
+    now = datetime.now(UTC)
+    with world.lab.engine.begin() as conn:
+        assert stills.pending(conn, VIDEO, now) == ["A bamboo angklung"]
+        assert conn.execute(packages).scalar_one() == 0
+        assert stills.pending(conn, VIDEO, now + stills.WAIT + timedelta(minutes=1)) == []
+    if not works:
+
+        def broken(*_: Any, **__: Any) -> bytes:
+            raise sculta.BuildError("jolteon.timeout", "it takes too long")
+
+        monkeypatch.setattr(engines, "render", broken)
+    draw(world.deps, now)
+    with world.lab.engine.begin() as conn:
+        assert visuals.release_waiting(conn, now) == 1
+        assert conn.execute(packages).scalar_one() == 1
+        recorded = conn.execute(
+            text("SELECT detail->>'reason_code' FROM visual_asset_validation WHERE result = 'warn'")
+        ).scalars()
+        assert list(recorded) == ([] if works else ["jolteon.timeout"])
+    assert (stills.PORTRAIT in _files(world)) is works
+
+
+def test_a_need_for_movement_is_generated_and_looked_at(world: World) -> None:
+    """The catalog's clock stands still, so it cannot show that the pendulum swings."""
+    world.catalog = CATALOG
+    world.recipe["motion"] = "swing"
+    clock = world.need("Wall clock", actions=("pendulum swings",))
+    world.run(8)
+    assert world.reason(clock)[0] == "satisfied"
+    (model,) = world.models()
+    assert model.manifest["actions"] == ["pendulum swings"]
+    assert world.asked[0]["required_movement"] == ["pendulum swings"]
+
+
+@pytest.mark.parametrize(
+    ("motion", "form", "reason", "refused"),
+    [
+        ("", "object", "model_generation_failed", ("motion.missing", "needs a motion script")),
+        ("swing", "object", "model_generation_failed", ("motion.wrong", "never reaches")),
+        ("crash", "object", "model_generation_failed", ("motion.collision", "arm and post")),
+        ("", "terrain", "movement_not_possible", None),
+    ],
+)
+def test_a_movement_nobody_can_show_ends_with_a_reason(
+    world: World, motion: str, form: str, reason: str, refused: tuple[str, str] | None
+) -> None:
+    world.recipe["motion"] = motion
+    world.names["form"] = form
+    world.motion |= {"together": False, "problems": ["the pestle never reaches the mortar"]}
+    demand = world.need("Rice pounder", actions=("pestle falls",))
+    world.run(14)
+    assert world.reason(demand) == ("open", reason)
+    # The still model is not taken instead, and the next recipe is told what was wrong.
+    assert world.models() == [] and len(world.asked) == (3 if refused else 0)
+    if refused:
+        (first,) = world.asked[1]["refused_attempts"]
+        assert first["code"] == refused[0] and refused[1] in first["detail"]
+
+
+@pytest.mark.parametrize("path", ["library", "candidate"])
+def test_a_quarantined_model_is_replaced_without_a_person(world: World, path: str) -> None:
+    demand = world.video_need("A bamboo angklung")
+    world.run(6)
+    assert world.reason(demand)[0] == "satisfied"
+    with world.lab.engine.connect() as conn:
+        version = conn.execute(text("SELECT satisfied_version_id FROM visual_demand")).scalar_one()
+        candidate = conn.execute(text("SELECT id FROM visual_demand_candidate")).scalar_one()
+    world.recipe = {**world.recipe, "recipe": "x = 2"}
+    base = "/v1/owner/visual-assets"
+    if path == "library":
+        url, body = f"{base}/versions/{version}/quarantine", {"reason": "the tubes are missing"}
+    else:
+        url = f"{base}/demands/candidates/{candidate}/decision"
+        body = {"decision": "quarantined", "reason": "the tubes are missing"}
+    assert world.lab.client.post(url, json=body, headers=HEADERS).status_code == 200
+    assert world.reason(demand) == ("open", "no_compatible_asset")
+    world.build = glb(2)
+    world.run(8)
+    assert world.reason(demand)[0] == "satisfied"
+    assert [m.status for m in world.models()] == ["quarantined", "approved"]
 
 
 def test_a_drawing_is_made_once_and_reused_for_the_same_description(world: World) -> None:
