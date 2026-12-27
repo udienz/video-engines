@@ -456,30 +456,43 @@ def _paths(doc: dict[str, Any], chunk: bytes) -> dict[str, tuple[float, ...]]:
     return found
 
 
-def _overlaps(printed: str, doc: dict[str, Any], chunk: bytes) -> list[str]:
-    """The pairs that collide: BoneDry saw them overlap, and one moves against the other.
+def _length(doc: dict[str, Any], chunk: bytes) -> float:
+    """The seconds the first clip lasts."""
+    samplers = doc["animations"][0]["samplers"]
+    return float(max(_floats(doc, chunk, s["input"])[-1][0] for s in samplers))
 
-    This is its strict check without the parts that only rest on each other. The flag itself names
-    those too (feet on their base), so it would refuse nearly every detailed model. A contact the
-    script declares with ``contact_exclude`` is not in the report.
+
+def _overlaps(printed: str, doc: dict[str, Any], chunk: bytes) -> list[str]:
+    """The pairs that collide: one moves against the other, and they overlap for a part of the clip.
+
+    This is BoneDry's strict check without what belongs together. The flag itself also names parts
+    that rest on each other (feet on their base) or turn inside each other all the time (a shaft
+    in its bearing), so it would refuse nearly every detailed model. A contact that comes and goes,
+    like a pestle in its mortar, is declared with ``contact_exclude`` and is not in the report.
     """
     try:
         report = json.JSONDecoder().raw_decode(printed[printed.index("{") :])[0]
         issues = report["lint"]["issues"]
-    except (ValueError, KeyError, TypeError):
+        times: dict[tuple[str, str], set[float]] = {}
+        for issue in issues:
+            if issue.get("code") == "SWEPT_INTERPENETRATION" and issue.get("links"):
+                pair = (str(issue["links"][0]), str(issue["links"][-1]))
+                times.setdefault(pair, set()).add(issue["time_range"][0])
+                step = issue["time_range"][1] - issue["time_range"][0]
+    except (ValueError, KeyError, TypeError, IndexError):
+        return []
+    if not times:
         return []
     paths = _paths(doc, chunk)
-    pairs = [
-        i["links"] for i in issues if i.get("code") == "SWEPT_INTERPENETRATION" and i.get("links")
-    ]
     still = (0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0) * 8
+    always = _length(doc, chunk) / step - 1.5  # the frames of the clip, give or take one
 
     def apart(one: str, other: str) -> bool:
         both = zip(paths.get(one, still), paths.get(other, still), strict=True)
         return any(abs(a - b) > 0.01 for a, b in both)
 
-    moving = [" and ".join(p) for p in pairs if apart(p[0], p[-1])]
-    return list(dict.fromkeys(moving))[:12]
+    crashes = [p for p, seen in times.items() if len(seen) < always and apart(*p)]
+    return [" and ".join(pair) for pair in crashes[:12]]
 
 
 def animate(data: bytes, script: str) -> tuple[bytes, list[str]]:
@@ -509,8 +522,8 @@ def animate(data: bytes, script: str) -> tuple[bytes, list[str]]:
 def pose(data: bytes, share: float) -> bytes:
     """The model standing still at ``share`` (0 to 1) of its first clip."""
     doc, chunk = parse(data)
+    end = _length(doc, chunk)
     clip = doc.pop("animations")[0]
-    end = max(_floats(doc, chunk, s["input"])[-1][0] for s in clip["samplers"])
     for channel in clip["channels"]:
         sampler = clip["samplers"][channel["sampler"]]
         times = [row[0] for row in _floats(doc, chunk, sampler["input"])]

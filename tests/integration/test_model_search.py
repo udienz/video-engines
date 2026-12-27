@@ -6,6 +6,7 @@ registry are the real ones.
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import io
 import json
@@ -528,6 +529,30 @@ def test_a_movement_nobody_can_show_ends_with_a_reason(
     if refused:
         (first,) = world.asked[1]["refused_attempts"]
         assert first["code"] == refused[0] and refused[1] in first["detail"]
+
+
+def test_a_refused_motion_is_corrected_without_another_model(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The model that passed keeps its recipe and its look; only the clip is written again."""
+    first = {**world.recipe, "motion": "crash"}
+    answers = iter([first, {**first, "recipe": "", "motion": "swing"}])
+    see, steps = world.see, list[str]()
+
+    def write(payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
+        world.asked.append(payload)
+        return next(answers), world.writer
+
+    def look(step: str, *rest: Any) -> dict[str, Any]:
+        steps.append(step)
+        return see(step, *rest)
+
+    world.deps = dataclasses.replace(world.deps, recipe_router=write, look_router=look)
+    demand = world.need("Rice pounder", actions=("pestle falls",))
+    world.run(14)
+    assert world.reason(demand)[0] == "satisfied"
+    assert world.asked[1]["model_passed"] and world.asked[1]["previous_motion"] == "crash"
+    assert steps.count("look_at_recipe") == 1
 
 
 @pytest.mark.parametrize("path", ["library", "candidate"])

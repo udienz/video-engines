@@ -878,6 +878,7 @@ def storyboard_document(conn: Connection, entries: list[dict[str, Any]]) -> None
         ([{"id": "stem", "kind": "rect"}], "diagram", "made", True, False),
         ([{"id": "title", "kind": "label"}], "object", "demand", False, True),
         ([], "object", "demand", False, True),
+        ([{"id": "stem", "kind": "rect"}], "place", "made", True, True),
     ],
 )
 def test_a_need_is_made_by_its_scenes_or_reported_as_missing(
@@ -890,7 +891,9 @@ def test_a_need_is_made_by_its_scenes_or_reported_as_missing(
 ) -> None:
     """The engine never turns a need into an optional one, and a drawn one holds nothing."""
     storyboard_document(conn, [{"narration": "a", "compose": {"objects": objects}}])
-    sidecar(conn, VIDEO, [{**timun(), "category": category, "actions": []}])
+    # A place that only a model can show is searched like an object; a drawn diagram is not.
+    formats = {"preferred_formats": ["glb"]} if category == "place" else {}
+    sidecar(conn, VIDEO, [{**timun(), "category": category, "actions": [], **formats}])
     visuals.sync_requirements(conn, VIDEO, utcnow())
 
     (row,) = requirements(conn)

@@ -158,6 +158,15 @@ def catalog_category(category: str) -> str:
     return "prop" if name in _OBJECTS else name
 
 
+def _category(item: Any) -> str:
+    """A need only a model file can meet is an object, also when it was called a place.
+
+    A mountain slope written as a ``place`` was otherwise never searched or built.
+    """
+    model_only = [normal(name) for name in item.preferred_formats] == ["glb"]
+    return "prop" if model_only and normal(item.category) == "place" else str(item.category)
+
+
 def is_object(category: str) -> bool:
     """Whether the need is one thing a model can show. The library files its models under a prop
     or under their subject ("science.instruments"), and a requirement may use either."""
@@ -206,7 +215,7 @@ def _facts(conn: Connection, document: Any) -> list[dict[str, Any]]:
         {
             "requirement_key": item.requirement_key,
             "concept": item.concept,
-            "category": item.category,
+            "category": _category(item),
             "scene_ids": item.scene_ids,
             "shot_ids": item.shot_ids,
             "required": item.required,

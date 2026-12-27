@@ -248,7 +248,7 @@ def _regenerate(
 ) -> None:
     """The generated model was refused: another recipe, unless the attempts are used up."""
     history = [*made["history"], {"code": why, "detail": "the finished model was refused"}]
-    if len(history) < generation.MAX_ATTEMPTS:
+    if not generation.exhausted(history):
         _queue_generation(conn, row, search, now, history)
         return
     search = {k: v for k, v in search.items() if k not in ("version", "checks", "generation")}

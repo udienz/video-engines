@@ -148,7 +148,7 @@ conservative default and note it in the QA note.
    `scene_ids` shows it, as a photo or a picture, and none is left for later. Write `concept` in English and
    start it with the plain name of the thing ("wall clock with ..."). A `vector` scene needs none.
    For every `model` or `render` scene write
-   one requirement per object: category `prop`, projection `perspective`, `preferred_formats`
+   one requirement per object, plant, rock or landform: category `prop`, projection `perspective`, `preferred_formats`
    `["glb"]`, all the scenes that show it in `scene_ids`, and `features` empty unless a part must be
    visible for the scene to be true. For an object of `input.local_visuals`, copy its `category`
    and `features` exactly, including `asset:...`, which is the only asset name allowed. Its `moves`

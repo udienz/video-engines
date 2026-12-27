@@ -147,16 +147,24 @@ def clip(turns: list[tuple[float, float, float, float]]) -> bytes:
 
 
 def test_only_parts_that_move_against_each_other_collide() -> None:
-    """Feet that rest on a base overlap in every frame, and that is no collision."""
+    """What rests on or turns inside another part overlaps all the time: that is no collision."""
     doc, chunk = engines.parse(clip([(0, 0, 0, 1), (0, 1, 0, 0)]))
-    names = ["beam", "pestle", "post", "base"]
+    names = ["beam", "pestle", "post", "base", "bearing"]
     doc["nodes"] = [{"mesh": 0, "name": name} for name in names]
     channel = doc["animations"][0]["channels"][0]
     doc["animations"][0]["channels"] = [
         {**channel, "target": {"node": n, "path": "rotation"}} for n in (0, 1)
     ]
-    pairs = [("beam", "pestle"), ("post", "base"), ("beam", "post"), ("beam", "post")]
-    issues = [{"code": "SWEPT_INTERPENETRATION", "links": list(pair)} for pair in pairs]
+    frames = {("beam", "pestle"): 4, ("post", "base"): 10, ("beam", "bearing"): 10}
+    issues = [
+        {
+            "code": "SWEPT_INTERPENETRATION",
+            "links": list(pair),
+            "time_range": [n / 10, n / 10 + 0.1],
+        }
+        for pair, count in {**frames, ("beam", "post"): 3}.items()
+        for n in range(count)
+    ]
     printed = json.dumps({"lint": {"issues": issues}}) + "\nwarnings"
     assert engines._overlaps(printed, doc, chunk) == ["beam and post"]
     assert engines._overlaps("no report", doc, chunk) == []

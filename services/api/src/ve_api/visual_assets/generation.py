@@ -13,8 +13,8 @@ holds the coordinator for more than one model call. The engine follows from the 
             Jolteon renders a preview, the router looks at it, and what passes is registered and
             proposed to its demand (``demand_search.propose``)
 
-A recipe that fails goes back to ``author`` with the reason, at most ``MAX_ATTEMPTS`` times. The
-finished model is still rendered and looked at like a catalog model before it is approved.
+A recipe that fails goes back to ``author`` with the reason, at most ``MAX_ATTEMPTS`` times for the
+model and as often for its motion. The finished model is still rendered and looked at like a catalog model before it is approved.
 """
 
 from __future__ import annotations
@@ -51,6 +51,7 @@ log = logging.getLogger(__name__)
 
 ACTOR = audit.Actor("system", "visual-asset-studio")
 MAX_ATTEMPTS = 3
+MOTION = ("motion.", "bonedry.")  # the reasons that leave the model itself standing
 # A recipe is long (the reviewed ones are 3 to 30 KB) and a reasoning model thinks first.
 AUTHOR_SECONDS = 180.0
 AUTHOR_TOKENS = 12_000
@@ -135,8 +136,10 @@ AUTHOR_PROMPT = (
     "the parts really pivot, in the same Z-up coordinates as the recipe. Meshed gears and linked "
     "parts keep their real ratio (gear_couple). Parts that must touch while one moves (an axle in "
     'its bearing, a pestle in its mortar) are named with | contact_exclude("a", "b") on the rig, '
-    "after all joints and before animate; any other overlap is a collision and is refused. The end "
-    "of the clip meets its start."
+    "after all joints and before animate; any other overlap that comes and goes is a collision and "
+    "is refused. The end of the clip meets its start. With model_passed only the motion was "
+    "refused: leave recipe empty to keep previous_recipe as it is and correct previous_motion, or "
+    "answer a changed recipe only when the parts themselves stand in the way."
 )
 ROOTCAUSE_PROMPT = (
     "You write one Rootcause-Pipe recipe that builds the plant, rock or landform the user message "
@@ -272,11 +275,20 @@ def _extend_lease(deps: Any, claim: Any, seconds: float) -> None:
         )
 
 
+def exhausted(history: list[dict[str, Any]]) -> bool:
+    """Whether the model or its motion was refused ``MAX_ATTEMPTS`` times.
+
+    They count apart: a model that passed keeps its look, and only its motion is written again.
+    """
+    motions = sum(str(h.get("code")).startswith(MOTION) for h in history)
+    return max(motions, len(history) - motions) >= MAX_ATTEMPTS
+
+
 def _refused(checkpoint: dict[str, Any], code: str, detail: str) -> Step:
     """This recipe did not work out: write another one, or give up."""
     recipe = str(checkpoint.pop("recipe", ""))
     checkpoint.pop("author", None)
-    checkpoint.pop("motion", None)
+    motion = str(checkpoint.pop("motion", None) or "")
     history = [
         *checkpoint.get("history", []),
         {
@@ -285,8 +297,8 @@ def _refused(checkpoint: dict[str, Any], code: str, detail: str) -> Step:
             "detail": detail[:2000],
         },
     ]
-    checkpoint |= {"history": history, "previous": recipe}
-    if len(history) >= MAX_ATTEMPTS:
+    checkpoint |= {"history": history, "previous": recipe, "previous_motion": motion}
+    if exhausted(history):
         return Step(code="generate.attempts_exhausted", checkpoint=checkpoint)
     return Step(again=True, checkpoint=checkpoint)
 
@@ -363,6 +375,11 @@ def _author(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine:
     if history:
         payload["refused_attempts"] = [{k: h[k] for k in ("code", "detail")} for h in history]
         payload["previous_recipe"] = checkpoint.get("previous", "")
+        if checkpoint.get("previous_motion"):
+            payload["previous_motion"] = checkpoint["previous_motion"]
+    passed = str(checkpoint.get("passed") or "")
+    if passed:
+        payload["model_passed"] = True
     model: str | None = None
     try:
         caller = deps.recipe_router
@@ -396,7 +413,7 @@ def _author(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine:
     if isinstance(answer, Drawing):
         checkpoint["recipe"] = answer.script
     else:
-        checkpoint |= {"recipe": answer.recipe, "motion": answer.motion}
+        checkpoint |= {"recipe": answer.recipe.strip() or passed, "motion": answer.motion}
     checkpoint["author"] = {"model": model}
     return Step(again=True, checkpoint=checkpoint)
 
@@ -518,7 +535,9 @@ def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: 
     except packs.PackError as exc:
         return _refused(checkpoint, str(exc.code), str(exc))
     try:
-        objection = _objection(deps, claim, prompt, key, wanted, picture)
+        objection = None
+        if checkpoint.get("passed") != checkpoint["recipe"]:
+            objection = _objection(deps, claim, prompt, key, wanted, picture)
     except RouterError as exc:
         return Step(code=exc.code, checkpoint=checkpoint)
     if objection is not None:
@@ -536,6 +555,7 @@ def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: 
             if row.actions and isinstance(exc, RouterError):
                 return Step(code=exc.code, checkpoint=checkpoint)
             if row.actions:  # a still model would not show what the scene explains
+                checkpoint["passed"] = checkpoint["recipe"]
                 return _refused(checkpoint, str(exc.code), why)
             log.info("the motion was not used: %s", why[:300])
     now = datetime.now(UTC)
@@ -664,7 +684,7 @@ def run(deps: Any, claim: Any) -> Step:
     # The owner closed the demand, or something else satisfied it meanwhile.
     if row is None or row.state != "open" or row.waiting_reason != visuals.GENERATING:
         return Step(ok=True, checkpoint={**checkpoint, "superseded": True})
-    if len(checkpoint["history"]) >= MAX_ATTEMPTS:
+    if exhausted(checkpoint["history"]):
         return Step(code="generate.attempts_exhausted", checkpoint=checkpoint)
     engine = (claim.params or {}).get("engine") or "sculta"
     if "recipe" not in checkpoint:

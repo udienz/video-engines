@@ -201,12 +201,14 @@ dipin) dan dibungkus `visual_assets/engines.py` (`prlimit`, batas waktu, env kos
    batas dibanding render sebelum diperkecil (`hullyeah.appearance_changed`). Model di bawah batas
    tidak disentuh.
    Bagian klip BoneDry yang saling menembus ditolak (`motion.collision`). Pemeriksaannya sama dengan
-   mode ketat BoneDry, tetapi hanya untuk pasangan yang bergerak satu terhadap yang lain: `--strict`
-   juga menolak kaki yang sekadar menempel pada alasnya. Kontak yang disengaja disebut skrip dengan
+   mode ketat BoneDry, tetapi hanya untuk pasangan yang bergerak satu terhadap yang lain dan hanya
+   menembus di sebagian klip: `--strict` juga menolak kaki yang menempel pada alasnya dan poros di
+   dalam bantalannya. Kontak yang datang dan pergi (alu di lesung) disebut skrip dengan
    `contact_exclude("a", "b")` sesudah semua joint.
    Klipnya lalu dilihat pada delapan gambar, empat momen dari dua sisi: bagiannya harus tampak bergerak, bergerak
    dengan benar, dan tetap tersambung. Bila kebutuhan menyebut `actions`, gerak yang gagal menolak
-   percobaan itu; bila tidak, model disimpan diam. Penulis resep menerima narasi scene, supaya model
+   percobaan itu; bila tidak, model disimpan diam. Model yang sudah lolos dilihat tidak dibuat ulang:
+   hanya geraknya yang ditulis ulang, paling banyak tiga kali, dihitung terpisah dari modelnya. Penulis resep menerima narasi scene, supaya model
    menunjukkan mekanisme yang sama.
 4. Yang lolos didaftarkan di Visual Asset Studio dengan lisensi `LicenseRef-VideoEngines-Generated`,
    resepnya sebagai berkas `source`, dan asalnya di manifest (`procedural`). Model yang bergerak
