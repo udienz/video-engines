@@ -89,3 +89,17 @@ export const pictureTexture = (image, width, height, createCanvas, sharp = false
     texture.colorSpace = SRGBColorSpace;
     return texture;
 };
+
+/**
+ * The texture of an image as it is stored, for a plane that shows it upright. WebGL ignores
+ * `flipY` for an ImageBitmap, so the texture turns its own coordinates; the bitmap stays upright
+ * for `pictureTexture`. Its alpha is straight: decode it with `premultiplyAlpha: "none"`.
+ */
+export const imageTexture = (bitmap) => {
+    const texture = new CanvasTexture(bitmap);
+    texture.flipY = false;
+    texture.repeat.y = -1;
+    texture.offset.y = 1;
+    texture.colorSpace = SRGBColorSpace;
+    return texture;
+};

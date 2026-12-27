@@ -9,8 +9,9 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
-import {BoxGeometry, Group, Mesh, MeshBasicMaterial, Texture} from "three";
+import {BoxGeometry, Group, Mesh, MeshBasicMaterial, SRGBColorSpace, Texture, Vector2} from "three";
 import {composeFrame, composeGaps, discard, modelHashes} from "./scene-3d-build.js";
+import {imageTexture} from "./scene-3d-stage.js";
 
 const golden = JSON.parse(readFileSync(new URL("./scene-3d.golden.json", import.meta.url), "utf8"));
 const round = (v) => Number(v.toFixed(9));
@@ -179,4 +180,14 @@ test("a drawn frame frees what it built and keeps what later frames share", () =
     image.material.map.userData.kept = true;
     discard(new Group().add(part("box"), part("person", true), part("model", true).clone(true), image));
     assert.deepEqual(freed, ["box.geometry", "box.map", "box.material", "image.geometry", "image.material"]);
+});
+
+test("a verified image is shown upright and in its own colours", () => {
+    const texture = imageTexture({width: 4, height: 4});
+    texture.updateMatrix();
+    // The top of a plane is v = 1; the first row of a decoded image is uploaded as v = 0.
+    assert.equal(texture.flipY, false);
+    assert.deepEqual(new Vector2(0.25, 1).applyMatrix3(texture.matrix).toArray(), [0.25, 0]);
+    assert.deepEqual(new Vector2(0.25, 0).applyMatrix3(texture.matrix).toArray(), [0.25, 1]);
+    assert.equal(texture.colorSpace, SRGBColorSpace);
 });

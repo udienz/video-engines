@@ -3,7 +3,8 @@
 // digest mismatch fails the render instead of drawing the wrong picture.
 import { useEffect, useState } from "react";
 import { continueRender, delayRender, staticFile } from "remotion";
-import { CanvasTexture, type Texture } from "three";
+import type { Texture } from "three";
+import { imageTexture } from "../../shared/scene-3d-stage.js";
 
 const digestOf = async (bytes: ArrayBuffer) => {
     const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -28,9 +29,9 @@ export function useAssetTexture(file: string | undefined): Texture | null {
             if ((await digestOf(bytes)) !== expected) {
                 throw Error("asset.integrity: restore the registered bytes");
             }
-            const bitmap = await createImageBitmap(new Blob([bytes]));
+            const bitmap = await createImageBitmap(new Blob([bytes]), { premultiplyAlpha: "none" });
             if (!live) return;
-            setTexture(new CanvasTexture(bitmap));
+            setTexture(imageTexture(bitmap));
             continueRender(handle);
         })().catch((error) => {
             if (live) setFailure(String(error));
