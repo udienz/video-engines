@@ -419,7 +419,7 @@ def test_each_need_goes_to_its_engine(world: World, form: str, motion: str, buil
     assert world.reason(demand) == ("satisfied", None)
     (model,) = world.models()
     assert model.manifest["procedural"]["engine"] == builder
-    assert ("motion.glb" in _files(world)) is bool(motion)
+    assert ("source/motion.bd" in _files(world)) is bool(motion)
 
 
 def test_a_model_a_video_uses_gets_its_still(world: World) -> None:

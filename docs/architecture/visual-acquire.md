@@ -188,7 +188,7 @@ dipin) dan dibungkus `visual_assets/engines.py` (`prlimit`, batas waktu, env kos
    menghapus model: model disimpan diam.
 4. Yang lolos didaftarkan di Visual Asset Studio dengan lisensi `LicenseRef-VideoEngines-Generated`,
    resepnya sebagai berkas `source`, dan asalnya di manifest (`procedural`). Model yang bergerak
-   membawa `motion.glb` sebagai berkas render. Ilustrasi dipakai ulang hanya untuk deskripsi yang
+   didaftarkan dengan geraknya di GLB yang sama, naskah geraknya di `source/motion.bd`. Ilustrasi dipakai ulang hanya untuk deskripsi yang
    sama persis; model dipakai ulang menurut namanya.
 5. Setiap model yang dipakai sebuah Video mendapat still Jolteon (`render/hero.png`, `stills.py`).
 

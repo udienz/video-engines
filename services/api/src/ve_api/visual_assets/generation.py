@@ -386,7 +386,7 @@ class Made:
     suffix: str  # of the recipe file
     # What the manifest says about how it was made, besides the engine itself.
     facts: dict[str, Any] = field(default_factory=dict)
-    motion: tuple[bytes, bytes] | None = None  # the moving model and its script
+    motion: bytes | None = None  # the script that animated the body
 
 
 def _model(engine: str, source: str) -> tuple[Made, bytes, list[str]]:
@@ -455,7 +455,8 @@ def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: 
         why, problems = objection
         return _refused(checkpoint, why, "; ".join(["the preview was refused", *problems, *lint]))
     if engine == "sculta" and checkpoint.get("motion"):
-        made.motion = _moving(made.body, checkpoint["motion"])
+        if moving := _moving(made.body, checkpoint["motion"]):
+            made.body, made.motion = moving
     now = datetime.now(UTC)
     version_id, code = _register(deps, row, checkpoint, engine, made, now)
     if version_id is None:
@@ -552,12 +553,7 @@ def _register(
     if not outcome.reused:
         files = [("source", f"source/recipe.{made.suffix}", made.recipe, "text/plain")]
         if made.motion:
-            moving, script = made.motion
-            # A version with a file list is rendered from it: the moving model, not the still one.
-            files += [
-                ("model", "motion.glb", moving, "model/gltf-binary"),
-                ("source", "source/motion.bd", script, "text/plain"),
-            ]
+            files.append(("source", "source/motion.bd", made.motion, "text/plain"))
         for role, path, body, media_type in files:
             stored = imports.store_bytes(deps, body, media_type=media_type, actor=ACTOR)
             with deps.engine.begin() as conn:
