@@ -32,6 +32,7 @@ from ve_api.studio import visuals
 from ve_api.visual_assets import (
     demand_search,
     generated,
+    generation,
     imports,
     looks,
     previews,
@@ -117,6 +118,14 @@ def check_gate(settings: VisualAssetSettings, storage_dir: Path | None = None) -
             return Gate(False, "resource.status_stale", detail)
         if published.get("production_busy"):
             return Gate(False, "resource.production_busy", detail)
+    return _headroom(settings, storage_dir, detail)
+
+
+def _headroom(
+    settings: VisualAssetSettings, storage_dir: Path | None, detail: dict[str, Any]
+) -> Gate:
+    """Whether this host has the memory and the disk for more work."""
+    status_file = settings.resource_status_file
     available = _mem_available()
     detail["mem_available_bytes"] = available
     if available is not None and available < settings.min_available_memory_bytes:
@@ -348,22 +357,29 @@ class Claim:
 
 
 def _claimed(
-    conn: Connection, now: datetime, limit: int, settings: VisualAssetSettings
+    conn: Connection,
+    now: datetime,
+    limit: int,
+    settings: VisualAssetSettings,
+    generate: bool = False,
 ) -> list[Claim]:
+    """Claim due jobs: the generate jobs, or all the others. Never both in one claim, because a
+    recipe takes minutes and would outlast the lease of a job claimed beside it."""
     rows = list(
         conn.execute(
             text(
                 """
                 WITH due AS (
                     SELECT id FROM visual_asset_job
-                     WHERE (status IN ('queued', 'retry_wait')
+                     WHERE (kind = 'generate') = :generate
+                       AND ((status IN ('queued', 'retry_wait')
                             AND next_attempt_at <= :now
                             AND (lease_expires_at IS NULL OR lease_expires_at < :now))
                         -- A running row is only claimable again when its lease has expired:
                         -- a live lease means another runner is still executing this attempt.
                         OR (status = 'running'
                             AND lease_expires_at IS NOT NULL
-                            AND lease_expires_at < :now)
+                            AND lease_expires_at < :now))
                      ORDER BY next_attempt_at, created_at
                      FOR UPDATE SKIP LOCKED
                      LIMIT :limit
@@ -386,6 +402,7 @@ def _claimed(
             {
                 "now": now,
                 "limit": limit,
+                "generate": generate,
                 "owner": LOCK_KEY,
                 "lease": now + timedelta(seconds=settings.job_lease_seconds),
             },
@@ -749,11 +766,48 @@ def _dispatch_acquire(deps: Deps, claim: Claim, actor: audit.Actor) -> None:
         )
 
 
+def _dispatch_generate(deps: Deps, claim: Claim) -> None:
+    """One step of a generated model; a job with more to do is queued again with its checkpoint."""
+    step = generation.run(deps, claim)
+    now = datetime.now(UTC)
+    with deps.engine.begin() as conn:
+        if step.again:
+            if not _fence(conn, claim, now):
+                return
+            conn.execute(
+                text(
+                    "UPDATE visual_asset_job SET status = 'queued', "
+                    "result = CAST(:result AS jsonb), next_attempt_at = :now, lease_owner = NULL, "
+                    "lease_expires_at = NULL, updated_at = :now WHERE id = :id"
+                ),
+                {"id": claim.id, "now": now, "result": json.dumps(step.checkpoint)},
+            )
+            return
+        if step.code in RETRYABLE:  # the checkpoint stays for the next try
+            conn.execute(
+                text("UPDATE visual_asset_job SET result = CAST(:r AS jsonb) WHERE id = :id"),
+                {"id": claim.id, "r": json.dumps(step.checkpoint)},
+            )
+        _finish(
+            conn,
+            claim,
+            ok=step.ok,
+            code=step.code,
+            # The recipe text is kept with the registered model, not in the audit trail.
+            detail={k: v for k, v in step.checkpoint.items() if k not in ("recipe", "previous")},
+            now=now,
+            settings=deps.settings,
+        )
+
+
 def _dispatch(deps: Deps, claim: Claim, now: datetime) -> None:
     """Run one claimed unit, outside the claim transaction."""
     actor = _actor_of(claim.created_by)
     if claim.kind == "acquire":
         _dispatch_acquire(deps, claim, actor)
+        return
+    if claim.kind == "generate":
+        _dispatch_generate(deps, claim)
         return
     if claim.kind == "import":
         if claim.batch_item_id is None:
@@ -872,6 +926,37 @@ def _dispatch(deps: Deps, claim: Claim, now: datetime) -> None:
 # --- the pass -----------------------------------------------------------------------------------
 
 
+def _generation_may_run(
+    gate: Gate, settings: VisualAssetSettings, storage_dir: Path | None
+) -> bool:
+    """A recipe is one model call and a build of seconds, so it does not wait for production to be
+    idle the way renders do. Too little memory or disk still stops it."""
+    if gate.code in ("resource.memory_low", "resource.disk_low"):
+        return False
+    return _headroom(settings, storage_dir, {}).ok
+
+
+def _run(deps: Deps, claims: list[Claim], now: datetime) -> int:
+    ran = 0
+    for claim in claims:
+        try:
+            _dispatch(deps, claim, now)
+            ran += 1
+        except Exception:
+            log.exception("job %s failed in the coordinator", claim.id)
+            with deps.engine.begin() as conn:
+                _finish(
+                    conn,
+                    claim,
+                    ok=False,
+                    code="visual.job_crashed",
+                    detail={"error": "the coordinator could not run this job"},
+                    now=now,
+                    settings=deps.settings,
+                )
+    return ran
+
+
 def tick(deps: Deps, *, storage_dir: Path | None = None) -> int:
     """One pass: fire schedules, respect the gate, claim what is due, run it. Returns jobs run."""
     now = datetime.now(UTC)
@@ -890,25 +975,19 @@ def tick(deps: Deps, *, storage_dir: Path | None = None) -> int:
         fire_schedules(conn, now)
         if not gate.ok:
             _defer(conn, gate, now)
-            return 0
-        claims = _claimed(conn, now, deps.settings.jobs_batch, deps.settings)
-    ran = 0
-    for claim in claims:
-        try:
-            _dispatch(deps, claim, now)
-            ran += 1
-        except Exception:
-            log.exception("job %s failed in the coordinator", claim.id)
-            with deps.engine.begin() as conn:
-                _finish(
-                    conn,
-                    claim,
-                    ok=False,
-                    code="visual.job_crashed",
-                    detail={"error": "the coordinator could not run this job"},
-                    now=now,
-                    settings=deps.settings,
-                )
+            if not _generation_may_run(gate, deps.settings, storage_dir):
+                return 0
+        claims = _claimed(conn, now, deps.settings.jobs_batch, deps.settings) if gate.ok else []
+    ran = _run(deps, claims, now)
+    # Claimed on its own and last, so its lease starts when the recipe work does.
+    with deps.engine.begin() as conn:
+        locked = conn.execute(
+            text("SELECT pg_try_advisory_xact_lock(hashtext(:key))"), {"key": LOCK_KEY}
+        ).scalar()
+        made = _claimed(conn, datetime.now(UTC), 1, deps.settings, generate=True) if locked else []
+    ran += _run(deps, made, datetime.now(UTC))
+    if not gate.ok:
+        return ran
     demand_search.advance(deps, now)
     # The owner's own work goes first. A preview only waits for the render worker, for minutes at a
     # time, so it does not hold the library back.

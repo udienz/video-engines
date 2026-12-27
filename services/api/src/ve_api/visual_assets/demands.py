@@ -85,6 +85,8 @@ class DemandDetail(DemandSummary):
     links: list[DemandLink]
     candidate_rows: list[DemandCandidate]
     next_action: str
+    # The search or the generation ended without a model and may be started again (reopen).
+    can_retry: bool
 
 
 class CandidateInput(BaseModel):
@@ -131,6 +133,17 @@ class RequirementView(BaseModel):
     demand_id: UUID | None
     version_id: UUID | None
     source: str
+    demand_state: str | None = None
+    # Where the search or the generation of the model stands, or why it ended without one.
+    demand_reason: str | None = None
+
+
+class SceneModel(BaseModel):
+    """One scene with a model, as the last package built it."""
+
+    scene_id: str
+    shown: bool
+    reason: str | None
 
 
 class VideoVisuals(BaseModel):
@@ -139,6 +152,7 @@ class VideoVisuals(BaseModel):
     ready: bool
     blocked: list[dict[str, Any]]
     requirements: list[RequirementView]
+    scene_models: list[SceneModel] = []
     bindings: list[dict[str, Any]]
 
 
@@ -248,6 +262,7 @@ def _detail(conn: Connection, demand_id: UUID) -> DemandDetail:
     if row is None:
         raise NotFoundError("No such demand", code="visual.demand_not_found")
     summary = _summary(row)
+    can_retry = row.state == "open" and row.waiting_reason in visuals.RETRY_REASONS
     return DemandDetail(
         **summary.model_dump(),
         satisfied_asset_id=row.satisfied_asset_id,
@@ -255,6 +270,7 @@ def _detail(conn: Connection, demand_id: UUID) -> DemandDetail:
         links=_links(conn, demand_id),
         candidate_rows=_candidates(conn, demand_id),
         next_action=_next_action(row.state, row.candidates),
+        can_retry=can_retry,
     )
 
 
@@ -466,12 +482,21 @@ def video_visuals(request: Request, video_id: str, _: CurrentOwner) -> VideoVisu
             raise NotFoundError("No such Video", code="studio.video_not_found")
         rows = conn.execute(
             text(
-                "SELECT requirement_key, concept, category, scene_ids, required, resolution, "
-                "resolution_reason, demand_id, resolved_version_id, source FROM visual_requirement "
-                "WHERE video_id = :v AND video_revision = :r ORDER BY requirement_key"
+                "SELECT r.requirement_key, r.concept, r.category, r.scene_ids, r.required, "
+                "r.resolution, r.resolution_reason, r.demand_id, r.resolved_version_id, r.source, "
+                "d.state AS demand_state, d.waiting_reason AS demand_reason "
+                "FROM visual_requirement r LEFT JOIN visual_demand d ON d.id = r.demand_id "
+                "WHERE r.video_id = :v AND r.video_revision = :r ORDER BY r.requirement_key"
             ),
             {"v": video_id, "r": revision},
         ).all()
+        models = conn.execute(
+            text(
+                "SELECT report->'models' FROM studio_gate WHERE video_id = :v "
+                "AND video_revision = :r AND gate = 'pre_handoff'"
+            ),
+            {"v": video_id, "r": revision},
+        ).scalar_one_or_none()
         ready, blocked = visuals.gate(conn, video_id, revision)
         bindings = visuals.material(visuals.bindings(conn, video_id, revision))
     return VideoVisuals(
@@ -479,6 +504,7 @@ def video_visuals(request: Request, video_id: str, _: CurrentOwner) -> VideoVisu
         video_revision=revision,
         ready=ready,
         blocked=blocked,
+        scene_models=[SceneModel(**item) for item in models or []],
         requirements=[
             RequirementView(
                 requirement_key=row.requirement_key,
@@ -491,6 +517,8 @@ def video_visuals(request: Request, video_id: str, _: CurrentOwner) -> VideoVisu
                 demand_id=row.demand_id,
                 version_id=row.resolved_version_id,
                 source=row.source,
+                demand_state=row.demand_state,
+                demand_reason=row.demand_reason,
             )
             for row in rows
         ],

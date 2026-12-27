@@ -3508,6 +3508,10 @@
             "title": "Actions",
             "type": "array"
           },
+          "can_retry": {
+            "title": "Can Retry",
+            "type": "boolean"
+          },
           "candidate_rows": {
             "items": {
               "$ref": "#/components/schemas/DemandCandidate"
@@ -3673,7 +3677,8 @@
           "satisfied_version_id",
           "links",
           "candidate_rows",
-          "next_action"
+          "next_action",
+          "can_retry"
         ],
         "title": "DemandDetail",
         "type": "object"
@@ -10685,6 +10690,37 @@
         "title": "SceneList",
         "type": "object"
       },
+      "SceneModel": {
+        "description": "One scene with a model, as the last package built it.",
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "scene_id": {
+            "title": "Scene Id",
+            "type": "string"
+          },
+          "shown": {
+            "title": "Shown",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "scene_id",
+          "shown",
+          "reason"
+        ],
+        "title": "SceneModel",
+        "type": "object"
+      },
       "SceneResult": {
         "properties": {
           "asset_id": {
@@ -15637,6 +15673,14 @@
             "title": "Requirements",
             "type": "array"
           },
+          "scene_models": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SceneModel"
+            },
+            "title": "Scene Models",
+            "type": "array"
+          },
           "video_id": {
             "title": "Video Id",
             "type": "string"
@@ -16671,6 +16715,28 @@
               }
             ],
             "title": "Demand Id"
+          },
+          "demand_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Reason"
+          },
+          "demand_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand State"
           },
           "required": {
             "title": "Required",

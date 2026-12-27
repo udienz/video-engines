@@ -1,4 +1,7 @@
-"""Static glTF 2 subset. Never ask a browser to resolve an asset-supplied URI."""
+"""Bounded glTF 2 subset. Never ask a browser to resolve an asset-supplied URI.
+
+A model may carry clips that move whole nodes; skins need the rigged contract.
+"""
 
 from __future__ import annotations
 
@@ -90,7 +93,7 @@ def _read(data: bytes, *, rigged: bool) -> tuple[dict[str, Any], int, bytes]:
 def inspect_model(doc: dict[str, Any], buf: bytes, *, rigged: bool = False) -> int:
     require(doc["asset"]["version"] == "2.0" and len(doc["buffers"]) == 1)
     require(not doc.keys() & {"extensionsRequired", "extensionsUsed"})
-    require(rigged or not doc.keys() & {"animations", "skins"})
+    require(rigged or "skins" not in doc)
     # A clip needs its own accessors for every bone it moves.
     most = 16384 if rigged else 2048
     length = doc["buffers"][0]["byteLength"]
@@ -186,4 +189,22 @@ def inspect_model(doc: dict[str, Any], buf: bytes, *, rigged: bool = False) -> i
         if "mesh" in node:
             triangles += at(totals, node["mesh"])
     require(len(seen) == len(nodes) and 0 < triangles <= MAX_TRIANGLES)
+    if not rigged:
+        _node_clips(doc, nodes, accessors)
     return triangles
+
+
+MAX_NODE_CLIPS = 4
+
+
+def _node_clips(doc: dict[str, Any], nodes: list[Any], accessors: list[Any]) -> None:
+    clips = doc.get("animations", [])
+    require(len(clips) <= MAX_NODE_CLIPS)
+    for clip in clips:
+        for sampler in clip["samplers"]:
+            at(accessors, sampler["input"])
+            at(accessors, sampler["output"])
+        for channel in clip["channels"]:
+            at(clip["samplers"], channel["sampler"])
+            at(nodes, channel["target"]["node"])
+            require(channel["target"]["path"] in {"translation", "rotation", "scale"})

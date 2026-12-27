@@ -1,4 +1,4 @@
-"""Get a 3D model for one open demand: the library, then the free catalogs.
+"""Get a 3D model for one open demand: the library, the free catalogs, then a generated model.
 
 Nobody has to click. A demand moves through the phases below, one bounded step a pass, and its
 ``waiting_reason`` always says where it is:
@@ -6,36 +6,49 @@ Nobody has to click. A demand moves through the phases below, one bounded step a
 ``no_compatible_asset``       nobody searched yet
 ``catalog_model_importing``   a catalog entry is being fetched (``acquisition``)
 ``model_checking``            somebody looks at the model (``looks``)
+``model_generating``          no catalog had it: a recipe is written and built (``generation``)
 
 A model that passes is approved and satisfies the demand. A model that does not is set aside and
-the next catalog entry is tried. When none is left the reason stays on the demand, and the scenes
-keep the pictures they have: a Video never fails because a model could not be had.
+the next catalog entry, or another recipe, is tried. When nothing is left the reason stays on the
+demand, and the scenes keep the pictures they have: a Video never fails because a model could not
+be had.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime
-from typing import Any
+from datetime import datetime, timedelta
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
 
 from ve_api.studio import visuals
-from ve_api.visual_assets import acquisition, looks, names, registry, sources
+from ve_api.visual_assets import acquisition, generation, looks, names, registry, sources, stills
 from ve_api.visual_assets.router_client import RouterError
-from ve_orchestrator import credentials
+from ve_orchestrator import app_settings, credentials
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_persistence import audit
 
 log = logging.getLogger(__name__)
 
 ACTOR = audit.Actor("system", "visual-asset-studio")
-WAITING, IMPORTING, CHECKING = visuals.SEARCHING
+WAITING, IMPORTING, CHECKING, GENERATING = visuals.SEARCHING
 NONE_FOUND = "no_catalog_model"
 NOT_AN_OBJECT = "not_a_single_object"
+DOCUMENTARY = "needs_documentary_source"
+GENERATION_FAILED = "model_generation_failed"
+# Why a generate job ended without a model; anything else is ``GENERATION_FAILED``.
+GENERATION_ENDS = {
+    "generate.not_suitable": NOT_AN_OBJECT,
+    "generate.engine_unavailable": "generation_engine_unavailable",
+    "generate.rights_unreviewed": "generation_rights_unreviewed",
+    "acquire.router_unconfigured": "generation_router_unconfigured",
+    "acquire.router_http": "generation_router_unconfigured",
+}
+ACTIVE = ("queued", "running", "retry_wait", "paused")
 REVIEW = "candidate_waits_for_review"
 CATALOG_TRIES = 3
 CHECK_TRIES = 3
@@ -49,6 +62,8 @@ class Names(BaseModel):
 
     names: list[str] = Field(max_length=12)
     single_object: bool
+    # Which engine could make it when no catalog has it.
+    form: Literal["object", "plant", "rock", "terrain"]
 
 
 NAMES_PROMPT = (
@@ -58,8 +73,10 @@ NAMES_PROMPT = (
     "names, in the singular, without materials, colours or context unless they make it another "
     "object. Never add a related, broader or different object: a wall clock is not a pocket watch "
     "and not a clock tower. single_object: true when one separate thing (an object, animal, "
-    "vehicle, building, planet) can stand for it; false for people, crowds, landscapes, events, "
-    "text, diagrams and ideas."
+    "vehicle, building, planet, tree, rock, mountain) can stand for it; false for people, crowds, "
+    "cities, events, text, diagrams and ideas. form: plant for a tree, shrub, fern, grass or "
+    "other plant; rock for a rock, boulder or outcrop; terrain for a landform in general (a "
+    "mountain, volcano, ridge, valley, dune), never a particular named place; else object."
 )
 
 
@@ -75,7 +92,7 @@ def names_of(deps: Any, spec: visuals.Spec) -> Names:
         )
     except RouterError as exc:
         log.info("no other names for %r: %s", spec.concept, exc.code)
-        return Names(names=[], single_object=True)
+        return Names(names=[], single_object=True, form="object")
     return found.model_copy(update={"names": [n.strip()[:80] for n in found.names if n.strip()]})
 
 
@@ -168,17 +185,95 @@ def _reuse(conn: Connection, row: Any, search: dict[str, Any], now: datetime) ->
     return True
 
 
+def _generates(conn: Connection) -> bool:
+    return app_settings.model3d(app_settings.stored(conn)).generate
+
+
 def advance(deps: Any, now: datetime) -> None:
     """One pass over the open demands, the furthest ones first."""
+    if not visuals.flags()[1]:
+        return
     with deps.engine.connect() as conn:
-        if not visuals.flags()[1] or not acquisition.acquire_enabled(conn, deps.settings):
+        if not (acquisition.acquire_enabled(conn, deps.settings) or _generates(conn)):
             return
     _check(deps, now)
     _follow(deps, now)
     search_one(deps, now)
+    stills.render_one(deps)
+
+
+# --- generation -------------------------------------------------------------------------------
+
+
+def _after_search(conn: Connection, row: Any, search: dict[str, Any], now: datetime) -> None:
+    """The catalogs have nothing: generate the model, or say why not."""
+    if not _generates(conn):
+        _move(conn, row.id, NONE_FOUND, search, now)
+    elif row.factuality == "documentary":  # a generated model is schematic, never evidence
+        _move(conn, row.id, DOCUMENTARY, search, now)
+    else:
+        _queue_generation(conn, row, search, now)
+
+
+def _queue_generation(
+    conn: Connection,
+    row: Any,
+    search: dict[str, Any],
+    now: datetime,
+    history: list[dict[str, Any]] | None = None,
+) -> None:
+    """Queue the next recipe. The extra time a Video waits for it is granted once."""
+    if row.category.startswith(visuals.VECTOR):
+        engine = "clipen"
+    else:
+        engine = "rootcause" if search.get("form") in ("plant", "rock", "terrain") else "sculta"
+    round_ = int(search.get("round") or 0) + (1 if history is None else 0)
+    minutes = app_settings.model3d(app_settings.stored(conn)).generate_minutes
+    search = {k: v for k, v in search.items() if k not in ("version", "checks", "generation")}
+    search.setdefault("generate_until", (now + timedelta(minutes=minutes)).isoformat())
+    job_id = generation.queue(conn, row.id, round_, history or [], now, engine)
+    _move(conn, row.id, GENERATING, {**search, "round": round_, "job": str(job_id)}, now)
+
+
+def _regenerate(
+    conn: Connection,
+    row: Any,
+    search: dict[str, Any],
+    made: dict[str, Any],
+    why: str,
+    now: datetime,
+) -> None:
+    """The generated model was refused: another recipe, unless the attempts are used up."""
+    history = [*made["history"], {"code": why, "detail": "the finished model was refused"}]
+    if len(history) < generation.MAX_ATTEMPTS:
+        _queue_generation(conn, row, search, now, history)
+        return
+    search = {k: v for k, v in search.items() if k not in ("version", "checks", "generation")}
+    _move(conn, row.id, GENERATION_FAILED, {**search, "note": why}, now)
 
 
 # --- library and catalogs ---------------------------------------------------------------------
+
+
+def _search_catalogs(
+    deps: Any, spec: visuals.Spec, known: list[str], tried: list[str]
+) -> tuple[sources.Offering, list[str]] | None:
+    limits = acquisition.limits_from_settings(deps.settings)
+    bounds = acquisition.discovery_limits(deps, limits)
+    fetcher = acquisition.catalog_fetch(deps)
+
+    def get(url: str) -> Any:
+        return fetcher(
+            url,
+            limit=limits.max_download_bytes,
+            timeout=bounds.timeout,
+            max_redirects=bounds.max_redirects,
+            user_agent=sources.USER_AGENT,
+        )
+
+    with deps.engine.connect() as conn:
+        token = credentials.read(conn, deps.vault, sources.SK_TOKEN)
+    return _match(spec, known, tried, bounds, get, set() if token else {"sketchfab"})
 
 
 def search_one(deps: Any, now: datetime) -> bool:
@@ -197,41 +292,45 @@ def search_one(deps: Any, now: datetime) -> bool:
     if row is None:
         return False
     spec, search = visuals.spec_of(row), dict(row.search or {})
+    if spec.category.startswith(visuals.VECTOR):  # no catalog holds a drawing: reuse or make it
+        search |= {"names": [], "single_object": True}
+        with deps.engine.begin() as conn:
+            if not _reuse(conn, row, search, now):
+                _after_search(conn, row, search, now)
+        return True
     if not visuals.model_could_serve(spec):
         with deps.engine.begin() as conn:
             _move(conn, row.id, NONE_FOUND, search, now)
         return True
     if "names" not in search:
         answer = names_of(deps, spec)
-        search |= {"names": answer.names, "single_object": answer.single_object}
+        search |= {
+            "names": answer.names,
+            "single_object": answer.single_object,
+            "form": answer.form,
+        }
     with deps.engine.begin() as conn:
         if _reuse(conn, row, search, now):
             return True
-        if not search["single_object"]:
+        # A landform is built as one piece of ground, even when its name is plural (a dune field).
+        if not search["single_object"] and search.get("form") != "terrain":
             _move(conn, row.id, NOT_AN_OBJECT, search, now)
             return True
     tried = search.setdefault("tried", [])
     found = None
-    if len(tried) < CATALOG_TRIES:
-        limits = acquisition.limits_from_settings(deps.settings)
-        bounds = acquisition.discovery_limits(deps, limits)
-        fetcher = acquisition.catalog_fetch(deps)
-
-        def get(url: str) -> Any:
-            return fetcher(
-                url,
-                limit=limits.max_download_bytes,
-                timeout=bounds.timeout,
-                max_redirects=bounds.max_redirects,
-                user_agent=sources.USER_AGENT,
-            )
-
-        with deps.engine.connect() as conn:
-            token = credentials.read(conn, deps.vault, sources.SK_TOKEN)
-        found = _match(spec, search["names"], tried, bounds, get, set() if token else {"sketchfab"})
+    with deps.engine.connect() as conn:
+        acquiring = acquisition.acquire_enabled(conn, deps.settings)
+    # A demand whose Video already waited its full time goes on to generation after one try.
+    hurried = bool(tried) and "generate_until" in search
+    if acquiring and len(tried) < CATALOG_TRIES and not hurried:
+        try:
+            found = _search_catalogs(deps, spec, search["names"], tried)
+        except Exception:  # a catalog that cannot be read must not keep the model from being made
+            log.exception("the catalogs could not be searched for demand %s", row.id)
+            search["note"] = "catalog_unavailable"
     with deps.engine.begin() as conn:
         if found is None:
-            _move(conn, row.id, NONE_FOUND, search, now)
+            _after_search(conn, row, search, now)
             return True
         offering, tags = found
         job_id, _ = acquisition.create_acquisition(
@@ -255,14 +354,28 @@ def search_one(deps: Any, now: datetime) -> bool:
 
 
 def propose(
-    engine: Any, demand_id: UUID, version_id: UUID, actor: audit.Actor, now: datetime
+    engine: Any,
+    demand_id: UUID,
+    version_id: UUID,
+    actor: audit.Actor,
+    now: datetime,
+    generated: dict[str, Any] | None = None,
 ) -> str:
-    """Attach the version to its demand and have it looked at, or go on when it cannot serve."""
+    """Attach the version to its demand and have it looked at, or go on when it cannot serve.
+
+    ``generated``: the job and the refused attempts of a generated model.
+    """
     try:
         with engine.begin() as conn:
-            visuals.attach_candidate(conn, demand_id, version_id, actor, now, "found in a catalog")
+            found = "generated for this demand" if generated else "found in a catalog"
+            visuals.attach_candidate(conn, demand_id, version_id, actor, now, found)
             row = visuals.demand(conn, demand_id)
+            # A catalog import that arrives while a model is being generated is only attached.
+            if generated is None and row.waiting_reason == GENERATING:
+                return GENERATING
             search = {**(row.search or {}), "version": str(version_id)}
+            if generated is not None:
+                search["generation"] = generated
             _move(conn, demand_id, CHECKING, {**search, "checks": 0}, now)
         return CHECKING
     except (ConflictError, NotFoundError, UnprocessableError) as exc:
@@ -270,27 +383,37 @@ def propose(
         code = str(exc.code)
     with engine.begin() as conn:
         row = visuals.demand(conn, demand_id)
-        _next(conn, row, dict(row.search or {}), code, now)
+        if generated is not None:
+            _regenerate(conn, row, dict(row.search or {}), generated, code, now)
+        elif row.waiting_reason != GENERATING:
+            _next(conn, row, dict(row.search or {}), code, now)
     return code
 
 
 def _next(conn: Connection, row: Any, search: dict[str, Any], why: str, now: datetime) -> None:
     """This model did not work out: go on with the next catalog entry."""
-    search = {k: v for k, v in search.items() if k not in ("version", "job", "checks")}
+    dropped = ("version", "job", "checks", "generation")
+    search = {k: v for k, v in search.items() if k not in dropped}
     _move(conn, row.id, WAITING, {**search, "note": why}, now)
 
 
 def _follow(deps: Any, now: datetime) -> None:
-    """See what became of the imports. A finished one moved its demand itself (``propose``)."""
+    """See what became of the jobs. A finished one moved its demand itself (``propose``)."""
     with deps.engine.begin() as conn:
-        for row in _open(conn, (IMPORTING,), 50):
+        for row in _open(conn, (IMPORTING, GENERATING), 50):
             search = dict(row.search or {})
             job = conn.execute(
                 text("SELECT status, reason FROM visual_asset_job WHERE id = :id"),
                 {"id": search.get("job")},
             ).one_or_none()
-            if job is None or job.status not in ("queued", "running", "retry_wait", "paused"):
-                _next(conn, row, search, job.reason if job else "job_missing", now)
+            if job is not None and job.status in ACTIVE:
+                continue
+            why = (job.reason if job else None) or "job_missing"
+            if row.waiting_reason == IMPORTING:
+                _next(conn, row, search, why, now)
+            else:
+                reason = GENERATION_ENDS.get(why, GENERATION_FAILED)
+                _move(conn, row.id, reason, {**search, "note": why}, now)
 
 
 # --- the look before it is used ---------------------------------------------------------------
@@ -310,6 +433,10 @@ def _check(deps: Any, now: datetime) -> None:
         wanted = ", also called ".join(dict.fromkeys([row.concept, *known[:1]]))
         if row.features:
             wanted += f" (with {', '.join(row.features)})"
+        if row.category.startswith(visuals.VECTOR):  # looked at when it was drawn
+            with deps.engine.begin() as conn:
+                _approve(conn, row, version_id, now)
+            continue
         checked = looks.check(deps, version_id, wanted, now)
         if checked.state == "waiting":
             continue
@@ -330,7 +457,10 @@ def _check(deps: Any, now: datetime) -> None:
                 except (ConflictError, UnprocessableError) as exc:
                     why = str(exc.code)
             _set_aside(conn, row.id, version_id, why, now)
-            _next(conn, row, search, why, now)
+            if search.get("generation"):
+                _regenerate(conn, row, search, search["generation"], why, now)
+            else:
+                _next(conn, row, search, why, now)
 
 
 def _objection(look: looks.Look | None) -> str | None:

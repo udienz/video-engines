@@ -99,7 +99,7 @@ One scene in `scenes.json`:
 }
 ```
 
-`visual.type` is `photo` (you upload it), `ai_image` (Studio makes it from `picture` with its image router) or `model`: one rigid object as a finished 3D model file. Studio takes that model from its library or finds it in a free catalog, and shows the scene's picture when none can be had. The object goes in `visual-requirements.json`. An older package may still hold `compose` drawings in `storyboard.json`; they are accepted and never shown.
+`visual.type` is `photo` (you upload it), `ai_image` (Studio makes it from `picture` with its image router), `vector` (Studio draws the illustration `picture` describes, or reuses the same one), `render` (a still of a 3D model) or `model`: one object, plant, rock or landform as a finished 3D model file. Studio takes that model from its library, finds it in a free catalog, or generates it, and shows the scene's picture when none can be had. Name the object in `visual-requirements.json`; without it Studio reads the scene's `picture`. An older package may still hold `compose` drawings in `storyboard.json`; they are accepted and never shown.
 
 The entry at the same position in `storyboard.json` repeats the narration: `{"narration": "Kebanyakan benda padat …"}`.
 

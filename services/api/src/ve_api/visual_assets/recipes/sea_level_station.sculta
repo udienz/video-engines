@@ -1,0 +1,48 @@
+
+deck = box(2.6,1.8,0.18, at=(0,0,0)) | bevel(all,0.025) | mat("concrete", color=(0.55,0.54,0.50), roughness=0.9)
+lip = box(2.7,1.9,0.05, at=(0,0,0.12)) | mat("concrete", color=(0.55,0.54,0.50), roughness=0.9)
+piles = union([cyl(0.13,1.5, at=(x,y,-0.8)) for (x,y) in [(-1.05,-0.65),(1.05,-0.65),(-1.05,0.65),(1.05,0.65)]]) | mat("concrete", color=(0.55,0.54,0.50), roughness=0.9)
+braces = union([tube([(-1.05,y,-1.35),(1.05,y,-0.25)], r=0.035) for y in [-0.65,0.65]]) | mat("steel", color=(0.62,0.65,0.68), metallic=0.8, roughness=0.35)
+
+# rail posts and two rails on three sides
+posts = union([cyl(0.022,0.75, at=(x,0.82,0.46)) for x in [-1.2,-0.6,0,0.6,1.2]] + [cyl(0.022,0.75, at=(-1.2,y,0.46)) for y in [-0.82,-0.27,0.27]]) | mat("yellow", color=(0.95,0.70,0.05), roughness=0.5)
+rails = union([tube([(1.2,0.82,z),(-1.2,0.82,z),(-1.2,-0.82,z)], r=0.022) for z in [0.55,0.83]]) | mat("yellow", color=(0.95,0.70,0.05), roughness=0.5)
+
+# mast with base flange and bolts
+mast = cyl(0.065,2.2, at=(0.55,-0.1,1.19)) | mat("steel", color=(0.62,0.65,0.68), metallic=0.8, roughness=0.35)
+flange = cyl(0.16,0.04, at=(0.55,-0.1,0.11)) | mat("steel", color=(0.62,0.65,0.68), metallic=0.8, roughness=0.35)
+bolts = union([cyl(0.022,0.05,segs=6, at=(0.55+0.12*cos(a*pi/3),-0.1+0.12*sin(a*pi/3),0.14)) for a in range(6)]) | mat("dark", color=(0.08,0.09,0.10), roughness=0.5)
+
+# radar arm reaching out over the water, sensor looking down
+arm = tube([(0.55,-0.1,1.65),(2.05,-0.1,1.65)], r=0.04) | mat("steel", color=(0.62,0.65,0.68), metallic=0.8, roughness=0.35)
+strut = tube([(0.55,-0.1,1.20),(1.45,-0.1,1.65)], r=0.022) | mat("steel", color=(0.62,0.65,0.68), metallic=0.8, roughness=0.35)
+head = cyl(0.13,0.20, at=(2.05,-0.1,1.56)) | bevel(all,0.02) | mat("paint", color=(0.82,0.84,0.82), roughness=0.45)
+collar = cyl(0.145,0.04, at=(2.05,-0.1,1.47)) | mat("dark", color=(0.08,0.09,0.10), roughness=0.5)
+horn = cone(0.17,0.075,0.22, at=(2.05,-0.1,1.34)) | mat("steel", color=(0.62,0.65,0.68), metallic=0.8, roughness=0.35)
+gland = cyl(0.03,0.08, at=(2.05,-0.1,1.70)) | mat("dark", color=(0.08,0.09,0.10), roughness=0.5)
+cable = tube([(2.05,-0.1,1.74),(1.95,-0.1,1.74),(0.62,-0.1,1.72),(0.62,-0.2,1.05),(0.1,-0.35,0.95)], r=0.012) | mat("dark", color=(0.08,0.09,0.10), roughness=0.5)
+
+# instrument cabinet
+cabinet = box(0.62,0.40,0.78, at=(-0.45,-0.35,0.62)) | bevel(vertical,0.03) | mat("paint", color=(0.82,0.84,0.82), roughness=0.45)
+roof = box(0.70,0.48,0.05, at=(-0.45,-0.35,1.04)) | mat("paint", color=(0.82,0.84,0.82), roughness=0.45)
+door = box(0.52,0.015,0.66, at=(-0.45,-0.556,0.62)) | mat("paint", color=(0.82,0.84,0.82), roughness=0.45)
+handle = box(0.03,0.025,0.14, at=(-0.24,-0.575,0.62)) | mat("dark", color=(0.08,0.09,0.10), roughness=0.5)
+vents = union([box(0.28,0.012,0.018, at=(-0.50,-0.568,0.36+0.045*i)) for i in range(4)]) | mat("dark", color=(0.08,0.09,0.10), roughness=0.5)
+feet = union([box(0.07,0.07,0.14, at=(x,y,0.16)) for (x,y) in [(-0.70,-0.49),(-0.20,-0.49),(-0.70,-0.21),(-0.20,-0.21)]]) | mat("steel", color=(0.62,0.65,0.68), metallic=0.8, roughness=0.35)
+
+# solar panel with cell grid, tilted on the mast top
+frame = box(0.86,0.60,0.035) | mat("steel", color=(0.62,0.65,0.68), metallic=0.8, roughness=0.35)
+cells = box(0.125,0.165,0.008, at=(-0.35,-0.185,0.022)) | array(6,(0.14,0,0)) | array(3,(0,0.185,0)) | mat("cell", color=(0.03,0.07,0.22), metallic=0.4, roughness=0.15)
+solar_frame = frame | rot(32,0,0) | move(0.55,-0.22,2.38)
+solar_cells = cells | rot(32,0,0) | move(0.55,-0.22,2.38)
+
+antenna = cyl(0.012,0.65, at=(0.55,0.02,2.62)) | mat("dark", color=(0.08,0.09,0.10), roughness=0.5)
+tip = sphere(0.03, at=(0.55,0.02,2.96)) | mat("red", color=(0.75,0.08,0.05), roughness=0.3, emissive=(0.3,0,0))
+beacon = sphere(0.055, at=(-0.45,-0.35,1.12)) | mat("red", color=(0.75,0.08,0.05), roughness=0.3, emissive=(0.3,0,0))
+
+# stilling well with clamps
+well = pipe(0.11,0.085,1.9, at=(-1.45,0.25,-0.35)) | mat("steel", color=(0.62,0.65,0.68), metallic=0.8, roughness=0.35)
+wellcap = cyl(0.135,0.07, at=(-1.45,0.25,0.63)) | mat("yellow", color=(0.95,0.70,0.05), roughness=0.5)
+clamps = union([box(0.26,0.07,0.05, at=(-1.34,0.25,z)) for z in [0.02,-0.55]]) | mat("dark", color=(0.08,0.09,0.10), roughness=0.5)
+
+seacable = tube([(-1.30,-0.55,0.20),(-1.42,-0.55,0.10),(-1.42,-0.55,-1.2),(-1.70,-0.70,-1.55)],r=0.028) | mat("dark",color=(0.08,0.09,0.10),roughness=0.5)

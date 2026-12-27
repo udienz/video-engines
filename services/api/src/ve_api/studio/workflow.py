@@ -646,6 +646,8 @@ def after_package(
     package = reports.get("package") if isinstance(reports.get("package"), dict) else None
     decision = reports.get("decision") if isinstance(reports.get("decision"), dict) else None
     report: dict[str, Any] = {"editorial": gates, "server": {}}
+    if models := visuals.package_models(reports.get("models")):
+        report["models"] = models
     gaps = editorial.snapshot(conn, str(video_id))
     built = package is not None and decision is not None
     # A build that writes no package says why in gates.json; asking for a bundle it never made

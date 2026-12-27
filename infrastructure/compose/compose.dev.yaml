@@ -87,6 +87,8 @@ services:
       args:
         SERVICE_PACKAGE: ve-api
         SERVICE_MODULE: ve_api
+        # The same image as api: whichever of the builds tags it last must carry ffmpeg too.
+        EXTRA_APT_PACKAGES: ffmpeg
     image: video-engines/api:dev
     command: ["python", "-m", "ve_persistence.migrate", "upgrade"]
     restart: "no"
@@ -106,6 +108,8 @@ services:
       args:
         SERVICE_PACKAGE: ve-api
         SERVICE_MODULE: ve_api
+        # The same image as api: whichever of the builds tags it last must carry ffmpeg too.
+        EXTRA_APT_PACKAGES: ffmpeg
     image: video-engines/api:dev
     command: ["python", "-m", "ve_artifacts", "init"]
     restart: "no"

@@ -76,9 +76,11 @@ format: short
 
 ### scenes.json
 
-`visual.type` is `photo`, `ai_image` or `model`: a finished 3D model file (GLB) that Studio finds or
-makes and places. Shapes drawn with code are never shown. `picture` says what the AI picture of an
-`ai_image` or `model` scene shows; for a model it is the background and the fallback. `license` is `standard` or `creative_commons`, and the
+`visual.type` is `photo`, `ai_image`, `model`, `render` or `vector`. `model` is a finished 3D model
+file (GLB) that Studio finds or makes and places; `render` shows a still of one; `vector` is an
+illustration Studio draws from `picture` (cross-sections, orbits, processes, story pictures). Shapes
+you draw with code are never shown. `picture` says what an `ai_image`, `model`, `render` or `vector`
+scene shows; for a model it is the background and the fallback. `license` is `standard` or `creative_commons`, and the
 three flags are booleans. A scene with a picture lists its id in `assets`; the picture scripts fill it in.
 
 ```json

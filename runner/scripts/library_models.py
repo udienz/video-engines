@@ -226,7 +226,9 @@ def wanted(root: Path, scenes: list[dict[str, Any]]) -> dict[str, list[dict[str,
             b for b in bindings
             if b.get("format") == "glb" and scene["id"] in (b.get("scene_ids") or [])
         ]
-        if models and visual_choice(scene) != "photo":
+        # A scene that shows the Jolteon still of its model has it as its picture.
+        still = any(ref.startswith("AST-ENGINE-") for ref in scene.get("assets") or [])
+        if models and not still and visual_choice(scene) not in ("photo", "vector"):
             found[scene["id"]] = models
     return found
 
@@ -245,15 +247,25 @@ def _picture_shots(scene: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def show(root: Path, scenes: dict[str, Any], document: dict[str, Any], files: dict[str, bytes]) -> None:
-    """Replace the picture of every scene that needs a registered model by that model."""
+def _scene(scene_id: str, reason: str | None = None) -> dict[str, Any]:
+    return {"scene_id": scene_id, "shown": reason is None, "reason": reason}
+
+
+def show(
+    root: Path, scenes: dict[str, Any], document: dict[str, Any], files: dict[str, bytes]
+) -> list[dict[str, Any]]:
+    """Replace the picture of every scene that needs a registered model by that model.
+
+    Returns one entry per scene that has a model: whether it is shown, and if not, why.
+    """
     chosen = wanted(root, scenes["scenes"])
     if not chosen:
-        return
+        return []
     size = document["width"], document["height"]
     if size not in SIZES or document["fps"] != 30:
         print(f"models: {size[0]}x{size[1]} at {document['fps']} fps shows pictures only")
-        return
+        return [_scene(scene_id, "models.size_unsupported") for scene_id in chosen]
+    report: list[dict[str, Any]] = []
     outlines: dict[str, list[Point]] = {}
     pictures: list[str] = []
     shown = spoken = 0
@@ -262,15 +274,18 @@ def show(root: Path, scenes: dict[str, Any], document: dict[str, Any], files: di
         total = len(scene["narration"].split())
         if scene["id"] in chosen and spoken + total > MAX_MODEL_WORDS:
             print(f"{scene['id']}: keeps its picture, the video already shows its share of 3D")
+            report.append(_scene(scene["id"], "models.share_reached"))
             continue
         bindings = chosen.get(scene["id"], [])[: max(1, total // MIN_WORDS)]
         usable: list[tuple[str, str, bytes]] = []
+        refused = "models.unreadable"
         for binding in bindings:
             key = binding["requirement_key"]
             try:
                 digest, name, data = build_bundle.bound_model(root, key, binding)
                 if digest not in outlines:
                     if len(outlines) >= MAX_MODELS:
+                        refused = "models.limit"
                         raise ModelError(f"a video shows at most {MAX_MODELS} models")
                     outlines[digest] = outline(data)
                 usable.append((digest, name, data))
@@ -287,9 +302,13 @@ def show(root: Path, scenes: dict[str, Any], document: dict[str, Any], files: di
                 ))
         except ValueError as exc:
             print(f"{scene['id']}: keeps its picture: {exc}")
+            report.append(_scene(scene["id"], "models.does_not_fit"))
             continue
         if not shots:
+            if scene["id"] in chosen:
+                report.append(_scene(scene["id"], refused))
             continue
+        report.append(_scene(scene["id"]))
         shown += len(shots)
         spoken += total
         scene.pop("images", None)
@@ -297,7 +316,7 @@ def show(root: Path, scenes: dict[str, Any], document: dict[str, Any], files: di
         files.update({name: data for _, name, data in usable})
         print(f"{scene['id']}: shows {len(shots)} registered model(s)")
     if not shown:
-        return
+        return report
     for scene in document["scenes"]:
         if "images" in scene:
             scene["shots"] = _picture_shots(scene)
@@ -313,6 +332,7 @@ def show(root: Path, scenes: dict[str, Any], document: dict[str, Any], files: di
         still = Path(name).suffix.lower() in build_bundle.IMAGE_SUFFIXES
         if still and name not in used and str(Path(name).with_suffix("")) not in kept:
             del files[name]
+    return report
 
 
 def _backdrop(scene: dict[str, Any], files: dict[str, bytes], pictures: list[str]) -> str | None:

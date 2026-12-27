@@ -664,10 +664,14 @@ class RenderAdapter:
 
         code = draw()
         pictured = 0
+        dropped: dict[str, None] = {}  # the scenes that lost their model, in order
         if code != 0:
             # A registered model that cannot be drawn costs its scene the model, not the video.
-            shots = [shot for scene in props["scenes"] for shot in scene.get("shots") or []]
-            pictured = sum(bundle.show_picture(shot) for shot in shots)
+            for scene in props["scenes"]:
+                for shot in scene.get("shots") or []:
+                    if bundle.show_picture(shot):
+                        pictured += 1
+                        dropped[str(scene.get("id"))] = None
             if pictured:
                 tail = errors.read_text(errors="replace")[-2000:]
                 log.warning(
@@ -697,7 +701,11 @@ class RenderAdapter:
         if pictured:
             warnings = [
                 *warnings,
-                {"code": "render.models_shown_as_pictures", "shots": str(pictured)},
+                {
+                    "code": "render.models_shown_as_pictures",
+                    "shots": str(pictured),
+                    "scenes": ",".join(dropped),
+                },
             ]
         return {
             OUTPUT_SLOT: OutputObject(

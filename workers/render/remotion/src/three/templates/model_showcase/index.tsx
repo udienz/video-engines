@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from "react";
-import {cancelRender, continueRender, delayRender, staticFile} from "remotion";
-import {Box3, Group, LoadingManager, Mesh, MeshStandardMaterial, Vector3} from "three";
+import {cancelRender, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig} from "remotion";
+import {AnimationMixer, Box3, Group, LoadingManager, Mesh, MeshStandardMaterial, Vector3} from "three";
 import {useThree} from "@react-three/fiber";
 import {castShadows} from "../../../shared/scene-3d-stage.js";
 import {GLTFLoader} from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -23,7 +23,7 @@ export const parseVerified = async (hash: string) => {
 };
 
 const load = async (hash: string, part: number) => {
-  const {scene} = await parseVerified(hash);
+  const {scene, animations} = await parseVerified(hash);
   const box = new Box3().setFromObject(scene);
   const span = box.getSize(new Vector3()).length();
   if (!Number.isFinite(span) || !span) throw Error("model.empty: select a visible mesh");
@@ -38,14 +38,20 @@ const load = async (hash: string, part: number) => {
   const group = new Group();
   group.add(scene);
   group.scale.setScalar(4 / span);
-  return group;
+  // A model may move its own parts (BoneDry); its clips loop for as long as the shot lasts.
+  const mixer = animations.length ? new AnimationMixer(scene) : null;
+  for (const clip of animations) mixer?.clipAction(clip).play();
+  const length = Math.max(0, ...animations.map(clip => clip.duration)) || 1;
+  return {group, pose: (seconds: number) => {mixer?.setTime(seconds % length);}};
 };
 
 /** `onError` lets a scene with a picture of its own show that instead of failing the video. */
 export const Model: React.FC<{
   hash: string; part: number; shadows?: boolean; onError?: () => void;
 }> = ({hash, part, shadows, onError}) => {
-  const [model, setModel] = useState<Group>();
+  const [model, setModel] = useState<Awaited<ReturnType<typeof load>>>();
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
   const [handle] = useState(() => delayRender("Loading verified model"));
   const advance = useThree(state => state.advance);
   useEffect(() => {
@@ -56,8 +62,10 @@ export const Model: React.FC<{
   }, [model, handle, advance]);
   useEffect(() => {
     let active = true;
-    load(hash, part).then(group => {
-      if (active) setModel(shadows ? castShadows(group) : group);
+    load(hash, part).then(loaded => {
+      if (!active) return;
+      if (shadows) castShadows(loaded.group);
+      setModel(loaded);
     }).catch(error => {
       if (!active) return;
       if (!onError) return cancelRender(error);
@@ -66,5 +74,6 @@ export const Model: React.FC<{
     });
     return () => {active = false;};
   }, [hash, part]);
-  return model ? <primitive object={model}/> : null;
+  model?.pose(frame / fps);
+  return model ? <primitive object={model.group}/> : null;
 };

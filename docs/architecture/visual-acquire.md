@@ -113,17 +113,20 @@ persetujuan manusia; hanya model untuk permintaan video yang disetujui otomatis 
 
 ## Pencarian otomatis untuk permintaan
 
-`visual_assets/demand_search.py` berjalan di koordinator kalau `VE_VISUAL_ASSET_DEMANDS_ENABLED` dan
-`visual.acquire.enabled` menyala, tanpa klik siapa pun. Urutannya: pustaka yang sudah disetujui, lalu
-katalog gratis bawaan (`sources.py`). `waiting_reason` permintaan selalu
-menyebut posisinya:
+`visual_assets/demand_search.py` berjalan di koordinator kalau `VE_VISUAL_ASSET_DEMANDS_ENABLED`
+menyala bersama `visual.acquire.enabled` atau `visual.model3d.generate`, tanpa klik siapa pun.
+Urutannya: pustaka yang sudah disetujui, katalog gratis bawaan (`sources.py`), lalu model buatan
+([Aset buatan](#aset-buatan-enam-engine)). `waiting_reason` permintaan selalu menyebut posisinya:
 
 | `waiting_reason` | Arti |
 |---|---|
 | `no_compatible_asset` | Belum dicari |
 | `catalog_model_importing` | Entri katalog sedang diimpor |
 | `model_checking` | Model dirender satu putaran dan dilihat |
+| `model_generating` | Resep ditulis, dibangun, dan diperiksa |
 | `not_a_single_object`, `no_catalog_model`, `catalog_search_failed` | Selesai tanpa model; scene memakai gambarnya |
+| `needs_documentary_source` | Kebutuhan dokumenter; model skematis tidak dipakai |
+| `model_generation_failed`, `generation_router_unconfigured`, `generation_engine_unavailable`, `generation_rights_unreviewed` | Pembuatan berhenti; diulang sehari kemudian bila diminta lagi, atau lewat tombol "Cari atau buat lagi" |
 | `candidate_waits_for_review` | Router yang membaca gambar tidak menjawab tiga kali; pemilik meninjau kandidatnya |
 
 **Sketchfab** adalah katalog terakhir. Hanya model downloadable berlisensi CC0 atau CC BY, dalam batas
@@ -153,9 +156,50 @@ disetujui otomatis. Objek yang salah, rusak, atau primitif dikesampingkan. Low-p
 kalah dari model detail untuk objek yang sama. Pustaka lama dinilai dengan cara yang sama, satu model per
 putaran saat antrean sepi; hasilnya validasi `visual` dan tidak pernah mengubah status versinya.
 
-Setelannya ada di grup "Visual: Model 3D": model pemeriksa dan waktu tunggu. Model baru tidak dibuat dengan
-AI: kami memutuskan pada 26 Desember 2026 untuk tidak memakai penyedia berbayar, dan Dell tidak punya GPU
-untuk itu. Objek yang tidak ada di pustaka dan katalog memakai gambar scene-nya.
+Setelannya ada di grup "Visual: Model 3D": model pemeriksa, waktu tunggu paket (45 menit), pembuatan
+model (menyala), dan tambahan waktu tunggunya (20 menit).
+
+## Aset buatan: enam engine
+
+Yang tidak ada di pustaka dan katalog dibuat sebagai resep (`generation.py`, job `generate`). Tidak
+ada penyedia 3D berbayar dan tidak perlu GPU. Engine dipilih dari kebutuhannya:
+
+| Kebutuhan | Engine |
+|---|---|
+| Satu objek (`object`) | Sculta menulis model; BoneDry menggerakkan bagiannya bila resep menyebut gerak |
+| Tanaman, batu, bentang alam umum (`plant`, `rock`, `terrain`) | RootCause |
+| Ilustrasi vektor, 2D atau 2.5D (kategori `vector-portrait`/`vector-landscape`) | Clipen |
+| Model di atas batas segitiga | Hullyeah; daun kartu dijarangkan karena edge collapse menghapusnya |
+| Pratinjau dan still `render` | Jolteon |
+
+`form` (object/plant/rock/terrain) datang dari langkah penamaan. Sculta 0.5.1 (GPL-3.0-or-later)
+dipin di `studio/sculta.py`; lima engine lain (MIT) di stage `engines`
+`python-service.Dockerfile` (rilis dipin SHA-256, RootCause dan Jolteon dibangun dari commit yang
+dipin) dan dibungkus `visual_assets/engines.py` (`prlimit`, batas waktu, env kosong).
+
+1. Resep Sculta yang sudah diperiksa (`recipes/*.sculta`) dipakai bila namanya persis objek itu.
+   Selain itu router chat (model teks akuisisi, atau `visual.model3d.judge_model`) menulis resep dari
+   referensi bahasa engine yang terpasang (`spec`).
+2. Engine membangun asetnya. `ve_contracts.model` memeriksa GLB (klip yang menggerakkan node boleh,
+   skin tidak), lalu pratinjau dilihat router. Bagian bantu Sculta yang sudah termuat dalam sebuah
+   union dihapus lebih dulu, supaya geometri yang sama tidak diekspor dua kali.
+3. Gagal di salah satu langkah berarti resep ditulis ulang dengan alasannya (pesan engine, atau
+   masalah yang dilihat di pratinjau), paling banyak tiga kali per permintaan. Gerak yang gagal tidak
+   menghapus model: model disimpan diam.
+4. Yang lolos didaftarkan di Visual Asset Studio dengan lisensi `LicenseRef-VideoEngines-Generated`,
+   resepnya sebagai berkas `source`, dan asalnya di manifest (`procedural`). Model yang bergerak
+   didaftarkan dengan geraknya di GLB yang sama, naskah geraknya di `source/motion.bd`. Ilustrasi dipakai ulang hanya untuk deskripsi yang
+   sama persis; model dipakai ulang menurut namanya.
+5. Setiap model yang dipakai sebuah Video mendapat still Jolteon (`render/hero.png`, `stills.py`).
+
+Job `generate` juga jalan saat produksi sibuk (satu panggilan model dan build beberapa detik), tetapi
+tidak saat memori atau disk kurang. Hak pakai hanya diberikan untuk model teks yang ketentuan
+keluarannya sudah dibaca ([sculta.md](../decisions/sculta.md#rights-of-generated-models)).
+
+Scene dari paket tanpa `visual-requirements.json` memperoleh kebutuhannya dari `visual.picture`
+(`model` dan `render`); scene `vector` selalu begitu. Bila aset tidak bisa dibuat, scene menunjukkan
+gambarnya: scene `vector` menjadi `ai_image`, scene `render` memutar modelnya. Halaman video
+menampilkan per scene apakah modelnya tampil dan alasannya.
 
 ## Halaman Acquire (F05)
 
