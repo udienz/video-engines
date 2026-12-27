@@ -141,7 +141,7 @@ DRAWING_PROMPT = (
     "script: starts with artboard(w=WIDTH, h=HEIGHT, bg=...) using the given width and height. "
     "Every other line is name = primitive(...) | fill(...) | stroke(...); fill, stroke and "
     "opacity are never lines of their own, their colours are quoted strings and a line width is "
-    'width=. For example: cone = polyline([(140,1300), (540,700), (940,1300)], closed=true) | '
+    "width=. For example: cone = polyline([(140,1300), (540,700), (940,1300)], closed=true) | "
     'fill("#6b4a3a") | stroke("#2b1c14", width=6). '
     "Draw a clear, finished flat illustration with depth: layers, soft colour steps and a few "
     "well chosen details, cartoon style for a story, a clean diagram for science, geography and "
