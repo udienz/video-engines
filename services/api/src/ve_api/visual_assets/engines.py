@@ -72,9 +72,10 @@ def digest(name: str) -> str:
     return hashlib.sha256(binary(name).read_bytes()).hexdigest()
 
 
-def run(name: str, arguments: list[str], folder: str, seconds: int) -> str:
+def run(name: str, arguments: list[str], folder: str, seconds: int, nice: int = 0) -> str:
     """One engine process. Returns what it printed; a failure carries the end of that."""
     command = [
+        *(["/usr/bin/nice", "-n", str(nice)] if nice else []),
         "/usr/bin/prlimit",
         f"--cpu={seconds * 4}",
         f"--as={MEMORY_BYTES}",
@@ -207,7 +208,7 @@ def _foliage(doc: dict[str, Any], primitive: dict[str, Any]) -> bool:
     return index is not None and materials[index].get("alphaMode") in {"MASK", "BLEND"}
 
 
-def fit(data: bytes, *, target: int = FIT_TRIANGLES) -> bytes:
+def fit(data: bytes, *, target: int = FIT_TRIANGLES, seconds: int = 300, nice: int = 0) -> bytes:
     """The same model with fewer triangles: Hullyeah, or card thinning for foliage."""
     doc, _ = parse(data)
     if any(_foliage(doc, p) for m in doc.get("meshes", []) for p in m["primitives"]):
@@ -223,7 +224,8 @@ def fit(data: bytes, *, target: int = FIT_TRIANGLES) -> bytes:
             "hullyeah",
             ["eval", "--in", "in.glb", "-e", pipe, "--no-strict", "--out", "out.glb"],
             folder,
-            300,
+            seconds,
+            nice,
         )
         return _read(folder, "out.glb", "hullyeah.invalid_recipe")
 
@@ -390,7 +392,9 @@ def thin(data: bytes, target: int) -> bytes:
     return pack(doc, bytes(body))
 
 
-def within_contract(data: bytes) -> tuple[bytes, dict[str, Any]]:
+def within_contract(
+    data: bytes, *, seconds: int = 300, nice: int = 0
+) -> tuple[bytes, dict[str, Any]]:
     """The model as it can be rendered, and how it was shrunk when it was over the budget.
 
     A model Hullyeah shrank must still look like the full one, or it is refused.
@@ -402,7 +406,7 @@ def within_contract(data: bytes) -> tuple[bytes, dict[str, Any]]:
     if any(_foliage(doc, p) for m in doc.get("meshes", []) for p in m["primitives"]):
         # Fewer, larger leaves never match pixel by pixel; the look judges the result.
         return fit(data), {"optimizer": "leaf_thinning", "triangles_before": before}
-    smaller = fit(data)
+    smaller = fit(data, seconds=seconds, nice=nice)
     advice = f"; build it with at most {MAX_TRIANGLES} triangles and one material per surface"
     if lost_texture(smaller):
         raise BuildError("hullyeah.texture_lost", f"shrinking it lost its textures{advice}")

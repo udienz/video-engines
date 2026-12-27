@@ -122,6 +122,7 @@ Urutannya: pustaka yang sudah disetujui, katalog gratis bawaan (`sources.py`), l
 |---|---|
 | `no_compatible_asset` | Belum dicari |
 | `catalog_model_importing` | Entri katalog sedang diimpor |
+| `model_optimizing` | Model katalog di atas batas segitiga dan sedang disusutkan; tidak ada Video yang menunggunya |
 | `model_checking` | Model dirender satu putaran dan dilihat |
 | `model_generating` | Resep ditulis, dibangun, dan diperiksa |
 | `not_a_single_object`, `no_catalog_model`, `catalog_search_failed` | Selesai tanpa model; scene memakai gambarnya |
@@ -145,6 +146,26 @@ berhenti di `needs_action` dengan alasannya, sebelum ada panggilan model AI.
 GLB Sketchfab yang tidak bisa digambar utuh tetapi berisi beberapa objek bernama diperlakukan sebagai
 pack (`glb.members`): tiap objek menjadi kandidat (varian bernomor diwakili satu, paling banyak 400),
 dan hanya objek terpilih, dengan datanya sendiri, yang diimpor.
+
+**Model katalog di atas 50.000 segitiga.** Job `acquire` yang sama dipindah ke jalur `optimize`
+(`result.lane`) dan dijalankan loop kedua di proses API (`jobs.run_optimizer`), satu per satu, di luar
+pass koordinator, dengan `nice` 10. Impor, pratinjau, dan pencarian lain tetap jalan. Permintaannya
+pindah ke `model_optimizing`, yang tidak ditunggu Video mana pun: scene memakai gambarnya, dan model
+yang jadi dipakai Video yang belum dipaket serta Video berikutnya.
+
+- Hullyeah menjalankan `decimate` ke 45.000, `uv_pack`, `bake_maps`. Hasilnya ditolak bila teksturnya
+  hilang atau warnanya berubah lebih dari batas (sama seperti model buatan), lalu diperiksa
+  `ve_contracts.model` dan dilihat pemeriksa visual.
+- Manifest versi mencatat `acquired.optimization`: segitiga sebelum dan sesudah, SHA-256 sebelum
+  disusutkan, versi Hullyeah, selisih warna, dan lamanya. Berkas sumber dan lisensinya tetap tercatat.
+- Batas waktunya `visual.model3d.shrink_minutes` (Settings, bawaan 45, 5 sampai 120). Scan 194.080
+  segitiga butuh 1.295 detik (sekitar 22 menit) di container API 512 MiB, yang hampir penuh selama
+  itu ([bukti PREPROD](../testing/catalog-model-shrink/README.md)). Lease job ini batas itu ditambah
+  10 menit; batas waktu lain tidak berubah.
+- Yang gagal (`hullyeah.timeout`, `hullyeah.texture_lost`, `hullyeah.appearance_changed`) menyimpan
+  alasannya pada job (bisa dicoba lagi dari halaman job) dan pencarian lanjut ke entri berikutnya.
+  Job yang tiga kali terputus bersama prosesnya berhenti dengan `visual.optimize_interrupted`.
+- Membatalkan job saat engine berjalan membuat hasilnya dibuang.
 
 **Gerakan.** Kebutuhan dengan `actions` (gerakan antarbagian yang dijelaskan narasi) hanya dipenuhi
 model yang klipnya dibuat untuk gerakan bagian itu (`manifest.actions`). Katalog gratis hanya berisi

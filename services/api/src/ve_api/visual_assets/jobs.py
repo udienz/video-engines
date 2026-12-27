@@ -18,7 +18,8 @@ import os
 import shutil
 import tempfile
 import time
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -30,6 +31,7 @@ from sqlalchemy import Connection, text
 from ve_api.studio import cron as cron_parser
 from ve_api.studio import visuals
 from ve_api.visual_assets import (
+    acquisition,
     demand_search,
     generated,
     generation,
@@ -43,6 +45,7 @@ from ve_api.visual_assets import (
 )
 from ve_api.visual_assets.imports import Deps, Outcome
 from ve_api.visual_assets.settings import VisualAssetSettings
+from ve_orchestrator import app_settings
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_persistence import audit
 
@@ -55,6 +58,8 @@ SYSTEM_ACTOR = audit.Actor("system", "visual-asset-studio")
 # fire jobs that cannot run.
 SCHEDULABLE_KINDS = ("validate",)
 POLL_SECONDS = 5.0
+# What an optimization does beside the engine run: the download, the comparison and the import.
+OPTIMIZE_MARGIN_SECONDS = 600
 RETRYABLE = frozenset(
     {
         "visual.url_unreachable",
@@ -362,17 +367,20 @@ def _claimed(
     now: datetime,
     limit: int,
     settings: VisualAssetSettings,
-    generate: bool = False,
+    lane: str = "work",
+    lease_seconds: int | None = None,
 ) -> list[Claim]:
-    """Claim due jobs: the generate jobs, or all the others. Never both in one claim, because a
-    recipe takes minutes and would outlast the lease of a job claimed beside it."""
+    """Claim due jobs of one lane: ``generate``, ``optimize``, or ``work`` for all the others.
+    Never two lanes in one claim, because a slow job would outlast the lease of one beside it."""
     rows = list(
         conn.execute(
             text(
                 """
                 WITH due AS (
                     SELECT id FROM visual_asset_job
-                     WHERE (kind = 'generate') = :generate
+                     WHERE CASE WHEN kind = 'generate' THEN 'generate'
+                                WHEN result->>'lane' = 'optimize' THEN 'optimize'
+                                ELSE 'work' END = :lane
                        AND ((status IN ('queued', 'retry_wait')
                             AND next_attempt_at <= :now
                             AND (lease_expires_at IS NULL OR lease_expires_at < :now))
@@ -403,9 +411,9 @@ def _claimed(
             {
                 "now": now,
                 "limit": limit,
-                "generate": generate,
+                "lane": lane,
                 "owner": LOCK_KEY,
-                "lease": now + timedelta(seconds=settings.job_lease_seconds),
+                "lease": now + timedelta(seconds=lease_seconds or settings.job_lease_seconds),
             },
         )
     )
@@ -661,7 +669,7 @@ def _actor_of(created_by: str) -> audit.Actor:
 
 def _dispatch_acquire(deps: Deps, claim: Claim, actor: audit.Actor) -> None:
     """Run the acquisition steps remaining in the persisted checkpoint of this attempt."""
-    from ve_api.visual_assets import acquisition, router_client
+    from ve_api.visual_assets import router_client
 
     attempt_now = datetime.now(UTC)
     with deps.engine.connect() as conn:
@@ -749,6 +757,9 @@ def _dispatch_acquire(deps: Deps, claim: Claim, actor: audit.Actor) -> None:
     )
     if outcome.status == "succeeded":
         return
+    if outcome.status == "deferred":
+        _queue_optimization(deps, claim)
+        return
     if outcome.status == "needs_action":
         with deps.engine.begin() as conn:
             acquisition.mark_outcome(conn, claim.id, claim.generation, outcome, datetime.now(UTC))
@@ -764,6 +775,33 @@ def _dispatch_acquire(deps: Deps, claim: Claim, actor: audit.Actor) -> None:
             detail=outcome.detail or {},
             now=datetime.now(UTC),
             settings=deps.settings,
+        )
+
+
+def _queue_optimization(deps: Deps, claim: Claim) -> None:
+    """Hand the job to the optimizer lane. No Video waits for a model that is being shrunk."""
+    now = datetime.now(UTC)
+    demand_id = claim.params.get("demand_id")
+    with deps.engine.begin() as conn:
+        if not _fence(conn, claim, now):
+            return
+        conn.execute(
+            text(
+                "UPDATE visual_asset_job SET status = 'queued', reason = :code, "
+                "next_attempt_at = :now, lease_owner = NULL, lease_expires_at = NULL, "
+                "updated_at = :now WHERE id = :id"
+            ),
+            {"id": claim.id, "now": now, "code": acquisition.OPTIMIZING},
+        )
+        if demand_id:
+            demand_search.optimizing(conn, UUID(demand_id), now)
+        audit.record(
+            conn,
+            actor=SYSTEM_ACTOR,
+            action="visual_asset.job.optimization_queued",
+            entity_type="visual_asset_job",
+            entity_id=claim.id,
+            after={"demand_id": demand_id},
         )
 
 
@@ -985,7 +1023,7 @@ def tick(deps: Deps, *, storage_dir: Path | None = None) -> int:
         locked = conn.execute(
             text("SELECT pg_try_advisory_xact_lock(hashtext(:key))"), {"key": LOCK_KEY}
         ).scalar()
-        made = _claimed(conn, datetime.now(UTC), 1, deps.settings, generate=True) if locked else []
+        made = _claimed(conn, datetime.now(UTC), 1, deps.settings, "generate") if locked else []
     ran += _run(deps, made, datetime.now(UTC))
     if gate.ok:
         demand_search.advance(deps, now)
@@ -1003,17 +1041,61 @@ def tick(deps: Deps, *, storage_dir: Path | None = None) -> int:
     return ran
 
 
-async def run_coordinator(deps: Deps, stop: asyncio.Event, storage_dir: Path | None = None) -> None:
+def optimize_one(deps: Deps, *, storage_dir: Path | None = None) -> bool:
+    """Run one due model optimization. It is apart from ``tick``: it takes tens of minutes."""
+    if not check_gate(deps.settings, storage_dir).ok:
+        return False
+    now = datetime.now(UTC)
+    with deps.engine.begin() as conn:
+        minutes = app_settings.model3d(app_settings.stored(conn)).shrink_minutes
+        lease = minutes * 60 + OPTIMIZE_MARGIN_SECONDS
+        claims = _claimed(conn, now, 1, deps.settings, "optimize", lease)
+        if not claims:
+            return False
+        claim = claims[0]
+        # A run that dies with the process leaves no failure behind, so the runs are counted.
+        runs = int(claim.result.get("runs") or 0) + 1
+        claim = replace(claim, result={**claim.result, "runs": runs})
+        conn.execute(
+            text("UPDATE visual_asset_job SET result = CAST(:r AS jsonb) WHERE id = :id"),
+            {"r": json.dumps(claim.result), "id": claim.id},
+        )
+        if runs > deps.settings.job_max_attempts:
+            _finish(
+                conn,
+                claim,
+                ok=False,
+                code="visual.optimize_interrupted",
+                detail={"runs": runs - 1},
+                now=now,
+                settings=deps.settings,
+            )
+            return True
+    _run(deps, [claim], now)
+    return True
+
+
+async def _repeat(
+    work: Callable[..., Any], deps: Deps, stop: asyncio.Event, storage_dir: Path | None
+) -> None:
     """Run passes until stopped. A failed pass is logged and the next one tries again."""
     while not stop.is_set():
         try:
-            await asyncio.to_thread(tick, deps, storage_dir=storage_dir)
+            await asyncio.to_thread(work, deps, storage_dir=storage_dir)
         except Exception:
             log.exception("visual asset pass failed")
         try:
             await asyncio.wait_for(stop.wait(), timeout=deps.settings.jobs_interval_seconds)
         except TimeoutError:
             continue
+
+
+async def run_coordinator(deps: Deps, stop: asyncio.Event, storage_dir: Path | None = None) -> None:
+    await _repeat(tick, deps, stop, storage_dir)
+
+
+async def run_optimizer(deps: Deps, stop: asyncio.Event, storage_dir: Path | None = None) -> None:
+    await _repeat(optimize_one, deps, stop, storage_dir)
 
 
 # --- owner actions on a job ---------------------------------------------------------------------
@@ -1104,6 +1186,7 @@ def retry(conn: Connection, *, job_id: UUID, actor: audit.Actor, now: datetime) 
     conn.execute(
         text(
             "UPDATE visual_asset_job SET status = 'queued', attempts = 0, reason = NULL, "
+            "result = result - 'runs', "
             "next_attempt_at = :now, finished_at = NULL, updated_at = :now WHERE id = :id"
         ),
         {"id": job_id, "now": now},

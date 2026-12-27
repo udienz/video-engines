@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -24,9 +25,10 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
 
-from ve_api.visual_assets import discovery, fetch, router_client, skills, tools
+from ve_api.visual_assets import discovery, engines, fetch, packs, router_client, skills, tools
 from ve_api.visual_assets.router_client import ModelReply, RouterError
-from ve_contracts.model import MAX_MODEL_BYTES
+from ve_contracts.model import MAX_MODEL_BYTES, MAX_TRIANGLES
+from ve_orchestrator import app_settings
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_persistence import audit
 
@@ -260,9 +262,14 @@ def acquisition_view(conn: Connection, job_id: UUID) -> dict[str, Any]:
     }
 
 
+# The jobs whose model is being shrunk run apart from the others: it takes tens of minutes.
+OPTIMIZE_LANE = "optimize"
+OPTIMIZING = "visual.model_optimizing"
+
+
 @dataclass(frozen=True)
 class StepOutcome:
-    status: str  # "running" | "succeeded" | "failed" | "needs_action"
+    status: str  # "running" | "succeeded" | "failed" | "needs_action" | "deferred"
     code: str | None = None
     detail: dict[str, Any] | None = None
 
@@ -995,7 +1002,7 @@ def _materialize_entry(
     try:
         if member and resolved.main.lower().endswith(".glb"):
             files = {chosen: glb.member(files[resolved.main], chosen)}
-        packed = packs.build(files, chosen if member else resolved.main)
+        packed = packs.build(files, chosen if member else resolved.main, oversize=True)
     except packs.PackError as exc:
         raise AcquireError(exc.code, exc.message, exc.detail) from exc
     dependencies = list(packed.dependencies)
@@ -1014,6 +1021,37 @@ def _materialize_entry(
             {"path": resolved.main, "bytes": len(archive), "sha256": _sha256(archive)}
         )
     return packed.body, dependencies
+
+
+def _shrink(deps: Any, body: bytes) -> tuple[bytes, dict[str, Any]]:
+    """The model within the render contract, checked for texture and appearance."""
+    with deps.engine.connect() as conn:
+        minutes = app_settings.model3d(app_settings.stored(conn)).shrink_minutes
+    started = time.monotonic()
+    smaller, report = engines.within_contract(body, seconds=minutes * 60, nice=10)
+    smaller = packs.build({"model.glb": smaller}).body
+    return smaller, {
+        **report,
+        "engine_version": engines.VERSIONS["hullyeah"],
+        "source_sha256": _sha256(body),
+        "triangles_after": engines.triangles(smaller),
+        "seconds": round(time.monotonic() - started),
+    }
+
+
+def _still_running(deps: Any, claim: Any) -> bool:
+    with deps.engine.connect() as conn:
+        row = conn.execute(
+            text(
+                "SELECT generation, status, lease_expires_at FROM visual_asset_job WHERE id = :id"
+            ),
+            {"id": claim.id},
+        ).one()
+    return bool(
+        row.generation == claim.generation
+        and row.status == "running"
+        and row.lease_expires_at >= datetime.now(UTC)
+    )
 
 
 def _import_step(
@@ -1092,6 +1130,26 @@ def _import_step(
             "needs_action", code, {"message": str(exc), "next_action": "retry the acquisition"}
         )
 
+    optimization = None
+    # Only a catalog entry is packed here, and only its model may arrive over the budget.
+    if candidate.get("kind") == "source-entry" and engines.triangles(body) > MAX_TRIANGLES:
+        if result.get("lane") != OPTIMIZE_LANE:
+            result["lane"] = OPTIMIZE_LANE
+            return StepOutcome("deferred", OPTIMIZING)
+        failure = None
+        try:
+            body, optimization = _shrink(deps, body)
+        except Exception as exc:  # an engine refusal or an unfit result keeps its code
+            code = getattr(exc, "code", "visual.optimize_failed")
+            failure = StepOutcome(
+                "needs_action", code, {"message": str(exc), "next_action": "retry the acquisition"}
+            )
+        # The job may have been cancelled or taken over while the engine ran.
+        if not _still_running(deps, claim):
+            return StepOutcome("failed", "acquire.lease_lost", {"step": "import_candidate"})
+        if failure is not None:
+            return failure
+
     fmt = adaptation.media_format(path, candidate.get("format"))
     license_entry: dict[str, Any] = next(
         (entry for entry in record.get("licenses", []) if entry.get("id") == license_id), {}
@@ -1102,6 +1160,7 @@ def _import_step(
             "candidate": candidate,
             "license": license_entry,
             "dependencies": dependencies,
+            **({"optimization": optimization} if optimization else {}),
         }
     }
     demand_id = (claim.params or {}).get("demand_id")

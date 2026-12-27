@@ -2,6 +2,7 @@
 
 - [Test matrix](test-matrix.md): each kind of test, where it runs, and what it does not prove.
 - [Fault scenarios](fault-scenarios.md): what is injected, what must happen, and the test that proves it.
+- [Catalog model shrink](catalog-model-shrink/README.md): PREPROD evidence for shrinking an over-budget catalog model.
 - Commands: [Lingkungan Developer](../development.md), and the profiles below.
 
 ## Profiles

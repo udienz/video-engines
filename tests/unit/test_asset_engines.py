@@ -74,7 +74,7 @@ def shrinks_to(
     pipes: list[str] = []
     shown = iter(colours)
 
-    def run(name: str, arguments: list[str], folder: str, _seconds: int) -> str:
+    def run(name: str, arguments: list[str], folder: str, _seconds: int, _nice: int = 0) -> str:
         if name == "hullyeah":
             pipes.append(arguments[arguments.index("-e") + 1])
             (Path(folder) / "out.glb").write_bytes(small)

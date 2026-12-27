@@ -18,8 +18,8 @@ import zipfile
 from dataclasses import dataclass
 from typing import Any
 
+from ve_api.visual_assets import engines, gltf, obj
 from ve_api.visual_assets import glb as normalizer
-from ve_api.visual_assets import gltf, obj
 from ve_api.visual_assets.gltf import PackError as PackError
 from ve_contracts import model
 
@@ -95,13 +95,15 @@ def _relative(files: dict[str, bytes], main: str) -> dict[str, bytes]:
     }
 
 
-def build(files: dict[str, bytes], main: str | None = None) -> Packed:
+def build(files: dict[str, bytes], main: str | None = None, *, oversize: bool = False) -> Packed:
     """One self-contained GLB from the files a source entry names.
 
     Whatever shape the source published, the result is the one model the render contract accepts:
     a self-contained GLB with no extension, no animation and bounded geometry. A source that
     published a plain GLB is normalized first, because a publisher's export routinely carries a
     hint or a second texture format whose fallback is already in the file.
+
+    ``oversize``: hand back a model over the triangle budget unvalidated, for the optimizer.
     """
     if not files:
         raise PackError("pack.empty", "The entry names no file")
@@ -131,7 +133,8 @@ def build(files: dict[str, bytes], main: str | None = None) -> Packed:
         body = obj.pack(_relative(files, chosen), chosen.rsplit("/", 1)[-1])
     try:
         body = normalizer.sanitize(body, siblings)
-        model.validate(body)
+        if not (oversize and engines.triangles(body) > model.MAX_TRIANGLES):
+            model.validate(body)
     except PackError:
         raise
     except ValueError as exc:

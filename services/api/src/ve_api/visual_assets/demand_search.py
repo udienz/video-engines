@@ -5,6 +5,7 @@ Nobody has to click. A demand moves through the phases below, one bounded step a
 
 ``no_compatible_asset``       nobody searched yet
 ``catalog_model_importing``   a catalog entry is being fetched (``acquisition``)
+``model_optimizing``          it is over the triangle budget and is being shrunk
 ``model_checking``            somebody looks at the model (``looks``)
 ``model_generating``          no catalog had it: a recipe is written and built (``generation``)
 
@@ -37,6 +38,8 @@ log = logging.getLogger(__name__)
 
 ACTOR = audit.Actor("system", "visual-asset-studio")
 WAITING, IMPORTING, CHECKING, GENERATING = visuals.SEARCHING
+# Not one of ``visuals.SEARCHING``: a shrink takes tens of minutes, so no Video waits for it.
+OPTIMIZING = "model_optimizing"
 NONE_FOUND = "no_catalog_model"
 NOT_AN_OBJECT = "not_a_single_object"
 DOCUMENTARY = "needs_documentary_source"
@@ -147,6 +150,13 @@ def _move(
             reason_code=reason,
             after={k: v for k, v in search.items() if k != "names"},
         )
+
+
+def optimizing(conn: Connection, demand_id: UUID, now: datetime) -> None:
+    """The catalog model is over the triangle budget and waits to be shrunk."""
+    row = visuals.demand(conn, demand_id)
+    if row.waiting_reason == IMPORTING:  # generation or an owner's choice may have moved on
+        _move(conn, demand_id, OPTIMIZING, dict(row.search or {}), now)
 
 
 def _open(conn: Connection, reasons: tuple[str, ...], limit: int = BATCH) -> list[Any]:
@@ -410,7 +420,7 @@ def _next(conn: Connection, row: Any, search: dict[str, Any], why: str, now: dat
 def _follow(deps: Any, now: datetime) -> None:
     """See what became of the jobs. A finished one moved its demand itself (``propose``)."""
     with deps.engine.begin() as conn:
-        for row in _open(conn, (IMPORTING, GENERATING), 50):
+        for row in _open(conn, (IMPORTING, OPTIMIZING, GENERATING), 50):
             search = dict(row.search or {})
             job = conn.execute(
                 text("SELECT status, reason FROM visual_asset_job WHERE id = :id"),
@@ -419,7 +429,7 @@ def _follow(deps: Any, now: datetime) -> None:
             if job is not None and job.status in ACTIVE:
                 continue
             why = (job.reason if job else None) or "job_missing"
-            if row.waiting_reason == IMPORTING:
+            if row.waiting_reason in (IMPORTING, OPTIMIZING):
                 _next(conn, row, search, why, now)
             else:
                 reason = GENERATION_ENDS.get(why, GENERATION_FAILED)

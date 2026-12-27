@@ -10,6 +10,7 @@ import dataclasses
 import hashlib
 import io
 import json
+import struct
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -53,6 +54,7 @@ class World:
         self.lab = base
         self.catalog: dict[str, Any] = {}
         self.build = glb()
+        self.file = glb()  # what every catalog entry downloads
         self.look: dict[str, Any] = dict(GOOD)
         self.missing: list[str] = []  # required details the look cannot see
         self.names: dict[str, Any] = {"names": [], "single_object": True, "form": "object"}
@@ -84,7 +86,7 @@ class World:
             model = f"https://dl.polyhaven.org/file/{name}.glb"
             listing = {"gltf": {"1k": {"gltf": {"url": model}}}}
             answers[f"https://api.polyhaven.com/files/{name}"] = json.dumps(listing).encode()
-            answers[model] = glb()
+            answers[model] = self.file
         if url not in answers:
             raise DownloadError("visual.url_unreachable", url)
         return Document(answers[url], url, "application/octet-stream", None)
@@ -332,6 +334,72 @@ def test_an_object_no_catalog_has_ends_with_a_reason(world: World) -> None:
         conn.execute(text("UPDATE visual_demand SET updated_at = :o"), {"o": NOW - timedelta(2)})
     assert world.need("Seismograph") == demand
     assert world.reason(demand) == ("open", "no_compatible_asset")
+
+
+def _dense(triangles: int) -> bytes:
+    """A model of ``triangles`` copies of one triangle: over the budget, otherwise well formed."""
+    buf = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0) * triangles
+    document = {
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": len(buf)}],
+        "bufferViews": [{"buffer": 0, "byteLength": len(buf)}],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": triangles * 3, "type": "VEC3"}
+        ],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+        "nodes": [{"mesh": 0}],
+        "scenes": [{"nodes": [0]}],
+    }
+    raw = json.dumps(document).encode()
+    raw += b" " * (-len(raw) % 4)
+    head = struct.pack("<4s4I", b"glTF", 2, 28 + len(raw) + len(buf), len(raw), 0x4E4F534A)
+    return head + raw + struct.pack("<2I", len(buf), 0x004E4942) + buf
+
+
+@pytest.mark.parametrize("ending", ["fits", "too slow", "cancelled", "keeps dying"])
+def test_a_catalog_model_over_the_budget_is_shrunk_on_its_own_lane(
+    world: World, monkeypatch: pytest.MonkeyPatch, ending: str
+) -> None:
+    from test_studio_visuals import VIDEO
+
+    world.generation(False)
+    world.catalog, world.file = {"wall_clock": CATALOG["wall_clock"]}, _dense(50_001)
+    asked: list[dict[str, int]] = []
+
+    def shrink(_data: bytes, **limits: int) -> tuple[bytes, dict[str, Any]]:
+        asked.append(limits)
+        if ending == "cancelled":
+            with world.lab.engine.begin() as conn:
+                job = conn.execute(text("SELECT id FROM visual_asset_job WHERE kind = 'acquire'"))
+                jobs.cancel(conn, job_id=job.scalar_one(), actor=OWNER, now=datetime.now(UTC))
+        if ending in ("too slow", "cancelled"):  # a cancelled job stays cancelled either way
+            raise sculta.BuildError("hullyeah.timeout", "it takes too long")
+        return glb(), {"optimizer": "hullyeah", "triangles_before": 50_001}
+
+    monkeypatch.setattr(engines, "within_contract", shrink)
+    clock = world.video_need("Wall clock")
+    world.run(4)
+    # The passes queue the shrink and never run it; no Video waits for it.
+    assert world.reason(clock) == ("open", "model_optimizing") and not asked
+    with world.lab.engine.begin() as conn:
+        assert visuals.models_pending(conn, VIDEO, 1, datetime.now(UTC)) == []
+        if ending == "keeps dying":  # each earlier run ended with the process
+            conn.execute(text("UPDATE visual_asset_job SET result = result || '{\"runs\": 3}'"))
+    assert jobs.optimize_one(world.deps) and not jobs.optimize_one(world.deps)
+    world.run(6)
+    if ending == "fits":
+        assert asked == [{"seconds": 45 * 60, "nice": 10}]
+        assert world.reason(clock)[0] == "satisfied"
+        (model,) = world.models()
+        optimization = model.manifest["acquired"]["optimization"]
+        assert optimization["triangles_before"] == 50_001 and optimization["triangles_after"] == 1
+        assert optimization["source_sha256"] != hashlib.sha256(glb()).hexdigest()
+    else:
+        assert world.models() == []
+        assert world.reason(clock) == ("open", "no_catalog_model")
+        with world.lab.engine.connect() as conn:
+            status = conn.execute(text("SELECT status FROM visual_asset_job")).scalar_one()
+        assert status == {"too slow": "needs_action", "keeps dying": "failed"}.get(ending, ending)
 
 
 def test_the_wait_for_a_model_ends(world: World, monkeypatch: pytest.MonkeyPatch) -> None:

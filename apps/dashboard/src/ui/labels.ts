@@ -385,6 +385,10 @@ const SETTING_TEXT: Record<string, [string, string]> = {
     "Tambahan waktu tunggu untuk model yang sedang dibuat (menit)",
     "5 sampai 120",
   ],
+  "visual.model3d.shrink_minutes": [
+    "Batas waktu menyusutkan model katalog yang terlalu besar (menit)",
+    "5 sampai 120",
+  ],
   "studio.skill.repair_attempts": [
     "Batas percobaan perbaikan skill dengan AI",
     "Pilih nol untuk memakai perbaikan otomatis tanpa AI saja",

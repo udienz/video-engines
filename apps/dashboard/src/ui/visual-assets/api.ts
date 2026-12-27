@@ -175,6 +175,8 @@ const REASON_LABEL: Record<string, string> = {
   no_catalog_model: "Tidak ada model yang cocok di katalog gratis",
   catalog_model_importing: "Model dari katalog gratis sedang diimpor",
   model_checking: "Model sedang diperiksa dari beberapa sudut",
+  model_optimizing: "Model katalog sedang disusutkan; video tidak menunggunya",
+  "visual.model_optimizing": "Menunggu giliran penyusutan model",
   not_a_single_object: "Bukan satu benda utuh, jadi scene memakai gambar",
   candidate_waits_for_review: "Model ditemukan, tinjau kandidatnya",
   model_generating: "Model 3D sedang dibuat",

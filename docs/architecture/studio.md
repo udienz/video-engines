@@ -20,7 +20,8 @@ is automatic:
    generated with Sculta ([how](visual-acquire.md#pencarian-otomatis-untuk-permintaan)). The package
    waits for that at most `visual.model3d.wait_minutes` (45), written on the gate as `model_wait`,
    and `visual.model3d.generate_minutes` (20) more, once, for a model being generated. A search that
-   ends without a model releases the Video at once. A `render` scene also waits for the still of its
+   ends without a model releases the Video at once. So does a catalog model that first has to be
+   shrunk ([how](visual-acquire.md#pencarian-otomatis-untuk-permintaan)). A `render` scene also waits for the still of its
    own model ([rules](visual-acquire.md#still-untuk-scene-render)); other scenes and Videos do not.
    A model the need itself names is taken; one that only a synonym names, or whose words do not show a
    detail the need asks for, is looked at first, as every catalog model is

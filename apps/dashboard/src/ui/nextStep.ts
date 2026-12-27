@@ -4,7 +4,7 @@ import { kindLabel } from "./studioLabels";
 import { reasonText } from "./visual-assets/api";
 
 /** Studio still looks for the model; the owner has nothing to do. */
-const MODEL_ON_ITS_WAY = new Set(["no_compatible_asset", "catalog_model_importing", "model_checking", "model_generating"]);
+const MODEL_ON_ITS_WAY = new Set(["no_compatible_asset", "catalog_model_importing", "model_optimizing", "model_checking", "model_generating"]);
 
 /** Who the Video waits for now. */
 export type Waiting = "owner" | "runner" | "system" | "none";
