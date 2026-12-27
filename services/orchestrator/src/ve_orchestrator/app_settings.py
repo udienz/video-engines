@@ -218,6 +218,8 @@ class Model3D:
     generate: bool = True
     # Added to the wait of a demand whose model is being generated.
     generate_minutes: int = 20
+    # How long Hullyeah may take to shrink a catalog model. No Video waits for it.
+    shrink_minutes: int = 45
 
 
 def model3d(stored_values: dict[str, Any]) -> Model3D:
@@ -586,6 +588,14 @@ def _definitions() -> dict[str, Definition]:
         Definition(
             MODEL3D_PREFIX + "generate_minutes",
             "Extra time a video waits for a generated 3D model (minutes)",
+            lambda value: type(value) is int and 5 <= value <= 120,
+            "5 to 120",
+            MODEL3D_GROUP,
+            "integer",
+        ),
+        Definition(
+            MODEL3D_PREFIX + "shrink_minutes",
+            "Time limit to shrink a catalog model over the triangle budget (minutes)",
             lambda value: type(value) is int and 5 <= value <= 120,
             "5 to 120",
             MODEL3D_GROUP,
