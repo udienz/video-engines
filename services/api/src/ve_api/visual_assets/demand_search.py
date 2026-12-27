@@ -312,7 +312,8 @@ def search_one(deps: Any, now: datetime) -> bool:
     with deps.engine.begin() as conn:
         if _reuse(conn, row, search, now):
             return True
-        if not search["single_object"]:
+        # A landform is built as one piece of ground, even when its name is plural (a dune field).
+        if not search["single_object"] and search.get("form") != "terrain":
             _move(conn, row.id, NOT_AN_OBJECT, search, now)
             return True
     tried = search.setdefault("tried", [])

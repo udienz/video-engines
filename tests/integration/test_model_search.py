@@ -412,6 +412,7 @@ def _files(world: World) -> set[str]:
 )
 def test_each_need_goes_to_its_engine(world: World, form: str, motion: str, builder: str) -> None:
     world.names["form"] = form
+    world.names["single_object"] = form != "terrain"  # a dune field is many dunes
     world.recipe["motion"] = motion
     demand = world.need("Angklung")
     world.run(6)
