@@ -145,6 +145,8 @@ GENERATED = (
 VISUAL_ASSETS = re.compile(
     r"\.studio/visual-assets/[A-Za-z0-9][A-Za-z0-9_-]*/(?:[A-Za-z0-9_-]+/)?[^/]+"
 )
+# The Jolteon still of a bound model, `.studio/renders/<requirement_key>.png`.
+RENDERS = re.compile(r"\.studio/renders/[A-Za-z0-9][A-Za-z0-9_-]*\.png")
 # A custom skill version materialized into the session workspace: SKILL.md and the supporting
 # files of that version, under the skill's own directory only.
 CUSTOM_SKILL = re.compile(
@@ -159,6 +161,7 @@ def safe_target(workdir: Path, rel: str) -> Path:
     allowed = (
         rel in GENERATED
         or re.fullmatch(r"\.studio/models/[a-f0-9]{64}\.glb", rel)
+        or RENDERS.fullmatch(rel) is not None
         or (".." not in parts and VISUAL_ASSETS.fullmatch(rel) is not None)
         or (".." not in parts and CUSTOM_SKILL.fullmatch(rel) is not None)
         or (rel.startswith(WATCHED) and not any(p.startswith(".") for p in parts))

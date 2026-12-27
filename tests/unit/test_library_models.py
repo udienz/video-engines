@@ -20,6 +20,7 @@ from ve_worker_render import bundle as render
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runner/scripts"))
 import library_models
+import studio_client
 import studio_package
 
 NARRATION = "Mikroskop tua ini membuat benda kecil terlihat jelas sekali."
@@ -178,6 +179,7 @@ def test_a_render_scene_shows_the_still_and_a_drawing_takes_its_own_scene(tmp_pa
     still, drawing = picture(), picture()[:-12] + picture()[-12:]
     (tmp_path / ".studio/renders").mkdir()
     (tmp_path / ".studio/renders/scope.png").write_bytes(still)
+    assert studio_client.safe_target(tmp_path, ".studio/renders/scope.png")  # the runner takes it
     folder = tmp_path / ".studio/visual-assets/vector-s3"
     folder.mkdir()
     (folder / "d.png").write_bytes(drawing)
