@@ -185,6 +185,8 @@ LIMITATIONS = [
     "Library pictures and illustrations cannot be chosen. A 3D model is named in "
     "visual-requirements.json, or else by the scene's picture text: Studio takes it from its "
     "library, finds it in a free catalog or generates it, and shows a picture when it cannot.",
+    "A vector or model scene moves with the narration only when its visual has a choreography; "
+    "the still picture is shown when the moving parts cannot be made.",
     "A submission makes one new Video. Revisions and translations are made in Studio.",
 ]
 

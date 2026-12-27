@@ -10691,7 +10691,7 @@
         "type": "object"
       },
       "SceneModel": {
-        "description": "One scene with a model, as the last package built it.",
+        "description": "One scene with a model, or with a choreography, as the last package built it.",
         "properties": {
           "reason": {
             "anyOf": [
@@ -15679,6 +15679,14 @@
               "$ref": "#/components/schemas/SceneModel"
             },
             "title": "Scene Models",
+            "type": "array"
+          },
+          "scene_moves": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SceneModel"
+            },
+            "title": "Scene Moves",
             "type": "array"
           },
           "video_id": {

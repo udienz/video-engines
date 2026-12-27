@@ -283,13 +283,17 @@ def bound_images(root: Path) -> dict[str, dict]:
 
 
 def bound_image(root: Path, requirement_key: str, binding: dict) -> tuple[str, str, bytes]:
-    """The one image file of a binding: its hash, its bundle name, and its verified bytes."""
+    """The one image file of a binding: its hash, its bundle name, and its verified bytes.
+
+    The layers of a moving drawing are parts of its picture, not pictures (``moving_drawings``).
+    """
     files = [
         entry
         for entry in binding.get("files") or []
         if isinstance(entry, dict)
         and isinstance(entry.get("path"), str)
         and entry["path"].lower().endswith((*SPRITE_SUFFIXES, ".jpeg"))
+        and not entry["path"].startswith("layers/")
     ]
     if len(files) != 1:
         raise BundleError(
@@ -1252,11 +1256,14 @@ def build(
                 "id": scene["id"], "image": images[0], "words": [0, len(scene["narration"].split())],
                 "transition_in": {"type": "cut", "duration_ms": 0},
             }]
-    models = []
+    models: list = []
+    moving: list = []
     if not drawings:
         import library_models
+        import moving_drawings
 
-        models = library_models.show(root, scenes, document, files)
+        moving = moving_drawings.show(root, scenes, document, files)
+        models = library_models.show(root, scenes, document, files, moving)
     if plan is None and not pictures_later:
         # A version 1/2 bundle carries its pictures per scene; a scene with neither images nor
         # shots is refused here (the render worker reports render.bundle_invalid after the claim).
@@ -1284,7 +1291,7 @@ def build(
     choose_renderer(document, renderer)
     casting.cast(root, document, files)
     _write_bundle(target, document, files)
-    return {**_bundle_result(root, scenes, front, passed, where, brief), "models": models}
+    return {**_bundle_result(root, scenes, front, passed, where, brief), "models": models, "moving": moving}
 
 
 def _bundle_result(

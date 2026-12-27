@@ -17,7 +17,8 @@ conservative default and note it in the QA note.
    PICTURES AND 3D MODELS, in every style, and over anything a skill or the brief says: never
    build a picture from shapes. No `compose`, `compose2`, `scene_deck`, actors, scene templates,
    science families, diagrams, charts, icons or stick figures, neither as a picture nor as a
-   fallback, and no image file you draw with code. Every scene shows a photo, an approved library
+   fallback, and no image file you draw with code. That rule is about what a picture is made of,
+   not about movement: approved drawings and models may and should move (see MOVEMENT). Every scene shows a photo, an approved library
    picture, an AI picture, a finished 3D model file (GLB) of the engine, or an illustration the
    engine draws from your description (`vector`). Numbers and names go in the narration and
    `screen_text`. Write no drawing entry in `storyboard.json`.
@@ -51,8 +52,8 @@ conservative default and note it in the QA note.
      The engine also makes what no library or catalog has: an object with its moving parts, a
      plant, a tree, a rock, or a general landform (a mountain, volcano, ridge or dune, never a
      particular named place).
-     When the scene explains a movement (a beam tips, a wheel turns, a piston pumps), use `model`,
-     name that movement in the requirement's `actions` (step 3) and say in `picture` how it moves:
+     When the scene explains a movement of such an object (a beam tips, a wheel turns, a piston
+     pumps), use `model`, describe that movement in `choreography` and say in `picture` how it moves:
      only a model whose parts really move is then shown. The engine makes one when it has none, and
      the scene keeps its picture when none can be made.
    - `render`: one object, plant or rock as a crisp studio-lit still, when detail matters more
@@ -73,12 +74,32 @@ conservative default and note it in the QA note.
    "the wheel" when the model is a tipping beam. In the requirement's `concept`, after the plain
    name, list the parts, what holds, touches or fills what, and rough proportions, as the source
    gives them.
+   MOVEMENT. When the narration explains that something moves or changes (ground jumps up, water is
+   pushed aside, a piston pumps, light falls on another side), the viewer must see that very thing
+   happen while it is said. A moving camera, a zoom or a changing caption does not explain a
+   mechanism. For such a `vector` or `model` scene add to `visual` a `"choreography"`: one to six
+   beats in the order they are said, each
+   `{"moves": "<the part or layer>", "action": "<what it does, with its direction>",
+   "from": "<how it is before>", "to": "<how it is after>", "purpose": "<what the viewer
+   understands from it>", "cue": "<the exact words of the narration at which it starts>",
+   "until": "<optional: the exact words at which it ends>"}`. Without `until` a beat lasts to the end
+   of its sentence. `moves` and `action` are English, at most 40 and 75 characters, for example
+   `"moves": "left seafloor block", "action": "jumps straight up by a step"`. Name real things of the
+   picture, one movement per beat, cause before effect, and no camera moves. The engine draws a
+   `vector` scene in layers, or makes a model with those moving parts, and times each beat to the
+   voice. It keeps the still picture and says so when it cannot. Write the narration of such a scene
+   so that each step has its own words, and let `picture` describe the whole picture with every part
+   that moves. Leave `choreography` out when nothing has to move: a photo of a place, a title, a
+   mood. Do not make a scene move for its own sake.
    Choose per scene what explains it best; no scene needs every kind. A guide by subject:
    geology: `vector` cross-sections and sequences, `model` or `render` rocks and landforms, `photo`
    real, named outcrops. Geography: `photo` real, named places, `vector` relations and processes, `model` or
    `render` a landform or vegetation in general. Astronomy: `vector` orbits and scale, `model` or `render` planets and spacecraft,
-   `photo` observations. Science and technology: `model` with `actions` a device at work, `render`
+   `photo` observations. Science and technology: `model` with `choreography` a device at work, `render`
    instruments, `vector` a cross-section, a flow or a cause and effect no object shows.
+   In short: a real event or place is a `photo`; the inside of the Earth is a layered `vector`; a
+   machine at work is a `model` with `choreography`; an abstract process is a `vector` with
+   `choreography`. One Video may mix them all, scene by scene.
    Storytelling: `ai_image` characters and places, `vector` in a cartoon style, `model` props.
    A 2D or 2.5D Video uses `vector` and `ai_image`; a 3D Video uses `model` and `render`, with
    `vector` for what no object can show.
@@ -148,7 +169,7 @@ conservative default and note it in the QA note.
    `actions` an asset must support. `actions` lists only movement of parts against each other that the
    narration explains, one short phrase each that names the part ("pestle rises and falls"). Leave it
    empty for a turning camera, for an object that only turns or travels as a whole, and when nothing
-   moves. Never name an asset, file or asset ID: the engine resolves the
+   moves, and also when the scene has a `choreography`: its beats are used. Never name an asset, file or asset ID: the engine resolves the
    need against the approved registry. Every requirement must be made: each scene in its
    `scene_ids` shows it, as a photo or a picture, and none is left for later. Write `concept` in English and
    start it with the plain name of the thing ("wall clock with ..."). A `vector` scene needs none.

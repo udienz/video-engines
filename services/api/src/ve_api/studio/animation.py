@@ -98,16 +98,32 @@ def visual_style(conn: Connection, video_id: str) -> str:
     return str(value) if value else "auto"
 
 
+def _approved_only(shot: dict[str, Any]) -> bool:
+    """Whether a shot shows approved files and no drawn shape: a picture, or pictures that move."""
+    if "template" not in shot:
+        return True
+    objects = shot.get("params", {}).get("objects")
+    return (
+        shot["template"] == COMPOSE_V2_TEMPLATE
+        and bool(objects)
+        and all(item.get("kind") in ("sprite", "character", "model") for item in objects)
+    )
+
+
 def pictures_only(path: Path) -> bool:
-    """True for a readable bundle whose scenes show pictures or clips and name no template."""
+    """True for a readable bundle whose scenes show only approved pictures, clips and models.
+
+    Such a bundle needs no style template: the render worker it asks for follows from its shots.
+    """
     try:
         with zipfile.ZipFile(path) as bundle:
             if not 0 < bundle.getinfo("bundle.json").file_size <= MAX_DOCUMENT:
                 return False
             document = json.loads(bundle.read("bundle.json"))
-        return not any(
-            "template" in shot for scene in document["scenes"] for shot in scene.get("shots", [])
-        ) and all("template" not in scene for scene in document["scenes"])
+        return all(
+            "template" not in scene and all(map(_approved_only, scene.get("shots", [])))
+            for scene in document["scenes"]
+        )
     except (OSError, KeyError, TypeError, ValueError, AttributeError, zipfile.BadZipFile):
         return False
 

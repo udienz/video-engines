@@ -77,7 +77,7 @@ def _repackage(conn: Connection, video: Any, now: datetime) -> bool:
 
 def _requeue_held(conn: Connection, video_id: str, now: datetime) -> list[Any]:
     """Held, non-superseded tasks of this Video go back to the queue with one more attempt."""
-    return list(
+    requeued = list(
         conn.execute(
             text(
                 "UPDATE studio_task t SET status = 'queued', hold_reason = NULL, "  # noqa: S608 - static SQL only
@@ -88,6 +88,9 @@ def _requeue_held(conn: Connection, video_id: str, now: datetime) -> list[Any]:
             {"v": video_id, "n": now},
         )
     )
+    for task in requeued:
+        workflow.refresh_package(conn, task.task_id, now)
+    return requeued
 
 
 def _replay_key(task_id: Any, video_revision: int, reason_code: str, attempts: int) -> str:
@@ -191,6 +194,7 @@ def _requeue_eligible(conn: Connection, video: Any, now: datetime, actor: audit.
         ).one_or_none()
         if task is None:
             continue
+        workflow.refresh_package(conn, row.task_id, now)
         audit.record(
             conn,
             actor=actor,

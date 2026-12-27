@@ -16,6 +16,10 @@ Party facts a session may not change:
   scene to draw.
 * Articulation is a named track over known parts, evaluated on the frame clock. There is no
   skeletal playback and no arbitrary transform program.
+* A ``clip`` motion plays the clip a model carries itself: a stretch of it (``from`` and ``to`` in
+  clip lengths), or its natural pace. Outside its motions such a model stands still.
+* A motion may be bounded by ``words`` of its scene's narration. The render worker turns them into
+  ``t`` once the voice is known, so a renderer only ever sees ``t`` or ``sentences``.
 """
 
 from __future__ import annotations
@@ -36,6 +40,8 @@ EASE = v1.EASE
 MAX_PARAMETERS = 24
 MAX_PARTS = 24
 MAX_TRACKS = 16
+MAX_ASSETS = 96  # images of one bundle, and so of one shot
+MAX_CLIP_LOOPS = 40
 PARAMETER_TYPES = ("number", "integer", "string")
 TRACK_PROPERTIES = ("rotation", "position", "scale")
 
@@ -211,7 +217,9 @@ def sprite_params(raw: Any, path: str, projection: str, assets: set[str]) -> dic
         path,
         "id kind position rotation scale opacity layer anchor asset size tint",
     )
-    out = base_object(obj, path, projection)
+    out = base_object({**obj, "opacity": 1}, path, projection)
+    # A picture may wait unseen until its motion brings it in.
+    out["opacity"] = number(obj.get("opacity", 1), f"{path}.opacity", 0, 1)
     out["layer"] = number(obj.get("layer", 0), f"{path}.layer", -20, 20, integer=True)
     out["asset"] = match(obj.get("asset"), f"{path}.asset", DIGEST)
     out["size"] = vector(obj.get("size"), f"{path}.size", ((0.01, 50), (0.01, 50)))
@@ -322,6 +330,60 @@ def object_params(raw: Any, path: str, projection: str, assets: set[str]) -> dic
     return v1_object(raw, path, projection)
 
 
+def interval(motion: dict[str, Any], path: str, count: int | None) -> dict[str, Any]:
+    """The ``t`` or ``sentences`` bounds of a motion, checked."""
+    if "t" in motion and "sentences" in motion:
+        fail(path, "choose t or sentences")
+    if "t" in motion:
+        start, end = vector(motion["t"], f"{path}.t", ((0, 1), (0, 1)))
+        if start >= end:
+            fail(f"{path}.t", "expected an increasing interval")
+        return {"t": [start, end]}
+    if "sentences" in motion:
+        limit = count if count is not None else 10_000
+        span = [
+            number(value, f"{path}.sentences", 0, limit, integer=True)
+            for value in array(motion["sentences"], f"{path}.sentences", 2, 2)
+        ]
+        if span[0] >= span[1]:
+            fail(f"{path}.sentences", "expected an increasing interval")
+        return {"sentences": span}
+    return {}
+
+
+def clip_params(raw: dict[str, Any], path: str, count: int | None) -> dict[str, Any]:
+    """A stretch of the clip a model carries, or its natural pace when it names none."""
+    motion = fields(raw, path, "type target from to ease sentences t")
+    out: dict[str, Any] = {"type": "clip", "target": motion["target"]}
+    if ("from" in motion) != ("to" in motion):
+        fail(path, "a stretch of the clip needs from and to")
+    if "from" in motion:
+        out["from"] = number(motion["from"], f"{path}.from", 0, MAX_CLIP_LOOPS)
+        out["to"] = number(motion["to"], f"{path}.to", 0, MAX_CLIP_LOOPS)
+        if out["to"] <= out["from"]:
+            fail(path, "to must be later than from")
+        out["ease"] = choice(motion.get("ease", "linear"), f"{path}.ease", EASE)
+    return {**out, **interval(motion, path, count)}
+
+
+def fading(
+    raw: dict[str, Any], path: str, projection: str, count: int | None, objects: dict[str, Any]
+) -> dict[str, Any]:
+    """Keyframes of a picture, which may fade away completely; a shape stays faintly visible."""
+    keys = raw.get("keys")
+    if raw.get("property") != "opacity" or not isinstance(keys, list):
+        return base_motion(raw, path, projection, count, objects)
+    values = [
+        number(key.get("value") if isinstance(key, dict) else None, f"{path}.keys[{n}]", 0, 1)
+        for n, key in enumerate(keys)
+    ]
+    shown = {**raw, "keys": [{**key, "value": max(0.15, key["value"])} for key in keys]}
+    out = base_motion(shown, path, projection, count, objects)
+    for key, value in zip(out["keys"], values, strict=True):
+        key["value"] = value
+    return out
+
+
 def motion_params(
     raw: Any,
     path: str,
@@ -329,10 +391,27 @@ def motion_params(
     count: int | None,
     objects: dict[str, Any],
 ) -> dict[str, Any]:
-    """A compose@1 motion, plus the ``action`` a character plays from its own tracks."""
+    """A compose@1 motion, plus what compose@2 adds: words, a character's action, a clip."""
+    if isinstance(raw, dict) and "words" in raw:
+        if "t" in raw or "sentences" in raw:
+            fail(path, "choose t, sentences or words")
+        rest = {key: value for key, value in raw.items() if key != "words"}
+        span = [
+            number(value, f"{path}.words", 0, 10_000, integer=True)
+            for value in array(raw["words"], f"{path}.words", 2, 2)
+        ]
+        if span[0] >= span[1]:
+            fail(f"{path}.words", "expected an increasing interval")
+        return {**motion_params(rest, path, projection, count, objects), "words": span}
     kind = raw.get("type") if isinstance(raw, dict) else None
     target = raw.get("target") if isinstance(raw, dict) else None
     obj = objects.get(target) if isinstance(target, str) else None
+    if kind == "clip":
+        if obj is None or obj["kind"] != "model":
+            fail(path, "a clip needs a model")
+        return clip_params(raw, path, count)
+    if kind == "keyframes" and obj is not None and obj["kind"] == "sprite":
+        return fading(raw, path, projection, count, objects)
     if kind == "action" and obj is not None and obj["kind"] == "character":
         motion = fields(raw, path, "type target action speed sentences t")
         name = choice(motion.get("action"), f"{path}.action", tuple(obj["actions"]))
@@ -340,27 +419,7 @@ def motion_params(
             fail(f"{path}.action", "this character declares no tracks")
         out: dict[str, Any] = {"type": "action", "target": target, "action": name}
         out["speed"] = number(motion.get("speed", 1), f"{path}.speed", 0.25, 3)
-        if "t" in motion and "sentences" in motion:
-            fail(path, "choose t or sentences")
-        if "t" in motion:
-            start, end = vector(motion["t"], f"{path}.t", ((0, 1), (0, 1)))
-            if start >= end:
-                fail(f"{path}.t", "expected an increasing interval")
-            out["t"] = [start, end]
-        if "sentences" in motion:
-            span = [
-                number(
-                    value,
-                    f"{path}.sentences",
-                    0,
-                    count if count is not None else 10_000,
-                    integer=True,
-                )
-                for value in array(motion["sentences"], f"{path}.sentences", 2, 2)
-            ]
-            if span[0] >= span[1]:
-                fail(f"{path}.sentences", "expected an increasing interval")
-            out["sentences"] = span
+        out |= interval(motion, path, count)
         return out
     if kind == "action" and obj is not None and obj["kind"] != "figure":
         fail(path, "action requires a figure or a character")
@@ -368,7 +427,9 @@ def motion_params(
 
 
 def spans(motion: dict[str, Any]) -> tuple[str, float, float] | None:
-    """The interval a motion occupies: normalized time, a sentence range, or the whole shot."""
+    """The interval a motion occupies: time, a sentence or word range, or the whole shot."""
+    if "words" in motion:
+        return "words", motion["words"][0], motion["words"][1]
     if "t" in motion:
         return "t", motion["t"][0], motion["t"][1]
     if "sentences" in motion:
@@ -482,7 +543,9 @@ def validate(
     elif used_models:
         fail("models", "missing hashes used by model objects")
     if assets is not None:
-        supplied = [match(value, "assets", DIGEST) for value in array(assets, "assets", 0, 24)]
+        supplied = [
+            match(value, "assets", DIGEST) for value in array(assets, "assets", 0, MAX_ASSETS)
+        ]
         if len(supplied) != len(set(supplied)) or set(supplied) != used:
             fail("assets", "expected exactly the unique image hashes used by objects")
     elif used:
@@ -504,7 +567,7 @@ def validate(
         channel = motion["property"] if kind == "keyframes" else kind
         if kind in ("follow", "orbit", "path"):
             channel = "position constraint"
-        if kind in ("keyframes", "follow", "orbit", "path"):
+        if kind in ("keyframes", "follow", "orbit", "path", "clip"):
             if any(overlaps(motion, previous) for previous in exclusive[target, channel]):
                 fail(path, f"overlapping {channel} motions for {target!r}")
             exclusive[target, channel].append(motion)

@@ -7,7 +7,10 @@ You are running inside a Video Studio task. Nobody can answer questions.
    ask for, keep scene IDs, and never reuse the ID of a removed scene.
    PICTURES AND 3D MODELS, in every style, and over anything a skill or the notes say: never
    build a picture from shapes. No `compose`, `compose2`, `scene_deck`, scene templates, diagrams,
-   charts, icons or stick figures, and no image file you draw with code. Keep each scene's
+   charts, icons or stick figures, and no image file you draw with code. Movement is not a shape: a `vector` or
+   `model` scene may have a `visual.choreography`, written as in `prompts/studio-develop.md`; keep its
+   `cue` and `until` equal to the narration you leave behind, and add or change beats when the notes ask
+   for movement. Keep each scene's
    `visual` in `scenes.json` (`photo`, `ai_image`, `model`, `render` or `vector`) unless the notes ask for another kind; a
    scene that still says `drawing` becomes `ai_image`.
    `model` shows one rigid object as a finished 3D model that the engine finds or makes and places
@@ -16,8 +19,8 @@ You are running inside a Video Studio task. Nobody can answer questions.
    `preferred_formats` `["glb"]`, the plain English name first in `concept`. For an object of
    `input.local_visuals`, copy its `category` and `features` exactly, `asset:...` included. People,
    crowds, named places and evidence stay `photo` or `ai_image`; a landform, plant or rock in
-   general may be a `model` or `render`. A scene that explains a movement names it in `actions`
-   ("pestle rises and falls"); otherwise `actions` stays empty. The narration, `picture` and
+   general may be a `model` or `render`. A scene that explains a movement says it in `choreography`; `actions` in the requirement
+   ("pestle rises and falls") is only for a scene without one, and otherwise stays empty. The narration, `picture` and
    `concept` always describe the same real mechanism.
    For a scene that changes to `photo`, or a photo the notes dislike, clear its `assets`, set
    `search_terms`, and run `scripts/scene_photos.py search` and `choose` as in develop. Remove the

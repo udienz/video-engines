@@ -40,4 +40,4 @@ export type ObjectState = {
     action?: { name: string; seconds: number };
 };
 
-export { bendAt, eased, sceneStateAt } from "../../shared/scene-3d.js";
+export { bendAt, clipSecondsAt, eased, sceneStateAt } from "../../shared/scene-3d.js";

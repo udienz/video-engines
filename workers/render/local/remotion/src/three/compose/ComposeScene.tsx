@@ -16,7 +16,7 @@ import { labelHalo } from "../../shared/scene-3d.js";
 import { dressScene, pictureTexture, stageLights } from "../../shared/scene-3d-stage.js";
 import { figurePose } from "./figure";
 import { Person } from "./Person";
-import { bendAt, eased, sceneStateAt, type Cue, type ObjectState, type Point, type Scene, type SceneObject } from "./state";
+import { bendAt, clipSecondsAt, eased, sceneStateAt, type Cue, type ObjectState, type Point, type Scene, type SceneObject } from "./state";
 
 const line = (a: Point, b: Point) => {
     const start = new Vector3(...a), end = new Vector3(...b);
@@ -116,6 +116,14 @@ function SpritePlane({ file, size, anchor, opacity, tint, order }: {
     opacity: number; tint?: string; order?: number;
 }) {
     const texture = useAssetTexture(file);
+    const { advance } = useThree();
+    const [handle] = useState(() => delayRender("Drawing a picture"));
+    useEffect(() => {
+        if (file && !texture) return;
+        advance(0);  // it arrived after the only pass ThreeCanvas makes for a frame
+        continueRender(handle);
+    }, [file, texture, handle, advance]);
+    useEffect(() => () => continueRender(handle), [handle]);
     if (!texture) return null;
     const [w, h] = size;
     return <mesh position={[(0.5 - anchor[0]) * w, (0.5 - anchor[1]) * h, 0]} renderOrder={order}>
@@ -204,8 +212,8 @@ function Stage({ stage, picture, width, height }: {
     </>;
 }
 
-function ObjectView({ obj, state, flat, assets, action, person, staged, onModelError }: {
-    staged?: boolean; onModelError?: () => void; person?: ReactElement; obj: SceneObject; state: ObjectState; flat: boolean;
+function ObjectView({ obj, state, flat, assets, action, person, staged, onModelError, clipAt }: {
+    clipAt: (length: number) => number; staged?: boolean; onModelError?: () => void; person?: ReactElement; obj: SceneObject; state: ObjectState; flat: boolean;
     assets: Record<string, string>; action?: { name: string; progress: number };
 }) {
     const material = <Material flat={flat} color={state.color} opacity={state.opacity} />;
@@ -222,7 +230,7 @@ function ObjectView({ obj, state, flat, assets, action, person, staged, onModelE
         child = <Label obj={obj} opacity={state.opacity} color={state.color} />;
     } else if (obj.kind === "model") {
         // Model normalizes its diagonal to four units; compose size is the final diagonal.
-        child = <group scale={obj.size / 4}><Model hash={obj.model} part={0} shadows={staged} onError={onModelError} /></group>;
+        child = <group scale={obj.size / 4}><Model hash={obj.model} part={0} shadows={staged} onError={onModelError} clipAt={clipAt} /></group>;
     } else if (person) {
         child = person;
     } else if (obj.kind === "figure") {
@@ -282,6 +290,7 @@ export function ComposeScene({ scene, width, height, ms, duration, cues, assets 
         </mesh>}
         {scene.objects.map((obj) => <ObjectView key={obj.id} obj={obj} state={states.get(obj.id)!}
             flat={flat} assets={assets} action={actionAt(scene.motions, obj.id, ms, cues, duration)}
+            clipAt={(length) => clipSecondsAt(scene.motions, obj.id, ms, cues, duration, length)}
             staged={Boolean(scene.stage)} onModelError={picture ? () => setBroken(true) : undefined}
             person={obj.rig && <Person obj={obj} scene={scene} ms={ms} cues={cues} duration={duration}
                 opacity={states.get(obj.id)!.opacity} />} />)}

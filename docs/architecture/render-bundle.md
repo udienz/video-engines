@@ -220,6 +220,19 @@ It adds two object kinds, `sprite` and `character`, to the compose@1 vocabulary:
 | `parameters` | up to 24 declared values (`number`, `integer`, `string` with an enum and a default) and `{"param": name}` placeholders, so one authored template renders with several input sets |
 | `motions` | a compose@1 motion, plus `action`, which plays a named track set in a time or sentence window |
 
+Four things tie its movement to the voice:
+
+- `motions[].words: [a, b]` bounds a motion by a range of the shot's narration words instead of `t` or
+  `sentences`. The worker turns it into `t` when it knows when each word is spoken, so the same
+  document fits any voice.
+- The motion type `clip` plays the animation a `model` object already has: from clip length `from` to
+  `to` (0 to 40 lengths, eased inside the window), or at its own pace without them. Outside its
+  windows the model holds the pose it reached. A model without a `clip` motion loops as before.
+- A sprite's `opacity` may be 0, so a layer can appear and disappear.
+- A shot may use up to 96 assets, because every layer of a moving drawing is one PNG.
+
+The provenance timeline lists the motions of each shot with the milliseconds they got.
+
 The document stays declarative. There is no expression language, no script and no URL: every image is
 a digest, the bundle carries those bytes, and the renderer verifies each file against its digest
 before it becomes a texture (`crypto.subtle.digest` in the browser, and `bundle.unpack` on the worker
@@ -235,6 +248,26 @@ object of kind `model`. Both renderers share `workers/render/remotion/src/shared
 staged shot whose GLB is missing, changed or refused becomes a plain shot of its picture, and so does
 every staged shot when the renderer itself fails on them; the output then carries the warning
 `render.models_shown_as_pictures`.
+
+#### Choreography: narration-driven movement
+
+A session never writes these motions. For a `vector` or `model` scene that explains a movement it
+writes `visual.choreography` in `scenes.json` (`ve_contracts.choreography`): one to six beats that say
+what moves, what it does, its start and end, why, and the words of the narration that start and end it.
+
+1. Asset Studio makes the asset for those beats. A `vector` becomes 2 to 8 transparent PNG
+   layers that Clipen draws (15% past every edge, so a layer that moves inward shows no cut), with keyframed motions per beat, straight or along a quarter of an ellipse (`path`); a `model` becomes a GLB with moving parts
+   and one stretch of its animation per beat. A layer is a finished drawing, never a renderer primitive.
+2. The answer is validated: every beat has a movement that is really there, every value is bounded. A
+   drawing that keeps failing is registered as a still with its reason, and the scene shows that.
+3. `runner/scripts/moving_drawings.py` and `library_models.py` join the asset's motions to the words of
+   the cues and write an ordinary `compose@2` shot. `package/moving.json` says which scenes move and
+   why the others do not; the dashboard shows it on the Visuals tab.
+4. A flat drawing keeps a still camera. A layered one gets a small camera sway for depth, which never
+   replaces a beat.
+
+Pictures drawn from primitives (`compose@1`) stay out of Studio videos. Photos and AI pictures have no
+parts, so a choreography on them is advice in `studio_check.py`, not an error.
 
 The stages that carry a picture from the Studio to the frames:
 

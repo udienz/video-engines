@@ -289,6 +289,14 @@ def test_compose2_bundle_carries_verified_images_and_their_hashes(
     for digest, data in images.items():
         assert (public / f"assets/{digest}.png").read_bytes() == data
     assert shot["params"]["objects"][0]["kind"] == "sprite"
+    # An image over the limit is named as such, not reported as absent.
+    large = tmp_path / "large.zip"
+    with zipfile.ZipFile(source) as old, zipfile.ZipFile(large, "w", zipfile.ZIP_DEFLATED) as new:
+        for name in old.namelist():
+            grown = bytes(render.MAX_FILE_BYTES + 1) if name.startswith("assets/") else b""
+            new.writestr(name, grown or old.read(name))
+    with pytest.raises(render.BundleError, match=r"'assets/.*is larger than"):
+        render.unpack(large, tmp_path / "public", animation_worker=schema_version == 5)
 
 
 def test_a_multi_scene_compose2_story_keeps_one_template_and_is_drawn_by_production(

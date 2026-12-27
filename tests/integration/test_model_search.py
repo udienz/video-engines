@@ -24,6 +24,7 @@ from test_visual_acquire import HEADERS, IMAGE, NOW, Lab, lab  # noqa: F401  the
 from test_visual_asset_work import glb
 
 from ve_api.studio import sculta, visuals
+from ve_api.studio.owner import retry_studio_task
 from ve_api.visual_assets import demand_search, engines, imports, jobs, looks, stills
 from ve_api.visual_assets.fetch import Document, DownloadError
 from ve_api.visual_assets.imports import Deps
@@ -60,11 +61,12 @@ class World:
         self.names: dict[str, Any] = {"names": [], "single_object": True, "form": "object"}
         self.preview: dict[str, Any] = dict(GOOD)
         self.recipe: dict[str, Any] = {
-            "suitable": True, "parts": ["tubes"], "recipe": "x = 1", "motion": "",
+            "suitable": True, "parts": ["tubes"], "recipe": "x = 1", "motion": "", "moments": [],
         }  # fmt: skip
         self.motion: dict[str, Any] = {
             "moves": True, "correct": True, "together": True, "problems": [],
         }  # fmt: skip
+        self.scene: dict[str, Any] | None = None  # what a scene says besides its picture
         self.drawn: list[tuple[int, int]] = []
         self.writer = "databyte/openai/gpt-5.6-luna"
         self.asked: list[dict[str, Any]] = []
@@ -124,7 +126,7 @@ class World:
         """The demand of a Video whose one model or vector scene came without a sidecar."""
         from test_studio_visuals import VIDEO, _base
 
-        scene = {"id": "S1", "visual": {"type": kind, "picture": picture}}
+        scene = {"id": "S1", "visual": {"type": kind, "picture": picture}, **(self.scene or {})}
         with self.lab.engine.begin() as conn:
             _base(conn, VIDEO)
             conn.execute(
@@ -486,7 +488,8 @@ def test_a_generated_model_that_renders_wrong_is_never_approved(world: World) ->
     ("change", "factuality", "reason", "calls"),
     [
         ({"writer": "unknown/llama-9"}, "any", "generation_rights_unreviewed", 1),
-        ({"recipe": {"suitable": False, "parts": [], "recipe": "", "motion": ""}}, "any",
+        ({"recipe": {"suitable": False, "parts": [], "recipe": "", "motion": "",
+                     "moments": []}}, "any",
          "not_a_single_object", 1),
         ({}, "documentary", "needs_documentary_source", 0),
     ],
@@ -595,6 +598,31 @@ def test_the_package_waits_for_its_still_and_never_for_a_failed_one(
     assert (stills.PORTRAIT in _files(world)) is works
 
 
+def test_a_retried_package_gets_the_drawing_that_came_while_it_was_held(world: World) -> None:
+    """The input was frozen when the task was queued, so a retry kept failing for the picture."""
+    from test_studio_visuals import VIDEO
+
+    world.video_need("A bamboo angklung", "vector")
+    with world.lab.engine.begin() as conn:
+        task = conn.execute(
+            text(
+                "INSERT INTO studio_task (video_id, kind, status, hold_reason, max_attempts, input)"
+                " SELECT video_id, 'package', 'hold', 'no visual for S1', 1, jsonb_build_object("
+                "'video_id', video_id, 'video_revision', video_revision) FROM studio_video "
+                "WHERE video_id = :v RETURNING task_id"
+            ),
+            {"v": VIDEO},
+        ).scalar_one()
+    world.run(8)
+    with world.lab.engine.begin() as conn:
+        retry_studio_task(conn, task, reason="The drawing is there", actor=OWNER)
+        row = conn.execute(
+            text("SELECT status, input FROM studio_task WHERE task_id = :t"), {"t": task}
+        ).one()
+    assert row.status == "queued"
+    assert len(row.input["visual_bindings"]) == 1
+
+
 def test_a_need_for_movement_is_generated_and_looked_at(world: World) -> None:
     """The catalog's clock stands still, so it cannot show that the pendulum swings."""
     world.catalog = CATALOG
@@ -695,3 +723,52 @@ def test_a_drawing_is_made_once_and_reused_for_the_same_description(world: World
     world.run(4)
     assert world.reason(other) == ("satisfied", None)
     assert len(world.models()) == 2
+
+
+@pytest.mark.parametrize("works", [True, False])
+def test_a_choreographed_drawing_is_made_in_layers_or_stays_a_still(
+    world: World, works: bool
+) -> None:
+    beat = {
+        "moves": "seafloor", "action": "jumps up", "from": "level", "to": "higher",
+        "purpose": "The ground lifts the water.", "cue": "Dasar laut naik",
+    }  # fmt: skip
+    picture = "The sea, cut open"
+    world.scene = {
+        "narration": "Dasar laut naik.",
+        "visual": {"type": "vector", "picture": picture, "choreography": [beat]},
+    }
+    still = {"dx": 0, "dy": 0, "turn": 0, "scale": 1, "opacity": 1}
+    answer = {
+        "suitable": True, "background": "#102030",
+        "layers": [
+            {"name": n, "script": f"{n} = 1", "depth": 0, "pivot": [4, 4], **still}
+            for n in ("water", "floor")
+        ],
+        "motions": [
+            {"beat": 1, "layer": "floor", **still, "dy": -300 if works else 0,
+             "ease": "out", "path": "straight", "times": 0}
+        ],
+    }  # fmt: skip
+
+    def write(payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
+        world.asked.append(payload)
+        return answer, world.writer
+
+    world.deps = dataclasses.replace(world.deps, recipe_router=write)
+    demand = world.video_need(picture, "vector")
+    world.run(10)
+    # Either way the scene has its drawing; only one that was seen to move says that it does.
+    assert world.reason(demand)[0] == "satisfied"
+    assert world.asked[0]["beats"][0]["action"] == "jumps up"
+    (made,) = world.models()
+    files = _files(world)
+    if works:
+        assert made.manifest["actions"] == ["seafloor jumps up"] and len(world.asked) == 1
+        assert {"motion.json", "layers/00-water.png", "layers/01-floor.png"} <= files
+        pictures = [f for f in files if f.endswith(".png") and not f.startswith("layers/")]
+        assert len(pictures) == 1, "a compose@2 scene takes the one finished picture"
+    else:
+        assert "moves nothing" in made.manifest["motion_refused"]["reason"]
+        assert "actions" not in made.manifest and "motion.json" not in files
+        assert len(world.asked) == 3

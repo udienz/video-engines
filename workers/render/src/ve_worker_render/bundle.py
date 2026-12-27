@@ -66,7 +66,7 @@ RENDERERS = ("remotion", "hyperframes", "auto")
 IMAGE_SUFFIXES = (".svg", ".png", ".jpg")
 # Textures a compose@2 sprite or character part may name. SVG is drawn from a canvas, not a texture.
 ASSET_SUFFIXES = (".png", ".jpg", ".webp")
-MAX_COMPOSE_ASSETS = 24
+MAX_COMPOSE_ASSETS = compose_scene_v2.MAX_ASSETS
 DIGEST = re.compile(r"[0-9a-f]{64}")
 # Version 3: stock video clips as shots. Bounds are starting values, not measured on the target.
 MAX_CLIPS = 20
@@ -515,6 +515,7 @@ def unpack(
                 return names[image]
 
             assets: dict[str, str] = {}
+            listed = set(archive.namelist())
 
             def asset_file(digest: Any) -> str:
                 """The bundle-local file of one verified image, named by its content address."""
@@ -526,10 +527,9 @@ def unpack(
                     raise BundleError(f"a bundle holds at most {MAX_COMPOSE_ASSETS} sprite images")
                 for suffix in ASSET_SUFFIXES:
                     name = f"assets/{digest}{suffix}"
-                    try:
-                        data = _read(archive, name)
-                    except BundleError:
+                    if name not in listed:
                         continue
+                    data = _read(archive, name)  # one that is too large says so
                     if hashlib.sha256(data).hexdigest() != digest:
                         raise BundleError(f"asset.integrity: {name} does not match its hash")
                     (public / "assets").mkdir(exist_ok=True)
@@ -1166,6 +1166,28 @@ def word_frames(
     return out
 
 
+def place_motions(scene: dict[str, Any], shot: dict[str, Any], starts: list[int], fps: int) -> None:
+    """Turn the words that bound a motion into its share of the shot (``t``), as it is spoken."""
+    motions = (shot.get("params") or {}).get("motions")
+    if not motions or not any("words" in motion for motion in motions):
+        return
+    spoken = scene["frames"] - round(TAIL_SECONDS * fps)
+    placed = []
+    for motion in motions:
+        if "words" in motion:
+            first, last = motion["words"]
+            if last > len(starts):
+                raise BundleError(f"a motion of {scene['id']} is bounded by words nobody says")
+            end = starts[last] if last < len(starts) else spoken
+            t = [(at - shot["start"]) / shot["frames"] for at in (starts[first], end)]
+            t = [min(1.0, max(0.0, at)) for at in t]
+            if t[0] >= t[1]:
+                raise BundleError(f"a motion of {scene['id']} lies outside its shot")
+            motion = {**{k: v for k, v in motion.items() if k != "words"}, "t": t}
+        placed.append(motion)
+    shot["params"] = {**shot["params"], "motions": placed}
+
+
 def place_shots(scene: dict[str, Any], timed: list[dict[str, Any]] | None, fps: int) -> None:
     """Give every shot of a version 2 scene its start and length in frames, and its fade."""
     starts = word_frames(scene["narration"], timed, scene["frames"], fps)
@@ -1175,6 +1197,7 @@ def place_shots(scene: dict[str, Any], timed: list[dict[str, Any]] | None, fps: 
         if end - begin < 1:
             raise BundleError(f"a shot of {scene['id']} would last less than one frame")
         shot["start"], shot["frames"] = begin, end - begin
+        place_motions(scene, shot, starts, fps)
     for index, shot in enumerate(shots):
         fade = round(shot.pop("fadeMs") * fps / 1000)
         limit = shot["frames"] // 2
@@ -1220,9 +1243,11 @@ def apply_narration(
                     round((LEAD_SECONDS + seconds) * props["fps"]) - timed[-1]["start"]
                 )
             params = scene["shots"][0].get("params") or {}
-            # A staged model without motions follows the length of its shot, not the sentences.
-            still = "stage" in params and not params["motions"]
-            if not still and (
+            # A staged model without motions follows the length of its shot, not the sentences, and
+            # a motion bounded by words finds them without the time of every sentence.
+            moves = params.get("motions") or []
+            free = moves and all("words" in motion for motion in moves)
+            if not (free or ("stage" in params and not moves)) and (
                 not timed
                 or (legacy and len(timed) != 4)
                 or any(cue["frames"] < 6 for cue in timed)
@@ -1288,9 +1313,33 @@ def timeline(props: dict[str, Any]) -> list[dict[str, Any]]:
             entry["environment"] = plan["environment"]
             for index, cue in enumerate(entry["sentences"]):
                 cue["actions"] = {actor: track[index] for actor, track in plan["actors"].items()}
+        if moved := _moves(scene, at, fps):
+            entry["motions"] = moved
         out.append(entry)
         at += scene["frames"]
     return out
+
+
+def _moves(scene: dict[str, Any], at: int, fps: int) -> list[dict[str, Any]]:
+    """When which part of a declared scene moves, on the video clock: what a check looks at."""
+    found = []
+    for shot in scene.get("shots") or []:
+        if shot.get("template") != COMPOSE_V2_TEMPLATE:
+            continue
+        for motion in shot["params"]["motions"]:
+            if "t" not in motion:
+                continue
+            start, end = ((at + shot["start"] + shot["frames"] * t) / fps for t in motion["t"])
+            found.append(
+                {
+                    "target": motion["target"],
+                    "type": motion["type"],
+                    **({"property": motion["property"]} if "property" in motion else {}),
+                    "start_seconds": round(start, 3),
+                    "end_seconds": round(end, 3),
+                }
+            )
+    return found
 
 
 def required_features(props: dict[str, Any], scale: float = 1.0) -> list[str]:

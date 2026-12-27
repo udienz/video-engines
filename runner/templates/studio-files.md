@@ -79,7 +79,7 @@ format: short
 `visual.type` is `photo`, `ai_image`, `model`, `render` or `vector`. `model` is a finished 3D model
 file (GLB) that Studio finds or makes and places; `render` shows a still of one; `vector` is an
 illustration Studio draws from `picture` (cross-sections, orbits, processes, story pictures). Shapes
-you draw with code are never shown. `picture` says what an `ai_image`, `model`, `render` or `vector`
+you draw with code are never shown; a drawing or model of Studio may move, see `choreography` below. `picture` says what an `ai_image`, `model`, `render` or `vector`
 scene shows; for a model it is the background and the fallback. `license` is `standard` or `creative_commons`, and the
 three flags are booleans. A scene with a picture lists its id in `assets`; the picture scripts fill it in.
 
@@ -110,6 +110,25 @@ three flags are booleans. A scene with a picture lists its id in `assets`; the p
   }
 }
 ```
+
+A `vector` or `model` scene whose narration explains a movement also says what the viewer sees move:
+
+```json
+"visual": {
+  "type": "vector", "reason": "The push of the ground on the water cannot be photographed.",
+  "picture": "Cross-section of the sea: rock below in two blocks, water above. Labels: Air, Dasar laut.",
+  "choreography": [
+    {"moves": "right rock block", "action": "jumps straight up by a step", "from": "level with the left block",
+     "to": "a step higher", "purpose": "The ground moves up, not sideways.", "cue": "Dasar laut terangkat",
+     "until": "mendadak"},
+    {"moves": "water above it", "action": "is lifted into a hump", "from": "flat surface", "to": "raised hump",
+     "purpose": "The lifted ground lifts the water.", "cue": "air ikut terdorong"}
+  ]
+}
+```
+
+`cue` and `until` are copied from the narration of that scene; every other field is short English text.
+There are one to six beats. `python3 scripts/studio_check.py` says which one does not hold.
 
 The last four `publish` fields are optional; fill them all:
 
@@ -144,7 +163,7 @@ One entry per scene, in scene order, with its `narration`.
 ### visual-requirements.json
 
 One entry per object a `model` or `render` scene shows. `actions` names only movement of parts that the
-narration explains ("pestle rises and falls"); the scene then gets a model that really moves, or keeps
+narration explains ("pestle rises and falls"); leave it out when the scene has a `choreography`. The scene then gets a model that really moves, or keeps
 its picture. Put the plain English name first in `concept`. Optional fields: `shot_ids`, `required`,
 `projection`, `style`, `actions`, `factuality`, `preferred_formats`, `continuity_key`. No other field and no null.
 `category` is lower case.

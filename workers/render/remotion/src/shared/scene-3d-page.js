@@ -6,13 +6,15 @@
 // `scene-3d-build.js`. This file only knows how to turn a group into pixels and how to wait for a
 // texture, which is all the page needs and all it should decide.
 import {
-    ACESFilmicToneMapping, AmbientLight, CanvasTexture, Color, DirectionalLight, DoubleSide, Group,
-    LoadingManager, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene as ThreeScene, WebGLRenderer,
+    ACESFilmicToneMapping, AmbientLight, Color, DirectionalLight, DoubleSide, Group,
+    LoadingManager, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry,
+    Scene as ThreeScene, WebGLRenderer,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { clipSecondsAt } from "./scene-3d.js";
 import { composeFrame, discard, modelHashes, rigHashes } from "./scene-3d-build.js";
 import { isCatalogueShot, modelFor, paintCatalogue } from "./scene-3d-catalogue-page.js";
-import { castShadows, dressScene, pictureTexture, stageLights, undressScene } from "./scene-3d-stage.js";
+import { castShadows, dressScene, imageTexture, pictureTexture, stageLights, undressScene } from "./scene-3d-stage.js";
 import { prepareRig, rigInstance } from "./scene-3d-rig.js";
 
 const digests = new Map();
@@ -41,7 +43,9 @@ const textureOf = (file) => {
         if ((await digestOf(bytes)) !== digest) {
             throw new Error("asset.integrity: restore the registered bytes");
         }
-        const texture = new CanvasTexture(await createImageBitmap(new Blob([bytes])));
+        const texture = imageTexture(
+            await createImageBitmap(new Blob([bytes]), {premultiplyAlpha: "none"}),
+        );
         texture.needsUpdate = true;
         texture.userData.kept = true;
         entry.texture = texture;
@@ -201,7 +205,12 @@ export class Scene3D {
             this.renderer.render(this.scene, new PerspectiveCamera());
             return ready();
         }
-        for (const hash of hashes) modelFor(hash, 0).pose(ms / 1000);
+        for (const object of shot.params.objects.filter((item) => item.kind === "model")) {
+            const model = modelFor(object.model, 0);
+            model.pose(clipSecondsAt(
+                shot.params.motions, object.id, ms, cues, duration, model.length,
+            ));
+        }
         await Promise.all(rigHashes(shot.params).map((hash) => {
             modelOf(hash);
             return models.get(hash).ready;

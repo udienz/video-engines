@@ -211,3 +211,17 @@ def test_a_clip_in_which_nothing_moves_is_refused(
         return
     with pytest.raises(BuildError, match="nothing moves"):
         engines.animate(ground(2), "swing")
+
+
+def test_a_drawing_is_small_enough_for_a_render_bundle(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Clipen writes the pixels uncompressed: a layer of a portrait frame was 14 MB."""
+
+    def stored(_engine: str, _args: list[str], folder: str, _timeout: int) -> None:
+        image = Image.new("RGBA", (1404, 2496), "#203040")
+        image.save(Path(folder) / "out.png", "PNG", compress_level=0)
+
+    monkeypatch.setattr(engines, "run", stored)
+    data = engines.illustrate("sky = 1", width=1404, height=2496)
+    assert len(data) < 1024 * 1024
+    with Image.open(io.BytesIO(data)) as image:
+        assert image.size == (1404, 2496) and image.getpixel((0, 0)) == (32, 48, 64, 255)

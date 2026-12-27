@@ -6,6 +6,7 @@ import base64
 import hashlib
 import io
 import json
+import math
 import struct
 import sys
 import threading
@@ -29,8 +30,8 @@ import studio_package
 NARRATION = "Mikroskop tua ini membuat benda kecil terlihat jelas sekali."
 
 
-def box(size: tuple[float, float, float], base: float = 0.0) -> bytes:
-    """A GLB with one textured quad pair spanning ``size``, standing at height ``base``."""
+def box(size: tuple[float, float, float], base: float = 0.0, rise: float = 0.0) -> bytes:
+    """A GLB box spanning ``size`` at height ``base``; its clip lifts it by ``rise`` and back."""
     x, y, z = size
     corners = [
         ((a - 0.5) * x, base + b * y, (c - 0.5) * z) for a, b, c in product((0, 1), repeat=3)
@@ -51,6 +52,20 @@ def box(size: tuple[float, float, float], base: float = 0.0) -> bytes:
         "nodes": [{"mesh": 0}],
         "scenes": [{"nodes": [0]}],
     }  # fmt: skip
+    if rise:
+        at = len(points)
+        points += struct.pack("<3f", 0, 1, 2) + struct.pack("<9f", 0, 0, 0, 0, rise, 0, 0, 0, 0)
+        document["buffers"] = [{"byteLength": len(points)}]
+        document["bufferViews"] += [{"buffer": 0, "byteOffset": at, "byteLength": 48}]
+        document["accessors"] += [
+            {"bufferView": 1, "componentType": 5126, "count": 3, "type": "SCALAR"},
+            {
+                "bufferView": 1, "byteOffset": 12, "componentType": 5126, "count": 3,
+                "type": "VEC3",
+            },
+        ]  # fmt: skip
+        track = {"sampler": 0, "target": {"node": 0, "path": "translation"}}
+        document["animations"] = [{"channels": [track], "samplers": [{"input": 1, "output": 2}]}]
     raw = json.dumps(document).encode()
     raw += b" " * (-len(raw) % 4)
     head = struct.pack("<4s4I", b"glTF", 2, 28 + len(raw) + len(points), len(raw), 0x4E4F534A)
@@ -132,6 +147,17 @@ def test_the_whole_model_stays_clear_of_the_edges_and_the_caption(
     points = library_models.outline(box(size, base=5))
     for move in library_models.MOVES:
         assert library_models.frame(points, move, portrait)[0] > 2
+
+
+def test_a_part_that_moves_out_of_the_model_stays_in_the_frame() -> None:
+    """The handle of a pump left the frame, which was made for the pump at rest."""
+    rest, moving = (library_models.outline(box((1, 3, 1), rise=rise)) for rise in (0, 2))
+    span = math.dist((0, 0, 0), (1, 3, 1))
+    assert max(p[1] for p in moving) - max(p[1] for p in rest) == pytest.approx(2 / span)
+    assert min(p[1] for p in moving) == pytest.approx(min(p[1] for p in rest))
+    move = library_models.MOVES[0]
+    size, _ = library_models.frame(rest, move, False)
+    assert library_models.frame(moving, move, False)[0] < 0.75 * size
 
 
 def test_a_model_that_cannot_be_used_leaves_the_picture(
