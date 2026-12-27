@@ -394,8 +394,8 @@ def test_packaging_follows_the_handoff_revision() -> None:
     assert built["video"]["video_revision"] == 1
 
 
-def test_packaging_shows_a_picture_in_every_scene(tmp_path: Path) -> None:
-    """A scene without one borrows its neighbour's; a 3D template plan is dropped."""
+def test_packaging_lends_a_picture_only_to_a_scene_about_the_same_thing(tmp_path: Path) -> None:
+    """A requirement names the object two scenes share; a 3D template plan is dropped."""
     folder = tmp_path / "videos" / "v"
     folder.mkdir(parents=True)
     shot = {"animation_brief": {"render": {"mode": "3d"}}}
@@ -404,10 +404,65 @@ def test_packaging_shows_a_picture_in_every_scene(tmp_path: Path) -> None:
         "video": {"visual_plan": {"scenes": [{"shots": [shot]}]}},
     }
     (folder / "scenes.json").write_text(json.dumps(document))
+    requirement = {"requirement_key": "rock", "scene_ids": ["S1", "S2", "S3"]}
+    (folder / "visual-requirements.json").write_text(json.dumps({"requirements": [requirement]}))
     studio_package.pictures_and_models(tmp_path, "v")
     packed = json.loads((folder / "scenes.json").read_text())
     assert [scene["assets"] for scene in packed["scenes"]] == [["a"]] * 3
     assert "visual_plan" not in packed["video"]
-    (folder / "scenes.json").write_text(json.dumps({"scenes": [{"id": "S1"}]}))
-    with pytest.raises(studio_package.build_bundle.BundleError, match="no scene has a picture"):
+
+    # S3 shares nothing with S2: it is named, never given the picture of another subject.
+    requirement["scene_ids"] = ["S1", "S2"]
+    (folder / "visual-requirements.json").write_text(json.dumps({"requirements": [requirement]}))
+    (folder / "scenes.json").write_text(json.dumps(document))
+    with pytest.raises(studio_package.build_bundle.BundleError) as refused:
         studio_package.pictures_and_models(tmp_path, "v")
+    assert "no visual for S3: " in str(refused.value) and "S1:" not in str(refused.value)
+
+    # A photo stays evidence: an AI picture of the same object does not stand in for it.
+    document["scenes"] = [
+        {"id": "S1", "assets": ["a"], "visual": {"type": "ai_image"}},
+        {"id": "S2", "visual": {"type": "photo"}},
+    ]
+    (folder / "scenes.json").write_text(json.dumps(document))
+    with pytest.raises(studio_package.build_bundle.BundleError, match="S2: "):
+        studio_package.pictures_and_models(tmp_path, "v")
+
+
+@pytest.mark.parametrize("fallback_answers", [True, False])
+def test_a_provider_out_of_balance_is_asked_once(
+    tmp_path: Path, router: list[str], monkeypatch: pytest.MonkeyPatch, fallback_answers: bool
+) -> None:
+    folder = video_folder(tmp_path)
+    for name in ("URL", "MODEL", "KEY_FILE"):
+        value = str(tmp_path / "key") if name == "KEY_FILE" else "https://second.example/v1"
+        monkeypatch.setenv(f"VE_IMAGE_FALLBACK_{name}", value)
+    asked: list[str] = []
+
+    def answer(url: str, *args: object) -> bytes:
+        asked.append(url)
+        if "second" in url and fallback_answers:
+            return b"\x89PNG fake"
+        raise gi.ImageError("penyedia gambar menjawab HTTP 402", 402)
+
+    monkeypatch.setattr(gi, "request_image", answer)
+    report = tmp_path / "failures.json"
+    assert scene_images.main([str(folder), "--failures", str(report)]) == 0
+    assert asked.count("https://router.example/v1") == 1
+    assert asked.count("https://second.example/v1") == (2 if fallback_answers else 1)
+    reasons = json.loads(report.read_text())
+    assert sorted(reasons) == ([] if fallback_answers else ["S1", "S2"])
+    assert all("primary:" in why and "fallback:" in why for why in reasons.values())
+
+
+def test_a_spent_budget_counts_as_payment_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    error = _http_error(422, {})
+    error.read = lambda size=-1: b'{"error": {"message": "Budget has been exceeded!"}}'  # type: ignore[attr-defined]
+
+    def refuse(*args: object, **kwargs: object) -> object:
+        raise error
+
+    monkeypatch.setattr(gi.urllib.request, "urlopen", refuse)
+    with pytest.raises(gi.ImageError) as raised:
+        gi.request_image("https://router.example/v1", "m", "k", "p", 1080, 1920)
+    assert raised.value.status == 402

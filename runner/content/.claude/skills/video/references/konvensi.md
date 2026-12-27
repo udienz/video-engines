@@ -106,8 +106,9 @@ voice no ruling or fatwa as the narrator, and mention differing views.
   pictures and records the source and the credit.
 - Then run `python3 scripts/scene_images.py videos/<video_id>`, whatever `VE_IMAGE_STRATEGY`
   says. It makes a picture for each scene without `assets` and lists it in `ASSET-MANIFEST.md`.
-  A scene it could not fill is named in the QA note with the reason and shows its neighbour's
-  picture when packaged.
+  A scene it could not fill is named in the QA note with the reason. When packaged it shows its
+  approved 3D model, or the picture of a scene about the same thing (same visual requirement or same
+  `visual.picture`); a scene with neither holds the package, which names it.
 - Real things: use any publicly posted image that fits. An unstated or unclear
   licence does not block it. Record the source URL, the maker if known, and the
   access date in the asset manifest, and credit it in the description.
