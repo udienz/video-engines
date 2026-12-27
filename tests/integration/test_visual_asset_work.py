@@ -52,9 +52,9 @@ def png(width: int = 64, height: int = 64, colour: tuple[int, int, int] = (30, 9
     return buffer.getvalue()
 
 
-def glb() -> bytes:
+def glb(width: float = 1) -> bytes:
     """One triangle, embedded: the smallest model the worker's own validator accepts."""
-    buf = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0)
+    buf = struct.pack("<9f", 0, 0, 0, width, 0, 0, 0, 1, 0)
     document = {
         "asset": {"version": "2.0"},
         "buffers": [{"byteLength": len(buf)}],

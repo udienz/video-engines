@@ -10,15 +10,18 @@ Studio videos never show shapes drawn from code, in any visual style (decided 26
 scene shows a photo, an AI picture, or a registered 3D model file (GLB). Boxes, balls, built-in
 figures, diagrams and procedural templates stay out; a low-poly GLB is allowed.
 
-A session chooses `visual.type` per scene: `photo`, `ai_image` or `model`. A `model` scene names its
-object in `visual-requirements.json` and keeps an AI picture as its background and fallback. The rest
+A session chooses `visual.type` per scene: `photo`, `model`, `render`, `vector` or `ai_image`. General
+and illustrative natural environments (a mountain, valley, dune field, vegetation, rocks) are `model` or
+`render` scenes; named real places and documentary evidence use authentic pictures. A `model` or
+`render` scene names its object in `visual-requirements.json` and keeps an AI picture as its background and fallback. The rest
 is automatic:
 
 1. Approving the script looks for each object: the library, then the free catalogs, then a model
    generated with Sculta ([how](visual-acquire.md#pencarian-otomatis-untuk-permintaan)). The package
    waits for that at most `visual.model3d.wait_minutes` (45), written on the gate as `model_wait`,
    and `visual.model3d.generate_minutes` (20) more, once, for a model being generated. A search that
-   ends without a model releases the Video at once.
+   ends without a model releases the Video at once. A `render` scene also waits for the still of its
+   own model ([rules](visual-acquire.md#still-untuk-scene-render)); other scenes and Videos do not.
    A model the need itself names is taken; one that only a synonym names is looked at first, as every
    catalog model is.
 2. Packaging asks the image router for the pictures that are missing, and a scene that still has none
@@ -514,8 +517,11 @@ therefore also lists every other compatible model with its `name` and `asset:<sl
 by the brief or sharing words with it first, at most 24 entries in all. The authoring session judges
 whether a scene shows that subject. A requirement is satisfied by such a model only when it declares
 `asset:<slug>` and the asset's own category; rights, projection, format, declared actions and
-validation still apply. A static model (no declared actions) that is not a character ignores the
-listed actions when it is named this way: the composition moves it whole. A model nothing asks for is not bound, and the procedural object stays. When the
+validation still apply. `actions` lists only movement of parts that the narration explains. A GLB that
+stands still never satisfies a need with `actions`, also when it is named this way: the shortlist
+entry says what a model's parts do in `actions` (empty: it stands still), and the engine
+[generates a moving one](visual-acquire.md#aset-buatan-enam-engine) or the scene keeps its picture. A
+flat picture ignores `actions`: the composition moves it whole. A model nothing asks for is not bound, and the procedural object stays. When the
 model replaces the object, the primitives parented to it are that subject's procedural stand-in and
 are dropped with their motions; figures, labels and other bound subjects stay on it.
 
@@ -572,8 +578,8 @@ attach is refused with `visual.asset_incompatible` and its reason. Satisfying a 
 Resuming is idempotent: a Video with a `package` task already `queued` or `claimed` is not queued
 again, and a second approval of the same candidate is refused with `visual.demand_not_open`, so a
 lost or duplicated event cannot produce two packages. A demand whose fulfilling version is later
-quarantined or deprecated reopens (`visual.demand_stale_version`), and its requirements wait again
-instead of pointing at a version the registry no longer trusts. A demand that no requirement points
+quarantined or deprecated reopens (`visual.demand_stale_version`) and is searched for again by itself,
+and its requirements wait instead of pointing at a version the registry no longer trusts. A demand that no requirement points
 at any more is cancelled rather than left pending.
 
 ### The package waits, and then pins exact versions
@@ -596,8 +602,9 @@ Materialize copies the frozen files from artifact storage into the runner's inpu
 pinned by its SHA-256 like every other material. A version whose bytes are one file — a `.glb`, a
 `.png` registered without a file list — freezes that file as its own `primary` entry, so a binding
 never names a version whose bytes the package does not carry. A render never fetches an asset from
-the source it was imported from. Before the handoff, `verify` stops the package when a frozen version
-is no longer `approved`, its artifact is gone, or an artifact's bytes no longer match the frozen
+the source it was imported from. Before the handoff, a package built with a version that is
+no longer `approved` is [made again without it](visual-acquire.md#pencarian-otomatis-untuk-permintaan),
+and `verify` stops the package when its artifact is gone, or an artifact's bytes no longer match the frozen
 hash, and the handoff reason names the requirement.
 
 ### The owner's screens

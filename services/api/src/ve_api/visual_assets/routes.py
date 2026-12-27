@@ -23,6 +23,7 @@ from sqlalchemy import Connection, text
 
 from ve_api import sorting
 from ve_api.owner_auth import CurrentOwner, Owner
+from ve_api.studio import visuals
 from ve_api.visual_assets import discovery, registry, storage
 from ve_api.visual_assets.models import (
     AssetChange,
@@ -551,6 +552,8 @@ def _review(
             after={"status": after.status, "evidence": body.evidence},
             reason=body.reason,
         )
+        if target != "approved":
+            visuals.withdraw(conn, version_id, datetime.now(UTC))
         return _version_detail(conn, after)
 
 

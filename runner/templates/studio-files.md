@@ -143,7 +143,9 @@ One entry per scene, in scene order, with its `narration`.
 
 ### visual-requirements.json
 
-One entry per object a `model` scene shows. Put the plain English name first in `concept`. Optional fields: `shot_ids`, `required`,
+One entry per object a `model` or `render` scene shows. `actions` names only movement of parts that the
+narration explains ("pestle rises and falls"); the scene then gets a model that really moves, or keeps
+its picture. Put the plain English name first in `concept`. Optional fields: `shot_ids`, `required`,
 `projection`, `style`, `actions`, `factuality`, `preferred_formats`, `continuity_key`. No other field and no null.
 `category` is lower case.
 

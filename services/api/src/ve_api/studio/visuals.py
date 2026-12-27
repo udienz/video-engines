@@ -158,6 +158,15 @@ def catalog_category(category: str) -> str:
     return "prop" if name in _OBJECTS else name
 
 
+def _category(item: Any) -> str:
+    """A need only a model file can meet is an object, also when it was called a place.
+
+    A mountain slope written as a ``place`` was otherwise never searched or built.
+    """
+    model_only = [normal(name) for name in item.preferred_formats] == ["glb"]
+    return "prop" if model_only and normal(item.category) == "place" else str(item.category)
+
+
 def is_object(category: str) -> bool:
     """Whether the need is one thing a model can show. The library files its models under a prop
     or under their subject ("science.instruments"), and a requirement may use either."""
@@ -206,7 +215,7 @@ def _facts(conn: Connection, document: Any) -> list[dict[str, Any]]:
         {
             "requirement_key": item.requirement_key,
             "concept": item.concept,
-            "category": item.category,
+            "category": _category(item),
             "scene_ids": item.scene_ids,
             "shot_ids": item.shot_ids,
             "required": item.required,
@@ -354,6 +363,19 @@ def _latest_document(conn: Connection, video_id: str, kind: str) -> Any:
         ),
         {"v": video_id, "k": kind},
     ).one_or_none()
+
+
+def scenes_of(conn: Connection, video_id: str) -> dict[str, Any]:
+    """The newest ``scenes.json`` of a Video, or an empty one when it cannot be read."""
+    row = _latest_document(conn, video_id, "scenes")
+    try:
+        document = json.loads(row.body) if row is not None else {}
+    except ValueError:
+        return {}
+    if not isinstance(document, dict) or not isinstance(document.get("scenes"), list):
+        return {}
+    scenes = [scene for scene in document["scenes"] if isinstance(scene, dict)]
+    return {**document, "scenes": scenes}
 
 
 def _storyboards(conn: Connection, video_id: str) -> list[str]:
@@ -569,15 +591,17 @@ def _release_replaced(conn: Connection, video_id: str, revision: int) -> None:
 
     A Video that passed by itself keeps its revision number when it is revised, so the pin of the
     earlier package would outlive a correction such as "the globe, not the rock". A need that still
-    resolves to its pinned version keeps it.
+    resolves to its pinned version keeps it. A version that is not approved any more never does.
     """
     for row in conn.execute(
         text(
-            "DELETE FROM visual_binding b USING visual_requirement r "
-            "WHERE b.video_id = :v AND b.video_revision = :r AND r.video_id = b.video_id "
+            "DELETE FROM visual_binding d USING (SELECT b.id, r.resolved_version_id "
+            "FROM visual_binding b JOIN visual_asset_version x ON x.id = b.version_id "
+            "LEFT JOIN visual_requirement r ON r.video_id = b.video_id "
             "AND r.video_revision = b.video_revision AND r.requirement_key = b.requirement_key "
-            "AND r.resolved_version_id <> b.version_id "
-            "RETURNING b.requirement_key, b.version_id, r.resolved_version_id"
+            "WHERE b.video_id = :v AND b.video_revision = :r "
+            "AND (r.resolved_version_id <> b.version_id OR x.status <> 'approved')) o "
+            "WHERE d.id = o.id RETURNING d.requirement_key, d.version_id, o.resolved_version_id"
         ),
         {"v": video_id, "r": revision},
     ).all():
@@ -588,7 +612,7 @@ def _release_replaced(conn: Connection, video_id: str, revision: int) -> None:
             entity_type="studio_video",
             entity_id=video_id,
             before={"requirement_key": row.requirement_key, "version_id": str(row.version_id)},
-            after={"version_id": str(row.resolved_version_id)},
+            after={"version_id": str(row.resolved_version_id) if row.resolved_version_id else None},
         )
 
 
@@ -636,6 +660,12 @@ def _actions_of(version: Any) -> set[str]:
     if not isinstance(raw, list):
         raw = manifest.get("actions")
     return {normal(str(item)) for item in raw or []}
+
+
+def _shows(actions: set[str], needed: str) -> bool:
+    """Whether a clip shows a movement: the same words, or a movement of the same part."""
+    words = {word for word in normal(needed).split() if len(word) > 3}
+    return normal(needed) in actions or any(words & set(action.split()) for action in actions)
 
 
 def _failing_validation(conn: Connection, version_id: UUID) -> bool:
@@ -706,7 +736,8 @@ def _incompatible(spec: Spec, asset: Any, version: Any, named: bool = False) -> 
         feature
         for feature in spec.features
         if not (
-            feature == f"asset:{asset.slug}"
+            # A need for movement that names a still model takes a moving one of the same object.
+            feature == f"asset:{asset.slug}" or bool(named and model and spec.actions)
             if feature.startswith("asset:")
             else (named and model) or contains(vocabulary, feature)
         )
@@ -714,10 +745,13 @@ def _incompatible(spec: Spec, asset: Any, version: Any, named: bool = False) -> 
     if missing:
         return f"features:{','.join(missing)}"
     actions = _actions_of(version)
-    lacking = [action for action in spec.actions if normal(action) not in actions]
-    # A static prop has no rig to ask for: the composition moves it whole, and the listed actions
-    # describe that motion, however the model was matched.
-    if not actions and normal(spec.category) != "character":
+    if model and normal(spec.category) != "character":
+        # A need lists only movement of parts. A model that stands still never shows it, and one
+        # that moves shows it when its clip was made for a movement of the same part.
+        lacking = [action for action in spec.actions if not _shows(actions, action)]
+    elif actions or normal(spec.category) == "character":
+        lacking = [action for action in spec.actions if normal(action) not in actions]
+    else:  # a flat picture has no parts: the composition moves it whole
         lacking = []
     if lacking:
         return f"actions:{','.join(lacking)}"
@@ -880,6 +914,8 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
             "preferred_formats": [row.format],
             "projection": spec.projection,
         }
+        if row.format == "glb":  # empty: the model stands still
+            entry["actions"] = sorted(_actions_of(row))
         if not by_name:
             # The name tells apart models that answer to the same word.
             matches.append({**entry, "name": row.name})
@@ -1379,11 +1415,115 @@ def satisfy(
     reconcile_demand(conn, demand_id, now)
 
 
+def _search_again(conn: Connection, row: Any, why: str, now: datetime) -> None:
+    """Open the demand for one new search. What was tried before is not tried again."""
+    kept = ("names", "single_object", "form", "tried", "round")
+    search = {k: v for k, v in dict(row.search or {}).items() if k in kept}
+    conn.execute(
+        text(
+            "UPDATE visual_demand SET state = 'open', satisfied_asset_id = NULL, "
+            "satisfied_version_id = NULL, closed_at = NULL, updated_at = :n, "
+            "waiting_reason = :w, search = CAST(:s AS jsonb) WHERE id = :id"
+        ),
+        {"n": now, "w": SEARCHING[0], "s": json.dumps({**search, "note": why}), "id": row.id},
+    )
+
+
+def withdrawn(conn: Connection, video_id: str, revision: int) -> set[UUID]:
+    """The versions this revision still points at although they are not approved any more."""
+    return set(
+        conn.execute(
+            text(
+                "SELECT v.id FROM visual_asset_version v WHERE v.status <> 'approved' AND v.id IN ("
+                "SELECT version_id FROM visual_binding WHERE video_id = :v AND video_revision = :r "
+                "UNION SELECT resolved_version_id FROM visual_requirement "
+                "WHERE video_id = :v AND video_revision = :r)"
+            ),
+            {"v": video_id, "r": revision},
+        ).scalars()
+    )
+
+
+def withdraw(conn: Connection, version_id: UUID, now: datetime) -> None:
+    """Take a version that is no longer approved out of all unfinished work, and have it replaced.
+
+    Every demand it satisfied is searched for once more. A Video that is not packaged yet resolves
+    its needs again; a package that waits for a runner is made anew. A package a runner is already
+    building is replaced when it comes back (``workflow.after_package``), and one that was handed
+    off keeps its record.
+    """
+    videos = conn.execute(
+        text(
+            "SELECT video_id, video_revision, editorial_status FROM studio_video s "
+            "WHERE editorial_status IN ('in_review', 'approved') AND (EXISTS (SELECT 1 FROM "
+            "visual_requirement r WHERE r.video_id = s.video_id AND r.resolved_version_id = :x "
+            "AND r.video_revision = s.video_revision) OR EXISTS (SELECT 1 FROM visual_binding b "
+            "WHERE b.video_id = s.video_id AND b.video_revision = s.video_revision "
+            "AND b.version_id = :x)) ORDER BY video_id FOR UPDATE"
+        ),
+        {"x": version_id},
+    ).all()
+    for demand_id in conn.execute(
+        text(
+            "SELECT id FROM visual_demand WHERE satisfied_version_id = :x AND state = 'satisfied' "
+            "ORDER BY id"
+        ),
+        {"x": version_id},
+    ).scalars():
+        reconcile_demand(conn, demand_id, now)
+    for video in videos:
+        if video.editorial_status == "in_review":
+            sync_requirements(conn, video.video_id, now)
+            resume_video(conn, video.video_id, now)
+            continue
+        queued = conn.execute(
+            text(
+                "UPDATE studio_task SET status = 'cancelled', updated_at = :n WHERE video_id = :v "
+                "AND kind = 'package' AND status = 'queued' RETURNING task_id"
+            ),
+            {"v": video.video_id, "n": now},
+        ).first()
+        # A package that waits for the owner's last approval would be sent with the old model.
+        waiting = conn.execute(
+            text(
+                "DELETE FROM studio_gate WHERE video_id = :v AND video_revision = :r "
+                "AND gate = 'pre_handoff' AND status = 'pending' RETURNING 1"
+            ),
+            {"v": video.video_id, "r": video.video_revision},
+        ).first()
+        if queued or waiting:
+            package_again(conn, video.video_id, version_id, now)
+
+
+def package_again(conn: Connection, video_id: str, version_id: UUID, now: datetime) -> None:
+    """Send an approved Video back for a package without the withdrawn version."""
+    from ve_api.studio.workflow import enqueue_package  # cycle at import time
+
+    # In review again, so the new package waits for the replacement like the first one did.
+    conn.execute(
+        text(
+            "UPDATE studio_video SET editorial_status = 'in_review', updated_at = :n "
+            "WHERE video_id = :v"
+        ),
+        {"v": video_id, "n": now},
+    )
+    audit.record(
+        conn,
+        actor=ACTOR,
+        action="studio.visual.package_replaced",
+        entity_type="studio_video",
+        entity_id=video_id,
+        reason_code="visual.version_withdrawn",
+        after={"version_id": str(version_id)},
+    )
+    enqueue_package(conn, video_id, now)
+
+
 def reconcile_demand(conn: Connection, demand_id: UUID, now: datetime) -> None:
     """Bring every requirement linked to the demand in line with the demand's state.
 
-    A demand whose fulfilling version was quarantined or deprecated reopens: the requirements wait
-    again instead of pointing at a version the registry no longer trusts.
+    A demand whose fulfilling version was quarantined or deprecated reopens and is searched for
+    again: the requirements wait instead of pointing at a version the registry no longer trusts.
     """
     row = demand(conn, demand_id)
     reason: str | None = None
@@ -1394,16 +1534,9 @@ def reconcile_demand(conn: Connection, demand_id: UUID, now: datetime) -> None:
             {"v": row.satisfied_version_id},
         ).scalar_one_or_none()
     if row.state == "satisfied" and status != "approved":
-        conn.execute(
-            text(
-                "UPDATE visual_demand SET state = 'open', satisfied_asset_id = NULL, "
-                "satisfied_version_id = NULL, closed_at = NULL, updated_at = :n, "
-                "waiting_reason = :why WHERE id = :id"
-            ),
-            {"n": now, "id": demand_id, "why": f"fulfilled version is {status or 'missing'}"},
-        )
-        row = demand(conn, demand_id)
         reason = f"fulfilled version is {status or 'missing'}"
+        _search_again(conn, row, reason, now)
+        row = demand(conn, demand_id)
         audit.record(
             conn,
             actor=ACTOR,
@@ -1504,7 +1637,10 @@ def resume_video(conn: Connection, video_id: str, now: datetime) -> bool:
     if video.gate == "auto" and not script_auto(video.mode, video.gate_policy):
         return False
     ready, _blocked = gate(conn, video_id, video.video_revision)
-    if not ready or models_pending(conn, video_id, video.video_revision, now):
+    if not ready:
+        return False
+    if waiting := models_pending(conn, video_id, video.video_revision, now):
+        hold_for_models(conn, video_id, video.video_revision, waiting, now)
         return False
     if busy_package_task(conn, video_id):
         return False
@@ -1608,13 +1744,26 @@ RETRY_REASONS = (
 
 
 def models_pending(conn: Connection, video_id: str, revision: int, now: datetime) -> list[str]:
-    """The objects whose model is being searched for or made, while the package may wait for it.
+    """The objects whose model or still is being made, while the package may wait for it.
 
     The wait has an end that is written on the gate when it starts. After it, or when nothing can
     find or make a model here, the scenes keep their pictures: a model never holds a Video.
     """
+    from ve_api.visual_assets import stills  # cycle at import time
+
     settings = load_settings(VisualAssetSettings)
-    if not (settings.jobs_enabled and settings.asset_demands_enabled):
+    if not settings.jobs_enabled:
+        return []
+    stored = app_settings.stored(conn)
+    config = app_settings.model3d(stored)
+    drawing = stills.pending(conn, video_id, now) if config.wait_minutes else []
+    return sorted({*drawing, *_models_searched(conn, video_id, revision, now, settings)})
+
+
+def _models_searched(
+    conn: Connection, video_id: str, revision: int, now: datetime, settings: VisualAssetSettings
+) -> list[str]:
+    if not settings.asset_demands_enabled:
         return []
     stored = app_settings.stored(conn)
     config = app_settings.model3d(stored)
@@ -2028,14 +2177,30 @@ def decide_candidate(
     if status == "approved":
         satisfy(conn, row.demand_id, row.version_id, actor, now, note=reason)
     elif status == "quarantined":
-        conn.execute(
+        moved = conn.execute(
             text(
                 "UPDATE visual_asset_version SET status = 'quarantined', reason = :why "
-                "WHERE id = :v AND status = 'approved'"
+                "WHERE id = :v AND status IN ('draft', 'approved') RETURNING 1"
             ),
             {"why": reason, "v": row.version_id},
-        )
+        ).first()
+        if moved is not None:
+            audit.record(
+                conn,
+                actor=actor,
+                action="visual_asset.version.quarantined",
+                entity_type="visual_asset_version",
+                entity_id=row.version_id,
+                after={"status": "quarantined"},
+                reason=reason,
+            )
+        withdraw(conn, row.version_id, now)
         reconcile_demand(conn, row.demand_id, now)
+    if status != "approved":
+        # The candidate the demand waited for is refused, so it is searched for again.
+        waits = demand(conn, row.demand_id)
+        if waits.state == "open" and waits.waiting_reason == "candidate_waits_for_review":
+            _search_again(conn, waits, f"candidate {status}", now)
 
 
 def set_state(

@@ -72,8 +72,7 @@ def engine_pictures(root: Path, video_id: str) -> None:
     """Put the drawing of every ``vector`` scene and the still of every ``render`` scene in place.
 
     Both come from Studio with the package. Without its drawing a ``vector`` scene becomes an
-    ``ai_image`` scene; without its still (or in a landscape Video) a ``render`` scene turns the
-    model instead.
+    ``ai_image`` scene; without its still a ``render`` scene turns the model instead.
     """
     folder = root / "videos" / video_id
     path = folder / "scenes.json"
@@ -81,7 +80,6 @@ def engine_pictures(root: Path, video_id: str) -> None:
     bindings = []
     if (root / build_bundle.BINDINGS_PATH).is_file():
         bindings = list(build_bundle.bound_images(root).values())
-    portrait = int(document.get("height", 1920)) > int(document.get("width", 1080))
     changed = False
     for scene in document["scenes"]:
         choice = visual_choice(scene)
@@ -94,7 +92,7 @@ def engine_pictures(root: Path, video_id: str) -> None:
                 continue
             if choice == "vector" and binding.get("format") == "png":
                 data = build_bundle.bound_image(root, key, binding)[2]
-            elif choice == "render" and portrait and binding.get("format") == "glb":
+            elif choice == "render" and binding.get("format") == "glb":
                 still = root / ".studio" / "renders" / f"{key}.png"
                 data = still.read_bytes() if still.is_file() else None
             if data:

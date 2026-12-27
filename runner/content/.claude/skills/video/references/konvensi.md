@@ -95,9 +95,10 @@ voice no ruling or fatwa as the narrator, and mention differing views.
 - **Never build a picture from shapes**, in any style: no `compose`, `scene_deck`, scene
   templates, diagrams or charts drawn with code, icons or stick figures. Every scene shows a
   photo, an AI picture or a finished 3D model file (GLB).
-- Studio: record the choice per scene in `scenes.json` as `visual.type` (`photo`,
-  `ai_image` or `model`) with a short `reason`. A photo for a real subject, an AI picture for what
-  no photo shows, a model for one rigid object worth seeing in space. The engine finds or makes
+- Studio: record the choice per scene in `scenes.json` as `visual.type` (`photo`, `model`,
+  `render`, `vector` or `ai_image`) with a short `reason`. A photo for a real subject or a named
+  place, a model or its still (`render`) for one object, plant, rock or general landform, a
+  `vector` drawing for a process or cross-section, an AI picture for what none of these shows. The engine finds or makes
   the model from `visual-requirements.json` and places it; the scene keeps an AI picture as its
   background and fallback.
 - For the scenes that chose `photo`, run `python3 scripts/scene_photos.py search

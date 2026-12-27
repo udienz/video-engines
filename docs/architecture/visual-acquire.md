@@ -126,6 +126,7 @@ Urutannya: pustaka yang sudah disetujui, katalog gratis bawaan (`sources.py`), l
 | `model_generating` | Resep ditulis, dibangun, dan diperiksa |
 | `not_a_single_object`, `no_catalog_model`, `catalog_search_failed` | Selesai tanpa model; scene memakai gambarnya |
 | `needs_documentary_source` | Kebutuhan dokumenter; model skematis tidak dipakai |
+| `movement_not_possible` | Tanaman, batu, atau bentang alam yang harus bergerak; RootCause hanya membuat model diam, jadi scene memakai gambarnya |
 | `model_generation_failed`, `generation_router_unconfigured`, `generation_engine_unavailable`, `generation_rights_unreviewed` | Pembuatan berhenti; diulang sehari kemudian bila diminta lagi, atau lewat tombol "Cari atau buat lagi" |
 | `candidate_waits_for_review` | Router yang membaca gambar tidak menjawab tiga kali; pemilik meninjau kandidatnya |
 
@@ -144,6 +145,17 @@ berhenti di `needs_action` dengan alasannya, sebelum ada panggilan model AI.
 GLB Sketchfab yang tidak bisa digambar utuh tetapi berisi beberapa objek bernama diperlakukan sebagai
 pack (`glb.members`): tiap objek menjadi kandidat (varian bernomor diwakili satu, paling banyak 400),
 dan hanya objek terpilih, dengan datanya sendiri, yang diimpor.
+
+**Gerakan.** Kebutuhan dengan `actions` (gerakan antarbagian yang dijelaskan narasi) hanya dipenuhi
+model yang klipnya dibuat untuk gerakan bagian itu (`manifest.actions`). Katalog gratis hanya berisi
+model diam, jadi pencariannya dilewati dan model bergerak langsung dibuat.
+
+**Penarikan.** Versi yang dikarantina atau dihentikan (`visuals.withdraw`, dari halaman aset maupun
+dari keputusan kandidat) membuka lagi semua permintaan yang dipenuhinya, sekali putaran pencarian baru
+per penarikan, tanpa mengulang entri katalog yang sudah dicoba. Video yang belum dipaketkan
+menyelesaikan ulang kebutuhannya; paket yang masih antre dibatalkan dan dibuat lagi; paket yang sedang
+dikerjakan runner diganti saat kembali (`studio.visual.package_replaced`), tidak ditahan. Berkas versi
+yang ditarik tidak lagi dikirim ke runner. Video yang sudah diserahkan tetap menyimpan catatannya.
 
 **Kecocokan nama.** Router teks memberi sinonim serta nama Inggris dan Indonesia objek itu, dan
 `names.py` membandingkan nama utuh, bukan satu kata yang sama: "jam dinding" tidak menerima "jam saku".
@@ -169,7 +181,7 @@ ada penyedia 3D berbayar dan tidak perlu GPU. Engine dipilih dari kebutuhannya:
 | Satu objek (`object`) | Sculta menulis model; BoneDry menggerakkan bagiannya bila resep menyebut gerak |
 | Tanaman, batu, bentang alam umum (`plant`, `rock`, `terrain`) | RootCause |
 | Ilustrasi vektor, 2D atau 2.5D (kategori `vector-portrait`/`vector-landscape`) | Clipen |
-| Model di atas batas segitiga | Hullyeah; daun kartu dijarangkan karena edge collapse menghapusnya |
+| Model di atas batas segitiga | Hullyeah; permukaan bertekstur mendapat UV baru dan teksturnya dipanggang ulang (`uv_pack`, `bake_maps`). Daun kartu dijarangkan karena edge collapse menghapusnya |
 | Pratinjau dan still `render` | Jolteon |
 
 `form` (object/plant/rock/terrain) datang dari langkah penamaan. Sculta 0.5.1 (GPL-3.0-or-later)
@@ -184,13 +196,35 @@ dipin) dan dibungkus `visual_assets/engines.py` (`prlimit`, batas waktu, env kos
    skin tidak), lalu pratinjau dilihat router. Bagian bantu Sculta yang sudah termuat dalam sebuah
    union dihapus lebih dulu, supaya geometri yang sama tidak diekspor dua kali.
 3. Gagal di salah satu langkah berarti resep ditulis ulang dengan alasannya (pesan engine, atau
-   masalah yang dilihat di pratinjau), paling banyak tiga kali per permintaan. Gerak yang gagal tidak
-   menghapus model: model disimpan diam.
+   masalah yang dilihat di pratinjau), paling banyak tiga kali per permintaan. Model yang diperkecil
+   Hullyeah ditolak bila teksturnya hilang (`hullyeah.texture_lost`) atau warnanya berubah lebih dari
+   batas dibanding render sebelum diperkecil (`hullyeah.appearance_changed`). Model di bawah batas
+   tidak disentuh.
+   Bagian klip BoneDry yang saling menembus ditolak (`motion.collision`). Pemeriksaannya sama dengan
+   mode ketat BoneDry, tetapi hanya untuk pasangan yang bergerak satu terhadap yang lain dan hanya
+   menembus di sebagian klip: `--strict` juga menolak kaki yang menempel pada alasnya dan poros di
+   dalam bantalannya. Kontak yang datang dan pergi (alu di lesung) disebut skrip dengan
+   `contact_exclude("a", "b")` sesudah semua joint. Pada percobaan gerak terakhir, tumpang tindih yang
+   terukur diserahkan ke pemeriksaan gambar: benturan yang terlihat ditolak, gesekan tipis diterima.
+   Klipnya lalu dilihat pada delapan gambar, empat momen dari dua sisi: bagiannya harus tampak bergerak, bergerak
+   dengan benar, dan tetap tersambung. Bila kebutuhan menyebut `actions`, gerak yang gagal menolak
+   percobaan itu; bila tidak, model disimpan diam. Model yang sudah lolos dilihat tidak dibuat ulang:
+   hanya geraknya yang ditulis ulang, paling banyak tiga kali, dihitung terpisah dari modelnya. Penulis resep menerima narasi scene, supaya model
+   menunjukkan mekanisme yang sama.
 4. Yang lolos didaftarkan di Visual Asset Studio dengan lisensi `LicenseRef-VideoEngines-Generated`,
    resepnya sebagai berkas `source`, dan asalnya di manifest (`procedural`). Model yang bergerak
    didaftarkan dengan geraknya di GLB yang sama, naskah geraknya di `source/motion.bd`. Ilustrasi dipakai ulang hanya untuk deskripsi yang
    sama persis; model dipakai ulang menurut namanya.
-5. Setiap model yang dipakai sebuah Video mendapat still Jolteon (`render/hero.png`, `stills.py`).
+
+### Still untuk scene `render`
+
+Jolteon membuat still model yang dipakai scene `render` (`stills.py`), satu berkas per bentuk bingkai:
+`render/hero.png` (1080x1920) dan `render/hero-landscape.png` (1920x1080), menurut ukuran di
+`scenes.json`. Paket Video itu menunggu still scene-nya sendiri paling lama 15 menit sejak modelnya
+ada; Video dan scene lain tidak ikut menunggu. Bila gagal, alasannya dicatat sebagai validasi versi
+(`visual.still@1`, `reason_code`), paket langsung jalan, dan scene memutar modelnya. Dicoba lagi
+sejam kemudian, paling banyak tiga kali. Still juga dibuat saat mesin sibuk, karena hanya beberapa
+detik.
 
 Job `generate` juga jalan saat produksi sibuk (satu panggilan model dan build beberapa detik), tetapi
 tidak saat memori atau disk kurang. Hak pakai hanya diberikan untuk model teks yang ketentuan
