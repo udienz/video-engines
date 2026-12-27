@@ -1260,8 +1260,14 @@ def build(
     if plan is None and not pictures_later:
         # A version 1/2 bundle carries its pictures per scene; a scene with neither images nor
         # shots is refused here (the render worker reports render.bundle_invalid after the claim).
+        hidden = {entry["scene_id"]: entry["reason"] for entry in models if not entry["shown"]}
         for scene in document["scenes"]:
             if not scene.get("images") and not scene.get("shots"):
+                if scene["id"] in hidden:
+                    raise BundleError(
+                        f"{scene['id']}: no picture, and its 3D model is not shown ({hidden[scene['id']]}); "
+                        "add a picture to the scene or replace its model, then retry the package"
+                    )
                 raise BundleError(
                     f"{scene['id']}: no image or visual plan; register an asset or draw the scene"
                 )

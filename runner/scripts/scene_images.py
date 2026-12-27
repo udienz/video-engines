@@ -37,6 +37,8 @@ NO_SHAPES = (
 LOOKS = {
     "cartoon-2d": " Richly painted 2D illustration with detailed characters and backgrounds.",
 }
+# The provider refused the account, not this picture: no balance, or a key it does not accept.
+PROVIDER_REFUSED = {401, 402, 403}
 CINEMATIC = (
     " Cinematic 3D animated feature film still, volumetric light, soft shadows, detailed textures. "
     "An illustration, not a photograph."
@@ -132,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("video_dir", type=Path, help="videos/<video_id>")
     parser.add_argument("--factuality", choices=("konseptual", "ilustratif"), default="ilustratif")
+    parser.add_argument("--failures", type=Path, help="write why each scene got no picture here")
     args = parser.parse_args(argv)
     root = args.video_dir.resolve().parent.parent
     task_path = root / ".studio/task.json"
@@ -180,6 +183,8 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     failed: list[str] = []
+    reasons: dict[str, str] = {}
+    refused: dict[str, str] = {}  # providers not asked again in this run
     scenes = document["scenes"]
     for scene in scenes:  # a picture that exists costs nothing, so it goes before any new one
         if not wants_ai_picture(scene):
@@ -202,9 +207,11 @@ def main(argv: list[str] | None = None) -> int:
         scene_id = scene["id"]
         name = scene_id.lower()
         prompt = prompt_for(scene) + look
-        errors: list[str] = []
+        errors: list[str] = [f"{provider}: {why}" for provider, why in refused.items()]
         quota = False
         for source in sources:
+            if source["provider"] in refused:
+                continue
             try:
                 size = gi.choose_size(width, height, source["sizes"])
                 raw = gi.request_image(
@@ -232,14 +239,18 @@ def main(argv: list[str] | None = None) -> int:
                 break
             except (OSError, KeyError, IndexError, ValueError) as exc:
                 errors.append(f"{source['provider']}: {exc}")
+                if getattr(exc, "status", None) in PROVIDER_REFUSED:
+                    refused[source["provider"]] = str(exc)
                 if "429" in str(exc) or "quota" in str(exc).lower():
                     quota = True
         if errors:
             print(f"{scene_id}: gambar tidak dibuat: " + "; ".join(errors), file=sys.stderr)
             failed.append(scene_id)
+            reasons[scene_id] = "; ".join(errors)[:300]
             if quota:
                 skipped = [late["id"] for late in scenes[index + 1 :] if wants_ai_picture(late)]
                 failed.extend(skipped)
+                reasons.update({late: "image provider quota or rate limit reached" for late in skipped})
                 print(
                     "kuota atau batas laju router gambar habis; adegan tersisa belum bergambar: "
                     + ", ".join(skipped),
@@ -249,12 +260,14 @@ def main(argv: list[str] | None = None) -> int:
     if refs:
         save()
         rewrite_storyboard(folder / "storyboard.json", refs)
+    if args.failures:
+        args.failures.write_text(json.dumps(reasons, ensure_ascii=False) + "\n", encoding="utf-8")
     if reused:
         print(f"{reused} gambar AI dari pustaka dipakai lagi, tanpa membuat gambar baru")
     print(f"{len(refs) - reused} gambar dibuat; gagal: {', '.join(failed) or '-'}")
     print(
-        "adegan yang gagal akan memakai gambar adegan terdekat saat dikemas; "
-        "sebutkan adegan itu dan alasannya di catatan QA, jangan gagalkan task."
+        "saat dikemas, adegan yang gagal memakai model 3D-nya, atau gambar adegan lain yang membahas "
+        "hal yang sama; sebutkan adegan itu dan alasannya di catatan QA, jangan gagalkan task."
     )
     return 0
 

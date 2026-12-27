@@ -8,7 +8,10 @@ import io
 import json
 import struct
 import sys
+import threading
 import zipfile
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from itertools import product
 from pathlib import Path
 from typing import Any
@@ -207,3 +210,172 @@ def test_a_render_scene_shows_the_still_and_a_drawing_takes_its_own_scene(tmp_pa
     assert (video / "assets/engine-s3.png").read_bytes() == drawing
     # The still is the picture of S1; only S2 turns the model.
     assert list(library_models.wanted(tmp_path, made)) == ["S2"]
+
+
+VIDEO = "batu-kekar_id_short_std"
+
+
+def studio_video(root: Path, kinds: list[str], pictured: set[str], model_scenes: list[str]) -> Path:
+    """The files a package task materializes for a Video, ready for ``studio_package.build``."""
+    ids = [f"S{n + 1}" for n in range(len(kinds))]
+    package(root, box((1, 3, 1)), model_scenes)
+    folder = root / "videos" / VIDEO
+    (folder / "assets").mkdir(parents=True)
+    scenes = [
+        {
+            "id": scene_id, "narration": NARRATION, "screen_text": "KEKAR",
+            "visual": {"type": kind, "picture": f"Gambar adegan {scene_id}."},
+            **({"assets": [f"AST-{scene_id}"]} if scene_id in pictured else {}),
+        }
+        for scene_id, kind in zip(ids, kinds, strict=True)
+    ]  # fmt: skip
+    data = picture()
+    rows = "".join(
+        f"| AST-{i} | `p.png` | {len(data)} | `{hashlib.sha256(data).hexdigest()}` | uji |\n"
+        for i in sorted(pictured)
+    )
+    (folder / "assets/p.png").write_bytes(data)
+    (folder / "assets/ASSET-MANIFEST.md").write_text(
+        "| Ref | File | Bytes | SHA-256 | Kredit |\n|---|---|---|---|---|\n" + rows
+    )
+    (folder / "scenes.json").write_text(
+        json.dumps(
+            {
+                "title": "Batu", "language": "id-ID", "width": 1080, "height": 1920, "fps": 30,
+                "handoff_id": VIDEO, "deliverable_id": "DEL-1", "scenes": scenes,
+                "publish": {
+                    "description": "Uji.", "tags": ["uji"], "license": "standard", "embeddable": True,
+                    "public_stats_viewable": True, "contains_synthetic_media": True,
+                },
+            }
+        )
+    )  # fmt: skip
+    (folder / "storyboard.md").write_text(
+        "".join(f"| {i} | Batu berkekar. | KEKAR |\n" for i in ids)
+    )
+
+    def front(**fields: str) -> str:
+        return "---\n" + "".join(f"{k}: {v}\n" for k, v in fields.items()) + "---\n"
+
+    common = {"brand_id": "science", "language": "id-ID", "revision": "1.0", "status": "DRAFT"}
+    said = "".join(f"| {i} | “{NARRATION}” |\n" for i in ids)
+    documents = {
+        "families/batu/FAMILY.md": front(
+            family_id="fam_" + "0" * 26, family_slug="batu", title="Batu", topic_id="TOP-1"
+        ),
+        "topics/TOP-1-batu.md": front(
+            id="TOP-1", revision='"1.0"', status="ACTIVE", title="Batu", brand_id="science",
+            taxonomy="\n  primary_domain: SCI.PHYSICS\n  themes: [THEME.FORCES]\n  editorial_lenses: [LENS.EXPLAINER]",
+        ),
+        f"videos/{VIDEO}/VIDEO.md": front(
+            video_id=VIDEO, family_id="fam_" + "0" * 26, language="id-ID", format="short",
+            edition="std", video_revision="1", status="DRAFT",
+        ),
+        f"videos/{VIDEO}/deliverable.md": front(
+            deliverable_id="DEL-1", title="Batu", topic_id="TOP-1", format="short", **common
+        ) + said,
+        f"videos/{VIDEO}/handoff.md": front(
+            handoff_id=VIDEO, deliverable_id="DEL-1", topic_id="TOP-1",
+            target_platforms="[youtube]", handoff_decision="AUTO_ACCEPT", **common
+        ),
+        f"videos/{VIDEO}/handoffs/reviews/{VIDEO}-r1.0.md": (
+            f"- **Decision ID:** QA-{VIDEO}-r1.0\n- **Tanggal:** 2026-12-27\n- **QA:** PASS\n"
+        ),
+    }  # fmt: skip
+    for name, body in documents.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(body)
+    return folder
+
+
+@pytest.fixture
+def spent_provider(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[list[str]]:
+    """An image provider on localhost that answers 402 to every picture."""
+    asked: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(404)
+            self.end_headers()
+
+        def do_POST(self) -> None:
+            asked.append(self.path)
+            self.send_response(402)
+            self.end_headers()
+
+        def log_message(self, *args: object) -> None:
+            return None
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    key = tmp_path / "image-key"
+    key.write_text("secret")
+    monkeypatch.setenv("VE_IMAGE_URL", f"http://127.0.0.1:{server.server_port}/v1")
+    monkeypatch.setenv("VE_IMAGE_MODEL", "image")
+    monkeypatch.setenv("VE_IMAGE_KEY_FILE", str(key))
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    yield asked
+    server.shutdown()
+
+
+@pytest.mark.parametrize(
+    ("kinds", "pictured", "models", "refused"),
+    [
+        pytest.param(["ai_image", "ai_image"], {"S1", "S2"}, [], None, id="images only"),
+        pytest.param(["model", "model"], set(), ["S1", "S2"], None, id="models only"),
+        pytest.param(["model", "ai_image"], {"S2"}, ["S1"], None, id="mixed"),
+        pytest.param(["model", "ai_image"], set(), ["S1"], "S2", id="mixed, provider out"),
+    ],
+)
+def test_each_scene_needs_its_own_visual(
+    tmp_path: Path,
+    spent_provider: list[str],
+    kinds: list[str],
+    pictured: set[str],
+    models: list[str],
+    refused: str | None,
+) -> None:
+    folder = studio_video(tmp_path, kinds, pictured, models)
+    if refused:
+        with pytest.raises(studio_package.build_bundle.BundleError) as error:
+            studio_package.build(tmp_path, VIDEO)
+        assert f"no visual for {refused}: primary: " in str(error.value)
+        assert "HTTP 402" in str(error.value) and "S1:" not in str(error.value)
+    else:
+        assert studio_package.build(tmp_path, VIDEO)["outcome"] == "AUTO_ACCEPT"
+        with zipfile.ZipFile(folder / "package/render-bundle.zip") as bundle:
+            scenes = json.loads(bundle.read("bundle.json"))["scenes"]
+        shown_models = [
+            f"S{n + 1}"
+            for n, scene in enumerate(scenes)
+            if any("models" in shot for shot in scene.get("shots", []))
+        ]
+        assert shown_models == models
+    # Only the scenes without a picture reach the provider, and it is asked once.
+    assert len(spent_provider) == (0 if len(pictured) == len(kinds) else 1)
+
+
+def test_an_approved_picture_of_the_scene_is_used_and_a_hidden_model_is_explained(
+    tmp_path: Path,
+) -> None:
+    folder = studio_video(tmp_path, ["ai_image", "model"], set(), ["S2"])
+    # S1 has a drawing Asset Studio approved for it; S2 a model no renderer can read.
+    drawing, broken = picture(), b"glTF but broken"
+    bindings = json.loads((tmp_path / ".studio/visual-bindings.json").read_text())["bindings"]
+    bindings[0]["sha256"] = bindings[0]["files"][0]["sha256"] = hashlib.sha256(broken).hexdigest()
+    (tmp_path / ".studio/visual-assets/scope/scope.glb").write_bytes(broken)
+    (tmp_path / ".studio/visual-assets/art").mkdir()
+    (tmp_path / ".studio/visual-assets/art/a.png").write_bytes(drawing)
+    bindings.append(
+        {
+            "requirement_key": "art", "format": "png", "scene_ids": ["S1"],
+            "files": [{"path": "a.png", "sha256": hashlib.sha256(drawing).hexdigest()}],
+        }
+    )  # fmt: skip
+    (tmp_path / ".studio/visual-bindings.json").write_text(json.dumps({"bindings": bindings}))
+    gates = studio_package.build(tmp_path, VIDEO)
+    scenes = json.loads((folder / "scenes.json").read_text())["scenes"]
+    assert scenes[0]["assets"] == ["AST-BOUND-S1"] and "assets" not in scenes[1]
+    assert gates["outcome"] == "HOLD"
+    (reason,) = [g["reason"] for g in gates["gates"] if g["result"] == "HOLD"]
+    assert reason.startswith("S2: no picture, and its 3D model is not shown (models.unreadable)")

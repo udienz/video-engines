@@ -36,7 +36,7 @@ A revise keeps each scene's `visual` (`photo`, `model`, `render`, `vector` or `a
 ask for another kind. Never build a picture from shapes (no `compose`, `scene_deck`, templates or diagrams drawn
 with code). Clear a scene's `assets` when the notes want a different picture there, then run
 `python3 scripts/scene_images.py videos/<video_id>`. A scene it could not fill is named in the QA
-note and shows its neighbour's picture when packaged; it never blocks the revision.
+note; it never blocks the revision. Packaging shows its approved 3D model, or the picture of a scene about the same thing, and otherwise names the scene.
 
 The new revision QA note is `videos/<video_id>/handoffs/reviews/<video_id>-r<revision>.md`, the
 revision matching the `handoff.md` front matter; it starts with `- **Decision ID:** <id>`,

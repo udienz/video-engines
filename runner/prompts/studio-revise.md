@@ -27,8 +27,8 @@ You are running inside a Video Studio task. Nobody can answer questions.
    `python3 scripts/scene_images.py videos/<video_id>`, whatever `VE_IMAGE_STRATEGY` says: it makes
    a picture for every scene without `assets`, including scenes of an older Video that were drawn.
    Open each picture and redo it once when it shows something else. When a picture cannot be made,
-   name the scene and the reason in the QA note and finish: packaging shows its neighbour's
-   picture, so never fail the task or hold for a human because of a picture.
+   name the scene and the reason in the QA note and finish: packaging tries again and judges each
+   scene, so never fail the task or hold for a human because of a picture.
 3. Never create or change anything under `videos/<video_id>/package/`. Studio runs the package
    build as its own `package` task after the revision is accepted, and the runner drops
    what a `revise` attempt writes there.

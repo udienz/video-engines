@@ -79,6 +79,14 @@ def _retry_after(error: urllib.error.HTTPError) -> int:
         return 5
 
 
+def _out_of_budget(error: urllib.error.HTTPError) -> bool:
+    try:
+        text = error.read(2000).decode("utf-8", "replace").lower()
+    except (OSError, AttributeError):
+        return False
+    return "budget has been exceeded" in text or "insufficient balance" in text
+
+
 def choose_size(width: int, height: int, sizes) -> str | None:
     """The advertised size closest in aspect ratio to ``width``x``height``, or None."""
     pairs = [(w, h) for w, h in sizes if w > 0 and h > 0]
@@ -195,7 +203,9 @@ def request_image(
             if error.code in RETRY_STATUS and attempt < retries:
                 time.sleep(_retry_after(error) + random.uniform(0, 1))
                 continue
-            raise ImageError(f"penyedia gambar menjawab HTTP {error.code}", error.code) from None
+            # Some providers report a spent budget with another status; it is a payment refusal.
+            code = 402 if _out_of_budget(error) else error.code
+            raise ImageError(f"penyedia gambar menjawab HTTP {code}", code) from None
     if image.get("b64_json"):
         return base64.b64decode(image["b64_json"])
     if not str(image.get("url", "")).startswith("https://"):

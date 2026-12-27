@@ -26,19 +26,40 @@ is automatic:
    A model the need itself names is taken; one that only a synonym names, or whose words do not show a
    detail the need asks for, is looked at first, as every catalog model is
    ([details](visual-acquire.md#pencarian-otomatis-untuk-permintaan)).
-2. Packaging asks the image router for the pictures that are missing, and a scene that still has none
-   shows its neighbour's. A Video with neither a picture nor a model fails with that reason.
+2. Packaging fills and judges each scene on its own ([rules](#visual-coverage-of-a-scene)).
    `library_models.py` then places each frozen GLB: size and camera from the model's own outline, clear
    of the headline and the caption, lit and with a shadow in front of the blurred scene picture. A
    `photo` scene and the styles `cartoon-2d` and `cartoon-2.5d` show no model.
    A Video shows at most about three minutes of 3D (`MAX_MODEL_WORDS`), because a render without a GPU
    that runs out of time would hold the Video; its later scenes keep their pictures.
-3. A model that cannot be read or drawn costs its scene the model, never the Video: the package prints
-   the reason, and the render worker draws the picture and reports `render.models_shown_as_pictures`.
+3. A model that cannot be read or drawn costs its scene the model, and the scene shows its picture:
+   the package prints the reason, and the render worker draws the picture and reports
+   `render.models_shown_as_pictures`.
 
 `studio_package.py` ignores storyboard drawings and 3D template plans. Sections below that describe
 `compose`, story templates or scene decks apply only to bundles made before this and to development
 fixtures.
+
+### Visual coverage of a scene
+
+Packaging (`runner/scripts/studio_package.py`) judges every scene on its own. In this order:
+
+1. A `vector` or `render` scene gets the drawing or still Studio sent with the package.
+2. A scene without a picture gets the library AI picture it chose, or one from the image router: the
+   primary provider, then the fallback. A provider that answers 401, 402 or 403, or reports a spent
+   budget, is not asked again in that run; 429 and 503 are retried a bounded number of times.
+3. A scene still without one gets the approved picture Asset Studio bound to that same scene (never
+   a `photo` scene).
+4. It may then borrow the picture of the nearest scene about the same thing: a visual requirement or
+   binding lists both, or both ask for the same `visual.picture`. A `photo` scene borrows only from a
+   `photo` scene. No other picture is ever lent.
+5. A scene with an approved 3D model of its own needs no picture. `photo` and `vector` scenes and the
+   cartoon styles show no model.
+
+A scene left with nothing holds the package with one line per scene: what the providers answered and
+why no model applies. Add a picture to the scene or approve a model for it, or restore an image
+provider, then retry the package task. A scene whose model turns out unreadable and that has no
+picture holds it the same way (gate `completeness`, with the model's reason).
 
 ## Built in S1: requests, presets, credentials
 

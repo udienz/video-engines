@@ -320,13 +320,13 @@ def show(
     for scene in document["scenes"]:
         if "images" in scene:
             scene["shots"] = _picture_shots(scene)
-        for shot in scene["shots"]:
+        for shot in scene.get("shots", []):  # the bundle builder refuses a scene with none
             if "image" in shot:
                 shot.setdefault("motion", "slow_push")
         if not str(scene.get("screen_text") or "").strip():
             scene.pop("screen_text", None)
     document["schema_version"] = 6
-    used = {shot.get("image") for scene in document["scenes"] for shot in scene["shots"]}
+    used = {shot.get("image") for scene in document["scenes"] for shot in scene.get("shots", [])}
     kept = {f"assets/{digest}" for digest in pictures}
     for name in [n for n in files if n.startswith("assets/")]:
         still = Path(name).suffix.lower() in build_bundle.IMAGE_SUFFIXES

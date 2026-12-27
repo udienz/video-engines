@@ -33,12 +33,14 @@ import library_models
 import send_handoff
 import thumbnail
 import visual_plan
-from full_3d import visual_choice
+from full_3d import studio_style, visual_choice
 from scene_images import MANIFEST_HEADER
 
 PICTURE_SECONDS = 480  # of the 900 a package task has
 REF = "artifact:pending"  # Studio replaces it with the registered artifact
 PRODUCTION = ".studio/production.json"
+FAILURES = ".studio/picture-failures.json"  # why scene_images.py made no picture, by scene id
+REQUIREMENTS = "visual-requirements.json"
 
 
 def wanted_renderer(root: Path) -> str | None:
@@ -102,64 +104,170 @@ def engine_pictures(root: Path, video_id: str) -> None:
                 scene["visual"]["type"], changed = "ai_image", True
                 print(f"{scene['id']}: no drawing, asking for a picture instead")
             continue
-        name = f"engine-{scene['id'].lower()}.png"
-        ref = f"AST-ENGINE-{scene['id'].upper()}"
-        manifest = folder / "assets" / "ASSET-MANIFEST.md"
-        manifest.parent.mkdir(parents=True, exist_ok=True)
-        (manifest.parent / name).write_bytes(data)
-        text = manifest.read_text(encoding="utf-8") if manifest.is_file() else "# Manifest aset\n"
-        if "| Ref | File |" not in text:
-            text = text.rstrip("\n") + "\n\n" + MANIFEST_HEADER
         source = "ilustrasi vektor buatan sistem" if choice == "vector" else "render 3D buatan sistem"
-        row = (
-            f"| {ref} | `{name}` | {len(data)} | `{hashlib.sha256(data).hexdigest()}` "
-            f"| {source} | ilustratif | {scene['id']} |\n"
-        )
-        manifest.write_text(text.rstrip("\n") + "\n" + row, encoding="utf-8")
-        scene["assets"], changed = [ref], True
-        print(f"{scene['id']}: shows the {source}")
+        register(folder, scene, f"AST-ENGINE-{scene['id'].upper()}", f"engine-{scene['id'].lower()}.png", data, source)
+        changed = True
     if changed:
         path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def missing_pictures(root: Path, video_id: str) -> None:
-    """Ask the image router for the pictures the scenes still lack, when the claim names one.
+def register(folder: Path, scene: dict, ref: str, name: str, data: bytes, source: str) -> None:
+    """Put one picture Studio sent with the package into the manifest and on the scene."""
+    manifest = folder / "assets" / "ASSET-MANIFEST.md"
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    (manifest.parent / name).write_bytes(data)
+    text = manifest.read_text(encoding="utf-8") if manifest.is_file() else "# Manifest aset\n"
+    if "| Ref | File |" not in text:
+        text = text.rstrip("\n") + "\n\n" + MANIFEST_HEADER
+    row = (
+        f"| {ref} | `{name}` | {len(data)} | `{hashlib.sha256(data).hexdigest()}` "
+        f"| {source} | ilustratif | {scene['id']} |\n"
+    )
+    manifest.write_text(text.rstrip("\n") + "\n" + row, encoding="utf-8")
+    scene["assets"] = [ref]
+    print(f"{scene['id']}: shows the {source}")
 
-    A package written by another agent may bring no picture, and a scene that shows a model needs
-    one behind it. A router that is slow or refuses costs only its own pictures.
+
+def missing_pictures(root: Path, video_id: str) -> None:
+    """Get the pictures the scenes still lack: the library pictures they chose, then the providers.
+
+    A package written by another agent may bring no picture, and a scene that shows a model has
+    one behind it when it can. A provider that is slow or refuses costs only its own pictures;
+    ``pictures_and_models`` then judges each scene on its own.
     """
     folder = root / "videos" / video_id
     scenes = json.loads((folder / "scenes.json").read_text(encoding="utf-8"))["scenes"]
-    if not os.environ.get("VE_IMAGE_URL") or all(scene.get("assets") for scene in scenes):
+    lacking = [scene for scene in scenes if not scene.get("assets")]
+    chosen = any((scene.get("visual") or {}).get("library_picture") for scene in lacking)
+    if not lacking or not (os.environ.get("VE_IMAGE_URL") or chosen):
         return
     script = Path(__file__).with_name("scene_images.py")
+    report = root / FAILURES
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.unlink(missing_ok=True)
     try:
-        subprocess.run([sys.executable, str(script), str(folder)], cwd=root, timeout=PICTURE_SECONDS)
+        subprocess.run(
+            [sys.executable, str(script), str(folder), "--failures", str(report)],
+            cwd=root, timeout=PICTURE_SECONDS,
+        )
     except subprocess.TimeoutExpired:
-        print("studio_package: the image router took too long; the other scenes lend their pictures")
+        print("studio_package: the image providers took too long; some scenes have no picture")
+
+
+def bound_pictures(root: Path, video_id: str) -> None:
+    """Give a scene without a picture the approved one Asset Studio bound to that very scene.
+
+    A ``photo`` scene is left alone: a bound picture may be a drawing.
+    """
+    if not (root / build_bundle.BINDINGS_PATH).is_file():
+        return
+    folder = root / "videos" / video_id
+    path = folder / "scenes.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    bindings = build_bundle.bound_images(root).values()
+    changed = False
+    for scene in document["scenes"]:
+        if scene.get("assets") or visual_choice(scene) == "photo":
+            continue
+        for binding in bindings:
+            if binding.get("format") not in ("png", "jpg", "jpeg") or scene["id"] not in (
+                binding.get("scene_ids") or []
+            ):
+                continue
+            key = binding["requirement_key"]
+            _, asset, data = build_bundle.bound_image(root, key, binding)
+            register(
+                folder, scene, f"AST-BOUND-{scene['id'].upper()}",
+                f"bound-{scene['id'].lower()}{Path(asset).suffix}", data, "gambar Asset Studio",
+            )
+            changed = True
+            break
+    if changed:
+        path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def same_subject(root: Path, video_id: str, scenes: list[dict]) -> list[set[str]]:
+    """Groups of scene ids that the Video's own records say show the same thing.
+
+    A requirement or a binding lists the scenes of one object; two scenes may also ask for the
+    very same picture. Nothing else is taken as a sign that one picture fits another scene.
+    """
+    groups: list[set[str]] = []
+    path = root / "videos" / video_id / REQUIREMENTS
+    if path.is_file():
+        for item in json.loads(path.read_text(encoding="utf-8")).get("requirements") or []:
+            groups.append(set(item.get("scene_ids") or []))
+    if (root / build_bundle.BINDINGS_PATH).is_file():
+        groups += [set(b.get("scene_ids") or []) for b in build_bundle.bound_images(root).values()]
+    prompts: dict[str, set[str]] = {}
+    for scene in scenes:
+        text = " ".join(str((scene.get("visual") or {}).get("picture") or "").split()).casefold()
+        if text:
+            prompts.setdefault(text, set()).add(scene["id"])
+    return groups + list(prompts.values())
+
+
+def lender(index: int, scenes: list[dict], pictured: list[int], groups: list[set[str]]) -> int | None:
+    """The nearest pictured scene about the same thing, or None. A photo takes only a photo."""
+    scene = scenes[index]
+    related = {other for group in groups if scene["id"] in group for other in group}
+    fits = [
+        other for other in pictured
+        if scenes[other]["id"] in related
+        and (visual_choice(scene) != "photo" or visual_choice(scenes[other]) == "photo")
+    ]
+    return min(fits, key=lambda other: (abs(other - index), other), default=None)
+
+
+def why_uncovered(root: Path, scene: dict, failures: dict) -> str:
+    """One line for the owner: why this scene has nothing to show."""
+    picture = failures.get(scene["id"]) or (
+        "no picture was made" if os.environ.get("VE_IMAGE_URL") else "no image provider is configured"
+    )
+    task = root / ".studio" / "task.json"
+    style = studio_style(json.loads(task.read_text())) if task.is_file() else "auto"
+    if style.startswith("cartoon-2"):
+        model = f"the {style} style shows no 3D model"
+    elif visual_choice(scene) in ("photo", "vector"):
+        model = f"a {visual_choice(scene)} scene shows no 3D model"
+    else:
+        model = "no approved 3D model is bound to it"
+    return f"{scene['id']}: {picture}; {model}"
 
 
 def pictures_and_models(root: Path, video_id: str) -> None:
     """Studio videos never show shapes drawn from code: every scene shows a picture or a model.
 
-    A scene whose picture could not be made shows its neighbour's, so one failed picture does not
-    hold the video. A 3D shot of a visual plan is a template drawn from code, so it becomes a shot
-    of its scene's picture; the other shots stay. Storyboard drawings are not read. The registered
-    models are placed later, by ``library_models.show``.
+    Each scene is judged on its own. One without a picture borrows that of the nearest scene about
+    the same thing; a scene with an approved model needs none. Anything left is refused by name.
+    A 3D shot of a visual plan is a template drawn from code, so it becomes a shot of its scene's
+    picture; the other shots stay. Storyboard drawings are not read. The registered models are
+    placed later, by ``library_models.show``.
     """
     path = root / "videos" / video_id / "scenes.json"
     document = json.loads(path.read_text(encoding="utf-8"))
     scenes = document["scenes"]
     pictured = [index for index, scene in enumerate(scenes) if scene.get("assets")]
-    if not pictured and not {s["id"] for s in scenes} <= library_models.wanted(root, scenes).keys():
-        raise build_bundle.BundleError(
-            "no scene has a picture; run scripts/scene_photos.py or scripts/scene_images.py"
-        )
+    models = library_models.wanted(root, scenes)
+    groups = same_subject(root, video_id, scenes)
+    report = root / FAILURES
+    failures = json.loads(report.read_text(encoding="utf-8")) if report.is_file() else {}
+    uncovered = []
     for index, scene in enumerate(scenes):
-        if pictured and not scene.get("assets"):
-            nearest = min(pictured, key=lambda other: (abs(other - index), other))
-            scene["assets"] = list(scenes[nearest]["assets"])
-            print(f"{scene['id']}: no picture, showing the one of {scenes[nearest]['id']}")
+        if scene.get("assets"):
+            continue
+        donor = lender(index, scenes, pictured, groups)
+        if donor is not None:
+            scene["assets"] = list(scenes[donor]["assets"])
+            print(f"{scene['id']}: no picture, showing the one of {scenes[donor]['id']} (same subject)")
+        elif scene["id"] not in models:
+            uncovered.append(why_uncovered(root, scene, failures))
+    if uncovered:
+        raise build_bundle.BundleError(
+            "no visual for " + " | ".join(uncovered)
+            + ". Add a picture to the scene or approve a model for it in Studio, or restore an image "
+            "provider, then retry the package"
+        )
     video = document.get("video") or {}
     if video.get("visual_plan") and not _pictured_plan(document):
         del video["visual_plan"]
@@ -210,6 +318,7 @@ def build(root: Path, video_id: str) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     engine_pictures(root, video_id)
     missing_pictures(root, video_id)
+    bound_pictures(root, video_id)
     pictures_and_models(root, video_id)
     gates = evaluate_gates.evaluate(root, video_id, drawings=False)
     (out / "gates.json").write_text(json.dumps(gates, ensure_ascii=False, indent=2) + "\n")

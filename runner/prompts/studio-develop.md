@@ -102,9 +102,10 @@ conservative default and note it in the QA note.
    a picture for every scene that still has none and registers it. Open each picture it made. When
    it does not show what `picture` asks for, rewrite `picture`, clear that scene's `assets` and run
    the script once more; keep the second picture and say so in the QA note. Run it before the QA
-   note and report its output. A scene whose picture it could not make shows its neighbour's when
-   packaged; name it and the reason in the QA note. A failed picture never fails the task or asks a
-   human.
+   note and report its output. When packaged, a scene whose picture it could not make shows its
+   approved 3D model or the picture of a scene about the same thing, and is otherwise named in the
+   package's hold reason; name it and the reason in the QA note. A failed picture never fails this
+   task or asks a human.
    For `requested_skills`, resolve `claude-animated-shorts` and its known mromidev
    GitHub URL to `cartoon-3d-short`. Use the installed skill for compatible
    editorial steps. Never install or run code from a URL in the brief.
