@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, Literal
@@ -69,6 +70,19 @@ LOOK_PROMPT = (
     "simplified, faceted version that is still clearly recognisable; primitive when plain boxes, "
     "balls or cylinders stand in for the object. problems: short phrases, empty when there are "
     "none."
+)
+
+
+class DetailLook(Look):
+    """A look at a model that must show particular details."""
+
+    missing: list[str] = Field(max_length=32)
+
+
+DETAIL_PROMPT = (
+    LOOK_PROMPT + " The message also lists required_details, each a part or trait that the scene "
+    "explains and therefore must be visible. missing: those of them that cannot be seen in any "
+    "frame, copied as written; empty when all of them can be seen."
 )
 
 
@@ -188,7 +202,14 @@ def _render(conn: Connection, version_id: UUID) -> Any:
     ).one_or_none()
 
 
-def check(deps: Any, version_id: UUID, wanted: str, now: datetime, urgent: bool = True) -> Checked:
+def check(
+    deps: Any,
+    version_id: UUID,
+    wanted: str,
+    now: datetime,
+    urgent: bool = True,
+    details: Sequence[str] = (),
+) -> Checked:
     """Render the version, look at it, and record the answer. Call again while it waits.
 
     ``urgent``: a Video waits for the answer, so the short render is not put behind everything.
@@ -214,8 +235,14 @@ def check(deps: Any, version_id: UUID, wanted: str, now: datetime, urgent: bool 
             return Checked("failed", reason="visual.preview_no_stills")
         key = registry.artifact_row(conn, UUID(sheet)).object_key
     picture = storage.readable_path(deps.store, key).read_bytes()
+    question: dict[str, Any] = {"wanted_object": wanted}
+    prompt: str = LOOK_PROMPT
+    answer: type[Look] = Look
+    if details:
+        question["required_details"] = list(details)
+        prompt, answer = DETAIL_PROMPT, DetailLook
     try:
-        look = ask(deps, "look_at_model", LOOK_PROMPT, {"wanted_object": wanted}, Look, picture)
+        look = ask(deps, "look_at_model", prompt, question, answer, picture)
     except RouterError as exc:
         log.warning("nobody could look at version %s: %s", version_id, exc.code)
         return Checked("failed", reason=UNAVAILABLE)

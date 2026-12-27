@@ -1081,6 +1081,25 @@ def _names_the_concept(asset: Any, spec: Spec, names: Iterable[str] = ()) -> boo
     return bool(words & known)
 
 
+def unproven_details(spec: Spec, version: Any) -> list[str]:
+    """The details a need wants seen on a model that nothing recorded about the model shows.
+
+    A name says which object a model is, not that it has them: a smooth "Red rock" is a rock, but
+    not a "fractured rock with open cracks". Such a model is looked at before a Video uses it.
+    ``version``: an approved version together with its asset, as ``find_reusable`` returns it.
+    """
+    if not (is_object(spec.category) and version.format == "glb"):
+        return []
+    if f"asset:{version.slug}" in spec.features:  # this very model was asked for
+        return []
+    vocabulary = _vocabulary(version, version)
+    return [
+        feature
+        for feature in spec.features
+        if not feature.startswith("asset:") and not contains(vocabulary, feature)
+    ]
+
+
 def find_reusable(
     conn: Connection, spec: Spec, names: Iterable[str] = (), without: Iterable[UUID] = ()
 ) -> Candidate | None:
@@ -1159,7 +1178,11 @@ def resolve_requirement(
         ):
             return str(row.resolution)
     found = find_reusable(conn, spec)
-    if found is not None:
+    # A required need whose detail only a look can settle goes to the demand search, which looks.
+    look_first = bool(
+        found is not None and row.required and all(flags()) and unproven_details(spec, found.row)
+    )
+    if found is not None and not look_first:
         conn.execute(
             text(
                 "UPDATE visual_requirement SET resolution = 'reusable', "

@@ -168,6 +168,14 @@ disetujui otomatis. Objek yang salah, rusak, atau primitif dikesampingkan. Low-p
 kalah dari model detail untuk objek yang sama. Pustaka lama dinilai dengan cara yang sama, satu model per
 putaran saat antrean sepi; hasilnya validasi `visual` dan tidak pernah mengubah status versinya.
 
+**Detail yang diminta.** `features` sebuah kebutuhan adalah bagian atau ciri yang harus terlihat. Nama
+model hanya mengatakan objeknya apa, jadi model pustaka yang katanya (tag dan manifest) tidak memuat
+ciri itu tidak dipasang langsung: untuk kebutuhan wajib ia dilihat dulu, seperti kandidat katalog.
+Pemeriksaannya melaporkan ciri yang tidak terlihat, dan kandidat seperti itu dikesampingkan
+(`model.detail_missing`), juga untuk model katalog dan model buatan. Alur lalu berlanjut ke kandidat
+berikutnya, model buatan, atau gambar scene; tidak ada Video yang tertahan. Sebelum ini "Red rock"
+mulus pernah dipasang untuk "fractured rock with open cracks".
+
 Setelannya ada di grup "Visual: Model 3D": model pemeriksa, waktu tunggu paket (45 menit), pembuatan
 model (menyala), dan tambahan waktu tunggunya (20 menit).
 
