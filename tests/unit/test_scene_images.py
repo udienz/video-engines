@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -466,3 +468,48 @@ def test_a_spent_budget_counts_as_payment_refused(monkeypatch: pytest.MonkeyPatc
     with pytest.raises(gi.ImageError) as raised:
         gi.request_image("https://router.example/v1", "m", "k", "p", 1080, 1920)
     assert raised.value.status == 402
+
+
+def _solid(color: str) -> bytes:
+    argv = ["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", f"color={color}:s=320x320"]
+    argv += ["-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "pipe:1"]
+    return subprocess.run(argv, capture_output=True, check=True).stdout
+
+
+@pytest.mark.ffmpeg
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="FFmpeg is not installed")
+def test_a_black_picture_is_a_failed_picture() -> None:
+    """A provider answered 200 with a picture that was black all over, and the Video showed it."""
+    with pytest.raises(gi.ImageError, match="hitam"):
+        gi.to_jpeg(_solid("black"), 108, 192)
+    assert gi.to_jpeg(_solid("0x303030"), 108, 192)[:2] == b"\xff\xd8"  # dark, not black
+
+
+def test_a_test_stack_can_switch_paid_pictures_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ve_api.studio import production
+
+    def settings_read(conn: object) -> dict[str, str]:
+        raise AssertionError("the copied settings were read")
+
+    monkeypatch.setattr(production.app_settings, "stored", settings_read)
+    monkeypatch.setenv("VE_PAID_PROVIDERS", "off")
+    assert production.image_settings(None, None) is None  # type: ignore[arg-type]
+
+
+def test_a_retry_pays_only_for_the_pictures_that_are_missing(
+    tmp_path: Path, router: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The provider stalled on one of five pictures; the retry then made the other four again."""
+    folder = video_folder(tmp_path)
+    scene = json.loads((folder / "scenes.json").read_text())["scenes"][0]
+    prompt = scene_images.prompt_for(scene) + scene_images.CINEMATIC + scene_images.NO_SHAPES
+    kept = tmp_path / ".studio/kept-pictures"
+    kept.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(gi, "is_black", lambda data: False)  # CI has no FFmpeg
+    picture = b"\xff\xd8 the picture the failed package had"
+    (kept / "ai-s1.jpg").write_bytes(picture)
+    (kept / "ai-s1.prompt.json").write_text(json.dumps({"model": "m", "prompt": prompt}))
+    assert scene_images.main([str(folder)]) == 0
+    assert (folder / "assets/ai-s1.jpg").read_bytes() == picture
+    assert len(router) == 1  # only the other scene without a picture
+    assert scene_images.kept_picture(tmp_path, "s1", prompt + " changed") is None

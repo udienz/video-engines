@@ -108,6 +108,17 @@ tail_detail() {
   { printf '%s: ' "$label"; tail -n 5 "$file" 2>/dev/null | tr '\n\r\t' '   ' | tr -cd '[:print:]' | sed -E 's/(bearer|token|key|secret|password)[=: ]+[A-Za-z0-9._~+\/-]{8,}/\1=***/Ig' | cut -c1-1500; } 2>/dev/null
 }
 
+# Pictures a failed package already paid for, per Video, for its next attempt. Bytes are data the
+# session's user wrote: only regular files are copied, and scene_images.py checks them again.
+KEPT_ROOT="$RUN_ROOT/pictures"
+keep_pictures() {
+  local assets="$WORKDIR/videos/$VIDEO_ID/assets"
+  mkdir -p "$KEPT_ROOT/$VIDEO_ID" && [ -d "$assets" ] && [ ! -L "$assets" ] || return 0
+  find -P "$assets" -maxdepth 1 -type f \( -name 'ai-*.jpg' -o -name 'ai-*.prompt.json' \) \
+    -size -8192k -exec cp -P -t "$KEPT_ROOT/$VIDEO_ID" {} + 2>/dev/null
+  return 0
+}
+
 keep_failure() {
   local reason="$1" dir="$RUN_ROOT/failures" out
   mkdir -p "$dir" || return 0
@@ -195,16 +206,27 @@ if [ "$KIND" = "package" ]; then
     setfacl -R -m "u:$EDITOR_USER:rX" "$TRUSTED" \
       || { fail fatal acl.error "could not give $EDITOR_USER the trusted scripts"; exit 1; }
   fi
+  find "$KEPT_ROOT" -mindepth 1 -maxdepth 1 -mtime +3 -exec rm -rf {} + 2>/dev/null
+  if [ -d "$KEPT_ROOT/$VIDEO_ID" ]; then
+    cp -R "$KEPT_ROOT/$VIDEO_ID" "$WORKDIR/.studio/kept-pictures" 2>/dev/null \
+      && chmod -R u+rwX "$WORKDIR/.studio/kept-pictures"
+    [ -z "${EDITOR_USER:-}" ] \
+      || setfacl -R -m "u:$EDITOR_USER:rX" "$WORKDIR/.studio/kept-pictures" 2>/dev/null
+  fi
   # umask 022: sudo keeps our 077, and files the other user writes would be unreadable to collect.
   # PYTHONPATH is the path proved above: the sanitized environment is kept, the dependencies stay.
   ${RUN_AS:-} env -i PATH="/usr/bin:/bin" LC_ALL=C.UTF-8 PYTHONPATH="$DEPS_PATH" \
     "${IMAGE_ENV[@]}" sh -c 'umask 022; exec "$@"' sh timeout "$TIMEOUT" \
     "$PYTHON_BIN" "$TRUSTED/scripts/studio_package.py" "$WORKDIR" "$VIDEO_ID" \
     2> "$RUN_DIR/package.err" \
-    || { fail fatal package.error "$(tail_detail "$RUN_DIR/package.err" "studio_package.py failed")"; exit 0; }
+    || { keep_pictures; fail fatal package.error "$(tail_detail "$RUN_DIR/package.err" "studio_package.py failed")"; exit 0; }
   printf '{"outcome":"done","reason":"package built"}\n' > "$WORKDIR/.studio/result.json"
-  client collect "$WORKDIR" "$CLAIM" 2> "$RUN_DIR/collect.err" \
-    || fail retryable collect.error "$(tail_detail "$RUN_DIR/collect.err" "collect failed")"
+  if client collect "$WORKDIR" "$CLAIM" 2> "$RUN_DIR/collect.err"; then
+    rm -rf "${KEPT_ROOT:?}/$VIDEO_ID"
+  else
+    keep_pictures
+    fail retryable collect.error "$(tail_detail "$RUN_DIR/collect.err" "collect failed")"
+  fi
   exit 0
 fi
 

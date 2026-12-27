@@ -40,6 +40,7 @@ ENV = ("VE_IMAGE_URL", "VE_IMAGE_MODEL", "VE_IMAGE_KEY_FILE")
 FALLBACK_ENV = ("VE_IMAGE_FALLBACK_URL", "VE_IMAGE_FALLBACK_MODEL", "VE_IMAGE_FALLBACK_KEY_FILE")
 RECOMMENDED_PER_MANIFEST = 8
 RETRY_STATUS = (429, 503)
+BLACK_LEVEL = 24  # brightest of 64x64 averaged pixels below this: nothing to see
 RETRY_AFTER_CAP = 120
 MAX_RETRIES = 3
 STYLE = (
@@ -214,6 +215,18 @@ def request_image(
         return response.read(32 * 1024 * 1024)
 
 
+def is_black(data: bytes) -> bool:
+    """Whether a picture is black all over: an image model can return one and call it done."""
+    small = "scale=64:64:flags=area,format=gray"
+    result = subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-vf", small, "-frames:v", "1"]
+        + ["-f", "rawvideo", "pipe:1"],
+        input=data,
+        capture_output=True,
+    )
+    return bool(result.stdout) and max(result.stdout) < BLACK_LEVEL
+
+
 def to_jpeg(data: bytes, width: int, height: int) -> bytes:
     """Potong tengah ke ukuran adegan; JPEG kecil supaya layak masuk Git."""
     crop = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
@@ -239,6 +252,8 @@ def to_jpeg(data: bytes, width: int, height: int) -> bytes:
     )
     if result.returncode or not result.stdout:
         raise ImageError("ffmpeg tidak bisa membaca gambar")
+    if is_black(result.stdout):
+        raise ImageError("gambar yang dikembalikan hitam seluruhnya")
     return result.stdout
 
 

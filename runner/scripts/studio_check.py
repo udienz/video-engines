@@ -39,6 +39,28 @@ def storyboard(folder: Path, scenes: dict) -> tuple[list[str], list[str]]:
     return problems, [f"look: {', '.join(drawn)}: the drawing is not shown"] if drawn else []
 
 
+# Libra speaks about this many words a second (measured median for Indonesian: 1.8).
+WORDS_PER_SECOND = {"id": 1.8, "en": 2.4}
+
+
+def length_advice(root: Path, scenes: dict) -> list[str]:
+    """A line when the narration will run well past the asked length. Never a problem to fix."""
+    try:
+        task = json.loads((root / ".studio" / "task.json").read_text(encoding="utf-8"))
+        wanted = float(task["input"]["visual_plan"]["seconds"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    rate = WORDS_PER_SECOND.get(str(scenes.get("language", ""))[:2], 1.8)
+    words = sum(len(str(scene["narration"]).split()) for scene in scenes["scenes"])
+    seconds = words / rate
+    if wanted <= 0 or 0.75 * wanted <= seconds <= 1.1 * wanted:
+        return []
+    return [
+        f"look: the narration takes about {seconds:.0f} s, {wanted:.0f} s was asked; "
+        f"aim for {round(wanted * rate)} words (now {words})"
+    ]
+
+
 def check(root: Path, video_id: str) -> tuple[list[str], list[str]]:
     """What must be fixed, and advice."""
     folder = root / "videos" / video_id
@@ -67,6 +89,7 @@ def check(root: Path, video_id: str) -> tuple[list[str], list[str]]:
         bare = [scene["id"] for scene in scenes["scenes"] if not scene.get("assets")]
         if bare:
             advice.append(f"look: {', '.join(bare)}: no picture yet; Studio makes it when it packages")
+    advice += length_advice(root, scenes)
     if not problems:
         problems += [f"missing: {name}" for name in send_handoff.incomplete_fields(root, video_id, **STUDIO)]
     return problems, advice

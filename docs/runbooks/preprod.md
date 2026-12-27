@@ -170,3 +170,7 @@ them. Delete the directory only when the copy is retired for good.
 A manifest check on the running production says which images and digests are live. It says
 nothing about whether the release *behaves*: that is what PREPROD is for. Treat a successful
 manifest check as the start of acceptance, not as the end of it.
+
+## Keep an evaluation off the paid image providers
+
+Set `VE_PAID_PROVIDERS=off` in the environment file of an evaluation or development stack. Studio then sends no image provider to its runner, whatever routes and keys were copied into the settings, and scenes use library assets, uploaded pictures and the local engines. An evaluation on copied settings once spent the image budget that production falls back to.

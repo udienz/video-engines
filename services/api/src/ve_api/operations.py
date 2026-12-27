@@ -35,7 +35,7 @@ from ve_orchestrator import (
     publishing,
     supersession,
 )
-from ve_orchestrator.errors import ConflictError, NotFoundError
+from ve_orchestrator.errors import NotFoundError
 from ve_orchestrator.execution import control
 from ve_orchestrator.execution.states import TERMINAL, State
 from ve_persistence.schema import TASK_STATES, WORKFLOW_INSTANCE_STATES
@@ -548,9 +548,9 @@ def _tasks(conn: Connection, rows: list[dict[str, Any]]) -> list[Task]:
             instance = task.workflow_instance_id
             if instance not in blockers:
                 blockers[instance] = destinations.blocker(conn, instance)
+            # Shown, not enforced: rendering and checking a Video need no publishing destination.
+            # Approval and publishing check it again (``destinations.require_ready``).
             task.destination_blocker = blockers[instance]
-            if task.destination_blocker:
-                task.actions.remove("retry")
         tasks.append(task)
     return tasks
 
@@ -1265,13 +1265,6 @@ def retry_task(
 ) -> TaskStateReply:
     with request.app.state.engine.begin() as conn:
         task = _one_task(conn, task_id, who.subject)
-        if blocker := task.destination_blocker:
-            log.warning("Task %s retry refused: %s", task_id, blocker.code)
-            raise ConflictError(
-                "Correct the publishing destination or submit a corrected package revision",
-                code=blocker.code,
-                details=blocker.detail,
-            )
         retry = (
             control.restart_cancelled_task
             if task.state == State.CANCELLED

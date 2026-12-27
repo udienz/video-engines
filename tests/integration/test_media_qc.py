@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -117,3 +118,21 @@ def test_the_media_worker_advertises_and_routes_both_task_types(
     reports = {c["capability"]: c["status"] for c in media.capabilities()}
     assert reports["media.transcode"] == reports["media.qc"] == "validated"
     assert set(media.execute(context(tmp_path, clip, {}))) == {"report"}
+
+
+def test_sustained_black_is_a_warning_and_a_fade_is_not(tmp_path: Path) -> None:
+    def made(name: str, black: float) -> Path:
+        path = tmp_path / name
+        graph = f"testsrc=s=320x240:r=30:d=2[a];color=black:s=320x240:r=30:d={black}[b]"
+        argv = ["ffmpeg", "-loglevel", "error", "-filter_complex", f"{graph};[a][b]concat=n=2"]
+        subprocess.run([*argv, "-pix_fmt", "yuv420p", str(path)], check=True)
+        return path
+
+    report = check(context(tmp_path / "a", made("long.mp4", 3), {}))
+    (black,) = [f for f in report["findings"] if f["rule"] == "media.black_segments"]
+    assert not black["passed"] and black["severity"] == "warning"
+    assert black["actual"].startswith("2")
+    assert report["verdict"] == "PASS"  # QC reports it and never holds the Video for it
+    assert results(check(context(tmp_path / "b", made("fade.mp4", 0.5), {})))[
+        "media.black_segments"
+    ]

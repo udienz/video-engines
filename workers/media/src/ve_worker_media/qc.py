@@ -18,6 +18,7 @@ The same restrictions on the untrusted input apply as for ``media.transcode``.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -82,6 +83,33 @@ def _finding(
     if actual is not None:
         finding["actual"] = str(actual)[:256]
     return finding
+
+
+# Longer than any fade or cut to black a renderer of ours makes.
+BLACK_SECONDS = 1.5
+
+
+def black_finding(path: Path) -> Any:
+    """Advisory: sustained black frames. A dark scene can be meant, so it never fails a Video."""
+    argv = ["ffmpeg", "-nostdin", "-hide_banner", "-nostats", *INPUT_LIMITS, "-i", str(path)]
+    # The middle of the frame, where the picture is: a screen title and a caption stay lit around
+    # a black picture, so the whole frame never counts as black.
+    middle = "crop=iw*0.8:ih*0.4:iw*0.1:ih*0.25"
+    argv += ["-an", "-vf", f"{middle},blackdetect=d={BLACK_SECONDS}:pix_th=0.06"]
+    argv += ["-f", "null", "-"]
+    try:
+        done = subprocess.run(  # noqa: S603  fixed argv, no shell
+            argv, capture_output=True, text=True, timeout=PROBE_TIMEOUT_SECONDS, check=False
+        )
+    except subprocess.TimeoutExpired:
+        return _finding("media.black_segments", True, severity="warning", actual="not checked")
+    found = re.findall(r"black_start:([0-9.]+) black_end:([0-9.]+)", done.stderr)
+    return _finding(
+        "media.black_segments",
+        not found,
+        severity="warning",
+        actual=", ".join(f"{a}-{b}s" for a, b in found) or None,
+    )
 
 
 def blocks(findings: list[dict[str, Any]]) -> bool:
@@ -167,6 +195,8 @@ class QcAdapter:
         findings = evaluate(probe, params)
         if probe is not None:
             findings.append(self._decodes(ctx, source, probe))
+            if findings[-1]["passed"]:
+                findings.append(black_finding(source))
         report = {
             "schema_version": 1,
             "checker": CHECKER,

@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import posixpath
 import re
 import zipfile
 from dataclasses import dataclass
@@ -249,7 +250,12 @@ def validate(
             for link in re.findall(r"\]\(([^\s)#?]+)", data.decode("utf-8")):
                 if not link.lower().endswith(".md") or ":" in link:
                     continue
-                reference = str(PurePosixPath(path).parent / link)
+                # ``../SKILL.md`` from ``references/`` is inside the package; a link that leaves
+                # it stays as written, matches no file and is reported.
+                joined = str(PurePosixPath(path).parent / link)
+                reference = posixpath.normpath(joined)
+                if link.startswith("/") or reference.startswith(".."):
+                    reference = joined
                 if reference in references:
                     continue
                 references.add(reference)
