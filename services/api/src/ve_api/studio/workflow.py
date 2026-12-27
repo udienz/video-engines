@@ -543,6 +543,20 @@ def enqueue_package(conn: Connection, video_id: str, now: datetime) -> UUID | No
         {"v": video_id, "n": now},
     )
     inventory.report_status(conn, video_id, "approved", now)
+    package_input = _package_input(conn, video_id, revision, bindings)
+    task_id: UUID = conn.execute(
+        text(
+            "INSERT INTO studio_task (video_id, kind, max_attempts, input) "
+            "VALUES (:v, 'package', :m, CAST(:i AS jsonb)) RETURNING task_id"
+        ),
+        {"v": video_id, "m": PACKAGE_TASK_ATTEMPTS, "i": json.dumps(package_input)},
+    ).scalar_one()
+    return task_id
+
+
+def _package_input(
+    conn: Connection, video_id: str, revision: int, bindings: list[dict[str, Any]]
+) -> dict[str, Any]:
     package_input: dict[str, Any] = {"video_id": video_id, "video_revision": revision}
     if bindings:
         package_input["visual_bindings"] = [
@@ -563,14 +577,36 @@ def enqueue_package(conn: Connection, video_id: str, now: datetime) -> UUID | No
     render_bundle = animation.profile_for_style(visual_style)
     if render_bundle is not None:
         package_input["render_bundle"] = render_bundle
-    task_id: UUID = conn.execute(
+    return package_input
+
+
+def refresh_package(conn: Connection, task_id: UUID, now: datetime) -> None:
+    """Give a package task that runs again what became available while it was on hold.
+
+    Its input was frozen when it was queued, so a drawing or a model approved since then would
+    never reach it and the retry would fail for the same missing visual.
+    """
+    task = conn.execute(
         text(
-            "INSERT INTO studio_task (video_id, kind, max_attempts, input) "
-            "VALUES (:v, 'package', :m, CAST(:i AS jsonb)) RETURNING task_id"
+            "SELECT t.video_id, v.video_revision FROM studio_task t "
+            "JOIN studio_video v ON v.video_id = t.video_id "
+            "WHERE t.task_id = :t AND t.kind = 'package' "
+            "AND (t.input ->> 'video_revision')::int = v.video_revision FOR UPDATE OF v"
         ),
-        {"v": video_id, "m": PACKAGE_TASK_ATTEMPTS, "i": json.dumps(package_input)},
-    ).scalar_one()
-    return task_id
+        {"t": task_id},
+    ).one_or_none()
+    if task is None:
+        return
+    visuals.sync_requirements(conn, task.video_id, now)
+    bindings = visuals.freeze(conn, task.video_id, task.video_revision, now)
+    refreshed = _package_input(conn, task.video_id, task.video_revision, bindings)
+    conn.execute(
+        text(
+            "UPDATE studio_task SET input = (input - 'visual_bindings') || CAST(:i AS jsonb) "
+            "WHERE task_id = :t"
+        ),
+        {"t": task_id, "i": json.dumps(refreshed)},
+    )
 
 
 @dataclass(frozen=True)

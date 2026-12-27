@@ -1299,6 +1299,7 @@ def retry_studio_task(conn: Connection, task_id: UUID, *, reason: str, actor: au
         ),
         {"t": task_id, "n": now},
     )
+    workflow.refresh_package(conn, task_id, now)
     audit.record(
         conn,
         actor=actor,

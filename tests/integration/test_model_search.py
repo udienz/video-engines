@@ -24,6 +24,7 @@ from test_visual_acquire import HEADERS, IMAGE, NOW, Lab, lab  # noqa: F401  the
 from test_visual_asset_work import glb
 
 from ve_api.studio import sculta, visuals
+from ve_api.studio.owner import retry_studio_task
 from ve_api.visual_assets import demand_search, engines, imports, jobs, looks, stills
 from ve_api.visual_assets.fetch import Document, DownloadError
 from ve_api.visual_assets.imports import Deps
@@ -595,6 +596,31 @@ def test_the_package_waits_for_its_still_and_never_for_a_failed_one(
         ).scalars()
         assert list(recorded) == ([] if works else ["jolteon.timeout"])
     assert (stills.PORTRAIT in _files(world)) is works
+
+
+def test_a_retried_package_gets_the_drawing_that_came_while_it_was_held(world: World) -> None:
+    """The input was frozen when the task was queued, so a retry kept failing for the picture."""
+    from test_studio_visuals import VIDEO
+
+    world.video_need("A bamboo angklung", "vector")
+    with world.lab.engine.begin() as conn:
+        task = conn.execute(
+            text(
+                "INSERT INTO studio_task (video_id, kind, status, hold_reason, max_attempts, input)"
+                " SELECT video_id, 'package', 'hold', 'no visual for S1', 1, jsonb_build_object("
+                "'video_id', video_id, 'video_revision', video_revision) FROM studio_video "
+                "WHERE video_id = :v RETURNING task_id"
+            ),
+            {"v": VIDEO},
+        ).scalar_one()
+    world.run(8)
+    with world.lab.engine.begin() as conn:
+        retry_studio_task(conn, task, reason="The drawing is there", actor=OWNER)
+        row = conn.execute(
+            text("SELECT status, input FROM studio_task WHERE task_id = :t"), {"t": task}
+        ).one()
+    assert row.status == "queued"
+    assert len(row.input["visual_bindings"]) == 1
 
 
 def test_a_need_for_movement_is_generated_and_looked_at(world: World) -> None:
