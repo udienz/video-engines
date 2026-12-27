@@ -454,9 +454,9 @@ def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: 
     if objection is not None:
         why, problems = objection
         return _refused(checkpoint, why, "; ".join(["the preview was refused", *problems, *lint]))
-    if engine == "sculta" and checkpoint.get("motion"):
-        if moving := _moving(made.body, checkpoint["motion"]):
-            made.body, made.motion = moving
+    motion = checkpoint.get("motion") if engine == "sculta" else None
+    if motion and (moving := _moving(made.body, motion)):
+        made.body, made.motion = moving
     now = datetime.now(UTC)
     version_id, code = _register(deps, row, checkpoint, engine, made, now)
     if version_id is None:
