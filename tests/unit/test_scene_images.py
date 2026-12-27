@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -475,6 +476,8 @@ def _solid(color: str) -> bytes:
     return subprocess.run(argv, capture_output=True, check=True).stdout
 
 
+@pytest.mark.ffmpeg
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="FFmpeg is not installed")
 def test_a_black_picture_is_a_failed_picture() -> None:
     """A provider answered 200 with a picture that was black all over, and the Video showed it."""
     with pytest.raises(gi.ImageError, match="hitam"):
@@ -494,7 +497,7 @@ def test_a_test_stack_can_switch_paid_pictures_off(monkeypatch: pytest.MonkeyPat
 
 
 def test_a_retry_pays_only_for_the_pictures_that_are_missing(
-    tmp_path: Path, router: list[str]
+    tmp_path: Path, router: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The provider stalled on one of five pictures; the retry then made the other four again."""
     folder = video_folder(tmp_path)
@@ -502,20 +505,8 @@ def test_a_retry_pays_only_for_the_pictures_that_are_missing(
     prompt = scene_images.prompt_for(scene) + scene_images.CINEMATIC + scene_images.NO_SHAPES
     kept = tmp_path / ".studio/kept-pictures"
     kept.mkdir(parents=True, exist_ok=True)
-    picture = subprocess.run(
-        [
-            "ffmpeg",
-            "-loglevel",
-            "error",
-            "-f",
-            "lavfi",
-            "-i",
-            "testsrc=s=108x192",
-            *["-frames:v", "1", "-f", "mjpeg", "pipe:1"],
-        ],
-        capture_output=True,
-        check=True,
-    ).stdout
+    monkeypatch.setattr(gi, "is_black", lambda data: False)  # CI has no FFmpeg
+    picture = b"\xff\xd8 the picture the failed package had"
     (kept / "ai-s1.jpg").write_bytes(picture)
     (kept / "ai-s1.prompt.json").write_text(json.dumps({"model": "m", "prompt": prompt}))
     assert scene_images.main([str(folder)]) == 0
