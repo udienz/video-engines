@@ -12,8 +12,10 @@ Video Engines uses both to check an external submission with these same rules.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import resource
+import sys
 from pathlib import Path
 
 import build_bundle
@@ -152,7 +154,9 @@ def main() -> int:
         return 0
     if args.json:  # the files came from outside: a document that expands without end stops here
         resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30))
-    problems, advice = check(args.root, args.video_id)
+    # The package steps print what they decide; the answer on stdout stays one JSON object.
+    with contextlib.redirect_stdout(sys.stderr if args.json else sys.stdout):
+        problems, advice = check(args.root, args.video_id)
     if args.json:
         found = [diagnostic(problem, args.root, args.video_id) for problem in problems]
         print(json.dumps({"problems": found, "advice": advice}, ensure_ascii=False))

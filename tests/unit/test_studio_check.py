@@ -61,6 +61,20 @@ def test_the_documented_example_passes_and_every_problem_is_listed(tmp_path: Pat
     assert good.stdout.splitlines()[-1] == "OK" and "look: S1: no picture yet" in good.stdout
 
     # A drawing left in the storyboard is not shown, so whatever is wrong with it holds nothing.
+    # A choreography is accepted, and what the package step prints about it stays out of the JSON.
+    said = json.loads(files["scenes.json"])
+    said["scenes"][0]["visual"] = {
+        "type": "vector", "reason": "Drawn.", "picture": "A balloon, cut open.",
+        "choreography": [
+            {"moves": "balloon", "action": "rises", "from": "low", "to": "high",
+             "purpose": "Warm air lifts it.", "cue": said["scenes"][0]["narration"].split()[0]}
+        ],
+    }  # fmt: skip
+    (folder / "scenes.json").write_text(json.dumps(said))
+    moving = run(tmp_path, "studio_check.py", folder.name, "--json")
+    assert json.loads(moving.stdout)["problems"] == [], moving.stdout
+    assert "choreography" in moving.stderr
+    (folder / "scenes.json").write_text(files["scenes.json"])
     story = json.loads(files["storyboard.json"])
     story[0]["compose"] = {"projection": "none", "objects": []}
     (folder / "storyboard.json").write_text(json.dumps(story))
