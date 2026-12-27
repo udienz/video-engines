@@ -128,7 +128,8 @@ ROOTCAUSE_PROMPT = (
     "parts: what makes a viewer name it at once. motion: empty.\n"
     'recipe: the script, starting with units("m") and seed(). Make exactly one model: one tree, '
     "plant, rock, ridge or massif, with the species or preset closest to what is asked. Build a "
-    "mountain with size=192 and tex_res=512; it is shrunk to the triangle budget afterwards. Build "
+    "mountain, ridge or canyon with size=192 and tex_res=512; it is shrunk to the triangle "
+    "budget afterwards. Build "
     'dunes as desert_dunes(preset="barchan", size=96, cell_m=1.0, steps=48) | '
     "ripples_pde(steps=60, amp_m=0.25); larger cells make them flat. Do not add stages that only "
     "export other files."
@@ -148,6 +149,9 @@ DRAWING_PROMPT = (
     "astronomy. Label the important parts in the given language, at least 48 px. The font is a "
     'line font, so write text only as: label = text("Kawah", size=56, at=(540,700), '
     'align="center") | no_fill() | stroke("#ffffff", width=6, cap="round", join="round"). '
+    "Each letter is about 0.7 of the size wide: keep every whole label between x=60 and the "
+    "width minus 60, at most five short labels, each in clear space beside what it names with a "
+    "thin line to it, never over another label, a line or a shape edge. "
     "Keep everything that matters between 18% and 72% of the height, where no headline or "
     "caption covers it."
 )
