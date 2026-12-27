@@ -103,6 +103,10 @@ def look(source: bytes | Path) -> Look | None:
                 ):
                     return None
                 image.load()
+                # Black all over shows nothing; a night photo has lights in it.
+                small = image.convert("L").resize((64, 64), Image.Resampling.BOX)
+                if max(small.tobytes()) < 24:
+                    return None
                 return Look(*KINDS[image.format or ""], width, height)
     except (
         UnidentifiedImageError,
@@ -127,8 +131,8 @@ def receive(
     found = look(data)
     if found is None:
         raise UnprocessableError(
-            f"Send a JPEG or PNG that opens, {MIN_SIDE} to {MAX_SIDE} pixels on each side "
-            f"and at most {MAX_PIXELS} pixels in all",
+            f"Send a JPEG or PNG that opens and is not black all over, {MIN_SIDE} to "
+            f"{MAX_SIDE} pixels on each side and at most {MAX_PIXELS} pixels in all",
             code="studio.picture_invalid",
         )
     try:

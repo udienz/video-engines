@@ -22,6 +22,7 @@ import copy
 import hashlib
 import json
 import logging
+import os
 import re
 from typing import Any, Literal
 
@@ -89,7 +90,13 @@ def image_fallback(conn: Connection, vault: Vault | None, stored: dict[str, Any]
 
 
 def image_settings(conn: Connection, vault: Vault | None) -> dict[str, Any] | None:
-    """What a runner needs to call the image router, key included; None until all are set."""
+    """What a runner needs to call the image router, key included; None until all are set.
+
+    ``VE_PAID_PROVIDERS=off`` (a test stack) sends none, whatever the settings copied into it say:
+    scenes then use library assets, uploads and the local engines only.
+    """
+    if os.environ.get("VE_PAID_PROVIDERS", "").strip().lower() == "off":
+        return None
     stored = app_settings.stored(conn)
     base_url, model = stored.get("studio.image.base_url"), stored.get("studio.image.model")
     if not (base_url and model):
@@ -270,6 +277,11 @@ def derived_definition(
     return derived
 
 
+_PUBLISHED = text(
+    "SELECT 1 FROM workflow_definition WHERE key = :k AND active_version_id IS NOT NULL"
+)
+
+
 def render_workflow(
     engine: Engine,
     base_key: str | None,
@@ -329,6 +341,13 @@ def render_workflow(
     try:
         workflows.publish(engine, key, definition, owner)
     except (ConflictError, NotFoundError, UnprocessableError) as exc:
+        # The key is a hash of the base, voice, size and limits, so a definition that already
+        # runs under it is this one, even when another subject published it. Falling back to the
+        # base instead would let its QC judge a portrait Video as landscape.
+        with engine.connect() as conn:
+            published = conn.execute(_PUBLISHED, {"k": key}).first()
+        if published is not None:
+            return key
         log.warning("the voice profile could not be applied (%s); using %s", exc.code, base_key)
         return base_key
     return key

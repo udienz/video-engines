@@ -186,6 +186,24 @@ def credit(item: dict) -> str:
     return f"Foto: {who} ({item.get('license') or 'lisensi tidak disebutkan'}), {item['source_url']}"
 
 
+def years(text: str) -> set[int]:
+    """Years named in a text, a caption's ``2-12-05`` included."""
+    found = {int(y) for y in re.findall(r"(?<![\d.,])(?:18|19|20)\d\d(?![\d.,]\d)", text)}
+    return found | {2000 + int(y) for y in re.findall(r"\b\d{1,2}[-/]\d{1,2}[-/]([0-3]\d)\b", text)}
+
+
+def other_time(scene: dict, about: dict) -> str | None:
+    """A warning when the scene and the photo name different years, as for another disaster."""
+    told = years(f"{scene.get('narration', '')} {scene.get('screen_text', '')}")
+    shown = years(f"{about.get('shows') or ''} {about.get('taken') or ''}")
+    if not told or not shown or any(abs(a - b) <= 1 for a in told for b in shown):
+        return None
+    return (
+        f"WARNING: the photo names {', '.join(map(str, sorted(shown)))}, the scene "
+        f"{', '.join(map(str, sorted(told)))}. Never use it as a picture of that event."
+    )
+
+
 def search(video_dir: Path, photos: Path, providers: list) -> int:
     document = json.loads((video_dir / "scenes.json").read_text(encoding="utf-8"))
     size, cfg = (int(document["width"]), int(document["height"])), vp.load_config()
@@ -213,6 +231,8 @@ def search(video_dir: Path, photos: Path, providers: list) -> int:
             print(f"     place: {about.get('place') or 'the source does not say'} | taken: {about.get('taken') or '-'}")
             if item.get("limitations"):
                 print(f"     say or show this limit: {item['limitations']}")
+            if warning := other_time(scene, about):
+                print(f"     {warning}")
         for problem in errors[:6]:
             print(f"  skipped: {problem}", file=sys.stderr)
     print(

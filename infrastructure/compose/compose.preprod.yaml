@@ -36,6 +36,9 @@ services:
     # database starts without one.
     environment:
       VE_ENVIRONMENT: preprod
+      # "off" for an evaluation or development stack: no image provider is called, whatever
+      # routes were copied into its settings.
+      VE_PAID_PROVIDERS: ${VE_PAID_PROVIDERS:-on}
 
   orchestrator:
     image: video-engines/orchestrator:${VE_ORCHESTRATOR_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}

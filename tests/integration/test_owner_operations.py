@@ -120,6 +120,40 @@ def test_instance_list_filters_by_intake_package_id(owner: Owner) -> None:
     assert missing == []
 
 
+def test_a_missing_publishing_destination_does_not_stop_a_retry(owner: Owner) -> None:
+    """Rendering again needs no destination; approval and publishing still ask for one."""
+    publish(owner.engine, "retry-no-destination", chain_definition())
+    instance = start_instance(owner.engine, "retry-no-destination")
+    package = {"package_id": "PH-NOWHERE", "brand_id": "science", "target_platforms": ["tiktok"]}
+    task = task_ids(owner.engine, instance)["t0"]
+    with owner.engine.begin() as conn:
+        credential_id = conn.execute(
+            insert(submitter_credential)
+            .values(name="test_submitter", token_sha256="a" * 64)
+            .returning(submitter_credential.c.id)
+        ).scalar_one()
+        conn.execute(
+            insert(intake_record).values(
+                package_id="PH-NOWHERE",
+                package_revision="1.0",
+                content_sha256="b" * 64,
+                package=package,
+                decision_record={"decision_id": "DEC-1"},
+                decision_id="DEC-1",
+                assets=[],
+                warnings=[],
+                submitter_credential_id=credential_id,
+                workflow_instance_id=instance,
+            )
+        )
+        conn.execute(text("UPDATE task_instance SET state = 'HOLD' WHERE id = :t"), {"t": task})
+    shown = owner.get(f"/tasks/{task}")["task"]
+    assert shown["destination_blocker"]["code"] == "destination.unresolved"
+    assert "retry" in shown["actions"]
+    answer = owner.post(f"/tasks/{task}/retry", {"reason": "render again"})
+    assert answer.json() == {"state": "READY"}, answer.text
+
+
 def test_every_operational_route_needs_the_owner(owner: Owner) -> None:
     paths = owner.client.app.openapi()["paths"]  # type: ignore[attr-defined]
     owner.client.cookies.clear()

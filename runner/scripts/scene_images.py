@@ -130,6 +130,19 @@ def prepare_source(source: dict) -> dict:
     return {**source, "key": key, "sizes": sizes}
 
 
+def kept_picture(root: Path, name: str, prompt: str) -> tuple[bytes, dict] | None:
+    """The picture an earlier, failed attempt made from this very prompt, or None."""
+    folder = root / ".studio" / "kept-pictures"
+    try:
+        provenance = json.loads((folder / f"ai-{name}.prompt.json").read_text(encoding="utf-8"))
+        data = (folder / f"ai-{name}.jpg").read_bytes()
+    except (OSError, ValueError):
+        return None
+    if not isinstance(provenance, dict) or provenance.get("prompt") != prompt:
+        return None
+    return None if not data.startswith(b"\xff\xd8") or gi.is_black(data) else (data, provenance)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("video_dir", type=Path, help="videos/<video_id>")
@@ -207,6 +220,13 @@ def main(argv: list[str] | None = None) -> int:
         scene_id = scene["id"]
         name = scene_id.lower()
         prompt = prompt_for(scene) + look
+        if made := kept_picture(root, name, prompt):
+            data, provenance = made
+            refs[scene_id] = gi.record(manifest, name, data, args.factuality, scene_id, provenance)
+            gi.log_provenance(data, str(provenance.get("model")), prompt, "kept")
+            scene["assets"] = [refs[scene_id]]
+            save()
+            continue
         errors: list[str] = [f"{provider}: {why}" for provider, why in refused.items()]
         quota = False
         for source in sources:

@@ -80,3 +80,20 @@ def test_the_documented_example_passes_and_every_problem_is_listed(tmp_path: Pat
     bad = run(tmp_path, "studio_check.py", VIDEO)
     assert bad.returncode == 1
     assert "storyboard.json narration" in bad.stdout and "deliverable.md" in bad.stdout
+
+
+def test_a_narration_far_past_the_asked_length_is_advice(tmp_path: Path) -> None:
+    sys.path.insert(0, str(RUNNER / "scripts"))
+    import studio_check
+
+    (tmp_path / ".studio").mkdir()
+    task = {"input": {"visual_plan": {"seconds": 55}}}
+    (tmp_path / ".studio/task.json").write_text(json.dumps(task))
+
+    def advice(words: int) -> list[str]:
+        scenes = [{"id": "S1", "narration": "kata " * words}]
+        return studio_check.length_advice(tmp_path, {"language": "id-ID", "scenes": scenes})
+
+    assert advice(99) == []
+    (line,) = advice(135)  # 75 seconds, as in the evaluation
+    assert line.startswith("look:") and "75 s" in line and "99 words" in line

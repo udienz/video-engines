@@ -406,6 +406,12 @@ def test_system_skills_are_protected_and_invalid_packages_refused(
             "skill.reference_missing",
         ),
         (
+            "outside-note",
+            skill_md("outside-note", "Read [notes](../other-skill/SKILL.md)."),
+            [],
+            "skill.reference_missing",
+        ),
+        (
             "unsafe-note",
             skill_md("unsafe-note"),
             [
@@ -502,6 +508,22 @@ def test_skill_requires_a_verified_asset_and_honors_revocation(skill_api):
         client.post(PREFIX + "/forest/rollback", json={"version": 2}, headers=HEADERS).status_code
         == 422
     )
+
+
+def test_a_reference_may_point_back_to_its_own_skill(skill_api):
+    client, _ = skill_api
+    note = {"path": "references/notes.md", "content": "Back to [the steps](../SKILL.md)."}
+    made = client.post(
+        PREFIX,
+        json={
+            "name": "linked-note",
+            "skill_md": skill_md("linked-note", "Read [notes](references/notes.md)."),
+            "files": [note],
+        },
+        headers=HEADERS,
+    )
+    assert made.status_code == 201, made.text
+    assert made.json()["enabled"], made.json()["versions"][0]["findings"]
 
 
 def test_reference_repair_uses_only_existing_files_and_respects_budget(skill_api, monkeypatch):

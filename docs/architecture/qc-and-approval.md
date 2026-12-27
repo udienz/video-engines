@@ -68,5 +68,5 @@ The dashboard's QC review shows failed measurements with expected values and pro
 | Choice | Default |
 |---|---|
 | Scope of a decision | One artifact and one destination (a configured destination ID, such as `youtube-science`) |
-| Which checks run | Set per deliverable in the parameters of the [`media.qc`](../../workers/media/README.md) task. With none, the video must be readable and decode completely |
+| Which checks run | Set per deliverable in the parameters of the [`media.qc`](../../workers/media/README.md) task. With none, the video must be readable and decode completely. Every check also reports black picture areas of 1.5 seconds or more as a warning, which never holds a Video |
 | After a handoff | Final. Withdrawing from a platform arrives with the publishing adapters |

@@ -119,7 +119,15 @@ def claim(
         with request.app.state.engine.begin() as conn:
             claimed = queue.claim(conn, caller.name, chosen, utcnow())
             if claimed is not None:
-                return _claim_view(conn, claimed, request.app.state.vault)
+                view = _claim_view(conn, claimed, request.app.state.vault)
+                if claimed.kind == "develop" and "existing_slugs" in view["input"]:
+                    # Listed when the request was made; Videos made since then are taken too.
+                    listed = view["input"]["existing_slugs"]
+                    view["input"] = {
+                        **view["input"],
+                        "existing_slugs": sorted({*listed, *ingest.existing_slugs(conn)}),
+                    }
+                return view
         if time.monotonic() >= deadline:
             return Response(status_code=204)
         time.sleep(POLL_SECONDS)
@@ -178,6 +186,11 @@ async def put_asset(
     def check() -> None:
         with request.app.state.engine.connect() as conn:
             attempt = queue.current_attempt(conn, attempt_id, x_ve_generation)
+            if attempt.kind == "develop" and attempt.video_id is None:
+                # A taken name is judged once, by ``complete``, which excludes it and runs the
+                # task again. Refusing the bytes here lost the attempt without that; storing them
+                # writes no record.
+                return
             ingest.check_scope(
                 conn,
                 attempt.video_id,

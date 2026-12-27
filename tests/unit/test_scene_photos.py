@@ -241,3 +241,13 @@ def test_a_busy_wikimedia_is_a_failure_and_not_an_empty_result() -> None:
     reply = {"error": {"code": "cirrussearch-too-busy-error"}}
     with pytest.raises(OSError, match="too-busy"):
         fp.WikimediaCommons(lambda url, headers: reply).search("gear", "photo")
+
+
+def test_a_photo_of_another_year_carries_a_warning() -> None:
+    """A 2005 photo of Banda Aceh was shown while the narration told of the 2012 earthquake."""
+    scene = {"narration": "Contohnya gempa Sumatra, 11 April 2012."}
+    warning = scene_photos.other_time(scene, {"shows": "COAST OF BANDA ACEH 2-12-05"})
+    assert warning is not None and "2005" in warning and "2012" in warning
+    assert scene_photos.other_time(scene, {"shows": "Aftermath", "taken": "2012-04-12"}) is None
+    assert scene_photos.other_time(scene, {"shows": "Coast of Sumatra"}) is None
+    assert scene_photos.other_time({"narration": "Laut."}, {"taken": "2005"}) is None

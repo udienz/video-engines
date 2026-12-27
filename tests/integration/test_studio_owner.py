@@ -1501,8 +1501,15 @@ def test_a_bundle_in_the_animation_profile_needs_its_template_worker_for_any_sty
         assert flow.one("SELECT count(*) FROM intake_record") == 0
 
 
-def test_a_portrait_video_on_the_three_d_workflow_is_judged_at_its_own_size(flow: Flow) -> None:
-    """An auto video whose drawings need the 3D renderer must not be judged as landscape."""
+@pytest.mark.parametrize("published_by_another", [False, True])
+def test_a_portrait_video_on_the_three_d_workflow_is_judged_at_its_own_size(
+    flow: Flow, published_by_another: bool
+) -> None:
+    """An auto video whose drawings need the 3D renderer must not be judged as landscape.
+
+    The sized copy may already exist under another subject, as after a change of the intake
+    owner; falling back to the 3D definition then failed a correct 1080x1920 file.
+    """
     made = owner_post(flow, "/requests", {**BODY, "mode": "assisted"}, key="portrait-3d")
     assert made.status_code == 201, made.text
     assert flow.complete(flow.claim("develop"), develop_files()).status_code == 200
@@ -1513,6 +1520,13 @@ def test_a_portrait_video_on_the_three_d_workflow_is_judged_at_its_own_size(flow
         update={"intake_render_workflow_key": "production-render"}
     )
     owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
+    if published_by_another:
+        from ve_api.studio import production
+
+        copy = production.render_workflow(
+            flow.engine, "production-render-3d", "someone-else", size=(1080, 1920)
+        )
+        assert copy is not None and copy.startswith("studio-render-")
 
     sent = send_package(flow, bundle=_story_bundle("orbit_object"))
     assert sent.json()["video_status"] == "approved_for_handoff", sent.text

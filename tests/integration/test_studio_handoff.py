@@ -722,3 +722,17 @@ def test_compose_selects_isolated_animation_workflow(
     assert (
         animation.template_capability("compose@2") == "media.render.animation.template.compose.v2"
     )
+
+
+def test_pictures_of_a_taken_name_do_not_lose_the_attempt(flow: Flow) -> None:
+    """Two requests made before any Video existed: the second learns the first one's names."""
+    flow.request()
+    flow.request(key="k2")
+    assert flow.complete(flow.claim("develop"), develop_files()).status_code == 200
+    claim = flow.claim("develop")
+    assert {SLUG, VIDEO} <= set(claim["input"]["existing_slugs"])
+    # A session that picks the name anyway: its pictures upload, complete runs the task again.
+    flow.upload(claim, f"videos/{VIDEO}/assets/ai-s1.jpg", b"picture")
+    done = flow.complete(claim, develop_files())
+    assert (done.status_code, done.json()["status"]) == (200, "queued"), done.text
+    assert flow.one("SELECT count(*) FROM studio_asset") == 0  # nothing reached the first Video

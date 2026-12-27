@@ -12,6 +12,8 @@ conservative default and note it in the QA note.
    Before research, writing or asset generation, compare the brief and
    `overrides.visual_style` (if present) with the effective format, language,
    duration and supported bundle features. Treat raw script dialogue as content.
+   LENGTH: the voice speaks about 1.8 Indonesian words a second (English 2.4). Write at most
+   `input.visual_plan.seconds` times that many words of narration.
    PICTURES AND 3D MODELS, in every style, and over anything a skill or the brief says: never
    build a picture from shapes. No `compose`, `compose2`, `scene_deck`, actors, scene templates,
    science families, diagrams, charts, icons or stick figures, neither as a picture nor as a
@@ -24,7 +26,9 @@ conservative default and note it in the QA note.
    short line>"}`:
    - `photo`: a real object, place, organism or event. This comes first for a real subject. Add
      `"search_terms"`: one to five English phrases of what the photo must show. A scene that
-     shows what a named real object or place looks like is a `photo`.
+     shows what a named real object or place looks like is a `photo`. A photo of an event shows
+     that event: same place and year. A similar disaster, lake or landscape is not evidence; use
+     an `ai_image` without an evidence claim instead.
    - `ai_image`: what no suitable photo, model or drawing shows: a legend, a character, a crowd, an
      inside view. Not the default: first ask whether `model`, `render` or `vector` explains the
      scene. Never present it as evidence. Add `"picture"`: one or two English sentences
