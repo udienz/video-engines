@@ -1,6 +1,6 @@
 # Set up Instagram Reels publishing
 
-For the owner, once. Design: [Publishing Adapters](../architecture/publishing-adapters.md). The Meta screens below were read in Meta's documentation on 2026-12-28 and have not been walked through with a real app; Meta renames them from time to time.
+For the owner, once. Design: [Publishing Adapters](../architecture/publishing-adapters.md). The Meta screens below were read in Meta's documentation and walked through with a real app in the Visual Lab and in production on 2026-12-28; Meta renames them from time to time.
 
 Never put the App Secret or a token in a chat, an issue, or a file in this repository. It is typed into the dashboard only.
 
@@ -26,7 +26,7 @@ At [developers.facebook.com](https://developers.facebook.com/apps):
    | PREPROD (Visual Lab) | `https://video-engine-preprod.udienz.web.id/api/v1/owner/oauth/callback` |
 
 4. **Facebook Login for Business > Configurations > Create configuration**:
-   - token type: **User access token** (about 60 days) or **System-user access token** (may never expire). Both connect; a system user token was connected on 2026-12-28, publishing with either is not yet proven;
+   - token type: **User access token** (about 60 days) or **System-user access token** (may never expire). Both connect; a system user token connected and published a Reel on 2026-12-28, publishing with a user token has not been run;
    - assets: the Page and the Instagram account above;
    - permissions: `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`. Add `business_management` only if the account is not found after connecting.
 5. Create it and copy the **Configuration ID**.
@@ -48,7 +48,7 @@ Then, on the same tab:
 
 1. **Akun publikasi bersama > Tambah akun**: an ID such as `ig-main`, platform Instagram, a display name.
 2. **Sambungkan**, sign in to Facebook, and choose the Page and Instagram account. If the login reaches several accounts, pick one.
-3. **Tujuan publikasi > Tambah tujuan**: platform Instagram and the brand. Then press **Kelola** on the new destination and choose the account under **Akun publikasi**. Press **Aktifkan** only when you run the live test.
+3. **Tujuan publikasi > Tambah tujuan**: platform Instagram and the brand. Then press **Kelola** on the new destination and choose the account under **Akun publikasi**. Press **Aktifkan** once the account shows ready.
 
 Add the destinations **before** protecting the next videos. A protected copy made for a brand that has an Instagram destination follows Instagram's file rules; an earlier copy does not, and one already published elsewhere cannot be made again.
 
@@ -59,6 +59,8 @@ A user access token lasts about 60 days. A system user token that never expires 
 ## 5. Live acceptance, before real use
 
 Every step here is public on Instagram. Do it only when you decide to, with a video you are content to have online.
+
+Passed on 2026-12-28 with a short protected video to `@armunara` (media `17943905955124631`, <https://www.instagram.com/reel/Dhfoqk1yGCi/>); caption, links, hashtags, and the `REELS` type were verified through Graph API. Still untested: a long 16:9 video and a scheduled publication.
 
 1. Connect the account and check the handle, the expiry date, and that the destination is ready.
 2. Approve one short protected video for Instagram and watch it reach `PUBLISHED`.
