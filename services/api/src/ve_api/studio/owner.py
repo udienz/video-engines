@@ -33,6 +33,7 @@ from ve_api.studio import (
     profiles,
     schedule,
     suggest,
+    targets,
     workflow,
 )
 from ve_api.studio import progress as studio_progress
@@ -1546,6 +1547,8 @@ class ScheduleConfiguration(BaseModel, extra="forbid"):
     display_name: Annotated[str, Field(min_length=1, max_length=150)] | None = None
     category: Annotated[str, Field(min_length=1, max_length=150)] | None = None
     editorial_instructions: Annotated[str, Field(min_length=1, max_length=5000)] | None = None
+    destination_ids: targets.DestinationIds | None = None
+    # The same with one target, as older rows and callers name it.
     destination_id: str | None = None
     visual_style: str | None = None
     specific_topic: Annotated[str, Field(min_length=1, max_length=500)] | None = None
@@ -1581,7 +1584,8 @@ class StudioScheduleList(BaseModel):
 
 def _schedule_view(row: dict[str, Any]) -> StudioScheduleView:
     stop = None if row["shadow"] else workflow.stop_at_for(mode=str(row["mode"]), shadow=False)
-    return StudioScheduleView(**row, stop_at=stop)
+    shown = {**row, "configuration": targets.merged({}, row["configuration"] or {})}
+    return StudioScheduleView(**shown, stop_at=stop)
 
 
 @router.get("/schedules")
@@ -1775,7 +1779,11 @@ def put_schedule(
         ).model_dump(exclude_none=True)
         if profile:
             # Explicit fields in the body win over the profile, the profile over the old values.
-            configuration = {**profiles.schedule_configuration(profile_config), **configuration}
+            configuration = targets.merged(
+                profiles.schedule_configuration(profile_config), configuration
+            )
+        else:
+            configuration = targets.merged({}, configuration)
         _validated_schedule(
             request,
             conn,

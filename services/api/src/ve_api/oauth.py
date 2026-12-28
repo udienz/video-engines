@@ -1,8 +1,10 @@
-"""Connect a destination to its platform account from the dashboard (Google, for YouTube).
+"""Connect to a platform from the dashboard: Google for a YouTube destination, Facebook Login for
+Business for a shared Instagram account.
 
 Design: docs/architecture/publishing-adapters.md. The owner presses a button, signs in with Google,
 and the refresh token goes straight into the vault as the destination's credential. The browser
 never sees it. The flow uses a state value and PKCE, is single use, and expires after ten minutes.
+Meta documents no PKCE for this login, so there the state value and the app secret protect it.
 
 Google accepts only a public address as redirect, and the owner session cookie belongs to the host
 that serves the dashboard, so the flow must start from the public origin. Whether that origin is
@@ -22,11 +24,12 @@ import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
-from sqlalchemy import delete, insert
+from sqlalchemy import Connection, delete, insert
 
 from ve_api.owner_auth import CurrentOwner
-from ve_orchestrator import credentials, destinations
+from ve_orchestrator import credentials, destinations, instagram, publishing_accounts
 from ve_orchestrator.errors import ConflictError, UnprocessableError
+from ve_orchestrator.instagram import InstagramAdapter
 from ve_orchestrator.publishing import (
     GOOGLE_AUTH_URL,
     GOOGLE_TOKEN_URL,
@@ -34,6 +37,7 @@ from ve_orchestrator.publishing import (
     YOUTUBE_CLIENT_SECRET,
     YOUTUBE_SCOPE,
     YOUTUBE_UPLOAD_SCOPE,
+    UploadError,
 )
 from ve_persistence.schema import oauth_flow
 from ve_shared.errors import VideoEnginesError
@@ -65,9 +69,7 @@ def http_client(request: Request) -> httpx.Client:
     return factory()
 
 
-@router.post("/destinations/{destination_id}/connect")
-def connect(request: Request, destination_id: str, who: CurrentOwner) -> ConnectReply:
-    """Start the platform login for one destination. The browser then follows the address."""
+def _public_origin(request: Request) -> str:
     settings = request.app.state.settings
     public = (settings.owner_public_origin or "").rstrip("/")
     # CurrentOwner already checked the Origin of this write against the allowed ones.
@@ -76,6 +78,35 @@ def connect(request: Request, destination_id: str, who: CurrentOwner) -> Connect
             "Connect from the public address: the platform accepts only that as its return address",
             code="oauth.use_public_origin",
         )
+    return str(public)
+
+
+def _start(
+    conn: Connection, who: CurrentOwner, redirect_uri: str, verifier: str, **target: str
+) -> str:
+    """Remember a login that starts now; returns the state value only its browser gets."""
+    state = secrets.token_urlsafe(32)
+    conn.execute(
+        delete(oauth_flow).where(
+            oauth_flow.c.created_at < datetime.now(UTC) - timedelta(seconds=FLOW_SECONDS)
+        )
+    )
+    conn.execute(
+        insert(oauth_flow).values(
+            state_sha256=_sha(state),
+            owner_subject=who.subject,
+            code_verifier=verifier,
+            redirect_uri=redirect_uri,
+            **target,
+        )
+    )
+    return state
+
+
+@router.post("/destinations/{destination_id}/connect")
+def connect(request: Request, destination_id: str, who: CurrentOwner) -> ConnectReply:
+    """Start the platform login for one destination. The browser then follows the address."""
+    public = _public_origin(request)
     vault = request.app.state.vault
     with request.app.state.engine.begin() as conn:
         found = destinations.get(conn, destination_id)
@@ -89,22 +120,8 @@ def connect(request: Request, destination_id: str, who: CurrentOwner) -> Connect
             raise ConflictError(
                 "Enter the Google OAuth client ID and secret first", code="oauth.client_missing"
             )
-        state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
-        redirect_uri = public + CALLBACK_PATH
-        conn.execute(
-            delete(oauth_flow).where(
-                oauth_flow.c.created_at < datetime.now(UTC) - timedelta(seconds=FLOW_SECONDS)
-            )
-        )
-        conn.execute(
-            insert(oauth_flow).values(
-                state_sha256=_sha(state),
-                destination_id=destination_id,
-                owner_subject=who.subject,
-                code_verifier=verifier,
-                redirect_uri=redirect_uri,
-            )
-        )
+        verifier, redirect_uri = secrets.token_urlsafe(48), public + CALLBACK_PATH
+        state = _start(conn, who, redirect_uri, verifier, destination_id=destination_id)
     url = httpx.URL(GOOGLE_AUTH_URL).copy_merge_params(
         {
             "response_type": "code",
@@ -136,6 +153,7 @@ def callback(
             .where(oauth_flow.c.state_sha256 == _sha(state))
             .returning(
                 oauth_flow.c.destination_id,
+                oauth_flow.c.account_id,
                 oauth_flow.c.owner_subject,
                 oauth_flow.c.code_verifier,
                 oauth_flow.c.redirect_uri,
@@ -147,6 +165,9 @@ def callback(
         return RedirectResponse(FAILED, status_code=303)
     if error or not code:
         return RedirectResponse(DENIED, status_code=303)
+    if flow.account_id is not None:
+        connected = _connect_account(request, flow, code, who)
+        return RedirectResponse(DONE if connected else FAILED, status_code=303)
     try:
         token = _exchange(request, flow, code)
         if token is None:
@@ -194,3 +215,79 @@ def _exchange(request: Request, flow: Any, code: str) -> str | None:
     except (ValueError, AttributeError):
         return None
     return refresh.strip() if isinstance(refresh, str) and refresh.strip() else None
+
+
+# --- a shared account (Instagram) ---------------------------------------------------------------
+
+
+@router.post("/publishing-accounts/{account_id}/connect")
+def connect_account(request: Request, account_id: str, who: CurrentOwner) -> ConnectReply:
+    """Start the Facebook login for a shared Instagram account."""
+    who.require_owner()
+    public = _public_origin(request)
+    vault = request.app.state.vault
+    with request.app.state.engine.begin() as conn:
+        publishing_accounts.get(conn, account_id)
+        app_id = credentials.read(conn, vault, instagram.APP_ID)
+        config_id = credentials.read(conn, vault, instagram.LOGIN_CONFIG_ID)
+        if (
+            app_id is None
+            or config_id is None
+            or credentials.read(conn, vault, instagram.APP_SECRET) is None
+        ):
+            raise ConflictError(
+                "Enter the Meta app ID, app secret and login configuration ID first",
+                code="oauth.client_missing",
+            )
+        redirect_uri = public + CALLBACK_PATH
+        state = _start(conn, who, redirect_uri, "", account_id=account_id)
+    return ConnectReply(
+        authorization_url=instagram.login_url(
+            app_id=app_id, config_id=config_id, redirect_uri=redirect_uri, state=state
+        )
+    )
+
+
+def _connect_account(request: Request, flow: Any, code: str, who: CurrentOwner) -> bool:
+    """Store the token and find out which account it is for. False: nothing was stored."""
+    state = request.app.state
+    try:
+        with state.engine.connect() as conn:
+            app_id = credentials.read(conn, state.vault, instagram.APP_ID)
+            app_secret = credentials.read(conn, state.vault, instagram.APP_SECRET)
+        if app_id is None or app_secret is None:
+            return False
+        with http_client(request) as client:
+            exchanged = instagram.exchange_code(
+                client,
+                app_id=app_id,
+                app_secret=app_secret,
+                redirect_uri=flow.redirect_uri,
+                code=code,
+            )
+            if exchanged is None:
+                return False
+            token, lifetime = exchanged
+            try:
+                choices = InstagramAdapter(client).choices(token, app_secret)
+            except UploadError:
+                choices = []  # the token is good; the owner checks the account in Settings
+        with state.engine.begin() as conn:
+            credentials.store(
+                conn,
+                state.vault,
+                credentials.account_credential_name(flow.account_id),
+                token,
+                actor=who.actor,
+            )
+            publishing_accounts.record_token_expiry(
+                conn,
+                flow.account_id,
+                None if lifetime is None else datetime.now(UTC) + timedelta(seconds=lifetime),
+            )
+            publishing_accounts.select_remote(
+                conn, flow.account_id, choices, wanted=None, actor=who.actor
+            )
+    except VideoEnginesError:
+        return False
+    return True

@@ -14,7 +14,7 @@ from pathlib import Path as FilePath
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Path, Query, Request
 from fastapi.responses import FileResponse
 from PIL import Image
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
@@ -23,16 +23,20 @@ from sqlalchemy import Connection, text
 from ve_api import asset_store
 from ve_api.operations import PublishOverrides, _owned_artifact
 from ve_api.owner_auth import CurrentOwner
+from ve_artifacts import ArtifactStore
 from ve_contracts import protection as contract
 from ve_contracts import video_fingerprint
 from ve_orchestrator import (
     app_settings,
     description_footer,
     destinations,
+    footage_credits,
+    instagram,
     protection,
     publication,
     publish_metadata,
     publishing,
+    video_finality,
 )
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 
@@ -438,6 +442,8 @@ class Target(BaseModel):
     readiness: str | None
     # "ready": this approval uploads there. "done": it is already queued or published.
     state: TargetState
+    # The text as this platform gets it, when that is not the plan's ``description``.
+    caption: str | None = None
 
 
 class PublicationPlan(BaseModel):
@@ -456,7 +462,10 @@ class PublicationPlan(BaseModel):
 
 _PLANNED_PACKAGE = text(
     """
-    SELECT x.sha256, r.package || coalesce(um.metadata, '{}'::jsonb) AS package
+    SELECT x.sha256, r.package || coalesce(um.metadata, '{}'::jsonb) AS package,
+           r.assets, r.submitter_credential_id AS submitter_id,
+           coalesce(mp.source_artifact_id, x.id) AS source_artifact_id,
+           coalesce(mp.production_instance_id, t.workflow_instance_id) AS instance_id
     FROM artifact x
     JOIN task_attempt a ON a.id = x.produced_by_attempt_id
     JOIN task_instance t ON t.id = a.task_id
@@ -472,22 +481,48 @@ _PLANNED_PACKAGE = text(
 )
 
 
-def _plan(conn: Connection, artifact_id: UUID) -> PublicationPlan:
+def _caption(
+    conn: Connection, store: ArtifactStore, row: Any, defaults: dict[str, Any], footer: Any
+) -> str | None:
+    """What Instagram gets, exactly, unless the credits or the footer cannot be composed."""
+    try:
+        return instagram.caption(
+            publish_metadata.resolve(None, row.package, defaults),
+            footage_credits.for_assets(conn, store, row.assets, row.submitter_id),
+            footer,
+        )
+    except (footage_credits.CreditsError, UnprocessableError):
+        return None
+
+
+def _plan(conn: Connection, store: ArtifactStore, artifact_id: UUID) -> PublicationPlan:
     row = conn.execute(_PLANNED_PACKAGE, {"a": artifact_id}).one()
     package = row.package or {}
     brand = package.get("brand_id")
     platforms = [p for p in package.get("target_platforms") or [] if isinstance(p, str)]
     every = {(d.platform, d.brand_id): d for d in destinations.list_all(conn)}
-    handed = set(
+    # The same video in another file counts too: a protected copy, or an earlier revision.
+    handed = video_finality.taken(conn, row.instance_id) | set(
         conn.execute(
             text(
                 "SELECT p.destination FROM publication p "
                 "LEFT JOIN publication_attempt t ON t.publication_id = p.id "
-                "WHERE p.artifact_id = :a AND (t.state IS NULL OR t.state <> 'FAILED')"
+                "WHERE (t.state IS NULL OR t.state <> 'FAILED') AND (p.artifact_id = :a "
+                "OR p.artifact_id IN (SELECT protected_artifact_id FROM media_protection "
+                "WHERE source_artifact_id = :a))"
             ),
-            {"a": artifact_id},
+            {"a": row.source_artifact_id},
         ).scalars()
     )
+    final = video_finality.is_final_bytes(conn, artifact_id)
+    if final and brand:
+        # A published video may also go where its handoff did not ask, if the brand has a place.
+        platforms += [
+            p
+            for p in publication.UPLOAD_PLATFORMS
+            if p not in platforms and (p, str(brand)) in every
+        ]
+    footer, missing = description_footer.snapshot(conn)
     targets = []
     for platform in platforms if brand else []:
         found = every.get((platform, str(brand)))
@@ -496,7 +531,7 @@ def _plan(conn: Connection, artifact_id: UUID) -> PublicationPlan:
             state = "unsupported"
         elif found is None:
             state = "missing"
-        elif found.id in handed:
+        elif found.id in handed or (final and platform == video_finality.FINAL_PLATFORM):
             state = "done"
         else:
             state = "ready" if found.readiness == "ready" else "not_ready"
@@ -507,9 +542,11 @@ def _plan(conn: Connection, artifact_id: UUID) -> PublicationPlan:
                 label=None if found is None else found.label,
                 readiness=None if found is None else found.readiness,
                 state=state,
+                caption=None
+                if platform != instagram.PLATFORM or found is None
+                else _caption(conn, store, row, found.defaults, footer),
             )
         )
-    footer, missing = description_footer.snapshot(conn)
     metadata = publish_metadata.resolve(None, package, {})
     return PublicationPlan(
         artifact_id=artifact_id,
@@ -542,7 +579,7 @@ def publication_plan(
     """Where this output goes when it is approved, and what stands in the way."""
     with request.app.state.engine.connect() as conn:
         _owned_artifact(conn, artifact_id, who.subject)
-        return _plan(conn, artifact_id)
+        return _plan(conn, request.app.state.store, artifact_id)
 
 
 class PlanApproval(BaseModel):
@@ -568,7 +605,7 @@ def approve_publication(request: Request, body: PlanApproval, who: CurrentOwner)
     who.require_owner()
     with request.app.state.engine.begin() as conn:
         _owned_artifact(conn, body.artifact_id, who.subject)
-        plan = _plan(conn, body.artifact_id)
+        plan = _plan(conn, request.app.state.store, body.artifact_id)
         if body.sha256 != plan.sha256:
             raise ConflictError("The file changed; look at it again", code="approval.stale")
         if plan.mode == "planned" and sorted(body.destinations) != sorted(plan.approve):
@@ -603,3 +640,70 @@ def approve_publication(request: Request, body: PlanApproval, who: CurrentOwner)
                 )
             made.append(done.publication_id)
     return PlanApproved(publication_ids=made)
+
+
+# --- a published video on another platform ------------------------------------------------------
+
+
+class OtherPlatforms(BaseModel):
+    """What it takes to send an already published video to another platform."""
+
+    # The file that was published; protecting it starts from here. None: nothing is published.
+    published_artifact_id: UUID | None
+    # "needed": it was published without the logo, and only the owner can ask for a copy.
+    protection: Literal["ready", "needed", "running", "failed", "waiting_logo"]
+    # The file to review and approve, once there is one.
+    review_artifact_id: UUID | None
+    targets: list[Target]
+
+
+_PUBLISHED = text(
+    """
+    SELECT f.artifact_id, m.source_artifact_id FROM video v
+    JOIN publication f ON f.id = v.final_publication_id
+    LEFT JOIN media_protection m ON m.protected_artifact_id = f.artifact_id
+    WHERE v.video_id = :v
+    """
+)
+_LATEST_COPY = text(
+    """
+    SELECT protected_artifact_id FROM media_protection
+    WHERE source_artifact_id = :s AND protected_artifact_id IS NOT NULL
+    ORDER BY id DESC LIMIT 1
+    """
+)
+
+
+@router.get("/videos/{video_id}/other-platforms")
+def other_platforms(
+    request: Request, video_id: Annotated[str, Path(max_length=200)], who: CurrentOwner
+) -> OtherPlatforms:
+    """Where a published video can still go. Nothing is prepared or sent by asking."""
+    with request.app.state.engine.connect() as conn:
+        found = conn.execute(_PUBLISHED, {"v": video_id}).one_or_none()
+        if found is None:
+            return OtherPlatforms(
+                published_artifact_id=None,
+                protection="needed",
+                review_artifact_id=None,
+                targets=[],
+            )
+        _owned_artifact(conn, found.artifact_id, who.subject)
+        source = found.source_artifact_id or found.artifact_id
+        copy = conn.execute(_LATEST_COPY, {"s": source}).scalar_one_or_none()
+        review = copy if protection.enabled() else found.artifact_id
+        run = protection.statuses(conn, [source]).get(source)
+        state: Literal["ready", "needed", "running", "failed", "waiting_logo"] = "needed"
+        if review is not None:
+            state = "ready"
+        elif run is not None and run.state in ("running", "failed"):
+            state = "failed" if run.state == "failed" else "running"
+        elif protection.current_logo(conn) is None:
+            state = "waiting_logo"
+        plan = _plan(conn, request.app.state.store, review or found.artifact_id)
+    return OtherPlatforms(
+        published_artifact_id=found.artifact_id,
+        protection=state,
+        review_artifact_id=review,
+        targets=[t for t in plan.targets if t.platform != video_finality.FINAL_PLATFORM],
+    )

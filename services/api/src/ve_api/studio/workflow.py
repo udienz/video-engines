@@ -144,7 +144,10 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
     request = conn.execute(
         text(
             "SELECT r.request_id, r.preset_key, r.mode, r.shadow, p.brand_id, "
-            "t.input->'visual_plan' AS visual_plan, t.input->>'target_platform' AS target_platform "
+            "t.input->'visual_plan' AS visual_plan, "
+            # A task queued before several targets were possible names one platform.
+            "coalesce(t.input->'target_platforms', CASE WHEN t.input ? 'target_platform' "
+            "THEN jsonb_build_array(t.input->'target_platform') END) AS target_platforms "
             "FROM studio_task t "
             "JOIN studio_request r USING (request_id) JOIN studio_preset p USING (preset_key) "
             "WHERE t.task_id = :t"
@@ -213,8 +216,8 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
                 "sk": production_skill,
                 "sd": production_skill_digest,
                 "sv": production_skill_version,
-                "targets": json.dumps([request.target_platform])
-                if request.target_platform
+                "targets": json.dumps(request.target_platforms)
+                if request.target_platforms
                 else None,
             },
         )

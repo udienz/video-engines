@@ -27,14 +27,21 @@ from ve_contracts.narration import (
     NFE_MIN,
     VOICE_MODELS,
 )
-from ve_orchestrator import app_settings, credentials, destinations, notifications
+from ve_orchestrator import (
+    app_settings,
+    credentials,
+    destinations,
+    instagram,
+    notifications,
+    publish_metadata,
+)
 from ve_orchestrator.app_settings import DEFINITIONS
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
 from ve_orchestrator.execution.transitions import utcnow
 from ve_orchestrator.publication import UPLOAD_PLATFORMS
 from ve_orchestrator.vault import VaultOpenError, VaultUnavailableError
 from ve_persistence import audit
-from ve_persistence.schema import PUBLISHING_PLATFORMS
+from ve_persistence.schema import ACCOUNT_PLATFORMS, PUBLISHING_PLATFORMS
 
 router = APIRouter(prefix="/v1/owner", tags=["owner-configuration"])
 
@@ -50,6 +57,9 @@ SERVICE_CREDENTIALS = {
     "backup.restic_password": "Restic repository password (backup)",
     "youtube.client_id": "Google OAuth client ID (YouTube)",
     "youtube.client_secret": "Google OAuth client secret (YouTube)",
+    instagram.APP_ID: "Meta app ID (Instagram)",
+    instagram.APP_SECRET: "Meta app secret (Instagram)",
+    instagram.LOGIN_CONFIG_ID: "Facebook Login for Business configuration ID (Instagram)",
     "footage.pexels_api_key": "Pexels API key (stock footage)",
     "footage.pixabay_api_key": "Pixabay API key (stock footage)",
     "visual.acquire_router_api_key": "Acquisition router API key (Visual: Akuisisi)",
@@ -86,7 +96,9 @@ class DestinationOut(BaseModel):
     readiness: Readiness
     credential_updated_at: datetime | None
     # Values for fields the handoff leaves empty: license, embeddable, and so on.
-    defaults: dict[str, str | bool]
+    defaults: dict[str, str | bool | int]
+    # The shared account it publishes through, on a platform where the login is shared.
+    account_id: str | None
 
 
 class DestinationCreate(BaseModel):
@@ -94,6 +106,8 @@ class DestinationCreate(BaseModel):
     platform: Platform
     brand_id: Identifier
     label: Label
+    # The shared account to publish through, where the platform has one.
+    account_id: Identifier | None = None
 
 
 class DestinationChange(BaseModel):
@@ -101,7 +115,8 @@ class DestinationChange(BaseModel):
     enabled: bool | None = None
     auto_private: bool | None = None
     # A name with a null value is removed from the defaults.
-    defaults: dict[str, str | bool | None] | None = None
+    defaults: dict[str, str | bool | int | None] | None = None
+    account_id: Identifier | None = None
 
 
 class CredentialIn(BaseModel):
@@ -174,6 +189,11 @@ class ProductionOptions(BaseModel):
     # Platforms with an uploader in the control plane; a destination on any other one is listed
     # but never uploaded, so the form does not offer it.
     publishing_platforms: list[str]
+    # Platforms whose destinations publish through a shared account.
+    account_platforms: list[str]
+    caption_max_chars: int
+    thumb_offset_min_ms: int
+    thumb_offset_max_ms: int
     # The ISO codes the narration model speaks, which a Studio request may name.
     languages: list[str]
 
@@ -191,6 +211,7 @@ def _destination(d: destinations.Destination) -> DestinationOut:
         enabled=d.enabled,
         auto_private=d.auto_private,
         defaults=d.defaults,
+        account_id=d.account_id,
         readiness=d.readiness,
         credential_updated_at=(
             datetime.fromisoformat(d.credential_updated_at) if d.credential_updated_at else None
@@ -217,6 +238,10 @@ def create_destination(
             label=body.label,
             actor=who.actor,
         )
+        if body.account_id is not None:
+            created = destinations.change(
+                conn, body.id, actor=who.actor, account_id=body.account_id
+            )
     return _destination(created)
 
 
@@ -233,6 +258,7 @@ def change_destination(
             enabled=body.enabled,
             auto_private=body.auto_private,
             defaults=body.defaults,
+            account_id=body.account_id,
         )
     return _destination(changed)
 
@@ -243,7 +269,11 @@ def set_destination_credential(
 ) -> DestinationOut:
     who.require_owner()
     with request.app.state.engine.begin() as conn:
-        destinations.get(conn, destination_id)
+        if destinations.get(conn, destination_id).platform in ACCOUNT_PLATFORMS:
+            raise UnprocessableError(
+                "This platform signs in through a shared account, not per destination",
+                code="destination.uses_account",
+            )
         credentials.store(
             conn,
             request.app.state.vault,
@@ -408,6 +438,10 @@ def production_options(who: CurrentOwner) -> ProductionOptions:
         renderers=list(app_settings.RENDERERS),
         image_strategies=list(app_settings.IMAGE_STRATEGIES),
         publishing_platforms=list(UPLOAD_PLATFORMS),
+        account_platforms=list(ACCOUNT_PLATFORMS),
+        caption_max_chars=instagram.CAPTION_CHARS,
+        thumb_offset_min_ms=publish_metadata.NUMBER_FIELDS["thumb_offset_ms"][0],
+        thumb_offset_max_ms=publish_metadata.NUMBER_FIELDS["thumb_offset_ms"][1],
         languages=list(LIBRA_LANGUAGES),
     )
 

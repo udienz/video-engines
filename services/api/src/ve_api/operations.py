@@ -36,6 +36,7 @@ from ve_orchestrator import (
     publish_metadata,
     publishing,
     supersession,
+    video_finality,
 )
 from ve_orchestrator.errors import NotFoundError
 from ve_orchestrator.execution import control
@@ -268,9 +269,9 @@ class Publication(BaseModel):
     created_by: str
     created_at: datetime
     # How far the upload got: None while no adapter has picked the handoff up.
-    upload_state: Literal["UPLOADING", "RETRY_WAIT", "PUBLISHED", "FAILED", "UNCERTAIN"] | None = (
-        None
-    )
+    upload_state: (
+        Literal["UPLOADING", "PROCESSING", "RETRY_WAIT", "PUBLISHED", "FAILED", "UNCERTAIN"] | None
+    ) = None
     remote_url: str | None = None
     error_code: str | None = None
     publish_at: datetime | None = None
@@ -387,6 +388,8 @@ class PublishOverrides(BaseModel):
     playlist_id: str | None = None
     notify_subscribers: bool | None = None
     thumbnail: bool | None = None
+    # Instagram: the frame of the cover, in milliseconds from the start.
+    thumb_offset_ms: int | None = None
 
 
 class PublicationRequest(BaseModel):
@@ -1199,7 +1202,8 @@ def list_reviews(
             # a failed check is reported here, and the remedy is their recorded decision.
             "WHERE w.owner_subject = :owner AND i.state IN ('SUCCEEDED', 'FAILED') "
             "AND x.state IN ('PROMOTED', 'QUARANTINED') "
-            f"AND NOT {_STALE} "
+            # What was published may still go to another platform, whatever came after it.
+            f"AND (NOT {_STALE} OR {video_finality.final_bytes_sql('x.id')}) "
             "AND EXISTS (SELECT 1 FROM qc_result q JOIN task_instance qt ON qt.id = q.task_id "
             " WHERE q.subject_artifact_id = x.id AND qt.workflow_instance_id "
             "     = coalesce(mp.protection_instance_id, i.id)) "

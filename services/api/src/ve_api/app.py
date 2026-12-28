@@ -22,6 +22,7 @@ from ve_api.oauth import router as oauth_router
 from ve_api.operations import router as operations_router
 from ve_api.preferences import router as preferences_router
 from ve_api.publication_metadata import router as publication_metadata_router
+from ve_api.publishing_accounts import router as publishing_accounts_router
 from ve_api.routes import router
 from ve_api.skill_routes import router as skill_router
 from ve_api.studio.audio_owner import router as studio_audio_router
@@ -148,6 +149,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.include_router(managed_router)
     app.include_router(preferences_router)
     app.include_router(oauth_router)
+    app.include_router(publishing_accounts_router)
     app.include_router(publication_metadata_router)
     app.include_router(video_protection_router)
     app.include_router(studio_owner_router)

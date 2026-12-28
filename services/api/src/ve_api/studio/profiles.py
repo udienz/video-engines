@@ -12,7 +12,7 @@ used, so editing a profile never rewrites work already created from it.
 
 The keys a profile may carry are only those with a downstream consumer: the request overrides
 ``inspect_request`` reads (target_duration_seconds, editorial_direction, content_category,
-visual_style, production_skill, destination_id), plus the request columns ``language`` and
+visual_style, production_skill, destination_ids), plus the request columns ``language`` and
 ``mode``. Anything else is rejected instead of stored and ignored.
 """
 
@@ -25,6 +25,7 @@ from uuid import uuid4
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
+from ve_api.studio import targets
 from ve_api.studio.models import StudioRequestV1
 from ve_api.studio.preflight import LONG_LIMIT_HELP, duration_bounds
 from ve_api.studio.skills import selectable as skill_selectable
@@ -33,10 +34,8 @@ from ve_api.studio.skills import style_conflict
 from ve_api.visual_assets.skills import SkillMeta
 from ve_contracts.models import StudioLanguage, StudioMode
 from ve_contracts.narration import LIBRA_LANGUAGES
-from ve_orchestrator import destinations
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
 from ve_orchestrator.execution.transitions import utcnow
-from ve_orchestrator.publication import UPLOAD_PLATFORMS
 from ve_persistence import audit
 
 # The values ``preflight.STYLES`` accepts; a test keeps the two in step.
@@ -51,6 +50,8 @@ class StudioProfileConfig(BaseModel, extra="forbid"):
     target_duration_seconds: Annotated[int, Field(strict=True)] | None = None
     visual_style: Style | None = None
     production_skill: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    destination_ids: targets.DestinationIds | None = None
+    # The same with one target, as older callers send it.
     destination_id: Annotated[str, Field(min_length=1, max_length=100)] | None = None
     language: StudioLanguage | None = None
     mode: StudioMode | None = None
@@ -114,7 +115,7 @@ def request_overrides(configuration: dict[str, Any]) -> dict[str, Any]:
         "production_skill": configuration.get("production_skill"),
         "content_category": configuration.get("category"),
         "visual_style": configuration.get("visual_style"),
-        "destination_id": configuration.get("destination_id"),
+        "destination_ids": targets.chosen(configuration) or None,
         "editorial_direction": configuration.get("editorial_instructions"),
         "target_duration_seconds": configuration.get("target_duration_seconds"),
     }
@@ -126,14 +127,15 @@ SCHEDULE_KEYS = (
     "editorial_instructions",
     "target_duration_seconds",
     "visual_style",
-    "destination_id",
+    "destination_ids",
     "language",
 )
 
 
 def schedule_configuration(configuration: dict[str, Any]) -> dict[str, Any]:
     """The schedule configuration a profile carries. Skill and mode are schedule columns."""
-    return {key: configuration[key] for key in SCHEDULE_KEYS if configuration.get(key) is not None}
+    values = targets.merged({}, configuration)
+    return {key: values[key] for key in SCHEDULE_KEYS if values.get(key) is not None}
 
 
 def apply_to_request(
@@ -153,7 +155,7 @@ def apply_to_request(
             code="studio.profile_preset_mismatch",
         )
     configuration = dict(profile["configuration"] or {})
-    overrides = {**request_overrides(configuration), **(body.overrides or {})}
+    overrides = targets.merged(request_overrides(configuration), body.overrides or {})
     fields: dict[str, Any] = {"overrides": overrides}
     if body.language is None and configuration.get("language"):
         fields["language"] = configuration["language"]
@@ -176,7 +178,7 @@ def validate(
     temporary state of this host and is reported with its own code, the same one the schedule
     selector uses.
     """
-    values = config.model_dump(exclude_none=True)
+    values = targets.merged({}, config.model_dump(exclude_none=True))
     if values.get("target_duration_seconds") is not None:
         low, high = duration_bounds(conn, str(preset["format"]))
         seconds = values["target_duration_seconds"]
@@ -193,12 +195,7 @@ def validate(
                 f"Bahasa {values['language']} belum didukung mesin suara.",
                 code="studio.language_unsupported",
             )
-    destination_id = values.get("destination_id")
-    if destination_id is not None and not _ready_destination(conn, destination_id, preset):
-        raise UnprocessableError(
-            "Select a ready destination for this preset's brand",
-            code="studio.destination_unavailable",
-        )
+    targets.platforms(conn, targets.chosen(values), preset["brand_id"])
     skill = selected_skill(values.get("production_skill"))
     if skill is not None:
         meta = next((item for item in skills or () if item.name == skill), None)
@@ -220,16 +217,6 @@ def validate(
     if values.get("visual_style") == "auto":
         values.pop("visual_style")  # Automatic is the absence of a choice
     return values
-
-
-def _ready_destination(conn: Connection, destination_id: str, preset: dict[str, Any]) -> bool:
-    return any(
-        item.id == destination_id
-        and item.brand_id == preset["brand_id"]
-        and item.platform in UPLOAD_PLATFORMS
-        and item.readiness == "ready"
-        for item in destinations.list_all(conn)
-    )
 
 
 def create(
