@@ -2763,6 +2763,30 @@
         "title": "CastMember",
         "type": "object"
       },
+      "ChannelAddress": {
+        "additionalProperties": false,
+        "properties": {
+          "destination_id": {
+            "title": "Destination Id",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "title": "Label",
+            "type": "string"
+          },
+          "url": {
+            "default": "",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "destination_id"
+        ],
+        "title": "ChannelAddress",
+        "type": "object"
+      },
       "ChasePreview": {
         "properties": {
           "artifact_id": {
@@ -4738,6 +4762,198 @@
           "source_url"
         ],
         "title": "FootageCredit",
+        "type": "object"
+      },
+      "Footer": {
+        "properties": {
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/FooterChannel"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/FooterLimits"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/FooterLink"
+            },
+            "title": "Links",
+            "type": "array"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "preview": {
+            "title": "Preview",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "version",
+          "text",
+          "links",
+          "channels",
+          "missing",
+          "preview"
+        ],
+        "title": "Footer",
+        "type": "object"
+      },
+      "FooterChannel": {
+        "properties": {
+          "brand_id": {
+            "title": "Brand Id",
+            "type": "string"
+          },
+          "destination_id": {
+            "title": "Destination Id",
+            "type": "string"
+          },
+          "destination_label": {
+            "title": "Destination Label",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "destination_id",
+          "platform",
+          "brand_id",
+          "destination_label",
+          "label",
+          "url",
+          "required"
+        ],
+        "title": "FooterChannel",
+        "type": "object"
+      },
+      "FooterLimits": {
+        "properties": {
+          "description_bytes": {
+            "default": 5000,
+            "title": "Description Bytes",
+            "type": "integer"
+          },
+          "label_chars": {
+            "default": 80,
+            "title": "Label Chars",
+            "type": "integer"
+          },
+          "links": {
+            "default": 12,
+            "title": "Links",
+            "type": "integer"
+          },
+          "text_chars": {
+            "default": 1000,
+            "title": "Text Chars",
+            "type": "integer"
+          },
+          "url_chars": {
+            "default": 300,
+            "title": "Url Chars",
+            "type": "integer"
+          }
+        },
+        "title": "FooterLimits",
+        "type": "object"
+      },
+      "FooterLink": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "url"
+        ],
+        "title": "FooterLink",
+        "type": "object"
+      },
+      "FooterRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "channels": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ChannelAddress"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/FooterLink"
+            },
+            "title": "Links",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version",
+          "text",
+          "links"
+        ],
+        "title": "FooterRequest",
         "type": "object"
       },
       "GateRow": {
@@ -6831,6 +7047,32 @@
         "title": "LibraryChoices",
         "type": "object"
       },
+      "Limits": {
+        "properties": {
+          "logo_max_bytes": {
+            "default": 1572864,
+            "title": "Logo Max Bytes",
+            "type": "integer"
+          },
+          "logo_max_pixels": {
+            "default": 2048,
+            "title": "Logo Max Pixels",
+            "type": "integer"
+          },
+          "logo_min_pixels": {
+            "default": 128,
+            "title": "Logo Min Pixels",
+            "type": "integer"
+          },
+          "suspect_max_bytes": {
+            "default": 536870912,
+            "title": "Suspect Max Bytes",
+            "type": "integer"
+          }
+        },
+        "title": "Limits",
+        "type": "object"
+      },
       "LinkCode": {
         "properties": {
           "code": {
@@ -6883,6 +7125,29 @@
           "locked"
         ],
         "title": "LockBody",
+        "type": "object"
+      },
+      "Logo": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "sha256",
+          "created_at"
+        ],
+        "title": "Logo",
         "type": "object"
       },
       "ManagedSetting": {
@@ -7772,6 +8037,92 @@
           "sha256"
         ],
         "title": "PinnedAssetView",
+        "type": "object"
+      },
+      "PlanApproval": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "format": "uuid",
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "destinations": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Destinations",
+            "type": "array"
+          },
+          "overrides": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublishOverrides"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publish_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publish At"
+          },
+          "qc_override": {
+            "default": false,
+            "title": "Qc Override",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "sha256",
+          "destinations"
+        ],
+        "title": "PlanApproval",
+        "type": "object"
+      },
+      "PlanApproved": {
+        "properties": {
+          "publication_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Publication Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "publication_ids"
+        ],
+        "title": "PlanApproved",
         "type": "object"
       },
       "PreferenceIn": {
@@ -9302,6 +9653,86 @@
         "title": "Progress",
         "type": "object"
       },
+      "ProtectionSettings": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "landscape_scale": {
+            "default": 0.75,
+            "title": "Landscape Scale",
+            "type": "number"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/Limits"
+          },
+          "logo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Logo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opacity": {
+            "title": "Opacity",
+            "type": "number"
+          },
+          "width_percent": {
+            "title": "Width Percent",
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled",
+          "logo",
+          "width_percent",
+          "opacity"
+        ],
+        "title": "ProtectionSettings",
+        "type": "object"
+      },
+      "ProtectionStatus": {
+        "description": "The logo and fingerprint step of one output; only ``protected`` can be published.",
+        "properties": {
+          "logo_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Version"
+          },
+          "source_artifact_id": {
+            "format": "uuid",
+            "title": "Source Artifact Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "protected",
+              "running",
+              "failed",
+              "pending",
+              "waiting_logo"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "source_artifact_id"
+        ],
+        "title": "ProtectionStatus",
+        "type": "object"
+      },
       "Publication": {
         "properties": {
           "approval_id": {
@@ -9441,6 +9872,80 @@
           "created_at"
         ],
         "title": "Publication",
+        "type": "object"
+      },
+      "PublicationPlan": {
+        "properties": {
+          "approve": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Approve",
+            "type": "array"
+          },
+          "artifact_id": {
+            "format": "uuid",
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "brand_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Id"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "missing_channels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Channels",
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "planned",
+              "manual"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "protected": {
+            "title": "Protected",
+            "type": "boolean"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/Target"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "sha256",
+          "mode",
+          "brand_id",
+          "targets",
+          "approve",
+          "description",
+          "missing_channels",
+          "protected"
+        ],
+        "title": "PublicationPlan",
         "type": "object"
       },
       "PublicationReply": {
@@ -10373,6 +10878,16 @@
               }
             ],
             "title": "Package Revision"
+          },
+          "protection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtectionStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "publications": {
             "items": {
@@ -12221,6 +12736,20 @@
         "title": "Stages",
         "type": "object"
       },
+      "Started": {
+        "properties": {
+          "protection_instance_id": {
+            "format": "uuid",
+            "title": "Protection Instance Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "protection_instance_id"
+        ],
+        "title": "Started",
+        "type": "object"
+      },
       "StateInput": {
         "properties": {
           "reason": {
@@ -13987,6 +14516,110 @@
         "title": "Summary",
         "type": "object"
       },
+      "SuspectMatch": {
+        "properties": {
+          "artifact_id": {
+            "format": "uuid",
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "exact",
+              "candidate"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "matched_seconds": {
+            "title": "Matched Seconds",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "starts_at_seconds": {
+            "title": "Starts At Seconds",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "title",
+          "kind",
+          "score",
+          "matched_seconds",
+          "starts_at_seconds"
+        ],
+        "title": "SuspectMatch",
+        "type": "object"
+      },
+      "Target": {
+        "properties": {
+          "destination_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Id"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "readiness": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readiness"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "done",
+              "not_ready",
+              "missing",
+              "unsupported"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform",
+          "destination_id",
+          "label",
+          "readiness",
+          "state"
+        ],
+        "title": "Target",
+        "type": "object"
+      },
       "TargetChoice": {
         "description": "Video targets. [] clears targets and null restores inheritance.",
         "properties": {
@@ -15009,6 +15642,42 @@
           "available"
         ],
         "title": "VaultState",
+        "type": "object"
+      },
+      "Verification": {
+        "properties": {
+          "algorithm": {
+            "default": "dhash256-center-1fps v1",
+            "title": "Algorithm",
+            "type": "string"
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/SuspectMatch"
+            },
+            "title": "Matches",
+            "type": "array"
+          },
+          "result": {
+            "enum": [
+              "exact",
+              "candidate",
+              "none"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "sha256",
+          "matches"
+        ],
+        "title": "Verification",
         "type": "object"
       },
       "Version": {
@@ -21136,6 +21805,604 @@
         ]
       }
     },
+    "/v1/owner/protection": {
+      "get": {
+        "operationId": "protection_settings_v1_owner_protection_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtectionSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Protection Settings",
+        "tags": [
+          "owner-video-protection"
+        ]
+      }
+    },
+    "/v1/owner/protection/logo": {
+      "get": {
+        "operationId": "logo_picture_v1_owner_protection_logo_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Logo Picture",
+        "tags": [
+          "owner-video-protection"
+        ]
+      },
+      "put": {
+        "description": "Save the PNG sent as the body as the logo of every protection run from now on.",
+        "operationId": "save_logo_v1_owner_protection_logo_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtectionSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Logo",
+        "tags": [
+          "owner-video-protection"
+        ]
+      }
+    },
+    "/v1/owner/protection/sources/{artifact_id}": {
+      "post": {
+        "description": "Protect a clean master again: with the current logo, or after a failed run.",
+        "operationId": "protect_again_v1_owner_protection_sources__artifact_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artifact Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Started"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Protect Again",
+        "tags": [
+          "owner-video-protection"
+        ]
+      }
+    },
+    "/v1/owner/protection/verify": {
+      "post": {
+        "description": "Compare the video sent as the body with every protected output. Nothing of it is kept.",
+        "operationId": "verify_suspect_v1_owner_protection_verify_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Verification"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verify Suspect",
+        "tags": [
+          "owner-video-protection"
+        ]
+      }
+    },
+    "/v1/owner/publication-approvals": {
+      "post": {
+        "description": "One decision: approve these bytes and hand them to every target, or to none.",
+        "operationId": "approve_publication_v1_owner_publication_approvals_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanApproval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanApproved"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Publication",
+        "tags": [
+          "owner-video-protection"
+        ]
+      }
+    },
+    "/v1/owner/publication-plan": {
+      "get": {
+        "description": "Where this output goes when it is approved, and what stands in the way.",
+        "operationId": "publication_plan_v1_owner_publication_plan_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artifact Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationPlan"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publication Plan",
+        "tags": [
+          "owner-video-protection"
+        ]
+      }
+    },
     "/v1/owner/publications": {
       "post": {
         "operationId": "create_publication_v1_owner_publications_post",
@@ -21701,6 +22968,176 @@
         "summary": "Retry Thumbnail",
         "tags": [
           "owner-operations"
+        ]
+      }
+    },
+    "/v1/owner/publishing-footer": {
+      "get": {
+        "operationId": "description_footer_settings_v1_owner_publishing_footer_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Footer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Description Footer Settings",
+        "tags": [
+          "owner-video-protection"
+        ]
+      },
+      "put": {
+        "operationId": "save_description_footer_v1_owner_publishing_footer_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FooterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Footer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Description Footer",
+        "tags": [
+          "owner-video-protection"
         ]
       }
     },

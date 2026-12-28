@@ -6,6 +6,8 @@ not open a way around it, and the block under the description is the one the han
 
 from __future__ import annotations
 
+import io
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -13,17 +15,23 @@ from uuid import UUID
 
 import pytest
 from execsupport import OWNER, FakeWorker, at, promoted_artifact, settings, task_ids
+from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import Engine, text
+from test_media_protect import clip
 from test_publication_gate import Production, report, running_check
-from test_publishing import VAULT, FakeAdapter
-from test_video_finality import ready
+from test_publishing import REMOTE, VAULT, WRITE, FakeAdapter, api, owned  # noqa: F401
+from test_video_finality import of_video, ready
 
+from ve_contracts import video_fingerprint
 from ve_orchestrator import artifacts, description_footer, protection, publication, publishing
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution import attempts
 from ve_orchestrator.execution.dispatch import dispatch_ready
 from ve_orchestrator.publishing import Remote
 
+# The `api` fixture is imported by name, so every test that takes it "redefines" the import.
+# ruff: noqa: F811
 pytestmark = pytest.mark.integration
 
 NOW = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
@@ -242,3 +250,116 @@ def test_the_footer_keeps_what_is_there_and_cuts_nothing() -> None:
         "https://example.org/a?access_token=x",
     ):
         assert code_of(description_footer.check_url, url) == "footer.invalid", url
+
+
+# --- the owner API -----------------------------------------------------------------------------
+
+
+def png(alpha: int, side: int = 256) -> bytes:
+    picture = Image.new("RGBA", (side, side), (200, 0, 0, 255))
+    picture.putpixel((0, 0), (0, 0, 0, alpha))
+    buffer = io.BytesIO()
+    picture.save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def test_the_logo_upload_takes_a_transparent_png_only(
+    api: TestClient, storage: artifacts.StorageSettings
+) -> None:
+    def put(data: bytes) -> Any:
+        return api.put("/v1/owner/protection/logo", content=data, headers=WRITE)
+
+    for bad in (b"not a picture", png(255), png(0, side=64)):
+        assert put(bad).json()["error"]["code"] == "protection.logo_invalid"
+    saved = put(png(0))
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["logo"]["version"] == 1
+    assert api.get("/v1/owner/protection/logo", headers=REMOTE).content == png(0)
+
+
+def test_one_approval_shows_the_targets_and_hands_off_the_protected_copy(
+    api: TestClient, engine: Engine, storage: artifacts.StorageSettings
+) -> None:
+    ready(engine)
+    master = of_video(engine, running_check(engine))
+    master.complete(report(master.video))
+    owned(engine)
+    save_logo(engine, storage)
+    protect(engine, storage)
+    video = run_protection(engine, storage)
+    protect(engine, storage)
+
+    def get(path: str) -> Any:
+        return api.get(path, headers=REMOTE).json()
+
+    # The master is reviewed as its protected copy, with the findings of both.
+    (item,) = get("/v1/owner/reviews")["items"]
+    assert item["artifact"]["id"] == str(video)
+    assert item["protection"]["state"] == "protected"
+    assert len(item["qc"]) == 2
+    assert get(f"/v1/owner/reviews?artifact_id={master.video}")["items"] == [item]
+
+    plan = get(f"/v1/owner/publication-plan?artifact_id={video}")
+    assert (plan["mode"], plan["approve"]) == ("planned", ["youtube"])
+    assert plan["missing_channels"] == ["youtube"]
+
+    footer = {
+        "expected_version": None,
+        "text": "",
+        "links": [],
+        "channels": [{"destination_id": "youtube", "label": "Example", "url": CHANNEL}],
+    }
+    saved = api.put("/v1/owner/publishing-footer", json=footer, headers=WRITE)
+    assert saved.json()["preview"] == f"Example: {CHANNEL}", saved.text
+    stale = api.put("/v1/owner/publishing-footer", json=footer, headers=WRITE)
+    assert stale.json()["error"]["code"] == "footer.stale"
+
+    def approve(**changes: Any) -> Any:
+        body = {"artifact_id": str(video), "sha256": "a" * 64, "destinations": ["youtube"]}
+        return api.post("/v1/owner/publication-approvals", json=body | changes, headers=WRITE)
+
+    assert approve(sha256="b" * 64).json()["error"]["code"] == "approval.stale"
+    assert approve(destinations=["other"]).json()["error"]["code"] == "approval.plan_changed"
+    assert master.rows("SELECT * FROM publication") == []
+    assert approve().status_code == 201
+    assert get(f"/v1/owner/publication-plan?artifact_id={video}")["approve"] == []
+    # The production no longer waits for the owner.
+    assert get("/v1/owner/summary")["awaiting_review"] == 0
+
+
+@pytest.mark.ffmpeg
+def test_a_suspect_video_is_matched_or_cleared(
+    api: TestClient, engine: Engine, storage: artifacts.StorageSettings, tmp_path: Path
+) -> None:
+    master = master_of(engine)
+    owned(engine)
+    save_logo(engine, storage)
+    protect(engine, storage)
+    run_protection(engine, storage)
+    protect(engine, storage)
+    known = clip(tmp_path / "known.mp4", "testsrc2", "270x480")
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE media_protection SET fingerprint = CAST(:f AS jsonb)"),
+            {
+                "f": json.dumps(
+                    {
+                        "algorithm": video_fingerprint.ALGORITHM,
+                        "version": video_fingerprint.VERSION,
+                        "frames": video_fingerprint.of_file(known),
+                    }
+                )
+            },
+        )
+
+    def check(path: Path) -> Any:
+        return api.post("/v1/owner/protection/verify", content=path.read_bytes(), headers=WRITE)
+
+    found = check(known).json()
+    assert found["result"] == "candidate", found
+    assert found["matches"][0]["score"] >= video_fingerprint.MIN_SCORE
+    other = clip(tmp_path / "other.mp4", "mandelbrot", "270x480")
+    assert check(other).json()["result"] == "none"
+    (tmp_path / "broken").write_bytes(b"no video")
+    assert check(tmp_path / "broken").json()["error"]["code"] == "protection.suspect_unreadable"
+    assert master.video

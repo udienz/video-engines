@@ -38,6 +38,7 @@ from ve_api.studio.scene_owner import router as studio_scene_router
 from ve_api.telegram_control import run_telegram_loop
 from ve_api.telegram_routes import router as telegram_router
 from ve_api.users import router as users_router
+from ve_api.video_protection import router as video_protection_router
 from ve_api.visual_assets import humanoids, previews
 from ve_api.visual_assets.acquire_routes import router as visual_acquire_router
 from ve_api.visual_assets.demands import router as visual_demands_router
@@ -145,6 +146,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.include_router(preferences_router)
     app.include_router(oauth_router)
     app.include_router(publication_metadata_router)
+    app.include_router(video_protection_router)
     app.include_router(studio_owner_router)
     app.include_router(skill_router)
     app.include_router(studio_owner_actions_router)
