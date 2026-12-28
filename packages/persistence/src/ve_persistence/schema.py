@@ -1017,8 +1017,18 @@ QC_VERDICTS = ("PASS", "FAIL")
 APPROVAL_DECISIONS = ("APPROVED", "REJECTED", "AUTO_APPROVED")
 AUTO_ACTOR = "system:automatic-private"
 PUBLISHING_PLATFORMS = ("youtube", "instagram", "tiktok")
+# Platforms whose login belongs to a shared account, not to each destination.
+ACCOUNT_PLATFORMS = ("instagram",)
+# PROCESSING: the platform holds the bytes and nothing is public yet (ve_orchestrator.staged).
 # UNCERTAIN: the bytes may have arrived; only the owner moves it on (ve_orchestrator.publishing).
-PUBLICATION_ATTEMPT_STATES = ("UPLOADING", "RETRY_WAIT", "PUBLISHED", "FAILED", "UNCERTAIN")
+PUBLICATION_ATTEMPT_STATES = (
+    "UPLOADING",
+    "PROCESSING",
+    "RETRY_WAIT",
+    "PUBLISHED",
+    "FAILED",
+    "UNCERTAIN",
+)
 
 qc_result = Table(
     "qc_result",
@@ -1176,6 +1186,31 @@ publishing_footer = Table(
 # --- Managed configuration ----------------------------------------------------
 # docs/decisions/mvp-publishing-destinations.md and mvp-managed-configuration.md
 
+publishing_account = Table(
+    "publishing_account",
+    metadata,
+    Column("id", Text, primary_key=True),
+    Column("platform", Text, nullable=False),
+    Column("label", Text, nullable=False),
+    Column("remote_id", Text, comment="The platform's ID of the account, once verified"),
+    Column("handle", Text, comment="The public name the platform shows"),
+    Column("verified_at", DateTime(timezone=True)),
+    Column(
+        "token_expires_at",
+        DateTime(timezone=True),
+        comment="When the platform said the token ends; NULL when it does not",
+    ),
+    _created_at(),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
+    UniqueConstraint("id", "platform"),
+    UniqueConstraint("platform", "remote_id"),
+    CheckConstraint(f"id {IDENTIFIER_CHECK}", name="id_format"),
+    CheckConstraint("platform = 'instagram'", name="platform_valid"),
+    CheckConstraint("length(label) BETWEEN 1 AND 80", name="label_length"),
+    CheckConstraint("(remote_id IS NULL) = (verified_at IS NULL)", name="verified_has_remote_id"),
+    comment="One login at a platform, shared by the destinations that name it",
+)
+
 publishing_destination = Table(
     "publishing_destination",
     metadata,
@@ -1200,9 +1235,14 @@ publishing_destination = Table(
     ),
     Column("profile_url", Text, comment="Public address of the official channel"),
     Column("profile_label", Text, comment="Public name of the official channel"),
+    Column("account_id", Text, comment="The shared account it publishes through"),
     _created_at(),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
     UniqueConstraint("platform", "brand_id"),
+    ForeignKeyConstraint(
+        ["account_id", "platform"],
+        ["publishing_account.id", "publishing_account.platform"],
+    ),
     CheckConstraint(f"id {IDENTIFIER_CHECK}", name="id_format"),
     CheckConstraint(_in("platform", PUBLISHING_PLATFORMS), name="platform_valid"),
     CheckConstraint(f"brand_id {IDENTIFIER_CHECK}", name="brand_id_format"),
@@ -1354,6 +1394,16 @@ publication_attempt = Table(
     Column("remote_url", Text),
     Column("error_code", Text, comment="Stable code of the last failure"),
     Column("next_attempt_at", DateTime(timezone=True)),
+    Column("account_remote_id", Text, comment="The platform account the bytes went to"),
+    Column("container_id", Text, comment="The unpublished upload at the platform"),
+    Column("container_created_at", DateTime(timezone=True)),
+    Column(
+        "publish_requested_at",
+        DateTime(timezone=True),
+        comment="Set before publishing is asked for: from then on a second post is possible",
+    ),
+    Column("checks", Integer, nullable=False, server_default=text("0")),
+    Column("sent_caption", Text, comment="The caption as sent, to recognize the post"),
     Column("thumbnail_state", Text, comment="NULL when the handoff has no thumbnail"),
     Column("thumbnail_attempts", Integer, nullable=False, server_default=text("0")),
     Column("thumbnail_next_at", DateTime(timezone=True)),
@@ -1376,6 +1426,12 @@ publication_attempt = Table(
     ),
     CheckConstraint(_in("state", PUBLICATION_ATTEMPT_STATES), name="state_valid"),
     CheckConstraint("attempts >= 1", name="attempts_positive"),
+    CheckConstraint(
+        "state <> 'PROCESSING' OR container_id IS NOT NULL", name="processing_has_container"
+    ),
+    CheckConstraint(
+        "publish_requested_at IS NULL OR container_id IS NOT NULL", name="publish_has_container"
+    ),
     CheckConstraint(
         "(state = 'PUBLISHED') = (remote_id IS NOT NULL)", name="remote_id_iff_published"
     ),
@@ -1444,13 +1500,14 @@ oauth_flow = Table(
         "destination_id",
         Text,
         ForeignKey("publishing_destination.id", ondelete="CASCADE"),
-        nullable=False,
     ),
+    Column("account_id", Text, ForeignKey("publishing_account.id", ondelete="CASCADE")),
     Column("owner_subject", Text, nullable=False),
     Column("code_verifier", Text, nullable=False),
     Column("redirect_uri", Text, nullable=False),
     _created_at(),
     CheckConstraint("state_sha256 ~ '^[0-9a-f]{64}$'", name="state_sha256_format"),
+    CheckConstraint("(destination_id IS NULL) <> (account_id IS NULL)", name="one_target"),
     Index(None, "created_at"),
     comment="A platform login the owner started from the dashboard; single use",
 )
