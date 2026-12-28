@@ -48,7 +48,8 @@ def create_app(settings: OrchestratorSettings) -> FastAPI:
         return senders_from_settings(current, http), current, running
 
     adapters: dict[str, Adapter] = {"youtube": YouTubeAdapter(http)}
-    store = load_settings(StorageSettings).store()
+    storage = load_settings(StorageSettings)
+    store = storage.store()
     state = CollectorRegistry()
     state.register(StateCollector(engine))
 
@@ -62,7 +63,7 @@ def create_app(settings: OrchestratorSettings) -> FastAPI:
             if settings.scheduler_enabled
             else None
         )
-        uploads = asyncio.create_task(run_publisher(engine, vault, adapters, store, stop))
+        uploads = asyncio.create_task(run_publisher(engine, vault, adapters, store, storage, stop))
         try:
             yield
         finally:

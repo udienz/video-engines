@@ -1114,6 +1114,65 @@ publication = Table(
     comment="Publishing handoffs. A trigger refuses one without a governing approval",
 )
 
+# --- Protected deliverables ----------------------------------------------------
+# docs/architecture/media-protection.md
+
+protection_logo = Table(
+    "protection_logo",
+    metadata,
+    Column("version", Integer, Identity(always=True), primary_key=True),
+    Column("artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id"), nullable=False),
+    Column("sha256", Text, nullable=False),
+    Column("created_by", Text, nullable=False),
+    _created_at(),
+    CheckConstraint(f"sha256 {SHA256_CHECK}", name="sha256_format"),
+    comment="Every shared logo the owner saved; the newest is the one in use",
+)
+
+media_protection = Table(
+    "media_protection",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("source_artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id"), nullable=False),
+    Column(
+        "production_instance_id",
+        UUID(as_uuid=True),
+        ForeignKey("workflow_instance.id"),
+        nullable=False,
+    ),
+    Column(
+        "protection_instance_id",
+        UUID(as_uuid=True),
+        ForeignKey("workflow_instance.id"),
+        nullable=False,
+    ),
+    Column("logo_version", Integer, ForeignKey("protection_logo.version"), nullable=False),
+    Column("brand_id", Text),
+    Column("protected_artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id")),
+    Column("protected_sha256", Text),
+    Column("fingerprint", JSONB),
+    Column("created_by", Text, nullable=False),
+    _created_at(),
+    UniqueConstraint("protection_instance_id"),
+    UniqueConstraint("protected_artifact_id"),
+    CheckConstraint(
+        "(protected_artifact_id IS NULL) = (protected_sha256 IS NULL)", name="protected_complete"
+    ),
+    Index(None, "source_artifact_id", "id"),
+    comment="One protection run of a clean master; the master itself is never published",
+)
+
+publishing_footer = Table(
+    "publishing_footer",
+    metadata,
+    Column("version", Integer, Identity(always=True), primary_key=True),
+    Column("document", JSONB, nullable=False),
+    Column("created_by", Text, nullable=False),
+    _created_at(),
+    CheckConstraint("jsonb_typeof(document) = 'object'", name="document_object"),
+    comment="Every description footer the owner saved; the newest is the one in use",
+)
+
 # --- Managed configuration ----------------------------------------------------
 # docs/decisions/mvp-publishing-destinations.md and mvp-managed-configuration.md
 
@@ -1139,6 +1198,8 @@ publishing_destination = Table(
         server_default=text("'{}'::jsonb"),
         comment="Values for fields the handoff leaves empty (license, embeddable, and so on)",
     ),
+    Column("profile_url", Text, comment="Public address of the official channel"),
+    Column("profile_label", Text, comment="Public name of the official channel"),
     _created_at(),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
     UniqueConstraint("platform", "brand_id"),
@@ -1368,6 +1429,7 @@ publication_plan = Table(
         comment="What the owner edited at handoff; wins over the handoff and the defaults",
     ),
     Column("publish_at", DateTime(timezone=True), comment="When the platform should publish"),
+    Column("footer", JSONB, comment="The description footer as approved"),
     Column("created_by", Text, nullable=False),
     _created_at(),
     CheckConstraint("jsonb_typeof(overrides) = 'object'", name="overrides_object"),

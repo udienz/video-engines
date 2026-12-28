@@ -18,7 +18,13 @@ from uuid import UUID
 
 from sqlalchemy import Connection, Engine, insert, select, text
 
-from ve_orchestrator import destinations, supersession, video_finality
+from ve_orchestrator import (
+    description_footer,
+    destinations,
+    protection,
+    supersession,
+    video_finality,
+)
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_persistence import audit
 from ve_persistence.schema import (
@@ -88,6 +94,8 @@ def reviewable(conn: Connection, artifact_id: UUID, *, override: bool = False) -
     quarantined artifact of a held production is reviewable too; the caller still has to prove
     the check failed and carry a reason.
     """
+    # A protected deliverable belongs to the production of its master, not to the protection run.
+    made = protection.of_deliverable(conn, artifact_id)
     row = conn.execute(
         select(
             artifact.c.state,
@@ -98,7 +106,15 @@ def reviewable(conn: Connection, artifact_id: UUID, *, override: bool = False) -
         .select_from(artifact)
         .join(task_attempt, task_attempt.c.id == artifact.c.produced_by_attempt_id)
         .join(task_instance, task_instance.c.id == task_attempt.c.task_id)
-        .join(workflow_instance, workflow_instance.c.id == task_instance.c.workflow_instance_id)
+        .join(
+            workflow_instance,
+            workflow_instance.c.id
+            == (
+                task_instance.c.workflow_instance_id
+                if made is None
+                else made.production_instance_id
+            ),
+        )
         .where(artifact.c.id == artifact_id)
     ).one_or_none()
     if row is None:
@@ -123,19 +139,29 @@ def reviewable(conn: Connection, artifact_id: UUID, *, override: bool = False) -
 def _qc_evidence(
     conn: Connection, artifact_id: UUID, instance_id: UUID
 ) -> tuple[list[int], list[str]]:
-    """Return every QC result and its failed checkers; require a check from this production."""
+    """Return every QC result and its failed checkers; require a check of these exact bytes.
+
+    A protected deliverable also carries the findings on its master.
+    """
+    made = protection.of_deliverable(conn, artifact_id)
+    subjects = [artifact_id] if made is None else [artifact_id, made.source_artifact_id]
+    checked_by = instance_id if made is None else made.protection_instance_id
     results = conn.execute(
         select(
             qc_result.c.id,
             qc_result.c.checker,
             qc_result.c.verdict,
+            qc_result.c.subject_artifact_id,
             task_instance.c.workflow_instance_id,
         )
         .join(task_instance, task_instance.c.id == qc_result.c.task_id)
-        .where(qc_result.c.subject_artifact_id == artifact_id)
+        .where(qc_result.c.subject_artifact_id.in_(subjects))
         .order_by(qc_result.c.id)
     ).all()
-    if not any(r.workflow_instance_id == instance_id for r in results):
+    if not any(
+        r.workflow_instance_id == checked_by and r.subject_artifact_id == artifact_id
+        for r in results
+    ):
         raise ConflictError("No QC result for this artifact", code="approval.qc_missing")
     failed = sorted({r.checker for r in results if r.verdict != "PASS"})
     return [int(r.id) for r in results], failed
@@ -240,6 +266,7 @@ def decide(
         )
     if decision == "APPROVED":
         video_finality.require_open(conn, target.instance_id, prefix="approval")
+        protection.require_protected(conn, artifact_id)
         # The destination must exist and serve the package's brand to record the decision. Whether
         # it is enabled and holds a credential is checked when the artifact is handed off
         # (hand_off), because a QC override is the owner's decision about the artifact and must not
@@ -328,12 +355,18 @@ def hand_off(
             code="destination.platform_unsupported",
             details={"destination": destination, "platform": ready.platform},
         )
+    protection.require_protected(conn, artifact_id)
     target = reviewable(conn, artifact_id, override=bool(governing.qc_override))
     video_finality.require_open(
-        conn, target.instance_id, prefix="publication", destination=destination
+        conn,
+        target.instance_id,
+        prefix="publication",
+        destination=destination,
+        approval_id=governing.id,
     )
     # New QC evidence after an override requires a fresh owner review.
     _qc_for_approval(conn, artifact_id, target, governing)
+    footer = description_footer.require(conn)
     publication_id: UUID = conn.execute(
         insert(publication)
         .values(
@@ -344,6 +377,7 @@ def hand_off(
         )
         .returning(publication.c.id)
     ).scalar_one()
+    description_footer.pin(conn, publication_id, footer, actor)
     audit.record(
         conn,
         actor=actor,
@@ -386,13 +420,22 @@ _AUTO_SELECT = """
     FROM artifact x
     JOIN task_attempt a ON a.id = x.produced_by_attempt_id
     JOIN task_instance t ON t.id = a.task_id
-    JOIN workflow_instance i ON i.id = t.workflow_instance_id
+    LEFT JOIN media_protection mp ON mp.protected_artifact_id = x.id
+    JOIN workflow_instance i
+      ON i.id = coalesce(mp.production_instance_id, t.workflow_instance_id)
     JOIN intake_record r ON r.workflow_instance_id = i.id
     JOIN publishing_destination d
       ON d.brand_id = r.package ->> 'brand_id'
      AND d.auto_private AND d.enabled AND d.platform = ANY(:platforms)
      AND d.platform IN (SELECT jsonb_array_elements_text(r.package -> 'target_platforms'))
     WHERE i.state = 'SUCCEEDED' AND x.state = 'PROMOTED' AND x.artifact_type = 'media.video'
+      AND (NOT :protect OR mp.id IS NOT NULL)
+      -- A decision on an earlier protected copy of the same master is a decision on this one.
+      AND NOT EXISTS (SELECT 1 FROM media_protection other
+                      JOIN approval p2 ON p2.artifact_id IN
+                          (other.protected_artifact_id, other.source_artifact_id)
+                      WHERE other.source_artifact_id = mp.source_artifact_id
+                        AND p2.destination = d.id)
       AND jsonb_typeof(r.package -> 'target_platforms') = 'array'
       AND EXISTS (SELECT 1 FROM qc_result q WHERE q.subject_artifact_id = x.id)
       AND NOT EXISTS (SELECT 1 FROM approval p
@@ -426,6 +469,7 @@ def auto_hand_off(conn: Connection, *, artifact_id: UUID, destination: str) -> H
     """
     require_publishing()
     _lock(conn, artifact_id, destination)
+    protection.require_protected(conn, artifact_id)
     target = reviewable(conn, artifact_id)
     if _published(conn, artifact_id, destination) is not None or (
         _governing(conn, artifact_id, destination) is not None
@@ -444,6 +488,8 @@ def auto_hand_off(conn: Connection, *, artifact_id: UUID, destination: str) -> H
     _require_brand(conn, target.instance_id, ready)
     _require_studio_publish(conn, target.instance_id)
     evidence = passing_qc(conn, artifact_id, target.instance_id)
+    # An automatic upload carries the footer of the moment, pinned like a person's approval.
+    footer = description_footer.require(conn)
     record = conn.execute(
         select(
             intake_record.c.package_id,
@@ -505,6 +551,7 @@ def auto_hand_off(conn: Connection, *, artifact_id: UUID, destination: str) -> H
         )
         .returning(publication.c.id)
     ).scalar_one()
+    description_footer.pin(conn, publication_id, footer, AUTO)
     audit.record(
         conn,
         actor=AUTO,
@@ -545,7 +592,12 @@ def auto_pass(engine: Engine) -> int:
     """Hand off every finished production that qualifies. Returns how many went out."""
     with engine.connect() as conn:
         candidates = conn.execute(
-            _AUTO_CANDIDATES, {"platforms": list(PRIVATE_PLATFORMS), "limit": AUTO_BATCH}
+            _AUTO_CANDIDATES,
+            {
+                "platforms": list(PRIVATE_PLATFORMS),
+                "limit": AUTO_BATCH,
+                "protect": protection.enabled(),
+            },
         ).all()
     done = 0
     for row in candidates:
@@ -553,7 +605,7 @@ def auto_pass(engine: Engine) -> int:
             with engine.begin() as conn:
                 auto_hand_off(conn, artifact_id=row.artifact_id, destination=row.destination)
             done += 1
-        except (ConflictError, NotFoundError) as exc:
+        except (ConflictError, NotFoundError, UnprocessableError) as exc:
             with engine.begin() as conn:
                 _note_skip(conn, row.artifact_id, row.destination, exc.code)
     return done

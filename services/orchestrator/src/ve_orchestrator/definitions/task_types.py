@@ -22,6 +22,8 @@ TASK_TYPES: dict[str, TaskType] = {
     "test.echo": TaskType("test.echo", "echo", test_only=True),
     # One video in, one H.264/AAC MP4 out (workers/media).
     "media.transcode": TaskType("media.transcode", "ffmpeg"),
+    # A clean master and the brand logo in, the protected deliverable out (workers/media).
+    "media.protect": TaskType("media.protect", "ffmpeg"),
     # Checks one video and writes a qc-report (workers/media).
     "media.qc": TaskType("media.qc", "qc"),
     # One narration script in, one narration audio artifact out (workers/render, F5 voice).
