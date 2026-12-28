@@ -14,6 +14,8 @@ The production workflow ends with a clean master, as before. A pass in the API, 
 
 Only that protected copy can be approved, handed off, uploaded or retried. The check is made where the publication is recorded (`require_protected`), apart from the quality check, so a QC override does not open a way around it. Automatic private handoff, scheduled uploads and the direct API pass through the same place. An upload queued for an unprotected file before this existed fails with `publish.unprotected`.
 
+A brand with an Instagram destination gets its protected copy written to that platform's file rules, because one approved file serves every platform: no edit lists, AAC at 128 kbps (encoded again unless it already fits), and a video rate cap that keeps the file under 300 MB. Other brands are not affected. A copy made before the destination existed keeps the old form; protect the master again if it is not published yet.
+
 The master is kept and only read. A retry, or "protect again" with a new logo, starts from it, so a logo is never drawn twice and nothing upstream is rendered again. A new protected copy needs a new approval.
 
 `VE_MEDIA_PROTECTION=0` turns all of this off, including the channel requirement below. It exists for development and tests; the default is on.
