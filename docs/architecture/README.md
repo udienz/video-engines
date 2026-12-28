@@ -18,6 +18,7 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 - [Worker Gateway](worker-gateway.md): the authenticated protocol workers use to register, claim, run, report, and hand off artifacts.
 - [Artifact Storage](artifact-storage.md): the store's layout and access, verified promotion, recovery, and readiness.
 - [Editorial Intake](editorial-intake.md): how approved packages and their assets enter the engine.
+- [Media Protection](media-protection.md): the shared logo, the fingerprint, the description footer, and one approval for the planned targets.
 - [Video Finality](video-finality.md): a video is final at its first upload to its brand's YouTube channel; what that refuses.
 - [Render Bundle](render-bundle.md): the single asset that carries the script, scene plan, and pictures of a package the engine renders.
 - [Automatic Private Handoff](automatic-private-handoff.md): proposed design for uploading as private without a per-video approval (#169).

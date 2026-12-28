@@ -197,6 +197,16 @@ Built in issue #184 by migration `0002`. See [Footage Service Contract](footage-
 
 See [QC and approval](qc-and-approval.md).
 
+## Media protection
+
+| Table | Holds | Rules |
+|---|---|---|
+| `protection_logo` | Every shared logo the owner saved; the newest is in use | artifact and SHA-256 |
+| `media_protection` | One protection run of a clean master: both workflow instances, logo version, brand, protected artifact, SHA-256, fingerprint | one per protection instance and per protected artifact |
+| `publishing_footer` | Every saved version of the footer text and links | newest is in use |
+
+`publishing_destination.profile_url` and `profile_label` name the official channel. `publication_plan.footer` keeps the footer a handoff was approved with. See [Media Protection](media-protection.md).
+
 ## Managed configuration
 
 Proposed by [MVP Publishing Destinations](../decisions/mvp-publishing-destinations.md) and [MVP Managed Configuration](../decisions/mvp-managed-configuration.md); built in issue #127.
