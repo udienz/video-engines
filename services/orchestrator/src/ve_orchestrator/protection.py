@@ -167,6 +167,11 @@ _PUBLISHED_MASTER = text(
 )
 
 
+_RUNNING = text(
+    "SELECT 1 FROM media_protection m JOIN workflow_instance i ON i.id = m.protection_instance_id "
+    "WHERE m.source_artifact_id = :s AND i.state IN ('PENDING', 'RUNNING')"
+)
+
 # --- starting a run ----------------------------------------------------------------------------
 
 _VIDEO = {"name": contract.VIDEO_SLOT, "artifact_type": "media.video", "contract_version": 1}
@@ -295,6 +300,20 @@ def _register(
         upload.abort()
 
 
+def _goes_to_instagram(engine: Engine, brand_id: str | None) -> bool:
+    """One approved file serves every platform, so it follows the strictest one the brand has."""
+    with engine.connect() as conn:
+        return bool(
+            conn.execute(
+                text(
+                    "SELECT EXISTS (SELECT 1 FROM publishing_destination "
+                    "WHERE platform = 'instagram' AND brand_id = :b)"
+                ),
+                {"b": brand_id},
+            ).scalar_one()
+        )
+
+
 def _start(
     engine: Engine,
     store: ArtifactStore,
@@ -312,8 +331,9 @@ def _start(
         width_percent=width,
         opacity=opacity,
         scenes=_scenes(master.timeline),
+        delivery="instagram" if _goes_to_instagram(engine, master.brand_id) else None,
     )
-    planned = _register(engine, store, storage, plan.model_dump_json().encode())
+    planned = _register(engine, store, storage, plan.model_dump_json(exclude_none=True).encode())
     key = _publish_workflow(engine, _qc_parameters(master.payload), master.owner_subject)
     with engine.begin() as conn:
         conn.execute(
@@ -327,6 +347,8 @@ def _start(
         ).one_or_none()
         if previous is not None and not again:
             return None
+        if again and conn.execute(_RUNNING, {"s": master.id}).first() is not None:
+            raise ConflictError("Protection is already running", code="protection.running")
         logo_row = conn.execute(
             text("SELECT sha256 FROM artifact WHERE id = :id"), {"id": logo.artifact_id}
         ).scalar_one()
@@ -385,18 +407,12 @@ def reprotect(
         logo = current_logo(conn)
         stored = app_settings.stored(conn)
         source = {"source": source_artifact_id}
+        source_param = {"s": source_artifact_id}
         master = (
             conn.execute(_ONE_MASTER, source).one_or_none()
             or conn.execute(_PUBLISHED_MASTER, source).one_or_none()
         )
-        running = conn.execute(
-            text(
-                "SELECT 1 FROM media_protection m JOIN workflow_instance i "
-                "ON i.id = m.protection_instance_id "
-                "WHERE m.source_artifact_id = :s AND i.state IN ('PENDING', 'RUNNING')"
-            ),
-            {"s": source_artifact_id},
-        ).first()
+        running = conn.execute(_RUNNING, source_param).first()
     if logo is None:
         raise ConflictError(
             "Save the shared logo in Settings first", code="protection.logo_missing"

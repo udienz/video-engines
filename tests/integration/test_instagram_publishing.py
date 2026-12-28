@@ -795,6 +795,11 @@ def test_a_published_video_goes_to_instagram_only_when_the_owner_asks(
     asked = api.post(f"/v1/owner/protection/sources/{master.video}", headers=WRITE)
     assert asked.status_code < 300, asked.text
     assert others()["protection"] == "running"
+    (planned,) = master.rows(
+        "SELECT object_key FROM artifact WHERE artifact_type = 'protection.plan'"
+    )
+    # The brand publishes to Instagram, so the copy is made to its file rules.
+    assert '"delivery":"instagram"' in storage.store().readable_path(planned.object_key).read_text()
     copy = copy_of(master, run_protection(engine, storage))
     protect(engine, storage)
     found = others()

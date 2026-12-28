@@ -89,6 +89,38 @@ def run(root: Path, master: Path, logo: Path, plan: protection.ProtectionPlan) -
     return {name: out.path for name, out in ProtectAdapter("test").execute(ctx).items()}
 
 
+def test_a_deliverable_for_instagram_meets_its_file_rules(tmp_path: Path) -> None:
+    """No edit list, the index first, AAC near 128 kbps, and the same pictures at the same time."""
+    master = tmp_path / "master.mp4"
+    ffmpeg(
+        "-f", "lavfi", "-i", "testsrc=size=270x480:rate=30", "-f", "lavfi",
+        "-i", "anoisesrc=r=48000", "-t", "8", "-c:v", "libx264", "-bf", "2",
+        "-c:a", "aac", "-b:a", "320k", "-ac", "2", str(master),
+    )  # fmt: skip
+    logo = tmp_path / "logo.png"
+    ffmpeg("-f", "lavfi", "-i", "color=c=red:size=64x64", "-vf", "format=rgba",
+           "-frames:v", "1", str(logo))  # fmt: skip
+    plan = protection.ProtectionPlan(
+        logo_version=1, width_percent=8, opacity=1, delivery="instagram"
+    )
+    made = run(tmp_path, master, logo, plan)["video"]
+
+    def probe(path: Path, *wanted: str) -> str:
+        return subprocess.run(
+            ["ffprobe", "-v", "error", *wanted, "-of", "csv=p=0", str(path)],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()  # fmt: skip
+
+    data = made.read_bytes()
+    assert b"elst" in master.read_bytes() and b"elst" not in data
+    assert data.index(b"moov") < data.index(b"mdat")
+    assert int(probe(made, "-select_streams", "a:0", "-show_entries", "stream=bit_rate")) < 140_000
+    frames = ("-count_frames", "-select_streams", "v:0", "-show_entries", "stream=nb_read_frames")
+    assert probe(made, *frames) == probe(master, *frames)
+    start = ("-select_streams", "v:0", "-show_entries", "stream=start_time")
+    assert float(probe(made, *start)) == pytest.approx(0, abs=0.001)
+
+
 @pytest.mark.parametrize("size", ["270x480", "480x270"])
 def test_the_logo_moves_at_the_scene_change_and_the_audio_is_untouched(
     tmp_path: Path, size: str
