@@ -53,6 +53,7 @@ log = logging.getLogger(__name__)
 
 ACTOR = audit.Actor("system", "visual-asset-studio")
 MAX_ATTEMPTS = 3
+ARROW = re.compile(r"\b(arrow_(?:start|end))\s*=\s*(true|false)\b")
 MOTION = ("motion.", "bonedry.")  # the reasons that leave the model itself standing
 # A recipe is long (the reviewed ones are 3 to 30 KB) and a reasoning model thinks first.
 AUTHOR_SECONDS = 180.0
@@ -245,6 +246,7 @@ DRAWING_PROMPT = (
     "Each letter is about 0.7 of the size wide: keep every whole label between x=60 and the "
     "width minus 60, at most five short labels, each in clear space beside what it names with a "
     "thin line to it, never over another label, a line or a shape edge. "
+    'An arrow is a line with stroke(..., arrow_end="triangle"). '
     "Keep everything that matters between 22% and 70% of the height, where no headline or "
     "caption covers it."
 )
@@ -295,7 +297,9 @@ MOVING_DRAWING_PROMPT = (
     "direction, by an amount seen at a glance on a phone (at least a twentieth of the frame), and "
     "let its effect follow in the layer it acts on. Never only fade the whole picture, never move "
     "everything together, and never move what the narrator says stays still. Parts that touch "
-    "move by the same amount. refused_attempts, when given, says what was wrong with "
+    "move by the same amount. Two parts that slide past each other move along the line where they "
+    "touch, in opposite directions, so the line between them runs the way they move and no gap "
+    "opens. refused_attempts, when given, says what was wrong with "
     "previous_recipe, your last answer: correct that and keep what was right."
 )
 
@@ -509,6 +513,32 @@ def _brief(
     return AUTHOR_PROMPT, Recipe, payload
 
 
+def _tidy_script(script: str) -> str:
+    """The language reference gives ``arrow_end`` no type; a plain true stops the script."""
+    return ARROW.sub(lambda m: f'{m[1]}="{"triangle" if m[2] == "true" else "none"}"', script)
+
+
+def _tidy(answer: MovingDrawing) -> dict[str, Any]:
+    """The layered answer with the spelling put right that is ours to put right.
+
+    A layer name only ties a motion to its layer, so it never costs an attempt. Two layers that
+    share a name keep sharing it: nobody can tell which one a motion means, and the check says so.
+    """
+    drawing = answer.model_dump(exclude={"suitable"})
+    names: dict[str, str] = {}
+    for number, layer in enumerate(drawing["layers"], 1):
+        if layer["name"] not in names:
+            slug = re.sub(r"[^a-z0-9]+", "-", layer["name"].lower()).strip("-")[:28].strip("-")
+            if not slug[:1].isalpha() or slug in names.values():
+                slug = f"{slug[:20]}-{number}" if slug[:1].isalpha() else f"layer-{number}"
+            names[layer["name"]] = slug
+        layer["name"] = names[layer["name"]]
+        layer["script"] = _tidy_script(layer["script"])
+    for motion in drawing["motions"]:
+        motion["layer"] = names.get(motion["layer"], motion["layer"])
+    return drawing
+
+
 def _author(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: str) -> Step:
     known = list((row.search or {}).get("names") or [])
     history = checkpoint["history"]
@@ -567,9 +597,9 @@ def _author(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine:
     if not answer.suitable:
         return Step(code="generate.not_suitable", checkpoint=checkpoint)
     if isinstance(answer, MovingDrawing):
-        checkpoint["recipe"] = json.dumps(answer.model_dump(exclude={"suitable"}))
+        checkpoint["recipe"] = json.dumps(_tidy(answer))
     elif isinstance(answer, Drawing):
-        checkpoint["recipe"] = answer.script
+        checkpoint["recipe"] = _tidy_script(answer.script)
     else:
         checkpoint |= {
             "recipe": answer.recipe.strip() or passed,
