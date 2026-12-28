@@ -4816,7 +4816,8 @@
           "links",
           "channels",
           "missing",
-          "preview"
+          "preview",
+          "limits"
         ],
         "title": "Footer",
         "type": "object"
@@ -8639,6 +8640,30 @@
         "title": "PreviewView",
         "type": "object"
       },
+      "PreviewZone": {
+        "description": "Where the logo is drawn first, as parts of the frame, for the dashboard's preview.",
+        "properties": {
+          "left": {
+            "title": "Left",
+            "type": "number"
+          },
+          "top": {
+            "title": "Top",
+            "type": "number"
+          },
+          "width_scale": {
+            "title": "Width Scale",
+            "type": "number"
+          }
+        },
+        "required": [
+          "left",
+          "top",
+          "width_scale"
+        ],
+        "title": "PreviewZone",
+        "type": "object"
+      },
       "Problem": {
         "properties": {
           "code": {
@@ -9659,10 +9684,8 @@
             "title": "Enabled",
             "type": "boolean"
           },
-          "landscape_scale": {
-            "default": 0.75,
-            "title": "Landscape Scale",
-            "type": "number"
+          "landscape": {
+            "$ref": "#/components/schemas/PreviewZone"
           },
           "limits": {
             "$ref": "#/components/schemas/Limits"
@@ -9681,6 +9704,9 @@
             "title": "Opacity",
             "type": "number"
           },
+          "portrait": {
+            "$ref": "#/components/schemas/PreviewZone"
+          },
           "width_percent": {
             "title": "Width Percent",
             "type": "number"
@@ -9690,7 +9716,10 @@
           "enabled",
           "logo",
           "width_percent",
-          "opacity"
+          "opacity",
+          "portrait",
+          "landscape",
+          "limits"
         ],
         "title": "ProtectionSettings",
         "type": "object"

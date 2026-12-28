@@ -25,12 +25,15 @@ import { UnsavedForms, type Draft } from "../unsaved";
 import type { ImageDrafts } from "./ImageConnection";
 import { StudioProfiles } from "./StudioProfiles";
 import { StudioSchedules } from "./StudioSchedules";
+import { DescriptionFooter } from "./DescriptionFooter";
+import { VideoProtection } from "./VideoProtection";
 import { TelegramLink } from "./TelegramLink";
 
 export const TABS = [
   ["intake", "Intake", "inbox"],
   ["notifikasi", "Notifikasi", "bell"],
   ["publikasi", "Publikasi", "publish"],
+  ["proteksi", "Proteksi video", "shield"],
   ["produksi", "Produksi", "clapper"],
   ["skill", "Skill", "layers"],
   ["cadangan", "Cadangan", "archive"],
@@ -45,6 +48,7 @@ const GROUP_TAB: Record<string, Tab> = {
   Intake: "intake",
   Notifikasi: "notifikasi",
   Publikasi: "publikasi",
+  "Proteksi video": "proteksi",
   "Studio: Produksi": "produksi",
   Skill: "skill",
   "Visual: Akuisisi": "produksi",
@@ -79,6 +83,11 @@ const GROUP_CARD: Record<string, [string, string, string]> = {
   Intake: ["inbox", "Workflow Intake", "Workflow yang dijalankan paket editorial yang diterima."],
   Notifikasi: ["bell", "Tujuan notifikasi", "Penerima pesan dan alamat yang ditautkan di dalamnya."],
   Publikasi: ["publish", "Bawaan upload", "Berlaku untuk semua tujuan YouTube."],
+  "Proteksi video": [
+    "sliders",
+    "Tampilan logo",
+    "Lebar sebagai persen lebar video (video mendatar memakai tiga perempatnya) dan kepekatan logo.",
+  ],
   "Studio: Produksi": [
     "clapper",
     "Produksi video Studio",
@@ -572,6 +581,7 @@ export function Settings() {
         <>
           {cards}
           <Destinations />
+          <DescriptionFooter />
           <StudioSchedules />
         </>
       )}
@@ -587,6 +597,12 @@ export function Settings() {
           <StudioProfiles />
           <RendererCapabilities />
         </>
+      )}
+      {tab === "proteksi" && (
+        <VideoProtection
+          width={Number(current("protection.logo.width_percent")) || undefined}
+          opacity={Number(current("protection.logo.opacity")) || undefined}
+        />
       )}
       {tab === "skill" && <Skills />}
       {tab === "notifikasi" && cards}

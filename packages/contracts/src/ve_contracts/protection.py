@@ -64,6 +64,13 @@ class Placement(BaseModel):
     width: int
 
 
+def first_zone(*, landscape: bool) -> tuple[float, float, float]:
+    """Where the logo starts: its margin and top as parts of the frame, and its width scale."""
+    if landscape:
+        return _MARGIN["landscape"], _LANDSCAPE[0][1], LANDSCAPE_SCALE
+    return _MARGIN["portrait"], _PORTRAIT[0][1], 1.0
+
+
 def logo_width(plan: ProtectionPlan, width: int, height: int) -> int:
     percent = plan.width_percent * (LANDSCAPE_SCALE if width > height else 1.0)
     return max(2, round(width * percent / 100 / 2) * 2)

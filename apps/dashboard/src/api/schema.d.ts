@@ -5939,7 +5939,7 @@ export interface components {
         Footer: {
             /** Channels */
             channels: components["schemas"]["FooterChannel"][];
-            limits?: components["schemas"]["FooterLimits"];
+            limits: components["schemas"]["FooterLimits"];
             /** Links */
             links: components["schemas"]["FooterLink"][];
             /** Missing */
@@ -7269,6 +7269,18 @@ export interface components {
             /** Video Artifact Id */
             video_artifact_id?: string | null;
         };
+        /**
+         * PreviewZone
+         * @description Where the logo is drawn first, as parts of the frame, for the dashboard's preview.
+         */
+        PreviewZone: {
+            /** Left */
+            left: number;
+            /** Top */
+            top: number;
+            /** Width Scale */
+            width_scale: number;
+        };
         /** Problem */
         Problem: {
             /** Code */
@@ -7603,15 +7615,12 @@ export interface components {
         ProtectionSettings: {
             /** Enabled */
             enabled: boolean;
-            /**
-             * Landscape Scale
-             * @default 0.75
-             */
-            landscape_scale: number;
-            limits?: components["schemas"]["Limits"];
+            landscape: components["schemas"]["PreviewZone"];
+            limits: components["schemas"]["Limits"];
             logo: components["schemas"]["Logo"] | null;
             /** Opacity */
             opacity: number;
+            portrait: components["schemas"]["PreviewZone"];
             /** Width Percent */
             width_percent: number;
         };

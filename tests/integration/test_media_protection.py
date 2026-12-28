@@ -275,6 +275,10 @@ def test_the_logo_upload_takes_a_transparent_png_only(
     assert saved.status_code == 200, saved.text
     assert saved.json()["logo"]["version"] == 1
     assert api.get("/v1/owner/protection/logo", headers=REMOTE).content == png(0)
+    # The appearance fields show the value in force before the owner ever saves one.
+    fields = api.get("/v1/owner/managed-settings", headers=REMOTE).json()
+    shown = {f["key"]: f["effective"] for f in fields if f["key"].startswith("protection.")}
+    assert shown == {"protection.logo.width_percent": "6.0", "protection.logo.opacity": "0.85"}
 
 
 def test_one_approval_shows_the_targets_and_hands_off_the_protected_copy(

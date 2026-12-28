@@ -60,13 +60,27 @@ class Limits(BaseModel):
     suspect_max_bytes: int = SUSPECT_MAX_BYTES
 
 
+class PreviewZone(BaseModel):
+    """Where the logo is drawn first, as parts of the frame, for the dashboard's preview."""
+
+    left: float
+    top: float
+    width_scale: float
+
+
+def _zone(*, landscape: bool) -> PreviewZone:
+    left, top, scale = contract.first_zone(landscape=landscape)
+    return PreviewZone(left=left, top=top, width_scale=scale)
+
+
 class ProtectionSettings(BaseModel):
     enabled: bool
     logo: Logo | None
     width_percent: float
     opacity: float
-    landscape_scale: float = contract.LANDSCAPE_SCALE
-    limits: Limits = Field(default_factory=Limits)
+    portrait: PreviewZone
+    landscape: PreviewZone
+    limits: Limits
 
 
 def _settings(conn: Connection) -> ProtectionSettings:
@@ -79,6 +93,9 @@ def _settings(conn: Connection) -> ProtectionSettings:
         else Logo(version=logo.version, sha256=logo.sha256, created_at=logo.created_at.isoformat()),
         width_percent=width,
         opacity=opacity,
+        portrait=_zone(landscape=False),
+        landscape=_zone(landscape=True),
+        limits=Limits(),
     )
 
 
@@ -322,7 +339,7 @@ class Footer(BaseModel):
     missing: list[str]
     # What a new upload gets appended, exactly.
     preview: str
-    limits: FooterLimits = Field(default_factory=FooterLimits)
+    limits: FooterLimits
 
 
 class ChannelAddress(BaseModel):
@@ -357,6 +374,7 @@ def _footer(conn: Connection) -> Footer:
         channels=[FooterChannel(**c) for c in description_footer.channels(conn)],
         missing=missing,
         preview=_preview(found),
+        limits=FooterLimits(),
     )
 
 

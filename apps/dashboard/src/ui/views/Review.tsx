@@ -19,18 +19,13 @@ import { useHashQuery, useResource } from "../hooks";
 import { translate } from "../i18n";
 import { jobRef, reasonLabel, waiting } from "../labels";
 import { Badge, Code, Failure, Loaded, Pager, Panel, ReasonAction, Table } from "../parts";
+import { PLATFORMS, ProtectionNotice, TargetSummary } from "./PublicationTargets";
 import { PublishFields } from "./PublishFields";
 import { planOf, type Edits } from "./publishPlan";
 import { blocks as blockingFailure, verdict } from "./qcSeverity";
 
 type Item = Schemas["Review"];
 type Destination = Schemas["DestinationOut"];
-
-const PLATFORMS: Record<string, string> = {
-  youtube: "YouTube",
-  instagram: "Instagram Reels",
-  tiktok: "TikTok",
-};
 
 /** Ready destinations that serve the package's brand. A package without a brand has none. */
 function choices(item: Item, destinations: Destination[]): Destination[] {
@@ -219,6 +214,21 @@ function Output({
   const last = useRef<() => Promise<unknown>>(null);
   const { artifact } = item;
   const qcFailures = qcFailureLines(item);
+  // The server says whether the handoff planned the targets; otherwise the owner picks one.
+  const plan = useResource(
+    useCallback(
+      () =>
+        unwrap(api.GET("/v1/owner/publication-plan", { params: { query: { artifact_id: artifact.id } } })),
+      [artifact.id],
+    ),
+    false,
+  );
+  const planned = plan.data?.mode === "planned" ? plan.data : undefined;
+  // No picker or buttons until the server has said which of the two forms this is.
+  const planning = !plan.data && !plan.error;
+  const protection = item.protection;
+  // Only the protected copy can be approved or handed off.
+  const unprotected = protection != null && protection.state !== "protected";
   const options = choices(item, destinations);
   const valid = options.some((d) => d.id === destination);
   // Decisions arrive newest first, so the first one for a destination governs it.
@@ -226,7 +236,11 @@ function Output({
   const published = item.publications.some((p) => p.destination === destination);
   const destinationName = options.find((d) => d.id === destination)?.label ?? destination;
   // Why a button may be disabled: the help line, and the notes that appear with the reasons.
-  const why = [`${ids}-help`, !item.qc_passed && `${ids}-closed`, published && `${ids}-final`]
+  const why = [
+    !planned && `${ids}-help`,
+    !item.qc_passed && `${ids}-closed`,
+    published && `${ids}-final`,
+  ]
     .filter(Boolean)
     .join(" ");
 
@@ -241,13 +255,57 @@ function Output({
     setError(undefined);
     try {
       await action();
+      plan.reload();
       done();
     } catch (caught) {
       setError(caught as Error);
+      plan.reload();
     } finally {
       setBusy(false);
     }
   }
+
+  // One decision for every planned target; the server records all of them or none.
+  const approvePlan = (qcOverride: boolean) =>
+    send(() =>
+      unwrap(
+        api.POST("/v1/owner/publication-approvals", {
+          body: {
+            artifact_id: artifact.id,
+            sha256: planned?.sha256 ?? "",
+            destinations: planned?.approve ?? [],
+            reason: reason || null,
+            qc_override: qcOverride,
+            ...planOf(edits, publishAt),
+          },
+        }),
+      ),
+    );
+
+  const rejectable = (planned?.targets ?? []).flatMap((target) =>
+    target.destination_id && target.state !== "done" ? [target.destination_id] : [],
+  );
+  const requestRevision = () =>
+    send(async () => {
+      for (const target of rejectable) {
+        await unwrap(
+          api.POST("/v1/owner/approvals", {
+            body: {
+              artifact_id: artifact.id,
+              destination: target,
+              decision: "REJECTED",
+              reason: reason || null,
+              qc_override: false,
+            },
+          }),
+        );
+      }
+    });
+
+  const nothingToApprove = !planned?.approve.length || planned.missing_channels.length > 0;
+  // Everything that can be decided here already was: the form keeps only the summary.
+  const settled =
+    nothingToApprove && !rejectable.length && !!planned?.targets.some((t) => t.state === "done");
 
   const decide = (decision: "APPROVED" | "REJECTED", qcOverride = false) =>
     send(() =>
@@ -344,6 +402,14 @@ function Output({
               </p>
             )}
           </section>
+        )}
+        {protection && (
+          <ProtectionNotice
+            protection={protection}
+            jobId={item.workflow_instance_id}
+            published={item.publications.length > 0}
+            done={done}
+          />
         )}
         {artifact.media_type?.startsWith("video/") && (
           <video controls preload="metadata" src={contentUrl(artifact.id)} aria-label={item.title} />
@@ -530,172 +596,226 @@ function Output({
           </div>
         ))}
         <form className="decision" onSubmit={(e) => e.preventDefault()}>
-          <label htmlFor={`${ids}-destination`}>{translate("Tujuan publikasi")}</label>
-          <NativeSelect
-            id={`${ids}-destination`}
-            value={destination}
-            aria-describedby={`${ids}-help`}
-            onChange={(e) => setDestination(e.target.value)}
-          >
-            <option value="">{translate("Pilih tujuan…")}</option>
-            {options.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.label} ({PLATFORMS[d.platform] ?? d.platform})
-              </option>
-            ))}
-          </NativeSelect>
-          <p id={`${ids}-help`} className="muted">
-            {item.brand_id != null && translate("Brand paket: {brand}.", { brand: item.brand_id })}{" "}
-            {item.brand_id == null && item.package_id != null && (
-              <strong>
-                {translate("Paket ini tidak menyebut brand, jadi belum punya tujuan publikasi.")}{" "}
-              </strong>
-            )}
-            {translate("Hanya tujuan yang aktif dan punya kredensial yang tampil. Satu keputusan untuk satu tujuan.")}
-            {options.length === 0 &&
-              item.package_id == null &&
-              ` ${translate("Tambahkan tujuan di Pengaturan.")}`}
-          </p>
-          <label htmlFor={`${ids}-reason`}>
-            {item.qc_passed
-              ? translate("Alasan (opsional)")
-              : translate("Alasan (wajib untuk override QC)")}
-          </label>
-          <Input
-            id={`${ids}-reason`}
-            name="reason"
-            autoComplete="off"
-            value={reason}
-            maxLength={2000}
-            onChange={(e) => setReason(e.target.value)}
-          />
-          <PublishFields
-            metadata={item.publish_metadata}
-            hasThumbnail={item.has_thumbnail}
-            {...{ edits, setEdits, publishAt, setPublishAt }}
-          />
-          {!item.qc_passed && (
-            <p id={`${ids}-closed`}>{translate("Persetujuan biasa ditutup karena QC gagal.")}</p>
-          )}
-          <div className="actions">
-            <Confirm
-              title={translate("Setujui untuk {destination}?", { destination: destinationName })}
-              label={translate("Setujui")}
-              onConfirm={() => void decide("APPROVED")}
-              trigger={
-                <Button
-                  aria-label={translate("Setujui {title}", { title: item.title })}
-                  aria-describedby={why}
-                  disabled={busy || !valid || published || !item.qc_passed}
-                >
-                  {translate("Setujui")}
-                </Button>
-              }
+          {planning ? (
+            <p className="muted m-0" role="status">{translate("Memuat rencana publikasi…")}</p>
+          ) : planned ? (
+            <TargetSummary plan={planned} />
+          ) : (
+            <>
+            <label htmlFor={`${ids}-destination`}>{translate("Tujuan publikasi")}</label>
+            <NativeSelect
+              id={`${ids}-destination`}
+              value={destination}
+              aria-describedby={`${ids}-help`}
+              onChange={(e) => setDestination(e.target.value)}
             >
-              {translate("Anda menyetujui “{title}” untuk {destination}. Keputusan ini final.", {
-                title: item.title,
-                destination: destinationName,
-              })}
-            </Confirm>
-            {!item.qc_passed && (
-              <Confirm
-                title={translate("Setujui {title} dengan override QC?", { title: item.title })}
-                label={translate("Override QC dan setujui")}
-                onConfirm={() => void decide("APPROVED", true)}
-                trigger={
-                  <Button
-                    variant="outline"
-                    aria-label={translate("Override QC dan setujui {title}", { title: item.title })}
-                    aria-describedby={`${ids}-closed`}
-                    disabled={busy || !valid || published || !reason.trim()}
-                  >
-                    {translate("Override QC dan setujui")}
-                  </Button>
-                }
-              >
-                {translate(
-                  "QC gagal dengan temuan: {failures} Alasan override Anda akan dicatat bersama artifact dan hasil QC yang ditinjau. Pastikan koreksi memang tidak diperlukan sebelum melanjutkan.",
-                  { failures: qcFailures.join(" ") },
-                )}
-              </Confirm>
-            )}
-            <Confirm
-              title={translate("Tolak untuk {destination}?", { destination: destinationName })}
-              label={translate("Tolak")}
-              destructive
-              onConfirm={() => void decide("REJECTED")}
-              trigger={
-                <Button
-                  variant="outline"
-                  aria-label={translate("Tolak {title}", { title: item.title })}
-                  aria-describedby={why}
-                  disabled={busy || !valid || published}
-                >
-                  {translate("Tolak")}
-                </Button>
-              }
-            >
-              {translate("Anda menolak “{title}” untuk {destination}. Keputusan ini final.", {
-                title: item.title,
-                destination: destinationName,
-              })}
-            </Confirm>
-            {!published && governing?.decision !== "APPROVED" && item.qc_passed && (
-              <Confirm
-                title={translate("Setujui & serahkan “{title}” ke {destination}?", {
-                  title: item.title,
-                  destination: destinationName,
-                })}
-                label={translate("Setujui & serahkan")}
-                onConfirm={() => void approveAndHandOff()}
-                trigger={
-                  <Button
-                    aria-label={translate("Setujui & serahkan {title}", { title: item.title })}
-                    aria-describedby={why}
-                    disabled={busy || !valid || published}
-                  >
-                    {translate("Setujui & serahkan")}
-                  </Button>
-                }
-              >
-                {translate(
-                  "Anda menyetujui “{title}” untuk {destination} lalu menyerahkannya untuk diunggah. Keputusan ini final.",
-                  { title: item.title, destination: destinationName },
-                )}
-              </Confirm>
-            )}
-            <Confirm
-              title={translate("Serahkan ke publikasi di {destination}?", {
-                destination: destinationName,
-              })}
-              label={translate("Serahkan")}
-              onConfirm={() => void handOff()}
-              trigger={
-                <Button
-                  variant="outline"
-                  aria-label={translate("Serahkan {title} ke publikasi", { title: item.title })}
-                  aria-describedby={why}
-                  disabled={busy || !valid || published || governing?.decision !== "APPROVED"}
-                >
-                  {translate("Serahkan ke publikasi")}
-                </Button>
-              }
-            >
-              {translate(
-                "“{title}” akan diserahkan ke {destination} untuk diunggah. Penyerahan ini final.",
-                { title: item.title, destination: destinationName },
+              <option value="">{translate("Pilih tujuan…")}</option>
+              {options.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.label} ({PLATFORMS[d.platform] ?? d.platform})
+                </option>
+              ))}
+            </NativeSelect>
+            <p id={`${ids}-help`} className="muted">
+              {item.brand_id != null && translate("Brand paket: {brand}.", { brand: item.brand_id })}{" "}
+              {item.brand_id == null && item.package_id != null && (
+                <strong>
+                  {translate("Paket ini tidak menyebut brand, jadi belum punya tujuan publikasi.")}{" "}
+                </strong>
               )}
-            </Confirm>
-          </div>
-          <p role="status" aria-live="polite" className="empty:mb-0">
-            {busy ? translate("Mengirim…") : ""}
-          </p>
-          {published && (
-            <p id={`${ids}-final`}>
-              {translate("Sudah diserahkan ke tujuan ini; keputusannya final.")}
+              {translate("Hanya tujuan yang aktif dan punya kredensial yang tampil. Satu keputusan untuk satu tujuan.")}
+              {options.length === 0 &&
+                item.package_id == null &&
+                ` ${translate("Tambahkan tujuan di Pengaturan.")}`}
             </p>
+            </>
           )}
-          {error && <Failure error={error} onRetry={() => last.current && void send(last.current)} />}
+          {!settled && (
+            <>
+              <label htmlFor={`${ids}-reason`}>
+                {item.qc_passed
+                  ? translate("Alasan (opsional)")
+                  : translate("Alasan (wajib untuk override QC)")}
+              </label>
+              <Input
+                id={`${ids}-reason`}
+                name="reason"
+                autoComplete="off"
+                value={reason}
+                maxLength={2000}
+                onChange={(e) => setReason(e.target.value)}
+              />
+              <PublishFields
+                metadata={item.publish_metadata}
+                hasThumbnail={item.has_thumbnail}
+                {...{ edits, setEdits, publishAt, setPublishAt }}
+              />
+              {!item.qc_passed && (
+                <p id={`${ids}-closed`}>{translate("Persetujuan biasa ditutup karena QC gagal.")}</p>
+              )}
+              {planning ? null : planned ? (
+                <div className="actions">
+                  <Confirm
+                    title={translate("Setujui & terbitkan “{title}”?", { title: item.title })}
+                    label={translate("Setujui & terbitkan")}
+                    onConfirm={() => void approvePlan(!item.qc_passed)}
+                    trigger={
+                      <Button
+                        aria-label={translate("Setujui & terbitkan {title}", { title: item.title })}
+                        aria-describedby={why || undefined}
+                        disabled={
+                          busy || unprotected || nothingToApprove || (!item.qc_passed && !reason.trim())
+                        }
+                      >
+                        {item.qc_passed ? translate("Setujui & terbitkan") : translate("Override QC dan setujui")}
+                      </Button>
+                    }
+                  >
+                    {translate("Anda menyetujui berkas ini untuk semua tujuan di rencana. Keputusan ini final.")}
+                    {!item.qc_passed &&
+                      ` ${translate("QC gagal dengan temuan: {failures}", { failures: qcFailures.join(" ") })}`}
+                  </Confirm>
+                  <Confirm
+                    title={translate("Minta revisi “{title}”?", { title: item.title })}
+                    label={translate("Minta revisi")}
+                    destructive
+                    onConfirm={() => void requestRevision()}
+                    trigger={
+                      <Button
+                        variant="outline"
+                        aria-label={translate("Minta revisi {title}", { title: item.title })}
+                        disabled={busy || rejectable.length === 0}
+                      >
+                        {translate("Minta revisi")}
+                      </Button>
+                    }
+                  >
+                    {translate("Berkas ini ditolak untuk semua tujuan di rencana. Keputusan ini final.")}
+                  </Confirm>
+                </div>
+              ) : (
+                <div className="actions">
+                  <Confirm
+                    title={translate("Setujui untuk {destination}?", { destination: destinationName })}
+                    label={translate("Setujui")}
+                    onConfirm={() => void decide("APPROVED")}
+                    trigger={
+                      <Button
+                        aria-label={translate("Setujui {title}", { title: item.title })}
+                        aria-describedby={why}
+                        disabled={busy || unprotected || !valid || published || !item.qc_passed}
+                      >
+                        {translate("Setujui")}
+                      </Button>
+                    }
+                  >
+                    {translate("Anda menyetujui “{title}” untuk {destination}. Keputusan ini final.", {
+                      title: item.title,
+                      destination: destinationName,
+                    })}
+                  </Confirm>
+                  {!item.qc_passed && (
+                    <Confirm
+                      title={translate("Setujui {title} dengan override QC?", { title: item.title })}
+                      label={translate("Override QC dan setujui")}
+                      onConfirm={() => void decide("APPROVED", true)}
+                      trigger={
+                        <Button
+                          variant="outline"
+                          aria-label={translate("Override QC dan setujui {title}", { title: item.title })}
+                          aria-describedby={`${ids}-closed`}
+                          disabled={busy || unprotected || !valid || published || !reason.trim()}
+                        >
+                          {translate("Override QC dan setujui")}
+                        </Button>
+                      }
+                    >
+                      {translate(
+                        "QC gagal dengan temuan: {failures} Alasan override Anda akan dicatat bersama artifact dan hasil QC yang ditinjau. Pastikan koreksi memang tidak diperlukan sebelum melanjutkan.",
+                        { failures: qcFailures.join(" ") },
+                      )}
+                    </Confirm>
+                  )}
+                  <Confirm
+                    title={translate("Tolak untuk {destination}?", { destination: destinationName })}
+                    label={translate("Tolak")}
+                    destructive
+                    onConfirm={() => void decide("REJECTED")}
+                    trigger={
+                      <Button
+                        variant="outline"
+                        aria-label={translate("Tolak {title}", { title: item.title })}
+                        aria-describedby={why}
+                        disabled={busy || !valid || published}
+                      >
+                        {translate("Tolak")}
+                      </Button>
+                    }
+                  >
+                    {translate("Anda menolak “{title}” untuk {destination}. Keputusan ini final.", {
+                      title: item.title,
+                      destination: destinationName,
+                    })}
+                  </Confirm>
+                  {!published && governing?.decision !== "APPROVED" && item.qc_passed && (
+                    <Confirm
+                      title={translate("Setujui & serahkan “{title}” ke {destination}?", {
+                        title: item.title,
+                        destination: destinationName,
+                      })}
+                      label={translate("Setujui & serahkan")}
+                      onConfirm={() => void approveAndHandOff()}
+                      trigger={
+                        <Button
+                          aria-label={translate("Setujui & serahkan {title}", { title: item.title })}
+                          aria-describedby={why}
+                          disabled={busy || unprotected || !valid || published}
+                        >
+                          {translate("Setujui & serahkan")}
+                        </Button>
+                      }
+                    >
+                      {translate(
+                        "Anda menyetujui “{title}” untuk {destination} lalu menyerahkannya untuk diunggah. Keputusan ini final.",
+                        { title: item.title, destination: destinationName },
+                      )}
+                    </Confirm>
+                  )}
+                  <Confirm
+                    title={translate("Serahkan ke publikasi di {destination}?", {
+                      destination: destinationName,
+                    })}
+                    label={translate("Serahkan")}
+                    onConfirm={() => void handOff()}
+                    trigger={
+                      <Button
+                        variant="outline"
+                        aria-label={translate("Serahkan {title} ke publikasi", { title: item.title })}
+                        aria-describedby={why}
+                        disabled={busy || unprotected || !valid || published || governing?.decision !== "APPROVED"}
+                      >
+                        {translate("Serahkan ke publikasi")}
+                      </Button>
+                    }
+                  >
+                    {translate(
+                      "“{title}” akan diserahkan ke {destination} untuk diunggah. Penyerahan ini final.",
+                      { title: item.title, destination: destinationName },
+                    )}
+                  </Confirm>
+                </div>
+              )}
+              <p role="status" aria-live="polite" className="empty:mb-0">
+                {busy ? translate("Mengirim…") : ""}
+              </p>
+              {published && (
+                <p id={`${ids}-final`}>
+                  {translate("Sudah diserahkan ke tujuan ini; keputusannya final.")}
+                </p>
+              )}
+              {error && <Failure error={error} onRetry={() => last.current && void send(last.current)} />}
+            </>
+          )}
         </form>
       </Panel>
     </div>
