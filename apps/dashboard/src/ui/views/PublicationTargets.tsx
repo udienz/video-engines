@@ -51,6 +51,22 @@ export function TargetSummary({ plan }: { plan: Plan }) {
           <a href="#/pengaturan/publikasi">{translate("Isi di Footer deskripsi")}</a>
         </p>
       )}
+      {plan.targets.map(
+        (target) =>
+          target.caption != null && (
+            <details key={target.platform}>
+              <summary>
+                {translate("Caption {platform}", { platform: PLATFORMS[target.platform] ?? target.platform })}
+              </summary>
+              <pre className="m-0 mt-2 rounded-md border bg-muted p-3 text-sm break-words whitespace-pre-wrap">
+                {target.caption || translate("Tanpa deskripsi.")}
+              </pre>
+              <p className="muted m-0 mt-1 text-sm">
+                {translate("Sesuai default tujuan. Perubahan di bawah ikut dikirim.")}
+              </p>
+            </details>
+          ),
+      )}
       <details>
         <summary>{translate("Deskripsi yang dikirim")}</summary>
         <pre className="m-0 mt-2 rounded-md border bg-muted p-3 text-sm break-words whitespace-pre-wrap">
@@ -124,5 +140,47 @@ export function ProtectionNotice({
     <p className="text-warn font-bold" role="status">
       {translate("Logo sedang ditempel. Muat ulang sebentar lagi untuk menyetujui.")}
     </p>
+  );
+}
+
+/** The targets of a profile or schedule: none means the preset decides. */
+export function TargetChecks({
+  name,
+  destinations,
+  selected,
+}: {
+  name: string;
+  destinations: Schemas["DestinationOut"][];
+  selected: string[];
+}) {
+  const unknown = selected.filter((id) => !destinations.some((d) => d.id === id));
+  if (!destinations.length && !unknown.length) return null;
+  return (
+    <fieldset className="wide">
+      <legend>{translate("Tujuan publikasi")}</legend>
+      {destinations.map((destination) => (
+        <label key={destination.id} className="flex min-h-11 items-center gap-2">
+          <input
+            type="checkbox"
+            name={name}
+            value={destination.id}
+            defaultChecked={selected.includes(destination.id)}
+          />
+          <span>
+            {destination.label} ({PLATFORMS[destination.platform] ?? destination.platform})
+            {destination.readiness !== "ready" && (
+              <small className="text-warn"> {translate("Tujuan belum siap")}</small>
+            )}
+          </span>
+        </label>
+      ))}
+      {unknown.map((id) => (
+        <label key={id} className="flex min-h-11 items-center gap-2">
+          <input type="checkbox" name={name} value={id} defaultChecked />
+          <span>{id}</span>
+        </label>
+      ))}
+      <p className="muted m-0 text-sm">{translate("Tanpa pilihan: ikuti preset.")}</p>
+    </fieldset>
   );
 }

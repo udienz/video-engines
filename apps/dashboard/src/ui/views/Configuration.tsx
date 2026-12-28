@@ -299,16 +299,28 @@ const DEFAULT_FLAGS = [
   ["thumbnail", "Pasang thumbnail"],
 ] as const;
 const DEFAULT_TEXTS = ["license", "category_id", "playlist_id"];
+// Instagram takes none of the YouTube fields.
+const REEL_FLAGS = [
+  ["share_to_feed", "Tampilkan juga di feed"],
+  ["contains_synthetic_media", "Memuat media sintetis (AI)"],
+] as const;
 
-const asText = (value: string | boolean | undefined) =>
-  value === undefined ? "" : typeof value === "boolean" ? (value ? "ya" : "tidak") : value;
+const asText = (value: string | boolean | number | undefined) =>
+  value === undefined ? "" : typeof value === "boolean" ? (value ? "ya" : "tidak") : String(value);
 
 /** Values for what the editorial handoff leaves empty. A field left blank here is not sent. */
 function DefaultsForm({ item, reload }: { item: Destination; reload: () => void }) {
+  const reel = item.platform === "instagram";
+  const flags = reel ? REEL_FLAGS : DEFAULT_FLAGS;
+  const keys = reel
+    ? [...REEL_FLAGS.map(([key]) => key), "thumb_offset_ms"]
+    : [...DEFAULT_TEXTS, ...DEFAULT_FLAGS.map(([key]) => key)];
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
-      [...DEFAULT_TEXTS, ...DEFAULT_FLAGS.map(([key]) => key)].map((key) => [key, asText(item.defaults[key])]),
-    ),
+    Object.fromEntries(keys.map((key) => [key, asText(item.defaults[key])])),
+  );
+  const limits = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/production-options")), []),
+    false,
   );
   const prefix = useId();
   const [saved, setSaved] = useState(false);
@@ -337,7 +349,13 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
   const body = Object.fromEntries(
     Object.entries(values).map(([key, value]) => [
       key,
-      value === "" ? null : DEFAULT_TEXTS.includes(key) ? value : value === "ya",
+      value === ""
+        ? null
+        : key === "thumb_offset_ms"
+          ? Number(value)
+          : DEFAULT_TEXTS.includes(key)
+            ? value
+            : value === "ya",
     ]),
   );
   return (
@@ -355,44 +373,62 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
           )}
         </p>
         <div className="fields">
-          <div className="field">
-            <label htmlFor={`${prefix}-license`}>{translate("Lisensi")}</label>
-            <NativeSelect
-              id={`${prefix}-license`}
-              value={values.license}
-              onChange={(e) => edit("license", e.target.value)}
-            >
-              <option value="">{translate("Tidak dikirim")}</option>
-              <option value="standard">{translate("Standar platform")}</option>
-              <option value="creative_commons">Creative Commons</option>
-            </NativeSelect>
-          </div>
-          <div className="field">
-            <label htmlFor={`${prefix}-category`}>{translate("Kategori")}</label>
-            <NativeSelect
-              id={`${prefix}-category`}
-              value={values.category_id}
-              onChange={(e) => edit("category_id", e.target.value)}
-            >
-              <option value="">{translate("Tidak dikirim")}</option>
-              {CATEGORIES.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {translate(label)}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
-          <div className="field">
-            <label htmlFor={`${prefix}-playlist`}>{translate("Playlist (ID atau tautan)")}</label>
-            <Input
-              id={`${prefix}-playlist`}
-              autoComplete="off"
-              spellCheck={false}
-              value={values.playlist_id}
-              onChange={(e) => edit("playlist_id", playlistId(e.target.value))}
-            />
-          </div>
-          {DEFAULT_FLAGS.map(([key, label]) => (
+          {reel ? (
+            <div className="field">
+              <label htmlFor={`${prefix}-cover`}>{translate("Frame sampul (milidetik dari awal)")}</label>
+              <Input
+                id={`${prefix}-cover`}
+                type="number"
+                inputMode="numeric"
+                step={1}
+                min={limits.data?.thumb_offset_min_ms}
+                max={limits.data?.thumb_offset_max_ms}
+                value={values.thumb_offset_ms}
+                onChange={(e) => edit("thumb_offset_ms", e.target.value)}
+              />
+            </div>
+          ) : (
+            <>
+              <div className="field">
+                <label htmlFor={`${prefix}-license`}>{translate("Lisensi")}</label>
+                <NativeSelect
+                  id={`${prefix}-license`}
+                  value={values.license}
+                  onChange={(e) => edit("license", e.target.value)}
+                >
+                  <option value="">{translate("Tidak dikirim")}</option>
+                  <option value="standard">{translate("Standar platform")}</option>
+                  <option value="creative_commons">Creative Commons</option>
+                </NativeSelect>
+              </div>
+              <div className="field">
+                <label htmlFor={`${prefix}-category`}>{translate("Kategori")}</label>
+                <NativeSelect
+                  id={`${prefix}-category`}
+                  value={values.category_id}
+                  onChange={(e) => edit("category_id", e.target.value)}
+                >
+                  <option value="">{translate("Tidak dikirim")}</option>
+                  {CATEGORIES.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {translate(label)}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+              <div className="field">
+                <label htmlFor={`${prefix}-playlist`}>{translate("Playlist (ID atau tautan)")}</label>
+                <Input
+                  id={`${prefix}-playlist`}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={values.playlist_id}
+                  onChange={(e) => edit("playlist_id", playlistId(e.target.value))}
+                />
+              </div>
+            </>
+          )}
+          {flags.map(([key, label]) => (
             <div className="field" key={key}>
               <label htmlFor={`${prefix}-${key}`}>{translate(label)}</label>
               <NativeSelect
@@ -448,6 +484,46 @@ function ConnectButton({ item }: { item: Destination }) {
       </Button>
       {error && <Failure error={error} onRetry={() => void run(connect)} />}
     </>
+  );
+}
+
+/** Which shared login a destination publishes through. */
+function AccountSelect({ item, reload }: { item: Destination; reload: () => void }) {
+  const id = useId();
+  const accounts = useResource(useCallback(() => unwrap(api.GET("/v1/owner/publishing-accounts")), []), false);
+  const { run, busy, error } = useAction(reload);
+  const own = (accounts.data ?? []).filter((account) => account.platform === item.platform);
+  return (
+    <div className="field basis-full">
+      <label htmlFor={id}>{translate("Akun publikasi")}</label>
+      <NativeSelect
+        id={id}
+        value={item.account_id ?? ""}
+        disabled={busy || own.length === 0}
+        onChange={(e) =>
+          void run(() =>
+            unwrap(
+              api.PATCH("/v1/owner/destinations/{destination_id}", {
+                params: { path: { destination_id: item.id } },
+                body: { account_id: e.target.value },
+              }),
+            ),
+          )
+        }
+      >
+        <option value="" disabled>
+          {own.length ? translate("Pilih akun…") : translate("Tambahkan akun di Akun publikasi bersama")}
+        </option>
+        {own.map((account) => (
+          <option key={account.id} value={account.id}>
+            {account.label}
+            {account.handle ? ` (@${account.handle})` : ""}
+          </option>
+        ))}
+      </NativeSelect>
+      {accounts.error && <Failure error={accounts.error} onRetry={accounts.reload} />}
+      {error && <Failure error={error} />}
+    </div>
   );
 }
 
@@ -537,29 +613,33 @@ function DestinationCard({ item, reload }: { item: Destination; reload: () => vo
                 )}
               </p>
             )}
-            <SecretForm
-              label={translate("kredensial {destination}", { destination: item.id })}
-              present={item.credential_updated_at != null}
-              consequence={translate(
-                "Upload ke {destination} akan gagal sampai tujuan ini disambungkan lagi.",
-                { destination: item.label },
-              )}
-              save={(value) =>
-                unwrap(
-                  api.PUT("/v1/owner/destinations/{destination_id}/credential", {
-                    params: { path: { destination_id: item.id } },
-                    body: { value },
-                  }),
-                ).then(reload)
-              }
-              clear={() =>
-                unwrap(
-                  api.DELETE("/v1/owner/destinations/{destination_id}/credential", {
-                    params: { path: { destination_id: item.id } },
-                  }),
-                ).then(reload)
-              }
-            />
+            {item.platform === "instagram" ? (
+              <AccountSelect item={item} reload={reload} />
+            ) : (
+              <SecretForm
+                label={translate("kredensial {destination}", { destination: item.id })}
+                present={item.credential_updated_at != null}
+                consequence={translate(
+                  "Upload ke {destination} akan gagal sampai tujuan ini disambungkan lagi.",
+                  { destination: item.label },
+                )}
+                save={(value) =>
+                  unwrap(
+                    api.PUT("/v1/owner/destinations/{destination_id}/credential", {
+                      params: { path: { destination_id: item.id } },
+                      body: { value },
+                    }),
+                  ).then(reload)
+                }
+                clear={() =>
+                  unwrap(
+                    api.DELETE("/v1/owner/destinations/{destination_id}/credential", {
+                      params: { path: { destination_id: item.id } },
+                    }),
+                  ).then(reload)
+                }
+              />
+            )}
           </div>
           {error && <Failure error={error} />}
           <DefaultsForm item={item} reload={reload} />
@@ -570,9 +650,9 @@ function DestinationCard({ item, reload }: { item: Destination; reload: () => vo
 }
 
 const CONNECT_RESULT: Record<string, [string, "good" | "bad"]> = {
-  "oauth-berhasil": ["Akun Google tersambung. Kredensial tujuan sudah tersimpan.", "good"],
+  "oauth-berhasil": ["Akun tersambung. Kredensial sudah tersimpan.", "good"],
   "oauth-gagal": ["Penyambungan gagal atau kedaluwarsa. Coba lagi dari awal.", "bad"],
-  "oauth-ditolak": ["Izin di Google tidak diberikan, jadi tidak ada yang disimpan.", "bad"],
+  "oauth-ditolak": ["Izin di platform tidak diberikan, jadi tidak ada yang disimpan.", "bad"],
 };
 
 export function Destinations() {
@@ -682,6 +762,21 @@ const CREDENTIALS: Record<string, [ReactNode, string, string]> = {
     <YouTubeMark />,
     "Kredensial OAuth untuk mengunggah video ke YouTube.",
     "Upload ke YouTube akan gagal sampai diisi lagi.",
+  ],
+  "meta.app_id": [
+    <Icon name="key" />,
+    "App ID dari aplikasi Meta Anda, untuk login Instagram.",
+    "Akun Instagram tidak bisa disambungkan sampai diisi lagi.",
+  ],
+  "meta.app_secret": [
+    <Icon name="key" />,
+    "App Secret dari aplikasi Meta yang sama.",
+    "Unggahan ke Instagram akan gagal sampai diisi lagi.",
+  ],
+  "meta.login_config_id": [
+    <Icon name="key" />,
+    "Configuration ID dari Facebook Login for Business.",
+    "Akun Instagram tidak bisa disambungkan sampai diisi lagi.",
   ],
   "backup.restic_password": [
     <Icon name="key" />,

@@ -1,6 +1,184 @@
 {
   "components": {
     "schemas": {
+      "AccountCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "remote_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote Id"
+          }
+        },
+        "title": "AccountCheck",
+        "type": "object"
+      },
+      "AccountChecked": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/AccountOut"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/AccountChoice"
+            },
+            "title": "Choices",
+            "type": "array"
+          }
+        },
+        "required": [
+          "account",
+          "choices"
+        ],
+        "title": "AccountChecked",
+        "type": "object"
+      },
+      "AccountChoice": {
+        "properties": {
+          "handle": {
+            "title": "Handle",
+            "type": "string"
+          },
+          "remote_id": {
+            "title": "Remote Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "remote_id",
+          "handle"
+        ],
+        "title": "AccountChoice",
+        "type": "object"
+      },
+      "AccountCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "platform": {
+            "const": "instagram",
+            "title": "Platform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "platform",
+          "label"
+        ],
+        "title": "AccountCreate",
+        "type": "object"
+      },
+      "AccountOut": {
+        "properties": {
+          "destinations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Destinations",
+            "type": "array"
+          },
+          "handle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handle"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "platform": {
+            "const": "instagram",
+            "title": "Platform",
+            "type": "string"
+          },
+          "remote_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote Id"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "disconnected",
+              "rejected",
+              "choose"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "token_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Expires At"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          }
+        },
+        "required": [
+          "id",
+          "platform",
+          "label",
+          "state",
+          "handle",
+          "remote_id",
+          "verified_at",
+          "token_expires_at",
+          "destinations"
+        ],
+        "title": "AccountOut",
+        "type": "object"
+      },
       "AcquireCreate": {
         "additionalProperties": false,
         "properties": {
@@ -3920,6 +4098,18 @@
       },
       "DestinationChange": {
         "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
           "auto_private": {
             "anyOf": [
               {
@@ -3941,6 +4131,9 @@
                     },
                     {
                       "type": "boolean"
+                    },
+                    {
+                      "type": "integer"
                     },
                     {
                       "type": "null"
@@ -3985,6 +4178,18 @@
       },
       "DestinationCreate": {
         "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
           "brand_id": {
             "pattern": "^[a-z][a-z0-9_-]{0,62}$",
             "title": "Brand Id",
@@ -4022,6 +4227,17 @@
       },
       "DestinationOut": {
         "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
           "auto_private": {
             "title": "Auto Private",
             "type": "boolean"
@@ -4050,6 +4266,9 @@
                 },
                 {
                   "type": "boolean"
+                },
+                {
+                  "type": "integer"
                 }
               ]
             },
@@ -4097,7 +4316,8 @@
           "auto_private",
           "readiness",
           "credential_updated_at",
-          "defaults"
+          "defaults",
+          "account_id"
         ],
         "title": "DestinationOut",
         "type": "object"
@@ -7732,6 +7952,61 @@
         "title": "NotificationTestResult",
         "type": "object"
       },
+      "OtherPlatforms": {
+        "description": "What it takes to send an already published video to another platform.",
+        "properties": {
+          "protection": {
+            "enum": [
+              "ready",
+              "needed",
+              "running",
+              "failed",
+              "waiting_logo"
+            ],
+            "title": "Protection",
+            "type": "string"
+          },
+          "published_artifact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Artifact Id"
+          },
+          "review_artifact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Artifact Id"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/Target"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "published_artifact_id",
+          "protection",
+          "review_artifact_id",
+          "targets"
+        ],
+        "title": "OtherPlatforms",
+        "type": "object"
+      },
       "Outcome": {
         "properties": {
           "fixed": {
@@ -9107,6 +9382,17 @@
       "ProductionOptions": {
         "description": "The values the Studio production settings accept, for the dashboard's dropdowns.\n\nThey come from the same constants the settings are checked against, so the form cannot offer\nwhat the API refuses.",
         "properties": {
+          "account_platforms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Account Platforms",
+            "type": "array"
+          },
+          "caption_max_chars": {
+            "title": "Caption Max Chars",
+            "type": "integer"
+          },
           "image_strategies": {
             "items": {
               "type": "string"
@@ -9147,6 +9433,14 @@
             "title": "Renderers",
             "type": "array"
           },
+          "thumb_offset_max_ms": {
+            "title": "Thumb Offset Max Ms",
+            "type": "integer"
+          },
+          "thumb_offset_min_ms": {
+            "title": "Thumb Offset Min Ms",
+            "type": "integer"
+          },
           "voice_engines": {
             "items": {
               "$ref": "#/components/schemas/VoiceEngineOption"
@@ -9163,6 +9457,10 @@
           "renderers",
           "image_strategies",
           "publishing_platforms",
+          "account_platforms",
+          "caption_max_chars",
+          "thumb_offset_min_ms",
+          "thumb_offset_max_ms",
           "languages"
         ],
         "title": "ProductionOptions",
@@ -9879,6 +10177,7 @@
               {
                 "enum": [
                   "UPLOADING",
+                  "PROCESSING",
                   "RETRY_WAIT",
                   "PUBLISHED",
                   "FAILED",
@@ -10169,6 +10468,17 @@
               }
             ],
             "title": "Tags"
+          },
+          "thumb_offset_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumb Offset Ms"
           },
           "thumbnail": {
             "anyOf": [
@@ -11431,6 +11741,23 @@
               }
             ],
             "title": "Destination Id"
+          },
+          "destination_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Ids"
           },
           "display_name": {
             "anyOf": [
@@ -13088,6 +13415,23 @@
             ],
             "title": "Destination Id"
           },
+          "destination_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Ids"
+          },
           "editorial_instructions": {
             "anyOf": [
               {
@@ -13249,16 +13593,12 @@
             ],
             "title": "Category"
           },
-          "destination_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Destination Id"
+          "destination_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Destination Ids",
+            "type": "array"
           },
           "editorial_instructions": {
             "anyOf": [
@@ -13347,7 +13687,7 @@
           "visual_style",
           "language",
           "production_skill",
-          "destination_id",
+          "destination_ids",
           "mode",
           "archived_at"
         ],
@@ -14590,6 +14930,17 @@
       },
       "Target": {
         "properties": {
+          "caption": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption"
+          },
           "destination_id": {
             "anyOf": [
               {
@@ -22997,6 +23348,549 @@
         "summary": "Retry Thumbnail",
         "tags": [
           "owner-operations"
+        ]
+      }
+    },
+    "/v1/owner/publishing-accounts": {
+      "get": {
+        "operationId": "list_accounts_v1_owner_publishing_accounts_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AccountOut"
+                  },
+                  "title": "Response List Accounts V1 Owner Publishing Accounts Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Accounts",
+        "tags": [
+          "owner-configuration"
+        ]
+      },
+      "post": {
+        "operationId": "create_account_v1_owner_publishing_accounts_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Account",
+        "tags": [
+          "owner-configuration"
+        ]
+      }
+    },
+    "/v1/owner/publishing-accounts/{account_id}": {
+      "delete": {
+        "operationId": "remove_account_v1_owner_publishing_accounts__account_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Account",
+        "tags": [
+          "owner-configuration"
+        ]
+      }
+    },
+    "/v1/owner/publishing-accounts/{account_id}/check": {
+      "post": {
+        "description": "Ask the platform what this login can publish to, and record or change the account used.",
+        "operationId": "check_account_v1_owner_publishing_accounts__account_id__check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountChecked"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Account",
+        "tags": [
+          "owner-configuration"
+        ]
+      }
+    },
+    "/v1/owner/publishing-accounts/{account_id}/connect": {
+      "post": {
+        "description": "Start the Facebook login for a shared Instagram account.",
+        "operationId": "connect_account_v1_owner_publishing_accounts__account_id__connect_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectReply"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Connect Account",
+        "tags": [
+          "owner-configuration"
+        ]
+      }
+    },
+    "/v1/owner/publishing-accounts/{account_id}/disconnect": {
+      "post": {
+        "description": "Forget the token here. The permission itself is withdrawn at Facebook.",
+        "operationId": "disconnect_account_v1_owner_publishing_accounts__account_id__disconnect_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disconnect Account",
+        "tags": [
+          "owner-configuration"
         ]
       }
     },
@@ -33973,6 +34867,98 @@
         "summary": "Inventory Video",
         "tags": [
           "owner-inventory"
+        ]
+      }
+    },
+    "/v1/owner/videos/{video_id}/other-platforms": {
+      "get": {
+        "description": "Where a published video can still go. Nothing is prepared or sent by asking.",
+        "operationId": "other_platforms_v1_owner_videos__video_id__other_platforms_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtherPlatforms"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Other Platforms",
+        "tags": [
+          "owner-video-protection"
         ]
       }
     },

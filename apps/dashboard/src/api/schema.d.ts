@@ -1035,6 +1035,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/publishing-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Accounts */
+        get: operations["list_accounts_v1_owner_publishing_accounts_get"];
+        put?: never;
+        /** Create Account */
+        post: operations["create_account_v1_owner_publishing_accounts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/publishing-accounts/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Account */
+        delete: operations["remove_account_v1_owner_publishing_accounts__account_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/publishing-accounts/{account_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Account
+         * @description Ask the platform what this login can publish to, and record or change the account used.
+         */
+        post: operations["check_account_v1_owner_publishing_accounts__account_id__check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/publishing-accounts/{account_id}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect Account
+         * @description Start the Facebook login for a shared Instagram account.
+         */
+        post: operations["connect_account_v1_owner_publishing_accounts__account_id__connect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/publishing-accounts/{account_id}/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disconnect Account
+         * @description Forget the token here. The permission itself is withdrawn at Facebook.
+         */
+        post: operations["disconnect_account_v1_owner_publishing_accounts__account_id__disconnect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/publishing-footer": {
         parameters: {
             query?: never;
@@ -2830,6 +2925,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/videos/{video_id}/other-platforms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Other Platforms
+         * @description Where a published video can still go. Nothing is prepared or sent by asking.
+         */
+        get: operations["other_platforms_v1_owner_videos__video_id__other_platforms_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/views": {
         parameters: {
             query?: never;
@@ -4262,6 +4377,63 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccountCheck */
+        AccountCheck: {
+            /** Remote Id */
+            remote_id?: string | null;
+        };
+        /** AccountChecked */
+        AccountChecked: {
+            account: components["schemas"]["AccountOut"];
+            /** Choices */
+            choices: components["schemas"]["AccountChoice"][];
+        };
+        /** AccountChoice */
+        AccountChoice: {
+            /** Handle */
+            handle: string;
+            /** Remote Id */
+            remote_id: string;
+        };
+        /** AccountCreate */
+        AccountCreate: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Platform
+             * @constant
+             */
+            platform: "instagram";
+        };
+        /** AccountOut */
+        AccountOut: {
+            /** Destinations */
+            destinations: string[];
+            /** Handle */
+            handle: string | null;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Platform
+             * @constant
+             */
+            platform: "instagram";
+            /** Remote Id */
+            remote_id: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "disconnected" | "rejected" | "choose";
+            /** Token Expires At */
+            token_expires_at: string | null;
+            /** Verified At */
+            verified_at: string | null;
+        };
         /** AcquireCreate */
         AcquireCreate: {
             /** Brief */
@@ -5637,11 +5809,13 @@ export interface components {
         };
         /** DestinationChange */
         DestinationChange: {
+            /** Account Id */
+            account_id?: string | null;
             /** Auto Private */
             auto_private?: boolean | null;
             /** Defaults */
             defaults?: {
-                [key: string]: string | boolean | null;
+                [key: string]: string | boolean | number | null;
             } | null;
             /** Enabled */
             enabled?: boolean | null;
@@ -5650,6 +5824,8 @@ export interface components {
         };
         /** DestinationCreate */
         DestinationCreate: {
+            /** Account Id */
+            account_id?: string | null;
             /** Brand Id */
             brand_id: string;
             /** Id */
@@ -5664,6 +5840,8 @@ export interface components {
         };
         /** DestinationOut */
         DestinationOut: {
+            /** Account Id */
+            account_id: string | null;
             /** Auto Private */
             auto_private: boolean;
             /** Brand Id */
@@ -5672,7 +5850,7 @@ export interface components {
             credential_updated_at: string | null;
             /** Defaults */
             defaults: {
-                [key: string]: string | boolean;
+                [key: string]: string | boolean | number;
             };
             /** Enabled */
             enabled: boolean;
@@ -6953,6 +7131,23 @@ export interface components {
              */
             outcome: "sent" | "failed" | "no_channel";
         };
+        /**
+         * OtherPlatforms
+         * @description What it takes to send an already published video to another platform.
+         */
+        OtherPlatforms: {
+            /**
+             * Protection
+             * @enum {string}
+             */
+            protection: "ready" | "needed" | "running" | "failed" | "waiting_logo";
+            /** Published Artifact Id */
+            published_artifact_id: string | null;
+            /** Review Artifact Id */
+            review_artifact_id: string | null;
+            /** Targets */
+            targets: components["schemas"]["Target"][];
+        };
         /** Outcome */
         Outcome: {
             /** Fixed */
@@ -7417,6 +7612,10 @@ export interface components {
          *     what the API refuses.
          */
         ProductionOptions: {
+            /** Account Platforms */
+            account_platforms: string[];
+            /** Caption Max Chars */
+            caption_max_chars: number;
             /** Image Strategies */
             image_strategies: string[];
             /** Languages */
@@ -7431,6 +7630,10 @@ export interface components {
             publishing_platforms: string[];
             /** Renderers */
             renderers: string[];
+            /** Thumb Offset Max Ms */
+            thumb_offset_max_ms: number;
+            /** Thumb Offset Min Ms */
+            thumb_offset_min_ms: number;
             /** Voice Engines */
             voice_engines: components["schemas"]["VoiceEngineOption"][];
         };
@@ -7675,7 +7878,7 @@ export interface components {
             /** Thumbnail State */
             thumbnail_state?: ("PENDING" | "SET" | "FAILED") | null;
             /** Upload State */
-            upload_state?: ("UPLOADING" | "RETRY_WAIT" | "PUBLISHED" | "FAILED" | "UNCERTAIN") | null;
+            upload_state?: ("UPLOADING" | "PROCESSING" | "RETRY_WAIT" | "PUBLISHED" | "FAILED" | "UNCERTAIN") | null;
         };
         /** PublicationPlan */
         PublicationPlan: {
@@ -7759,6 +7962,8 @@ export interface components {
             public_stats_viewable?: boolean | null;
             /** Tags */
             tags?: string[] | null;
+            /** Thumb Offset Ms */
+            thumb_offset_ms?: number | null;
             /** Thumbnail */
             thumbnail?: boolean | null;
         };
@@ -8174,6 +8379,8 @@ export interface components {
             category?: string | null;
             /** Destination Id */
             destination_id?: string | null;
+            /** Destination Ids */
+            destination_ids?: string[] | null;
             /** Display Name */
             display_name?: string | null;
             /** Editorial Instructions */
@@ -8688,6 +8895,8 @@ export interface components {
             category?: string | null;
             /** Destination Id */
             destination_id?: string | null;
+            /** Destination Ids */
+            destination_ids?: string[] | null;
             /** Editorial Instructions */
             editorial_instructions?: string | null;
             /** Language */
@@ -8728,8 +8937,8 @@ export interface components {
             brand_id: string;
             /** Category */
             category: string | null;
-            /** Destination Id */
-            destination_id: string | null;
+            /** Destination Ids */
+            destination_ids: string[];
             /** Editorial Instructions */
             editorial_instructions: string | null;
             /** Format */
@@ -9191,6 +9400,8 @@ export interface components {
         };
         /** Target */
         Target: {
+            /** Caption */
+            caption?: string | null;
             /** Destination Id */
             destination_id: string | null;
             /** Label */
@@ -12342,6 +12553,218 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_accounts_v1_owner_publishing_accounts_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_account_v1_owner_publishing_accounts_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_account_v1_owner_publishing_accounts__account_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_account_v1_owner_publishing_accounts__account_id__check_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountCheck"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountChecked"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_account_v1_owner_publishing_accounts__account_id__connect_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectReply"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_account_v1_owner_publishing_accounts__account_id__disconnect_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOut"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -16344,6 +16767,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VideoDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    other_platforms_v1_owner_videos__video_id__other_platforms_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OtherPlatforms"];
                 };
             };
             /** @description Validation Error */

@@ -133,6 +133,10 @@ const productionOptions: Schemas["ProductionOptions"] = {
   renderers: ["hyperframes", "remotion"],
   image_strategies: ["ai_first", "stock_first"],
   publishing_platforms: ["youtube"],
+  account_platforms: ["instagram"],
+  caption_max_chars: 2200,
+  thumb_offset_min_ms: 0,
+  thumb_offset_max_ms: 600000,
   languages: ["id", "en"],
 };
 
@@ -154,6 +158,7 @@ const knownDestination = (id: string, brand: string, readiness = "ready"): Schem
   readiness: readiness as Schemas["DestinationOut"]["readiness"],
   credential_updated_at: readiness === "ready" ? NOW : null,
   defaults: {},
+  account_id: null,
 });
 
 function json(body: unknown, status = 200) {
@@ -193,6 +198,7 @@ beforeEach(() => {
     "GET /api/v1/owner/workers": { items: [], server_time: NOW },
     "GET /api/v1/owner/audit": { items: [], next: null },
     "GET /api/v1/owner/destinations": [],
+    "GET /api/v1/owner/publishing-accounts": [],
     "GET /api/v1/owner/vault": { available: true },
     "GET /api/v1/owner/credentials": [],
     "GET /api/v1/owner/managed-settings": [],
@@ -942,6 +948,45 @@ describe("uploads", () => {
     expect(screen.getByText("Belum ada adapter yang mengunggahnya.")).toBeTruthy();
   });
 
+  it("lets one Instagram login be checked, picked, and given to a destination", async () => {
+    const account: Schemas["AccountOut"] = {
+      id: "ig-main",
+      platform: "instagram",
+      label: "Instagram utama",
+      state: "choose",
+      handle: null,
+      remote_id: null,
+      verified_at: null,
+      token_expires_at: NOW,
+      destinations: [],
+    };
+    replies["GET /api/v1/owner/publishing-accounts"] = [account];
+    replies["GET /api/v1/owner/destinations"] = [
+      { ...knownDestination("ig-science", "science"), platform: "instagram" },
+    ];
+    replies["POST /api/v1/owner/publishing-accounts/ig-main/check"] = {
+      account,
+      choices: [
+        { remote_id: "1", handle: "satu" },
+        { remote_id: "2", handle: "dua" },
+      ],
+    };
+    replies["PATCH /api/v1/owner/destinations/ig-science"] = knownDestination("ig-science", "science");
+    window.location.hash = "#/pengaturan/publikasi";
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Periksa akun ig-main" }));
+    fireEvent.click(await screen.findByRole("button", { name: "@dua" }));
+    await waitFor(() => expect(sent.at(-1)?.body).toEqual({ remote_id: "2" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Kelola ig-science" }));
+    // Its login is the shared one: no secret of its own, and none of the YouTube defaults.
+    expect(screen.queryByRole("button", { name: /kredensial ig-science/ })).toBeNull();
+    expect(screen.queryByLabelText("Kategori")).toBeNull();
+    fireEvent.change(await screen.findByLabelText("Akun publikasi"), { target: { value: "ig-main" } });
+    await waitFor(() => expect(sent.at(-1)?.body).toEqual({ account_id: "ig-main" }));
+  });
+
   it("starts the Google login for a YouTube destination and reports the outcome", async () => {
     replies["GET /api/v1/owner/destinations"] = [knownDestination("youtube-science", "science", "credential_missing")];
     replies["GET /api/v1/owner/settings"] = {
@@ -960,7 +1005,7 @@ describe("uploads", () => {
     window.location.hash = "#/pengaturan/oauth-berhasil";
     render(<App />);
 
-    expect(await screen.findByText(/Akun Google tersambung/)).toBeTruthy();
+    expect(await screen.findByText(/Akun tersambung/)).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Kelola youtube-science" }));
     fireEvent.click(button("Sambungkan youtube-science ke Google"));
 

@@ -1,3 +1,4 @@
+import { TargetChecks } from "./PublicationTargets";
 import { useCallback, useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -120,7 +121,6 @@ function ProfileForm({
   const channels = (destinations.data ?? []).filter(
     (destination) =>
       destination.brand_id === preset?.brand_id &&
-      destination.readiness === "ready" &&
       platforms.includes(destination.platform),
   );
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -138,7 +138,7 @@ function ProfileForm({
         target_duration_seconds: seconds ? Number(seconds) : null,
         visual_style: (style || null) as Schemas["StudioProfileConfig"]["visual_style"],
         production_skill: skill || null,
-        destination_id: text("destination_id"),
+        destination_ids: form.getAll("destination_ids").map(String),
         language: text("language"),
         mode: text("mode") as Schemas["StudioProfileConfig"]["mode"],
       },
@@ -279,23 +279,12 @@ function ProfileForm({
             </span>
           )}
         </div>
-        {(channels.length > 0 || item?.destination_id) && (
-          <label>
-            {translate("Tujuan")}
-            <NativeSelect name="destination_id" defaultValue={item?.destination_id ?? ""}>
-              <option value="">{translate("Ikuti preset")}</option>
-              {item?.destination_id &&
-                !channels.some((channel) => channel.id === item.destination_id) && (
-                  <option value={item.destination_id}>{item.destination_id}</option>
-                )}
-              {channels.map((channel) => (
-                <option key={channel.id} value={channel.id}>
-                  {channel.label}
-                </option>
-              ))}
-            </NativeSelect>
-          </label>
-        )}
+        <TargetChecks
+          key={presetKey}
+          name="destination_ids"
+          destinations={channels}
+          selected={item?.preset_key === presetKey ? item.destination_ids : []}
+        />
         <div className="field">
           <label htmlFor={ids[4]}>{translate("Mode")}</label>
           <NativeSelect id={ids[4]} name="mode" defaultValue={item?.mode ?? ""}>

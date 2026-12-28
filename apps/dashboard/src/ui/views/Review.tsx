@@ -1,24 +1,13 @@
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { api, contentUrl, unwrap, type Schemas } from "../../api/client";
 import { size, when } from "../format";
 import { useHashQuery, useResource } from "../hooks";
 import { translate } from "../i18n";
 import { jobRef, reasonLabel, waiting } from "../labels";
-import { Badge, Code, Failure, Loaded, Pager, Panel, ReasonAction, Table } from "../parts";
+import { Badge, Code, Confirm, Failure, Loaded, Pager, Panel, ReasonAction, Table } from "../parts";
 import { PLATFORMS, ProtectionNotice, TargetSummary } from "./PublicationTargets";
 import { PublishFields } from "./PublishFields";
 import { planOf, type Edits } from "./publishPlan";
@@ -82,40 +71,6 @@ function qcFailureLines(item: Item): string[] {
 const EMPTY = "–";
 
 /** A decision that cannot be taken back is asked about first, naming what and where. */
-function Confirm({
-  trigger,
-  title,
-  label,
-  destructive = false,
-  onConfirm,
-  children,
-}: {
-  trigger: ReactNode;
-  title: string;
-  label: string;
-  destructive?: boolean;
-  onConfirm: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{children}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel className="min-h-11">{translate("Batal")}</AlertDialogCancel>
-          <AlertDialogAction variant={destructive ? "destructive" : "default"} onClick={onConfirm}>
-            {label}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
 /** Failing findings first; rules that passed stay folded, with the raw report one link away. */
 function QcFindings({ item }: { item: Item }) {
   return (
@@ -426,7 +381,7 @@ function Output({
             {item.credits_error ? (
               <p role="alert">
                 {translate("Kredit tidak bisa dibaca dari bundel")} (<Code>{item.credits_error}</Code>).{" "}
-                {translate("Unggahan ke YouTube akan gagal sampai ini beres.")}
+                {translate("Unggahan akan gagal sampai ini beres.")}
               </p>
             ) : null}
             <Table
@@ -563,7 +518,7 @@ function Output({
                   detail={{
                     label: translate("ID video di {destination}", { destination: p.destination }),
                     pattern: "[A-Za-z0-9_\\-]+",
-                    title: translate("ID video dari alamatnya, misalnya dQw4w9WgXcQ"),
+                    title: translate("ID dari alamat video, misalnya dQw4w9WgXcQ (YouTube) atau kode Reel (Instagram)"),
                   }}
                   run={(reason, remoteId) =>
                     unwrap(
@@ -646,6 +601,11 @@ function Output({
                 onChange={(e) => setReason(e.target.value)}
               />
               <PublishFields
+                platforms={
+                  planned
+                    ? planned.targets.map((t) => t.platform)
+                    : options.filter((d) => d.id === destination).map((d) => d.platform)
+                }
                 metadata={item.publish_metadata}
                 hasThumbnail={item.has_thumbnail}
                 {...{ edits, setEdits, publishAt, setPublishAt }}

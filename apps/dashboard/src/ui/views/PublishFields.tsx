@@ -1,7 +1,9 @@
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { useId, useState, type ReactNode } from "react";
+import { useCallback, useId, useState, type ReactNode } from "react";
+import { api, unwrap } from "../../api/client";
+import { useResource } from "../hooks";
 import { translate } from "../i18n";
 import type { Edits } from "./publishPlan";
 import { CATEGORIES, MAX_TAG_CHARS, playlistId, tagLength } from "./youtubeChoices";
@@ -82,6 +84,7 @@ function Flag({
  * the destination's defaults without the owner doing anything; this form is only for editing.
  */
 export function PublishFields({
+  platforms,
   metadata,
   hasThumbnail,
   edits,
@@ -89,6 +92,8 @@ export function PublishFields({
   publishAt,
   setPublishAt,
 }: {
+  /** Where it goes. Empty while not known, which shows the YouTube fields. */
+  platforms: string[];
   metadata: Metadata;
   hasThumbnail: boolean;
   edits: Edits;
@@ -100,12 +105,26 @@ export function PublishFields({
   const license = useId();
   const schedule = useId();
   const [tagText, setTagText] = useState("");
+  const [cover, setCover] = useState("");
+  const coverId = useId();
+  const youtube = !platforms.length || platforms.includes("youtube");
+  const reel = platforms.includes("instagram");
+  const limits = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/production-options")), []),
+    false,
+  );
   return (
     <details className="publish-fields">
       <summary>{translate("Metadata untuk platform dan jadwal tayang")}</summary>
       <p className="muted">
-        {translate("Terisi sendiri dari editorial dan default tujuan. Ubah hanya yang ingin Anda ganti; yang tidak diubah tetap seperti sumbernya. Thumbnail:")}{" "}
-        {hasThumbnail ? translate("ada di handoff.") : translate("tidak ada di handoff, jadi tidak dikirim.")}
+        {translate("Terisi sendiri dari editorial dan default tujuan. Ubah hanya yang ingin Anda ganti; yang tidak diubah tetap seperti sumbernya.")}
+        {youtube && (
+          <>
+            {" "}
+            {translate("Thumbnail:")}{" "}
+            {hasThumbnail ? translate("ada di handoff.") : translate("tidak ada di handoff, jadi tidak dikirim.")}
+          </>
+        )}
       </p>
       <p>
         <label>{translate("Bahasa:")}</label> <span translate="no">{said(metadata.language)}</span>, {translate("bahasa audio:")}{" "}
@@ -151,60 +170,84 @@ export function PublishFields({
             })}
           </span>
         </Field>
-        <Field id={ids.category} label={translate("Kategori")} from={metadata.category_id}>
-          <NativeSelect
-            id={ids.category}
-            aria-describedby={hintId(ids.category)}
-            value={edits.category_id ?? ""}
-            onChange={(e) => setEdits({ ...edits, category_id: e.target.value || undefined })}
-          >
-            <option value="">{translate("Ikuti editorial atau default tujuan")}</option>
-            {CATEGORIES.map(([value, label]) => (
-              <option key={value} value={value}>
-                {translate(label)}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        <Field id={ids.playlist} label={translate("Playlist (ID atau tautan)")} from={metadata.playlist_id}>
-          <Input
-            id={ids.playlist}
-            name="playlist_id"
-            autoComplete="off"
-            spellCheck={false}
-            aria-describedby={hintId(ids.playlist)}
-            placeholder={sourceText(metadata.playlist_id)}
-            value={edits.playlist_id ?? ""}
-            onChange={(e) => setEdits({ ...edits, playlist_id: playlistId(e.target.value) || undefined })}
-          />
-        </Field>
-        <Flag label={translate("Beri tahu pelanggan")} field="notify_subscribers" {...{ edits, setEdits, metadata }} />
-        <Flag label={translate("Pasang thumbnail")} field="thumbnail" {...{ edits, setEdits, metadata }} />
-        <Field id={license} label={translate("Lisensi")} from={metadata.license}>
-          <NativeSelect
-            id={license}
-            aria-describedby={hintId(license)}
-            value={edits.license ?? ""}
-            onChange={(e) =>
-              setEdits({ ...edits, license: (e.target.value || undefined) as Edits["license"] })
-            }
-          >
-            <option value="">{translate("Ikuti editorial atau default tujuan")}</option>
-            <option value="standard">{translate("Standar platform")}</option>
-            <option value="creative_commons">Creative Commons</option>
-          </NativeSelect>
-        </Field>
-        <Flag label={translate("Boleh di-embed")} field="embeddable" {...{ edits, setEdits, metadata }} />
-        <Flag
-          label={translate("Statistik publik terlihat")}
-          field="public_stats_viewable"
-          {...{ edits, setEdits, metadata }}
-        />
+        {youtube && (
+          <>
+            <Field id={ids.category} label={translate("Kategori")} from={metadata.category_id}>
+              <NativeSelect
+                id={ids.category}
+                aria-describedby={hintId(ids.category)}
+                value={edits.category_id ?? ""}
+                onChange={(e) => setEdits({ ...edits, category_id: e.target.value || undefined })}
+              >
+                <option value="">{translate("Ikuti editorial atau default tujuan")}</option>
+                {CATEGORIES.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {translate(label)}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field id={ids.playlist} label={translate("Playlist (ID atau tautan)")} from={metadata.playlist_id}>
+              <Input
+                id={ids.playlist}
+                name="playlist_id"
+                autoComplete="off"
+                spellCheck={false}
+                aria-describedby={hintId(ids.playlist)}
+                placeholder={sourceText(metadata.playlist_id)}
+                value={edits.playlist_id ?? ""}
+                onChange={(e) => setEdits({ ...edits, playlist_id: playlistId(e.target.value) || undefined })}
+              />
+            </Field>
+            <Flag label={translate("Beri tahu pelanggan")} field="notify_subscribers" {...{ edits, setEdits, metadata }} />
+            <Flag label={translate("Pasang thumbnail")} field="thumbnail" {...{ edits, setEdits, metadata }} />
+            <Field id={license} label={translate("Lisensi")} from={metadata.license}>
+              <NativeSelect
+                id={license}
+                aria-describedby={hintId(license)}
+                value={edits.license ?? ""}
+                onChange={(e) =>
+                  setEdits({ ...edits, license: (e.target.value || undefined) as Edits["license"] })
+                }
+              >
+                <option value="">{translate("Ikuti editorial atau default tujuan")}</option>
+                <option value="standard">{translate("Standar platform")}</option>
+                <option value="creative_commons">Creative Commons</option>
+              </NativeSelect>
+            </Field>
+            <Flag label={translate("Boleh di-embed")} field="embeddable" {...{ edits, setEdits, metadata }} />
+            <Flag
+              label={translate("Statistik publik terlihat")}
+              field="public_stats_viewable"
+              {...{ edits, setEdits, metadata }}
+            />
+          </>
+        )}
         <Flag
           label={translate("Memuat media sintetis (AI)")}
           field="contains_synthetic_media"
           {...{ edits, setEdits, metadata }}
         />
+        {reel && (
+          <div className="field">
+            <label htmlFor={coverId}>{translate("Frame sampul Reel (milidetik dari awal)")}</label>
+            <Input
+              id={coverId}
+              name="thumb_offset_ms"
+              type="number"
+              inputMode="numeric"
+              step={1}
+              min={limits.data?.thumb_offset_min_ms}
+              max={limits.data?.thumb_offset_max_ms}
+              value={cover}
+              onChange={(e) => {
+                setCover(e.target.value);
+                setEdits({ ...edits, thumb_offset_ms: e.target.value === "" ? undefined : Number(e.target.value) });
+              }}
+            />
+            <span className="muted">{translate("Kosong: ikuti default tujuan.")}</span>
+          </div>
+        )}
         <div className="field">
           <label htmlFor={schedule}>{translate("Jadwal tayang (zona waktu browser ini)")}</label>
           <Input
@@ -216,7 +259,9 @@ export function PublishFields({
             onChange={(e) => setPublishAt(e.target.value)}
           />
           <span className="muted">
-            {translate("Kosong: tayang segera setelah diunggah. Diisi: diunggah sebagai privat, lalu YouTube menayangkannya pada waktu itu, paling cepat 15 menit dari sekarang.")}
+            {youtube &&
+              translate("Kosong: tayang segera setelah diunggah. Diisi: diunggah sebagai privat, lalu YouTube menayangkannya pada waktu itu, paling cepat 15 menit dari sekarang.")}
+            {reel && ` ${translate("Instagram tidak punya jadwal sendiri: sistem ini menahan unggahan lalu menerbitkannya pada waktu itu.")}`}
           </span>
         </div>
       </div>
