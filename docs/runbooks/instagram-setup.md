@@ -36,19 +36,19 @@ Publishing only to accounts of people who have a role on the app is normally pos
 
 ## 3. The dashboard
 
-Open the dashboard on the public address (not a LAN address: the login returns there). In **Pengaturan**, enter the three values:
+Open the dashboard on the public address (not a LAN address: the login returns there). Go to **Pengaturan > Publikasi** and press **Isi** on each of the three fields:
 
 | Field | Value |
 |---|---|
-| `meta.app_id` | App ID |
-| `meta.app_secret` | App Secret |
-| `meta.login_config_id` | Configuration ID |
+| App ID aplikasi Meta (Instagram) | App ID |
+| App Secret aplikasi Meta (Instagram) | App Secret |
+| Configuration ID login Facebook (Instagram) | Configuration ID |
 
-Then on the **Publikasi** tab:
+Then, on the same tab:
 
 1. **Akun publikasi bersama > Tambah akun**: an ID such as `ig-main`, platform Instagram, a display name.
 2. **Sambungkan**, sign in to Facebook, and choose the Page and Instagram account. If the login reaches several accounts, pick one.
-3. **Tambah tujuan**: platform Instagram, the brand, the account. Leave it disabled until the live test.
+3. **Tujuan publikasi > Tambah tujuan**: platform Instagram and the brand. Then press **Kelola** on the new destination and choose the account under **Akun publikasi**. Press **Aktifkan** only when you run the live test.
 
 Add the destinations **before** protecting the next videos. A protected copy made for a brand that has an Instagram destination follows Instagram's file rules; an earlier copy does not, and one already published elsewhere cannot be made again.
 
