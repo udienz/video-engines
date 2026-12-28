@@ -135,6 +135,7 @@
               "ready",
               "disconnected",
               "rejected",
+              "expired",
               "choose"
             ],
             "title": "State",

@@ -4428,7 +4428,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "ready" | "disconnected" | "rejected" | "choose";
+            state: "ready" | "disconnected" | "rejected" | "expired" | "choose";
             /** Token Expires At */
             token_expires_at: string | null;
             /** Verified At */
