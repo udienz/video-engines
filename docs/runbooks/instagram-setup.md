@@ -26,7 +26,7 @@ At [developers.facebook.com](https://developers.facebook.com/apps):
    | PREPROD (Visual Lab) | `https://video-engine-preprod.udienz.web.id/api/v1/owner/oauth/callback` |
 
 4. **Facebook Login for Business > Configurations > Create configuration**:
-   - token type: **User access token** (not system user);
+   - token type: **User access token** (about 60 days) or **System-user access token** (may never expire). Both connect; a system user token was connected on 2026-12-28, publishing with either is not yet proven;
    - assets: the Page and the Instagram account above;
    - permissions: `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`. Add `business_management` only if the account is not found after connecting.
 5. Create it and copy the **Configuration ID**.
@@ -54,7 +54,7 @@ Add the destinations **before** protecting the next videos. A protected copy mad
 
 ## 4. When the login ends
 
-The long-lived token lasts about 60 days. From 7 days before, the engine sends one notification ("Publishing account login ends soon"), another when it has ended or Meta refused it, and the destinations stop being ready once it has. Press **Sambungkan ulang**. Meta may also end a login early (password change, permission withdrawn); that shows at the next call to Meta, or with **Periksa**.
+A user access token lasts about 60 days. A system user token that never expires shows no date and gets no reminder. From 7 days before, the engine sends one notification ("Publishing account login ends soon"), another when it has ended or Meta refused it, and the destinations stop being ready once it has. Press **Sambungkan ulang**. Meta may also end a login early (password change, permission withdrawn); that shows at the next call to Meta, or with **Periksa**.
 
 ## 5. Live acceptance, before real use
 
