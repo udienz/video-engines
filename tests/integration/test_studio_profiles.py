@@ -14,9 +14,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from execsupport import ready_destination
+from execsupport import ready_destination, ready_instagram
 from sqlalchemy import Engine, text
-from test_studio_handoff import BODY, ORIGIN, Flow, _doc, api  # noqa: F401
+from test_studio_handoff import BODY, ORIGIN, Flow, _doc, api, develop_files  # noqa: F401
 from test_studio_owner import PREFIX, flow  # noqa: F401
 from test_studio_requests import PRESET, _write_presets
 
@@ -257,7 +257,42 @@ def test_a_destination_of_another_brand_is_refused(flow: Flow) -> None:
         },
     )
     assert allowed.status_code == 201, allowed.text
-    assert allowed.json()["destination_id"] == "youtube"
+    assert allowed.json()["destination_ids"] == ["youtube"]  # one ID is still accepted
+
+
+def test_every_target_of_a_profile_reaches_the_requests_and_the_video(
+    flow: Flow, workers: None
+) -> None:
+    for destination in ("youtube", "youtube-2"):
+        ready_destination(
+            flow.engine, destination, brand="sains" if destination == "youtube" else "x"
+        )
+    ready_instagram(flow.engine, "ig", "sains")
+    # The Instagram login expires: the video is still made, and approval looks at it again.
+    with flow.engine.begin() as conn:
+        conn.execute(text("DELETE FROM credential WHERE name = 'account:ig-main'"))
+    base = PROFILES[0]
+    configuration = {**base["configuration"], "destination_ids": ["youtube", "ig"]}
+    saved = _profile(flow, {**base, "configuration": configuration})
+    assert saved.status_code == 201, saved.text
+    key = saved.json()["profile_key"]
+    assert saved.json()["destination_ids"] == ["youtube", "ig"]
+
+    body = {**BODY, "preset_key": base["preset_key"]}
+    made = _request(flow, body, "targets-1", key)
+    assert made.status_code == 201, made.text
+    asked = "SELECT input->'target_platforms' FROM studio_task WHERE kind = 'develop'"
+    assert _one(flow, asked) == ["youtube", "instagram"]
+    done = flow.complete(flow.claim("develop"), develop_files())
+    assert done.status_code == 200, done.text
+    assert _one(flow, "SELECT target_platforms FROM studio_video") == ["youtube", "instagram"]
+
+    for refused in (["ig"], ["youtube", "youtube-2"], ["youtube", "nowhere"]):
+        only = _profile(
+            flow,
+            {**base, "title": "x", "configuration": {**configuration, "destination_ids": refused}},
+        )
+        assert only.json()["error"]["code"] == "studio.destination_unavailable", refused
 
 
 def test_a_verified_skill_is_stored_and_a_long_preset_takes_long_durations(
