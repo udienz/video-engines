@@ -20,10 +20,10 @@ from sqlalchemy import Connection, text
 
 from ve_api.oauth import http_client
 from ve_api.owner_auth import CurrentOwner
-from ve_orchestrator import publication
+from ve_orchestrator import description_footer, publication
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution.transitions import utcnow
-from ve_orchestrator.publish_metadata import MAX_TAG_CHARS, tag_length
+from ve_orchestrator.publish_metadata import MAX_DESCRIPTION_BYTES, MAX_TAG_CHARS, tag_length
 from ve_orchestrator.publishing import UploadError, YouTubeAdapter, _secrets
 from ve_orchestrator.vault import VaultOpenError, VaultUnavailableError
 from ve_persistence import audit
@@ -96,14 +96,13 @@ def _publication(conn: Connection, publication_id: UUID, owner: str) -> Any:
     found = conn.execute(
         text(
             "SELECT p.id, p.destination, d.platform, t.state, t.remote_id, t.remote_url, "
-            "w.owner_subject FROM publication p "
+            "w.owner_subject, pl.footer FROM publication p "
             "JOIN publishing_destination d ON d.id = p.destination "
-            "JOIN artifact x ON x.id = p.artifact_id "
-            "JOIN task_attempt a ON a.id = x.produced_by_attempt_id "
-            "JOIN task_instance ti ON ti.id = a.task_id "
-            "JOIN workflow_instance i ON i.id = ti.workflow_instance_id "
+            "JOIN approval ap ON ap.id = p.approval_id "
+            "JOIN workflow_instance i ON i.id = ap.workflow_instance_id "
             "JOIN workflow_definition w ON w.id = i.workflow_id "
             "LEFT JOIN publication_attempt t ON t.publication_id = p.id "
+            "LEFT JOIN publication_plan pl ON pl.publication_id = p.id "
             "WHERE p.id = :id FOR UPDATE OF p"
         ),
         {"id": publication_id},
@@ -204,6 +203,12 @@ def change_metadata(
             )
         secrets = _secrets_for(request, conn, found.platform, found.destination)
         remote_id = found.remote_id
+        sent = dict(changes)
+        if "description" in sent:
+            # A new description keeps the footer the video was published with.
+            sent["description"] = description_footer.compose(
+                sent["description"], found.footer, MAX_DESCRIPTION_BYTES
+            )
     before: dict[str, Any] | None = None
     after: dict[str, Any] | None = None
     error: str | None = None
@@ -212,7 +217,7 @@ def change_metadata(
     else:
         try:
             with http_client(request) as client:
-                before, after = YouTubeAdapter(client).update_metadata(remote_id, changes, secrets)
+                before, after = YouTubeAdapter(client).update_metadata(remote_id, sent, secrets)
         except UploadError as failure:
             error = failure.code
     with engine.begin() as conn:

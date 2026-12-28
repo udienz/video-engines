@@ -301,14 +301,12 @@ def test_intake_refuses_a_package_of_a_final_video(
     assert [i.code for i in issues] == ["intake.video_final"]
 
 
-def test_approval_and_handoff_of_a_final_video_are_refused(
+def test_a_final_video_takes_only_the_targets_approved_before_it_was_final(
     engine: Engine, first: Production, store: FakeStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The latest revision is approved and goes out; the Video is final afterwards.
-    # Re-open a second destination's platform: the refusal must come from finality, not the upload list.
+    # Two uploading platforms, so that what is decided here is finality and not the upload list.
     monkeypatch.setattr(publication, "UPLOAD_PLATFORMS", ("youtube", "instagram"))
-    second = of_video(engine, another_production(engine, first), "1.1")
-    second.decide(destination=DESTINATION)
     with engine.begin() as conn:
         conn.execute(
             text(
@@ -323,9 +321,23 @@ def test_approval_and_handoff_of_a_final_video_are_refused(
             ),
             {"c": b"x" * 40},
         )
+    # Other bytes, approved for the same target before there was a later revision.
+    other_bytes = first.decide(destination="ig")
+    second = of_video(engine, another_production(engine, first), "1.1")
+    second.decide(destination=DESTINATION)
     second.decide(destination="ig")
     finalize(engine, second, store)
-    refused("publication.video_final", second.hand_off, "ig")
+    with engine.begin() as conn:
+        refused(
+            "publication.video_final",
+            video_finality.require_open,
+            conn,
+            first.instance,
+            prefix="publication",
+            approval_id=other_bytes,
+        )
+    # These bytes were approved for this target before the Video was final, so it may follow.
+    second.hand_off("ig")
     # No destination can approve the final Video either.
     with engine.begin() as conn, pytest.raises(ConflictError) as caught:
         publication.decide(

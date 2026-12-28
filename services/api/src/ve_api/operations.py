@@ -30,6 +30,8 @@ from ve_orchestrator import (
     artifacts,
     destinations,
     footage_credits,
+    protection,
+    protection_rules,
     publication,
     publish_metadata,
     publishing,
@@ -285,6 +287,14 @@ class FootageCredit(BaseModel):
     source_url: str
 
 
+class ProtectionStatus(BaseModel):
+    """The logo and fingerprint step of one output; only ``protected`` can be published."""
+
+    state: Literal["protected", "running", "failed", "pending", "waiting_logo"]
+    source_artifact_id: UUID
+    logo_version: int | None = None
+
+
 class Review(BaseModel):
     artifact: Artifact
     workflow_instance_id: UUID
@@ -304,6 +314,8 @@ class Review(BaseModel):
     width: int | None
     height: int | None
     duration_seconds: float | None
+    # Absent when protection does not apply (turned off, or published before it existed).
+    protection: ProtectionStatus | None = None
     qc_passed: bool
     qc: list[QcResult]
     decisions: list[Decision]
@@ -435,25 +447,33 @@ def _now(conn: Connection) -> datetime:
     return value
 
 
+# A protection run belongs to the production of its master: it is not listed as one of its own.
+_PRODUCTION = (
+    "NOT EXISTS (SELECT 1 FROM media_protection mr WHERE mr.protection_instance_id = i.id)"
+)
 # A finished production still waits for the owner while a checked output has neither been
 # handed off nor rejected.
 # Only an output of the production itself can be approved.
-_AWAITING = """(i.state = 'SUCCEEDED' AND EXISTS (
+_AWAITING = f"""(i.state = 'SUCCEEDED' AND {_PRODUCTION} AND EXISTS (
     SELECT 1 FROM qc_result q
     JOIN task_instance qt ON qt.id = q.task_id
     JOIN artifact qx ON qx.id = q.subject_artifact_id
     JOIN task_attempt qa ON qa.id = qx.produced_by_attempt_id
     JOIN task_instance made ON made.id = qa.task_id AND made.workflow_instance_id = i.id
     WHERE qt.workflow_instance_id = i.id
-      AND NOT EXISTS (SELECT 1 FROM publication p WHERE p.artifact_id = q.subject_artifact_id)
+      AND NOT EXISTS (SELECT 1 FROM publication p
+                      WHERE p.artifact_id IN {protection_rules.copies("q.subject_artifact_id")})
       AND coalesce((SELECT ap.decision FROM approval ap
-                    WHERE ap.artifact_id = q.subject_artifact_id
-                    ORDER BY ap.id DESC LIMIT 1), '') <> 'REJECTED'))"""
+                    WHERE ap.artifact_id IN {protection_rules.copies("q.subject_artifact_id")}
+                    ORDER BY ap.id DESC LIMIT 1), '') <> 'REJECTED'))"""  # noqa: S608
 # A later accepted package revision of the same Video wins; its earlier productions stay in the
 # history but are not active, not reviewed, and never published (ve_orchestrator.supersession).
 _STALE = supersession.stale_sql("i", "r")
 _AWAITING_CURRENT = f"({_AWAITING} AND NOT {_STALE})"
-_ACTIVE = f"(NOT {_STALE} AND (i.state NOT IN ('SUCCEEDED', 'CANCELLED') OR {_AWAITING}))"
+_ACTIVE = (
+    f"({_PRODUCTION} AND NOT {_STALE} "
+    f"AND (i.state NOT IN ('SUCCEEDED', 'CANCELLED') OR {_AWAITING}))"
+)
 # The title a person recognizes: the editorial one, else the workflow's name.
 _TITLE = "coalesce(r.package ->> 'title', w.display_name)"
 
@@ -685,7 +705,7 @@ def list_instances(
     order: SortOrder = "desc",
 ) -> InstancePage:
     """``active`` keeps what is unfinished or still waits for the owner's decision."""
-    where = [_ACTIVE if active else "true"]
+    where = [_ACTIVE if active else _PRODUCTION]
     if state is not None:
         where.append("i.state = :state")
     if package_id is not None:
@@ -1142,7 +1162,12 @@ def list_reviews(
     if studio is not None:
         filters += f" AND {'' if studio else 'NOT '}EXISTS ({_STUDIO_OWNED})"
     if artifact_id is not None:
-        filters += " AND x.id = :artifact_id"
+        # A master that has a protected copy is reviewed as that copy.
+        filters += (
+            " AND x.id = coalesce((SELECT m.protected_artifact_id FROM media_protection m "
+            "WHERE m.source_artifact_id = :artifact_id AND m.protected_artifact_id IS NOT NULL "
+            "ORDER BY m.id DESC LIMIT 1), :artifact_id)"
+        )
     with request.app.state.engine.connect() as conn:
         rows = _rows(
             conn,
@@ -1163,7 +1188,9 @@ def list_reviews(
             "FROM artifact x "
             "JOIN task_attempt a ON a.id = x.produced_by_attempt_id "
             "JOIN task_instance t ON t.id = a.task_id "
-            "JOIN workflow_instance i ON i.id = t.workflow_instance_id "
+            "LEFT JOIN media_protection mp ON mp.protected_artifact_id = x.id "
+            "JOIN workflow_instance i "
+            "ON i.id = coalesce(mp.production_instance_id, t.workflow_instance_id) "
             "JOIN workflow_definition w ON w.id = i.workflow_id "
             "LEFT JOIN intake_record r ON r.workflow_instance_id = i.id "
             "LEFT JOIN LATERAL (SELECT u.metadata FROM intake_metadata_update u "
@@ -1174,7 +1201,17 @@ def list_reviews(
             "AND x.state IN ('PROMOTED', 'QUARANTINED') "
             f"AND NOT {_STALE} "
             "AND EXISTS (SELECT 1 FROM qc_result q JOIN task_instance qt ON qt.id = q.task_id "
-            " WHERE q.subject_artifact_id = x.id AND qt.workflow_instance_id = i.id) "
+            " WHERE q.subject_artifact_id = x.id AND qt.workflow_instance_id "
+            "     = coalesce(mp.protection_instance_id, i.id)) "
+            # A master with a protected copy, an older copy, and an unrecorded one are not shown.
+            "AND NOT EXISTS (SELECT 1 FROM media_protection m "
+            " WHERE m.source_artifact_id = x.id AND m.protected_artifact_id IS NOT NULL) "
+            "AND NOT EXISTS (SELECT 1 FROM media_protection newer "
+            " WHERE newer.source_artifact_id = mp.source_artifact_id AND newer.id > mp.id "
+            " AND newer.protected_artifact_id IS NOT NULL) "
+            "AND NOT EXISTS (SELECT 1 FROM media_protection m "
+            " WHERE m.protection_instance_id = t.workflow_instance_id "
+            " AND m.protected_artifact_id IS DISTINCT FROM x.id) "
             f"{filters} ORDER BY x.created_at DESC, x.id DESC LIMIT :limit",
             owner=who.subject,
             before=before,
@@ -1184,13 +1221,16 @@ def list_reviews(
         )
         items, following = _page(rows, limit)
         ids = [r["id"] for r in items]
-        # Every result counts for the gate, so every result is shown.
+        protections = protection.statuses(conn, ids)
+        # Every result counts for the gate, so every result is shown: a protected copy also
+        # carries the results of its master.
+        masters = [s.source_artifact_id for s in protections.values()]
         checks = _rows(
             conn,
             "SELECT subject_artifact_id, id, checker, checker_version, verdict, findings, "
             "report_artifact_id, created_at FROM qc_result "
             "WHERE subject_artifact_id = ANY(:ids) ORDER BY subject_artifact_id, id",
-            ids=ids,
+            ids=ids + masters,
         )
         decisions = _rows(
             conn,
@@ -1211,7 +1251,9 @@ def list_reviews(
         )
     reviews = []
     for row in items:
-        qc = [c for c in checks if c["subject_artifact_id"] == row["id"]]
+        status = protections.get(row["id"])
+        subjects = {row["id"], status.source_artifact_id if status else row["id"]}
+        qc = [c for c in checks if c["subject_artifact_id"] in subjects]
         credits: list[footage_credits.Credit] = []
         credits_error: str | None = None
         try:
@@ -1245,6 +1287,7 @@ def list_reviews(
                 width=row["width"],
                 height=row["height"],
                 duration_seconds=row["duration_seconds"],
+                protection=None if status is None else ProtectionStatus(**vars(status)),
                 qc_passed=all(c["verdict"] == "PASS" for c in qc),
                 qc=[QcResult(**c) for c in qc],
                 decisions=[Decision(**d) for d in decisions if d["artifact_id"] == row["id"]],
@@ -1299,7 +1342,9 @@ def _owned_artifact(conn: Connection, artifact_id: UUID, owner: str) -> None:
         conn,
         "SELECT 1 FROM artifact x JOIN task_attempt a ON a.id = x.produced_by_attempt_id "
         "JOIN task_instance t ON t.id = a.task_id "
-        "JOIN workflow_instance i ON i.id = t.workflow_instance_id "
+        "LEFT JOIN media_protection mp ON mp.protected_artifact_id = x.id "
+        "JOIN workflow_instance i "
+        "ON i.id = coalesce(mp.production_instance_id, t.workflow_instance_id) "
         "JOIN workflow_definition w ON w.id = i.workflow_id "
         "WHERE x.id = :id AND w.owner_subject = :owner",
         id=artifact_id,
