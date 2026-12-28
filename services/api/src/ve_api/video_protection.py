@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import io
+import logging
 import tempfile
 from pathlib import Path as FilePath
 from typing import Annotated, Any, Literal
@@ -97,6 +98,28 @@ def _settings(conn: Connection) -> ProtectionSettings:
         landscape=_zone(landscape=True),
         limits=Limits(),
     )
+
+
+# The pass runs in the API, not the orchestrator: it writes the plan of a run into the artifact
+# store, which the orchestrator only mounts read-only.
+PASS_SECONDS = 10.0
+
+
+async def run_protection_loop(app: Any, stop: asyncio.Event) -> None:
+    """Start protection for new masters and record the finished runs."""
+    while True:
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=PASS_SECONDS)
+            return
+        except TimeoutError:
+            pass
+        try:
+            state = app.state
+            await asyncio.to_thread(
+                protection.protect_pass, state.engine, state.store, state.storage
+            )
+        except Exception:
+            logging.getLogger(__name__).exception("protection pass failed")
 
 
 @router.get("/protection")

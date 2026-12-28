@@ -39,6 +39,7 @@ from ve_api.telegram_control import run_telegram_loop
 from ve_api.telegram_routes import router as telegram_router
 from ve_api.users import router as users_router
 from ve_api.video_protection import router as video_protection_router
+from ve_api.video_protection import run_protection_loop
 from ve_api.visual_assets import humanoids, previews
 from ve_api.visual_assets.acquire_routes import router as visual_acquire_router
 from ve_api.visual_assets.demands import router as visual_demands_router
@@ -73,6 +74,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
         optimizer: asyncio.Task[None] | None = None
         recovery: asyncio.Task[None] | None = None
         telegram: asyncio.Task[None] | None = None
+        protecting: asyncio.Task[None] | None = None
         if visual.jobs_enabled:
             deps = _visual_deps(app, visual)
             task = asyncio.create_task(run_coordinator(deps, stop, storage_dir_of()))
@@ -83,6 +85,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
         recovery = asyncio.create_task(run_recovery_loop(app, stop))
         # One-tap Telegram decisions poll from the API: no public webhook route, no ingress change.
         telegram = asyncio.create_task(run_telegram_loop(app, stop))
+        protecting = asyncio.create_task(run_protection_loop(app, stop))
         # Existing OIDC deployments keep their configured owner without a manual data step.
         try:
             auth_state.ensure_configured_owner(app.state.engine, settings)
@@ -102,7 +105,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
             yield
         finally:
             stop.set()
-            for running in (task, optimizer, recovery, telegram):
+            for running in (task, optimizer, recovery, telegram, protecting):
                 if running is not None:
                     running.cancel()
                     await asyncio.gather(running, return_exceptions=True)

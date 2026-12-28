@@ -6,10 +6,12 @@ not open a way around it, and the block under the description is the one the han
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
@@ -23,6 +25,7 @@ from test_publication_gate import Production, report, running_check
 from test_publishing import REMOTE, VAULT, WRITE, FakeAdapter, api, owned  # noqa: F401
 from test_video_finality import of_video, ready
 
+from ve_api import video_protection
 from ve_contracts import video_fingerprint
 from ve_orchestrator import artifacts, description_footer, protection, publication, publishing
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
@@ -42,6 +45,8 @@ RUN = settings(timeouts_seconds={"echo": 3600, "ffmpeg": 3600, "qc": 3600})
 @pytest.fixture(autouse=True)
 def protection_on(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("VE_MEDIA_PROTECTION", "1")
+    # The API's own pass would race the passes a test runs itself.
+    monkeypatch.setattr(video_protection, "PASS_SECONDS", 3600)
 
 
 @pytest.fixture
@@ -250,6 +255,24 @@ def test_the_footer_keeps_what_is_there_and_cuts_nothing() -> None:
         "https://example.org/a?access_token=x",
     ):
         assert code_of(description_footer.check_url, url) == "footer.invalid", url
+
+
+def test_the_api_loop_runs_the_pass_with_its_writable_store(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The orchestrator cannot run it: its artifact store is mounted read-only.
+    stop, seen = asyncio.Event(), []
+
+    def passed(*args: Any) -> int:
+        seen.append(args)
+        stop.set()
+        return 0
+
+    monkeypatch.setattr(video_protection, "PASS_SECONDS", 0.01)
+    monkeypatch.setattr(protection, "protect_pass", passed)
+    state = SimpleNamespace(engine="engine", store="store", storage="storage")
+    asyncio.run(video_protection.run_protection_loop(SimpleNamespace(state=state), stop))
+    assert seen == [("engine", "store", "storage")]
 
 
 # --- the owner API -----------------------------------------------------------------------------
