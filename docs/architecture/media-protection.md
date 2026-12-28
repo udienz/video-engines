@@ -3,7 +3,7 @@
 - Status: Implemented (issue [#704](https://github.com/udienz/video-engines/issues/704)), not yet deployed
 - Code: [`ve_orchestrator.protection`](../../services/orchestrator/src/ve_orchestrator/protection.py), [`ve_orchestrator.description_footer`](../../services/orchestrator/src/ve_orchestrator/description_footer.py), [`ve_worker_media.protect`](../../workers/media/src/ve_worker_media/protect.py), [`ve_api.video_protection`](../../services/api/src/ve_api/video_protection.py), migration `0043`
 
-Every video published from now on carries one shared logo, a perceptual fingerprint and the links to the official channels. Videos already published do not change.
+Every video published from now on carries one shared logo, a perceptual fingerprint and the links to the official channels. Videos already published do not change on their platform.
 
 ## From master to publication
 
@@ -42,7 +42,9 @@ The handoff stores the footer in `publication_plan.footer`, so a retry and a lat
 
 When the handoff package names a brand and platforms, QC & Approval shows the targets read only, with their readiness, the protection state and the outgoing description. One action approves the file for every ready target and records all publications or none (`POST /v1/owner/publication-approvals`). It is refused when the bytes or the targets changed since they were shown. Without a package, the owner picks a destination as before.
 
-Targets approved together finish independently, also after the YouTube upload has made the video final ([Video Finality](video-finality.md#targets-approved-before-finality)).
+Targets approved together finish independently, also after the YouTube upload has made the video final ([Video Finality](video-finality.md#other-platforms-after-finality)).
+
+A video published before it carried the logo can be prepared for another platform: the inventory page of the video offers a protected copy made from the published master, which is re-encoded and not rendered again. It gets its own check and approval. The automatic protection pass never does this by itself.
 
 ## Cost
 

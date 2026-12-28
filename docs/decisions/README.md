@@ -29,6 +29,7 @@ Decision records with proposed/accepted/rejected/superseded status, context, con
 - [MVP Hardware Discovery](mvp-hardware-discovery.md): accepted automatic discovery: workers profile themselves and probe iGPU acceleration at startup; the NAS is a mount path.
 - [MVP HOLD Notifications](mvp-hold-notifications.md): accepted notification table written with the HOLD transition, pluggable senders, Telegram first.
 - [MVP Observability](mvp-observability.md): accepted Prometheus-format `/metrics` on every service; after Milestone 4 we chose to add no collection stack yet.
+- [MVP Instagram Reels Publishing](mvp-instagram-reels.md): accepted one approval for all targets, Facebook Login for Business with direct upload, one Instagram account shared by brands, owner-triggered protection of published videos, and finality narrowed to new content.
 - [MVP Editorial Intake](mvp-editorial-intake.md): accepted editorial boundary and automatic service-to-service intake from `video-editorial`.
 - [MVP Execution Defaults](mvp-execution-defaults.md): accepted starting values for heartbeat, lease, retry, priority aging, concurrency, timeouts, and ranking weights; all configurable, replaced by measurements in Milestone 8.
 - [MVP Worker Transport, Dispatch Queues, and Worker Credentials](mvp-worker-transport-and-credentials.md): accepted long-poll from workers to the per-node agent, signal-only agent, one queue and one Redis account per node, per-worker enrolled tokens stored hashed.

@@ -12,6 +12,7 @@ Everything that only the owner can provide, in one list. Other work does not wai
 | A4 | The engine host reachable from the editorial scheduler, and the submitter token from `make submitter` put in the scheduler's secret store | A package reaching the engine with no manual step ([#161](https://github.com/udienz/video-engines/issues/161), [#163](https://github.com/udienz/video-engines/issues/163)) | [Production Workflow and Intake](production-intake.md) |
 | A5 | The authentik OIDC client, the owner's `sub`, and the second redirect for the LAN | Owner sign-in on the LAN and remote paths ([#44](https://github.com/udienz/video-engines/issues/44)) | [Owner Access](owner-access.md) |
 | A6 | A GitHub token with the `workflow` scope, or the owner applies the patch from [#202](https://github.com/udienz/video-engines/issues/202) | Workflow hardening for the engine (SHA pins, permissions, timeouts) | The patch is complete; nothing else is needed |
+| A7 | A professional Instagram account linked to a Facebook Page and a business portfolio; a Meta app with a Facebook Login for Business configuration (user access token; `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`) and the redirect `<public origin>/api/v1/owner/oauth/callback`. Enter the secrets in the dashboard only | The live acceptance test of Instagram Reels, which is public | Dashboard, Pengaturan, tab Publikasi |
 
 ## B. Infrastructure
 
@@ -37,4 +38,4 @@ These are our defaults, not confirmed. Answer in the named record or issue; code
 | C4 | Retention periods | Final videos kept; unchosen footage 30 days; failed outputs 14 days; Restic 7 daily, 4 weekly, 6 monthly. No code deletes anything until you confirm | [Storage decision](../decisions/mvp-storage-evolution-and-retention.md) |
 | C5 | A metrics and alert stack | None; `/metrics`, logs, and Telegram HOLD only | [Observability](../decisions/mvp-observability.md) |
 | C6 | Backup schedule and the data loss you accept between backups | Daily at 02:00 Jakarta | [Backup](../../infrastructure/backup/README.md) |
-| C7 | Instagram Reels and TikTok adapters: the field lists | Not started; needs your answers before code | [Publishing Adapters](../architecture/publishing-adapters.md) |
+| C7 | TikTok adapter: the field list | Not started; needs your answers before code (Instagram is [decided](../decisions/mvp-instagram-reels.md)) | [Publishing Adapters](../architecture/publishing-adapters.md) |
