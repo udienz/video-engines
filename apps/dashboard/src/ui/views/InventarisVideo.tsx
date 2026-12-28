@@ -12,6 +12,7 @@ import { Loaded } from "../parts";
 import { EditorialBadge, EngineBadge, PosisiBadge } from "./Inventaris";
 import { Entry } from "./InventarisItem";
 import { VideoNextStep } from "./NextStep";
+import { OtherPlatforms } from "./OtherPlatforms";
 import { PublicationMetadata } from "./PublicationMetadata";
 
 type Video = Schemas["VideoRow"];
@@ -484,7 +485,12 @@ export function InventarisVideo({ videoId }: { videoId: string }) {
                 publikasi: (
                   <>
                     <Events events={only("publikasi")} empty={translate("Belum ada publikasi.")} />
-                    {video.final_publication_id && <PublicationMetadata publicationId={video.final_publication_id} />}
+                    {video.final_publication_id && (
+                      <>
+                        <PublicationMetadata publicationId={video.final_publication_id} />
+                        <OtherPlatforms videoId={video.video_id} />
+                      </>
+                    )}
                   </>
                 ),
                 linimasa: <Events events={timeline} empty={translate("Belum ada peristiwa.")} />,

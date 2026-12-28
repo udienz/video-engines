@@ -1,3 +1,4 @@
+import { TargetChecks } from "./PublicationTargets";
 import { useCallback, useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -192,7 +193,7 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
         style: selectedProfile.visual_style === "auto" ? "" : selectedProfile.visual_style,
         duration: String(selectedProfile.target_duration_seconds),
         language: selectedProfile.language,
-        destination: selectedProfile.destination_id ?? "",
+        destinations: selectedProfile.destination_ids,
       }
     : {
         category: cfg?.category ?? "",
@@ -200,13 +201,13 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
         style: cfg?.visual_style ?? "",
         duration: String(cfg?.target_duration_seconds ?? ""),
         language: cfg?.language ?? "",
-        destination: cfg?.destination_id ?? "",
+        destinations: cfg?.destination_ids ?? [],
       };
   const profileFormKey = `${profileKey}-${selectedProfile?.profile_key ?? ""}`;
   const chosenPreset = presetKey || presets[0]?.preset_key || "";
   const preset = presets.find(p => p.preset_key === chosenPreset);
   const channels = (destinations.data ?? []).filter(d => d.brand_id === preset?.brand_id &&
-    d.readiness === "ready" && platforms.includes(d.platform));
+    platforms.includes(d.platform));
   const valid =
     /^[a-z][a-z0-9_-]{0,62}$/.test(key) &&
     cron.trim() !== "" &&
@@ -224,7 +225,7 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
           body: {
             create_only: !item || Boolean(duplicate),
             configuration: {
-              destination_id: value("destination"), visual_style: style || (selectedProfile?.visual_style ? "auto" : null),
+              destination_ids: form.getAll("destinations").map(String), visual_style: style || (selectedProfile?.visual_style ? "auto" : null),
               display_name: value("display_name"), category: value("category"),
               editorial_instructions: value("instructions"), specific_topic: value("topic"),
               timezone: value("timezone") ?? "Asia/Jakarta", language: value("language"),
@@ -293,9 +294,7 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
         </div>
       </div><details><summary>{translate("Lanjutan")}</summary><div className="fields">
         {preset && <p>{preset.format} · {String(preset.defaults.width)} × {String(preset.defaults.height)}</p>}
-        {(channels.length > 0 || profileConfig.destination) && <label>{translate("Tujuan")}<NativeSelect key={chosenPreset + profileFormKey} name="destination" defaultValue={profileConfig.destination}>
-          <option value="">{translate("Ikuti preset")}</option>{profileConfig.destination && !channels.some(d => d.id === profileConfig.destination) && <option disabled value={profileConfig.destination}>{profileConfig.destination}</option>}{channels.map(d => <option key={d.id} value={d.id}>{d.label}</option>)}
-        </NativeSelect></label>}
+        <TargetChecks key={chosenPreset + profileFormKey} name="destinations" destinations={channels} selected={profileConfig.destinations} />
         {preset?.visual_styles && <label>{translate("Gaya visual")}<NativeSelect key={profileFormKey + "-style"} name="style" value={style} onChange={(e) => setStyle(e.target.value)}>
           <option value="">{translate("Otomatis")}</option>{Object.entries(preset.visual_styles).filter(([key]) => key !== "auto").map(([key,label]) => <option key={key} value={key} disabled={label.includes("belum tersedia") || !styleAllowedFor(chosenSkill, key)}>{styleLabel(label)}</option>)}
         </NativeSelect></label>}

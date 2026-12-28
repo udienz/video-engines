@@ -30,10 +30,15 @@ from ve_worker_media.transcode import INPUT_LIMITS, PROBE_TIMEOUT_SECONDS, run_f
 log = logging.getLogger("ve_worker_media")
 
 ADAPTER = "ffmpeg-protect"
-ADAPTER_VERSION = "1"
+ADAPTER_VERSION = "2"
 CRF = 18
 PRESET = "medium"
 AUDIO_COPIED = ("aac", "mp3")
+# Instagram Reels: AAC at 128 kbps, at most 48 kHz stereo; at most 25 Mbps of video and 300 MB
+# of file; no edit lists. The margin is for what a "128k" encode really averages.
+INSTAGRAM_AUDIO_RATE, INSTAGRAM_AUDIO_BITS = 48_000, 128_000
+INSTAGRAM_AUDIO_MARGIN = 1.05
+INSTAGRAM_VIDEO_BITS, INSTAGRAM_FILE_BYTES = 25_000_000, 300_000_000
 # A logo this close in brightness to what is behind it is drawn more solid.
 LOW_CONTRAST = 40
 CONTRAST_BOOST = 0.15
@@ -47,11 +52,18 @@ class Stream:
     height: int
     duration: float
     audio_codec: str | None
+    audio_rate: int = 0
+    audio_bits: int = 0
+    audio_channels: int = 0
 
 
 def probe(path: Path) -> Stream | None:
     argv = ["ffprobe", "-v", "error", *INPUT_LIMITS, "-show_entries"]
-    argv += ["format=duration:stream=codec_type,codec_name,width,height", "-of", "json"]
+    argv += [
+        "format=duration:stream=codec_type,codec_name,width,height,sample_rate,bit_rate,channels",
+        "-of",
+        "json",
+    ]
     try:
         done = subprocess.run(  # noqa: S603  fixed argv, no shell
             [*argv, str(path)],
@@ -69,6 +81,9 @@ def probe(path: Path) -> Stream | None:
             int(video["height"]),
             float(report["format"]["duration"]),
             None if audio is None else str(audio.get("codec_name")),
+            int((audio or {}).get("sample_rate") or 0),
+            int((audio or {}).get("bit_rate") or 0),
+            int((audio or {}).get("channels") or 0),
         )
     except (subprocess.TimeoutExpired, ValueError, KeyError, TypeError, StopIteration):
         return None
@@ -130,15 +145,46 @@ def filter_graph(found: list[Placement], solid: list[float]) -> str:
     return ";".join(parts)
 
 
-def command(master: Path, logo: Path, graph: str, audio: str | None, target: Path) -> list[str]:
+def _audio_fits_instagram(source: Stream) -> bool:
+    return (
+        source.audio_codec == "aac"
+        and 0 < source.audio_bits <= INSTAGRAM_AUDIO_BITS * INSTAGRAM_AUDIO_MARGIN
+        and source.audio_rate <= INSTAGRAM_AUDIO_RATE
+        and source.audio_channels <= 2
+    )
+
+
+def command(
+    master: Path, logo: Path, graph: str, source: Stream, target: Path, delivery: str | None
+) -> list[str]:
     argv = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y"]
     argv += [*INPUT_LIMITS, "-i", str(master)]
     argv += [*IMAGE_LIMITS, "-f", "png_pipe", "-i", str(logo)]
     argv += ["-filter_complex", graph, "-map", "[out]", "-map", "0:a:0?", "-map_metadata", "-1"]
     argv += ["-c:v", "libx264", "-preset", PRESET, "-crf", str(CRF)]
-    argv += ["-c:a", "copy"] if audio in AUDIO_COPIED else ["-c:a", "aac", "-b:a", "192k"]
+    movflags = "+faststart"
+    if delivery == "instagram":
+        # The picture keeps its quality unless the file would pass Instagram's size.
+        room = INSTAGRAM_FILE_BYTES * 8 * 0.9 / max(source.duration, 1.0) - INSTAGRAM_AUDIO_BITS
+        rate = int(min(INSTAGRAM_VIDEO_BITS, room))
+        argv += ["-maxrate", str(rate), "-bufsize", str(rate * 2), "-use_editlist", "0"]
+        movflags += "+negative_cts_offsets"  # keeps B-frames on time without an edit list
+        if _audio_fits_instagram(source):
+            argv += ["-c:a", "copy"]
+        else:
+            argv += ["-c:a", "aac", "-b:a", str(INSTAGRAM_AUDIO_BITS)]
+            argv += [
+                "-ar",
+                str(INSTAGRAM_AUDIO_RATE),
+                "-ac",
+                str(min(source.audio_channels, 2) or 2),
+            ]
+    elif source.audio_codec in AUDIO_COPIED:
+        argv += ["-c:a", "copy"]
+    else:
+        argv += ["-c:a", "aac", "-b:a", "192k"]
     argv += ["-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact"]
-    argv += ["-movflags", "+faststart", "-f", "mp4"]
+    argv += ["-movflags", movflags, "-f", "mp4"]
     argv += ["-progress", "pipe:1", "-nostats", str(target)]
     return argv
 
@@ -176,7 +222,7 @@ class ProtectAdapter:
         solid = opacities(plan, master, logo, found, source.duration)
         target = ctx.scratch / "protected.mp4"
         errors = ctx.scratch / "ffmpeg.log"
-        argv = command(master, logo, filter_graph(found, solid), source.audio_codec, target)
+        argv = command(master, logo, filter_graph(found, solid), source, target, plan.delivery)
         code = run_ffmpeg(argv, ctx, source.duration, errors, phase="protect")
         if code != 0:
             self._fail(code, errors)

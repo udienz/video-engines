@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from execsupport import at, promoted_artifact, start_instance, task_ids
+from execsupport import at, promoted_artifact, ready_instagram, start_instance, task_ids
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError
 from test_managed_configuration import KEY, OWNER, SECRET, _intake, add
@@ -153,8 +153,14 @@ def test_an_earlier_owner_decision_is_never_overridden(engine: Engine) -> None:
 
 def test_a_platform_without_private_upload_is_refused_by_the_gate(engine: Engine) -> None:
     made = production(
-        engine, platform="instagram", package={**PACKAGE, "target_platforms": ["instagram"]}
+        engine,
+        platform="instagram",
+        package={**PACKAGE, "target_platforms": ["instagram"]},
+        credential=False,
     )
+    ready_instagram(engine, "unused", "other")
+    with engine.begin() as conn:
+        destinations.change(conn, "youtube-science", actor=OWNER, account_id="ig-main")
     with pytest.raises(ConflictError) as refused, engine.begin() as conn:
         publication.auto_hand_off(conn, artifact_id=made.video, destination="youtube-science")
     assert refused.value.code == "auto.no_private_upload"

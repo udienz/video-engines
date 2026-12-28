@@ -13,6 +13,7 @@ import { THEMES, useTheme, type Theme } from "../theme";
 import { chooseTheme, saveShell, useShell } from "../shellPrefs";
 import { SECTIONS } from "../sections";
 import { CredentialCard, Destinations, SETTINGS_FORM, SettingField, type FixedChoices } from "./Configuration";
+import { PublishingAccounts } from "./PublishingAccounts";
 import { AiConnections, ownerOnly } from "./AiConnections";
 import { EditorialClients } from "./EditorialClients";
 import { NotificationTest } from "./NotificationTest";
@@ -59,6 +60,9 @@ const CREDENTIAL_TAB: Record<string, Tab> = {
   "notify.webhook_url": "notifikasi",
   "youtube.client_id": "publikasi",
   "youtube.client_secret": "publikasi",
+  "meta.app_id": "publikasi",
+  "meta.app_secret": "publikasi",
+  "meta.login_config_id": "publikasi",
   "backup.restic_password": "cadangan",
   "visual.acquire_router_api_key": "produksi",
   "visual.smithsonian_api_key": "produksi",
@@ -580,6 +584,7 @@ export function Settings() {
       {tab === "publikasi" && (
         <>
           {cards}
+          <PublishingAccounts />
           <Destinations />
           <DescriptionFooter />
           <StudioSchedules />

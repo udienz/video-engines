@@ -6,6 +6,10 @@ fingerprint, ``check`` runs the production's own quality check on the protected 
 output may be approved or uploaded (:func:`require_protected`); the master is kept so a retry or
 a new logo never renders anything again.
 
+A video published before this step existed has no protected copy. The owner may ask for one, to
+send it to another platform (:func:`reprotect`); nothing makes such copies by itself, and the master
+stays as it was.
+
 Nothing here blocks production. Without a logo the master waits, and the pass picks it up as soon
 as the owner saves one.
 """
@@ -91,9 +95,7 @@ def look(stored: dict[str, Any]) -> tuple[float, float]:
 
 # --- which master needs protecting ------------------------------------------------------------
 
-# A clean master a person could publish: the newest checked video of a finished production that is
-# not superseded, final, already on its way to a platform, or rejected.
-_MASTERS = f"""
+_SOURCE = """
     SELECT x.id, x.sha256, x.state, x.provenance -> 'timeline' AS timeline,
            i.id AS instance_id, w.owner_subject, r.package ->> 'brand_id' AS brand_id,
            v.payload
@@ -104,6 +106,11 @@ _MASTERS = f"""
     JOIN workflow_definition w ON w.id = i.workflow_id
     JOIN workflow_definition_version v ON v.id = i.definition_version_id
     LEFT JOIN intake_record r ON r.workflow_instance_id = i.id
+"""
+# A clean master a person could publish: the newest checked video of a finished production that is
+# not superseded, final, already on its way to a platform, or rejected.
+_MASTERS = f"""
+    {_SOURCE}
     WHERE x.artifact_type = 'media.video' AND x.state IN ('PROMOTED', 'QUARANTINED')
       AND i.state IN ('SUCCEEDED', 'FAILED')
       AND w.key NOT LIKE 'visual-asset%' AND w.key NOT LIKE '{WORKFLOW_PREFIX}%'
@@ -140,7 +147,30 @@ _UNPROTECTED = text(
     """
 )
 _ONE_MASTER = text(_MASTERS + " AND x.id = :source")
+# What a platform already shows, published without the logo. When its video is final, only the file
+# that made it final counts: no other content may follow it.
+_PUBLISHED_MASTER = text(
+    f"""
+    {_SOURCE}
+    WHERE x.id = :source AND x.artifact_type = 'media.video' AND x.state = 'PROMOTED'
+      AND EXISTS (SELECT 1 FROM publication p
+                  JOIN publication_attempt pa ON pa.publication_id = p.id
+                  WHERE p.artifact_id = x.id AND pa.state = 'PUBLISHED')
+      AND NOT EXISTS (SELECT 1 FROM media_protection m WHERE m.protected_artifact_id = x.id)
+      AND NOT EXISTS (
+          SELECT 1 FROM video_package vp
+          JOIN video fv ON fv.video_id = vp.video_id
+          JOIN publication f ON f.id = fv.final_publication_id
+          WHERE vp.package_id = r.package_id AND vp.package_revision = r.package_revision
+            AND f.artifact_id <> x.id)
+    """  # noqa: S608 - fixed fragments only
+)
 
+
+_RUNNING = text(
+    "SELECT 1 FROM media_protection m JOIN workflow_instance i ON i.id = m.protection_instance_id "
+    "WHERE m.source_artifact_id = :s AND i.state IN ('PENDING', 'RUNNING')"
+)
 
 # --- starting a run ----------------------------------------------------------------------------
 
@@ -270,6 +300,20 @@ def _register(
         upload.abort()
 
 
+def _goes_to_instagram(engine: Engine, brand_id: str | None) -> bool:
+    """One approved file serves every platform, so it follows the strictest one the brand has."""
+    with engine.connect() as conn:
+        return bool(
+            conn.execute(
+                text(
+                    "SELECT EXISTS (SELECT 1 FROM publishing_destination "
+                    "WHERE platform = 'instagram' AND brand_id = :b)"
+                ),
+                {"b": brand_id},
+            ).scalar_one()
+        )
+
+
 def _start(
     engine: Engine,
     store: ArtifactStore,
@@ -287,8 +331,9 @@ def _start(
         width_percent=width,
         opacity=opacity,
         scenes=_scenes(master.timeline),
+        delivery="instagram" if _goes_to_instagram(engine, master.brand_id) else None,
     )
-    planned = _register(engine, store, storage, plan.model_dump_json().encode())
+    planned = _register(engine, store, storage, plan.model_dump_json(exclude_none=True).encode())
     key = _publish_workflow(engine, _qc_parameters(master.payload), master.owner_subject)
     with engine.begin() as conn:
         conn.execute(
@@ -302,6 +347,8 @@ def _start(
         ).one_or_none()
         if previous is not None and not again:
             return None
+        if again and conn.execute(_RUNNING, {"s": master.id}).first() is not None:
+            raise ConflictError("Protection is already running", code="protection.running")
         logo_row = conn.execute(
             text("SELECT sha256 FROM artifact WHERE id = :id"), {"id": logo.artifact_id}
         ).scalar_one()
@@ -351,22 +398,21 @@ def reprotect(
     source_artifact_id: UUID,
     actor: audit.Actor,
 ) -> UUID:
-    """The owner protects a master again, for a new logo or after a failed run.
+    """The owner protects a master again, for a new logo or after a failed run, or protects one
+    that was published before protection existed, to send it to another platform.
 
     The earlier deliverable stays as it was; the new one needs its own approval.
     """
     with engine.connect() as conn:
         logo = current_logo(conn)
         stored = app_settings.stored(conn)
-        master = conn.execute(_ONE_MASTER, {"source": source_artifact_id}).one_or_none()
-        running = conn.execute(
-            text(
-                "SELECT 1 FROM media_protection m JOIN workflow_instance i "
-                "ON i.id = m.protection_instance_id "
-                "WHERE m.source_artifact_id = :s AND i.state IN ('PENDING', 'RUNNING')"
-            ),
-            {"s": source_artifact_id},
-        ).first()
+        source = {"source": source_artifact_id}
+        source_param = {"s": source_artifact_id}
+        master = (
+            conn.execute(_ONE_MASTER, source).one_or_none()
+            or conn.execute(_PUBLISHED_MASTER, source).one_or_none()
+        )
+        running = conn.execute(_RUNNING, source_param).first()
     if logo is None:
         raise ConflictError(
             "Save the shared logo in Settings first", code="protection.logo_missing"

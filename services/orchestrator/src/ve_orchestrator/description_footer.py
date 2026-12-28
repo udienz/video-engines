@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 from uuid import UUID
@@ -202,10 +202,20 @@ def pin(conn: Connection, publication_id: UUID, footer: dict[str, Any], actor: a
     )
 
 
-def compose(description: str | None, footer: dict[str, Any] | None, limit: int) -> str | None:
+def utf8_length(value: str) -> int:
+    return len(value.encode())
+
+
+def compose(
+    description: str | None,
+    footer: dict[str, Any] | None,
+    limit: int,
+    length: Callable[[str], int] = utf8_length,
+) -> str | None:
     """The description with the footer under it, without repeating what it already says.
 
-    Nothing is cut: when the whole does not fit in ``limit`` bytes the upload is refused.
+    Nothing is cut: when the whole does not fit in ``limit`` the upload is refused. ``length`` is
+    how the platform counts; YouTube counts bytes.
     """
     if not footer:
         return description
@@ -217,10 +227,10 @@ def compose(description: str | None, footer: dict[str, Any] | None, limit: int) 
     if not blocks:
         return description
     result = "\n\n".join([base, *blocks] if base else blocks)
-    if len(result.encode()) > limit:
+    if length(result) > limit:
         raise UnprocessableError(
             "The description and the footer are longer than the platform allows; shorten one",
             code="publish.footer_too_long",
-            details={"bytes": len(result.encode()), "limit": limit},
+            details={"bytes": length(result), "limit": limit},
         )
     return result

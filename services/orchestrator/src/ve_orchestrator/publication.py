@@ -127,7 +127,10 @@ def reviewable(conn: Connection, artifact_id: UUID, *, override: bool = False) -
             code="approval.not_reviewable",
             details={"artifact_state": row.state, "workflow_state": row.instance_state},
         )
-    if supersession.is_superseded(conn, row.instance_id):
+    # What was published stays publishable elsewhere, even if a later revision was once accepted.
+    if supersession.is_superseded(conn, row.instance_id) and not video_finality.is_final_bytes(
+        conn, artifact_id
+    ):
         raise ConflictError(
             "A later package revision of this Video is the active one",
             code="approval.superseded_revision",
@@ -265,7 +268,14 @@ def decide(
             "A QC override can only be used when approving", code="approval.qc_override_invalid"
         )
     if decision == "APPROVED":
-        video_finality.require_open(conn, target.instance_id, prefix="approval")
+        video_finality.require_open(
+            conn,
+            target.instance_id,
+            prefix="approval",
+            destination=destination,
+            artifact_id=artifact_id,
+            exclusive=False,
+        )
         protection.require_protected(conn, artifact_id)
         # The destination must exist and serve the package's brand to record the decision. Whether
         # it is enabled and holds a credential is checked when the artifact is handed off
@@ -362,7 +372,7 @@ def hand_off(
         target.instance_id,
         prefix="publication",
         destination=destination,
-        approval_id=governing.id,
+        artifact_id=artifact_id,
     )
     # New QC evidence after an override requires a fresh owner review.
     _qc_for_approval(conn, artifact_id, target, governing)
@@ -398,7 +408,7 @@ def hand_off(
 AUTO = audit.Actor("system", AUTO_ACTOR)
 # The platforms the control plane has an adapter for. A destination on any other platform is
 # recorded but never uploaded, so a handoff to it is refused with a reason the owner can act on.
-UPLOAD_PLATFORMS = ("youtube",)
+UPLOAD_PLATFORMS = ("youtube", "instagram")
 # Platforms with an upload that nobody else can see. Elsewhere the owner's approval stays.
 PRIVATE_PLATFORMS = ("youtube",)
 AUTO_BATCH = 50

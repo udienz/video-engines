@@ -25,6 +25,10 @@ def destination_credential_name(destination_id: str) -> str:
     return f"destination:{destination_id}"
 
 
+def account_credential_name(account_id: str) -> str:
+    return f"account:{account_id}"
+
+
 def _require(vault: Vault | None) -> Vault:
     if vault is None:
         raise VaultUnavailableError("No credential key is configured (ve_credential_key)")

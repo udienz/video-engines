@@ -66,6 +66,10 @@ A package that carries `target_platforms` (video-editorial `33d5803`) and `brand
 
 The YouTube adapter is built and has been tested only against a fake transport ([details](../architecture/publishing-adapters.md)). The fields it sends were agreed with the owner on 2026-12-02 ([table](../architecture/publishing-adapters.md#fields-agreed-with-the-owner-not-chosen-by-us)): metadata from the handoff, edited by the owner if wanted, with per-destination defaults, a thumbnail, and a schedule. Not built: the Instagram and TikTok adapters and the initial six destinations (we chose to add them by hand in the dashboard).
 
+## Amendment 2026-12-28: a shared Instagram account
+
+One Instagram account serves both brands, so its login belongs to a publishing account that destinations point to, not to each destination. There is still one destination per platform and brand. See [MVP Instagram Reels Publishing](mvp-instagram-reels.md). This replaces "one account per brand on each platform" for Instagram.
+
 ## Consequences
 
 - Nothing is built by this record. No table, endpoint, adapter, or secret is added, and no video is produced.

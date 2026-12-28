@@ -8,15 +8,14 @@ from typing import Any, cast
 from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
-from ve_api.studio import animation
+from ve_api.studio import animation, targets
 from ve_api.studio import skills as studio_skills
 from ve_api.studio.materialize import mentioned_skills
 from ve_api.studio.models import StudioRequestV1
 from ve_api.visual_assets.skills import SkillMeta
 from ve_contracts.narration import LIBRA_LANGUAGES
-from ve_orchestrator import app_settings, destinations
+from ve_orchestrator import app_settings
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
-from ve_orchestrator.publication import UPLOAD_PLATFORMS
 
 # What a format may run for. The renderer still enforces its own limit; this stops the obvious
 # mistake before a runner spends an hour on a video that cannot be made. The upper bound of a long
@@ -131,25 +130,10 @@ def preset_defaults(conn: Connection, body: StudioRequestV1) -> dict[str, Any]:
         raise NotFoundError("No active preset with this key", code="studio.preset_not_found")
     # The format bounds the duration; the rest is what the preset asks for.
     limits = {"_bounds": duration_bounds(conn, row.format), "_format": row.format}
-    destination_id = (body.overrides or {}).get("destination_id")
-    if destination_id is not None:
-        destination = next(
-            (
-                item
-                for item in destinations.list_all(conn)
-                if item.id == destination_id
-                and item.brand_id == row.brand_id
-                and item.platform in UPLOAD_PLATFORMS
-                and item.readiness == "ready"
-            ),
-            None,
-        )
-        if not destination:
-            raise UnprocessableError(
-                "Select a ready destination for this preset's brand",
-                code="studio.destination_unavailable",
-            )
-        return {**row.defaults, **limits, "_target_platform": destination.platform}
+    chosen = targets.chosen(body.overrides or {})
+    if chosen:
+        platforms = targets.platforms(conn, chosen, row.brand_id)
+        return {**row.defaults, **limits, "_target_platforms": platforms}
     return {**cast(dict[str, Any], row.defaults), **limits}
 
 

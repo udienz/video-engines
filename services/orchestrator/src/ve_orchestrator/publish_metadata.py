@@ -14,6 +14,10 @@ ones: the destination's default, or the owner's edit.
 A field with no value anywhere is not sent, so the platform applies its own default.
 ``made_for_kids`` is the destination's default only: it is a statement about the audience, and
 the owner asked for it to be a setting, not part of the handoff.
+
+``share_to_feed`` and ``thumb_offset_ms`` are for Instagram only (docs/architecture/
+publishing-adapters.md). The first is the destination's setting; the second may be edited per video.
+Each adapter takes the fields its platform has and ignores the others.
 """
 
 from __future__ import annotations
@@ -37,6 +41,8 @@ ID_FIELDS = {
     "playlist_id": re.compile(r"[A-Za-z0-9_-]{10,64}"),
 }
 CHANNEL_FLAGS = ("notify_subscribers", "thumbnail")
+# Whole numbers with their smallest and largest value.
+NUMBER_FIELDS = {"thumb_offset_ms": (0, 15 * 60 * 1000)}  # a Reel is at most 15 minutes
 HANDOFF_FIELDS = (
     *TEXT_FIELDS,
     *LIST_FIELDS,
@@ -47,14 +53,15 @@ HANDOFF_FIELDS = (
 )
 # What the owner may edit at handoff: the language a video speaks is fixed at intake.
 LOCKED_FIELDS = ("language", "audio_language")
-CHANNEL_FIELDS = ("playlist_id", *CHANNEL_FLAGS)
+CHANNEL_FIELDS = ("playlist_id", *CHANNEL_FLAGS, *NUMBER_FIELDS)
+SETTING_FIELDS = ("made_for_kids", "share_to_feed")  # the destination's default only
 EDITABLE_FIELDS = (
     *(f for f in HANDOFF_FIELDS if f not in (*LOCKED_FIELDS, "localizations")),
     *CHANNEL_FIELDS,
 )
 
 # What a destination may hold a default for.
-DEFAULT_FIELDS = (*CHOICE_FIELDS, *FLAG_FIELDS, "made_for_kids", "category_id", *CHANNEL_FIELDS)
+DEFAULT_FIELDS = (*CHOICE_FIELDS, *FLAG_FIELDS, *SETTING_FIELDS, "category_id", *CHANNEL_FIELDS)
 
 MAX_TAGS = 100
 MAX_TAG_CHARS = 500  # YouTube's limit for all the tags of one video together
@@ -80,6 +87,8 @@ class Metadata:
     notify_subscribers: bool | None = None
     thumbnail: bool | None = None
     localizations: Mapping[str, Mapping[str, str]] | None = None
+    share_to_feed: bool | None = None
+    thumb_offset_ms: int | None = None
 
 
 def tag_length(tags: Sequence[str]) -> int:
@@ -145,6 +154,10 @@ def check(values: Mapping[str, Any], allowed: tuple[str, ...]) -> dict[str, Any]
         elif field in ID_FIELDS:
             if not isinstance(value, str) or not ID_FIELDS[field].fullmatch(value):
                 raise _invalid(field, "an ID of the platform")
+        elif field in NUMBER_FIELDS:
+            low, high = NUMBER_FIELDS[field]
+            if type(value) is not int or not low <= value <= high:
+                raise _invalid(field, f"a whole number from {low} to {high}")
         elif field == "localizations":
             if not _localized(value):
                 raise _invalid(field, "a title and description for each language")
@@ -194,7 +207,7 @@ def resolve(
         _usable(defaults, DEFAULT_FIELDS),
     ]
     found: dict[str, Any] = {}
-    for field in (*HANDOFF_FIELDS, "made_for_kids", *CHANNEL_FIELDS):
+    for field in (*HANDOFF_FIELDS, *SETTING_FIELDS, *CHANNEL_FIELDS):
         for layer in layers:
             if field in layer and layer[field] is not None:
                 found[field] = layer[field]

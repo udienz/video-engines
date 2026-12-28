@@ -10,6 +10,7 @@ export type Edits = {
   playlist_id?: string;
   notify_subscribers?: boolean;
   thumbnail?: boolean;
+  thumb_offset_ms?: number;
 };
 
 

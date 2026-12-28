@@ -159,6 +159,22 @@ def ready_destination(
         )
 
 
+def ready_instagram(engine: Engine, destination: str, brand: str, account: str = "ig-main") -> None:
+    """An enabled Instagram destination that publishes through a connected shared account."""
+    with engine.begin() as conn:
+        for sql in (
+            "INSERT INTO publishing_account (id, platform, label, remote_id, handle, verified_at) "
+            "VALUES (:a, 'instagram', :a, '178' || length(:a), :a, now()) ON CONFLICT DO NOTHING",
+            "INSERT INTO publishing_destination "
+            "(id, platform, brand_id, label, enabled, account_id) "
+            "VALUES (:d, 'instagram', :b, :d, true, :a) ON CONFLICT DO NOTHING",
+            "INSERT INTO credential (name, ciphertext, key_id, updated_by) "
+            "VALUES ('account:' || :a, :c, 'test', 'test') ON CONFLICT DO NOTHING",
+        ):
+            values = {"a": account, "d": destination, "b": brand, "c": b"x" * 40}
+            conn.execute(text(sql), {k: v for k, v in values.items() if f":{k}" in sql})
+
+
 def promoted_artifact(engine: Engine, artifact_type: str = "test.echo") -> UUID:
     with engine.begin() as conn:
         return conn.execute(

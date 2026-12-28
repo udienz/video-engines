@@ -121,6 +121,18 @@ class ConsoleFormatter(logging.Formatter):
         return line
 
 
+class _HideCallbackQuery(logging.Filter):
+    """A login callback carries its one-time code and state in the query: keep the path only."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5:  # client, method, path, version, status
+            path, mark, _ = str(args[2]).partition("?")
+            if mark and path.endswith("/callback"):
+                record.args = (*args[:2], f"{path}?{REDACTED}", *args[3:])
+        return True
+
+
 def configure_logging(service: str, level: LogLevel = "INFO", fmt: LogFormat = "json") -> None:
     """Route all logging (including uvicorn's) through one stdout handler."""
     handler = logging.StreamHandler(sys.stdout)
@@ -136,3 +148,4 @@ def configure_logging(service: str, level: LogLevel = "INFO", fmt: LogFormat = "
         uv_logger = logging.getLogger(name)
         uv_logger.handlers.clear()
         uv_logger.propagate = True
+    logging.getLogger("uvicorn.access").filters[:] = [_HideCallbackQuery()]

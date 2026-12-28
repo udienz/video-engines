@@ -2,7 +2,8 @@
 
 Design: docs/decisions/mvp-publishing-destinations.md. This module only keeps the list and
 answers which destination fits a platform and brand. It publishes nothing; adapters come later.
-A destination is ready when it is enabled and has a credential on file.
+A destination is ready when it is enabled and has a credential on file: its own, or on a platform
+in ``ACCOUNT_PLATFORMS`` the one of the verified account it publishes through.
 """
 
 from __future__ import annotations
@@ -16,10 +17,15 @@ from sqlalchemy import Connection, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
 from ve_orchestrator import publish_metadata
-from ve_orchestrator.credentials import destination_credential_name, present, rejected
+from ve_orchestrator.credentials import (
+    account_credential_name,
+    destination_credential_name,
+    present,
+    rejected,
+)
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_persistence import audit
-from ve_persistence.schema import intake_record
+from ve_persistence.schema import ACCOUNT_PLATFORMS, intake_record, publishing_account
 from ve_persistence.schema import publishing_destination as table
 
 Readiness = Literal["ready", "disabled", "credential_missing", "credential_rejected"]
@@ -36,6 +42,14 @@ class Destination:
     readiness: Readiness
     credential_updated_at: str | None
     defaults: dict[str, Any]
+    account_id: str | None
+
+
+def credential_name(platform: str, destination_id: str, account_id: str | None) -> str | None:
+    """The credential a destination publishes with; ``None`` when it still needs an account."""
+    if platform not in ACCOUNT_PLATFORMS:
+        return destination_credential_name(destination_id)
+    return None if account_id is None else account_credential_name(account_id)
 
 
 def _readiness(enabled: bool, has_credential: bool, refused: bool) -> Readiness:
@@ -47,8 +61,9 @@ def _readiness(enabled: bool, has_credential: bool, refused: bool) -> Readiness:
 
 
 def _view(row: Any, credentials: dict[str, str], refused: set[str]) -> Destination:
-    name = destination_credential_name(row.id)
-    stored = credentials.get(name)
+    name = credential_name(row.platform, row.id, row.account_id)
+    stored = credentials.get(name) if name else None
+    usable = stored is not None and (row.account_id is None or row.account_remote_id is not None)
     return Destination(
         id=row.id,
         platform=row.platform,
@@ -56,9 +71,10 @@ def _view(row: Any, credentials: dict[str, str], refused: set[str]) -> Destinati
         label=row.label,
         enabled=row.enabled,
         auto_private=row.auto_private,
-        readiness=_readiness(row.enabled, stored is not None, name in refused),
+        readiness=_readiness(row.enabled, usable, name in refused or row.account_expired),
         credential_updated_at=stored,
         defaults=dict(row.defaults or {}),
+        account_id=row.account_id,
     )
 
 
@@ -70,17 +86,29 @@ def _snapshot(row: Any) -> dict[str, Any]:
         "enabled": row.enabled,
         "auto_private": row.auto_private,
         "defaults": dict(row.defaults or {}),
+        "account_id": row.account_id,
     }
 
 
+# The account's ID at the platform says that the platform confirmed it.
+_ROWS = select(
+    table,
+    publishing_account.c.remote_id.label("account_remote_id"),
+    # A token past its end is as useless as a refused one.
+    func.coalesce(publishing_account.c.token_expires_at <= func.now(), False).label(
+        "account_expired"
+    ),
+).outerjoin(publishing_account, publishing_account.c.id == table.c.account_id)
+
+
 def list_all(conn: Connection) -> list[Destination]:
-    rows = conn.execute(select(table).order_by(table.c.platform, table.c.brand_id)).all()
+    rows = conn.execute(_ROWS.order_by(table.c.platform, table.c.brand_id)).all()
     credentials, refused = present(conn), rejected(conn)
     return [_view(r, credentials, refused) for r in rows]
 
 
 def get(conn: Connection, destination_id: str) -> Destination:
-    row = conn.execute(select(table).where(table.c.id == destination_id)).one_or_none()
+    row = conn.execute(_ROWS.where(table.c.id == destination_id)).one_or_none()
     if row is None:
         raise NotFoundError("No destination with this ID", code="destination.not_found")
     return _view(row, present(conn), rejected(conn))
@@ -130,6 +158,7 @@ def change(
     enabled: bool | None = None,
     auto_private: bool | None = None,
     defaults: Mapping[str, Any] | None = None,
+    account_id: str | None = None,
 ) -> Destination:
     before = conn.execute(
         select(table).where(table.c.id == destination_id).with_for_update()
@@ -143,6 +172,17 @@ def change(
         values["enabled"] = enabled
     if auto_private is not None:
         values["auto_private"] = auto_private
+    if account_id is not None:
+        account = conn.execute(
+            select(publishing_account.c.platform).where(publishing_account.c.id == account_id)
+        ).scalar_one_or_none()
+        if account is None:
+            raise NotFoundError("No publishing account with this ID", code="account.not_found")
+        if account != before.platform:
+            raise ConflictError(
+                "This account belongs to another platform", code="account.platform_mismatch"
+            )
+        values["account_id"] = account_id
     if defaults is not None:
         # A name with a null value is removed, so the field is not sent again.
         clean = publish_metadata.check_defaults(
@@ -174,7 +214,7 @@ def change(
 def resolve(conn: Connection, platform: str, brand_id: str) -> Destination:
     """The destination for a platform and brand. No match is an error, never a default."""
     row = conn.execute(
-        select(table).where(table.c.platform == platform, table.c.brand_id == brand_id)
+        _ROWS.where(table.c.platform == platform, table.c.brand_id == brand_id)
     ).one_or_none()
     if row is None:
         raise ConflictError(

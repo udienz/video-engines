@@ -146,8 +146,8 @@ def create_request(
                     # cannot discover it from its own folder, and a repeated slug is refused.
                     "existing_slugs": ingest.existing_slugs(conn),
                     **(
-                        {"target_platform": defaults["_target_platform"]}
-                        if "_target_platform" in defaults
+                        {"target_platforms": defaults["_target_platforms"]}
+                        if "_target_platforms" in defaults
                         else {}
                     ),
                     "visual_plan": plan.model_dump(exclude={"blockers"}, exclude_none=True),

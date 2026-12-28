@@ -30,7 +30,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Connection, text
 
 from ve_api import SERVICE_NAME
-from ve_api.studio import cron, editorial_memory
+from ve_api.studio import cron, editorial_memory, targets
 from ve_orchestrator import app_settings, notifications
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_orchestrator.execution.transitions import utcnow
@@ -53,7 +53,7 @@ def request_overrides(configuration: dict[str, Any], skill: str | None) -> dict[
         "production_skill": skill,
         "content_category": configuration.get("category"),
         "visual_style": configuration.get("visual_style"),
-        "destination_id": configuration.get("destination_id"),
+        "destination_ids": targets.chosen(configuration) or None,
         "editorial_direction": configuration.get("editorial_instructions"),
         "target_duration_seconds": configuration.get("target_duration_seconds"),
     }

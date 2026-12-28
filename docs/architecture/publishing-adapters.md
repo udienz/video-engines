@@ -1,7 +1,7 @@
 # Publishing Adapters
 
-- Status: The YouTube adapter is built and has run against YouTube: the development database (read on 2026-12-08) holds three `PUBLISHED` uploads to the `youtube-science` destination (2026-12-02, 2026-12-07, 2026-12-08), each approved by the owner's account: `PH-UJI-001` 1.0 (2026-12-02) and `PH-LIGHT-001-001` 1.2 (2026-12-07) are private on YouTube, and `PH-FRACTAL-004-001` 1.5 (2026-12-08) is public (its watch page opened without a login). Matched through the intake record of each approval on 2026-12-08. Resumable continuation, Shorts metadata, and the thumbnail path are not shown by that evidence. Instagram and TikTok are a design only.
-- Decisions: [MVP Publishing Destinations](../decisions/mvp-publishing-destinations.md), [MVP Managed Configuration](../decisions/mvp-managed-configuration.md)
+- Status: The YouTube adapter is built and has run against YouTube: the development database (read on 2026-12-08) holds three `PUBLISHED` uploads to the `youtube-science` destination (2026-12-02, 2026-12-07, 2026-12-08), each approved by the owner's account: `PH-UJI-001` 1.0 (2026-12-02) and `PH-LIGHT-001-001` 1.2 (2026-12-07) are private on YouTube, and `PH-FRACTAL-004-001` 1.5 (2026-12-08) is public (its watch page opened without a login). Matched through the intake record of each approval on 2026-12-08. Resumable continuation, Shorts metadata, and the thumbnail path are not shown by that evidence. The Instagram Reels adapter is built and tested only against a fake transport. TikTok is a design only.
+- Decisions: [MVP Publishing Destinations](../decisions/mvp-publishing-destinations.md), [MVP Managed Configuration](../decisions/mvp-managed-configuration.md), [MVP Instagram Reels Publishing](../decisions/mvp-instagram-reels.md)
 - Code: [`ve_orchestrator.publishing`](../../services/orchestrator/src/ve_orchestrator/publishing.py), [`ve_api.oauth`](../../services/api/src/ve_api/oauth.py)
 
 This page records what each platform asks of an uploader, as read from its documentation on 2026-12-02, and how an adapter would fit the engine. Platform terms change often: read the linked page again before building each adapter, and treat the figures below as unconfirmed until then. We could not test any of this: it needs an app registered with each platform and an account of ours.
@@ -37,6 +37,32 @@ An approved handoff to a YouTube destination is uploaded by a loop in the Orches
 - **Failure notification.** A final failure writes a notification (`publication.failed`) to the same senders as a HOLD.
 
 Not yet done: a resumable upload that continues after an interruption, YouTube Shorts-specific metadata, and a check against the real API. Before the first real upload, do one test with a private video and read the channel afterwards.
+
+## What is built for Instagram Reels
+
+Code: [`instagram`](../../services/orchestrator/src/ve_orchestrator/instagram.py) (calls and caption), [`staged`](../../services/orchestrator/src/ve_orchestrator/staged.py) (state machine), [`publishing_accounts`](../../services/orchestrator/src/ve_orchestrator/publishing_accounts.py). Migration `0044`. The documentation was read on 2026-12-28; **nothing has run against Meta**.
+
+- **Account.** Settings, Publishing: enter the Meta app ID, app secret, and the Facebook Login for Business configuration ID; add a publishing account; press "Sambungkan". The code is exchanged for a token and then for the long-lived one, about 60 days; the dashboard shows the expiry. A system user token may never expire, and then there is no date. Seven days before it, and again when it has ended or Meta refused it, one notification asks the owner to connect again; an ended token makes the account's destinations not ready. Setup: [Instagram setup](../runbooks/instagram-setup.md). Meta documents no PKCE for this login, so the single-use state value and the app secret protect it. When the login reaches several Instagram accounts the owner picks one. Instagram destinations point to the account; a refused token stops all of them.
+- **Upload.** Create a `REELS` container with `upload_type=resumable`, send the bytes to `rupload.facebook.com`, look at the container once a minute, then publish. It runs in its own loop, so Meta never delays YouTube.
+- **States.** `UPLOADING`, then `PROCESSING`, then `PUBLISHED`; or `RETRY_WAIT`, `FAILED`, `UNCERTAIN`.
+- **Never twice.** Nothing is public until `publish_requested_at` is committed, so any earlier failure starts over with a new container. After it, publishing is asked again only when Meta clearly refused or the container is `EXPIRED`. Otherwise the post is searched for by caption and time on the account, and after 8 tries the owner decides (`UNCERTAIN`, resolved with the Reel code). Publishing one container twice is not documented, so it is never tried.
+- **Schedule.** The engine holds the upload, prepares the container 15 minutes early, and publishes at the time. More than 24 hours late it fails with `publish.schedule_passed`.
+- **Limits.** The posting limit is read from `content_publishing_limit` (the docs disagree on 50 or 100). A full limit waits.
+- **Caption.** At most 2,200 characters and 30 hashtags. Credits and channel links are kept whole; a long description is shortened at a word with "…". The approval screen shows the caption.
+- **Other platforms.** A published video offers its brand's other destinations in the inventory. The owner asks for a protected copy, reviews it, and approves it ([Video Finality](video-finality.md#other-platforms-after-finality)).
+
+| Instagram field | Value |
+|---|---|
+| `caption` | description, credits, footer links, hashtags from the tags |
+| `share_to_feed` | destination default, yes when unset |
+| `thumb_offset` | the owner's edit, then destination default; left out when beyond the video's length |
+| `is_ai_generated` | `contains_synthetic_media` |
+
+**File rules.** Meta's specification asks for no edit lists, the index first, AAC at 128 kbps and at most 48 kHz stereo, H.264 or HEVC 4:2:0 with closed GOPs, 23 to 60 frames per second, at most 1920 pixels wide, 25 Mbps, 3 seconds to 15 minutes, and 300 MB. Our masters had edit lists and AAC near 317 kbps, so the [protected copy](media-protection.md#from-master-to-publication) of a brand with an Instagram destination is written to fit. Width, frame rate and duration are not changed; Meta refuses a file outside them and the upload fails.
+
+Confirmed against Meta on 2026-12-28 by connecting one account, with nothing published: the login dialog accepts `config_id` and `override_default_response_type` outside the JavaScript SDK; `instagram_business_account` is returned by `/me/accounts`; `business_management` was not needed. That configuration issued a system user token that never expires, so no expiry is stored and no expiry notification applies.
+
+Still to check in the live test: whether a system user token, a user token, or the Page token can publish (the two documentation pages disagree); whether Meta accepts our files; upload, processing, publishing, and recovery.
 
 ## How an adapter fits
 
@@ -101,7 +127,7 @@ Defaults are per destination only, edited in Pengaturan next to each destination
 
 **Record.** Each request is a row in `publication_metadata_update` (changes, the fields before and after, the owner, the time, the state `PENDING`, `APPLIED`, or `FAILED`, and a stable error code), with audit events `publication.metadata_requested`, `publication.metadata_updated`, and `publication.metadata_failed`. The same idempotency key with the same changes is a replay that does not call YouTube again; with other changes it is a 409. A failed row is not retried by itself: a new key tries again. The artifact, the upload attempt, the Video, and its finality are not written.
 
-**Not in the table, so not sent:** caption files, recording date and location, and any field not listed above. Instagram and TikTok have no agreed table yet; the next step for each is to list the fields the platform accepts and ask the owner.
+**Not in the table, so not sent:** caption files, recording date and location, and any field not listed above. The Instagram table is [below](#what-is-built-for-instagram-reels). TikTok has no agreed table yet.
 
 ## Before the first real upload
 
@@ -110,4 +136,4 @@ Defaults are per destination only, edited in Pengaturan next to each destination
 3. Upload one private video and read the channel afterwards. Only then trust the adapter.
 4. Check the language codes YouTube accepts and that a scheduled upload shows the time you chose.
 
-Instagram and TikTok need their own app, account, and review first, as the table above shows.
+Instagram: a professional account linked to a Facebook Page and a business portfolio, a Meta app with Facebook Login for Business, the return address above registered in it, and a live test before real use (it is public): [Instagram setup](../runbooks/instagram-setup.md). TikTok needs its own app, account, and review first.

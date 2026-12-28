@@ -112,6 +112,7 @@ _ACTIVE = ("DISPATCHED", "CLAIMED", "RUNNING", "RETRY_WAIT", "CANCEL_REQUESTED")
 # UNCERTAIN shows as uploading: the video may be on the platform, so nothing is sent again.
 _UPLOAD = {
     "UPLOADING": "uploading",
+    "PROCESSING": "uploading",
     "UNCERTAIN": "uploading",
     "RETRY_WAIT": "retrying",
     "PUBLISHED": "published",

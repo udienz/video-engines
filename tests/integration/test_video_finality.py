@@ -10,7 +10,15 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from execsupport import OWNER, at, promoted_artifact, ready_destination, start_instance, task_ids
+from execsupport import (
+    OWNER,
+    at,
+    promoted_artifact,
+    ready_destination,
+    ready_instagram,
+    start_instance,
+    task_ids,
+)
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from test_publication_gate import CFG, Production, report, running_check
@@ -301,64 +309,35 @@ def test_intake_refuses_a_package_of_a_final_video(
     assert [i.code for i in issues] == ["intake.video_final"]
 
 
-def test_a_final_video_takes_only_the_targets_approved_before_it_was_final(
-    engine: Engine, first: Production, store: FakeStore, monkeypatch: pytest.MonkeyPatch
+def test_a_final_video_sends_only_its_own_file_and_only_to_another_platform(
+    engine: Engine, first: Production, store: FakeStore
 ) -> None:
-    # The latest revision is approved and goes out; the Video is final afterwards.
-    # Two uploading platforms, so that what is decided here is finality and not the upload list.
-    monkeypatch.setattr(publication, "UPLOAD_PLATFORMS", ("youtube", "instagram"))
-    with engine.begin() as conn:
-        conn.execute(
-            text(
-                "INSERT INTO publishing_destination (id, platform, brand_id, label, enabled) "
-                "VALUES ('ig', 'instagram', 'youtube', 'ig', true)"
-            )
-        )
-        conn.execute(
-            text(
-                "INSERT INTO credential (name, ciphertext, key_id, updated_by) "
-                "VALUES ('destination:ig', :c, 'test', 'test')"
-            ),
-            {"c": b"x" * 40},
-        )
-    # Other bytes, approved for the same target before there was a later revision.
-    other_bytes = first.decide(destination="ig")
+    ready_instagram(engine, "ig", DESTINATION)
     second = of_video(engine, another_production(engine, first), "1.1")
-    second.decide(destination=DESTINATION)
-    second.decide(destination="ig")
     finalize(engine, second, store)
-    with engine.begin() as conn:
-        refused(
-            "publication.video_final",
-            video_finality.require_open,
-            conn,
-            first.instance,
-            prefix="publication",
-            approval_id=other_bytes,
-        )
-    # These bytes were approved for this target before the Video was final, so it may follow.
-    second.hand_off("ig")
-    # No destination can approve the final Video either.
-    with engine.begin() as conn, pytest.raises(ConflictError) as caught:
-        publication.decide(
-            conn,
-            artifact_id=second.video,
-            destination="youtube-3",
-            decision="APPROVED",
-            actor=OWNER,
-        )
+    # Other content of the same video is refused.
+    with pytest.raises(ConflictError) as caught:
+        first.decide(destination="ig")
+    assert caught.value.code == "approval.superseded_revision"
+    # The published file is refused on YouTube, and accepted elsewhere, once.
+    with pytest.raises(ConflictError) as caught:
+        second.decide(destination="youtube-3")
     assert caught.value.code == "approval.video_final"
-    # The database refuses it even without the check in the code.
-    with pytest.raises(DBAPIError, match=r"ve\.video_final"), engine.begin() as conn:
-        conn.execute(
-            text(
-                "INSERT INTO approval (workflow_instance_id, artifact_id, artifact_sha256, "
-                "destination, decision, decided_by, qc_result_ids) "
-                "SELECT :i, :a, sha256, 'youtube-3', 'APPROVED', 'owner', '[]'::jsonb "
-                "FROM artifact WHERE id = :a"
-            ),
-            {"i": second.instance, "a": second.video},
-        )
+    second.decide(destination="ig")
+    assert second.hand_off("ig").created
+    assert not second.hand_off("ig").created
+    # The database refuses the rest even without the check in the code.
+    for production, destination in ((second, "youtube-3"), (first, "ig")):
+        with pytest.raises(DBAPIError, match=r"ve\.video_final"), engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO approval (workflow_instance_id, artifact_id, artifact_sha256, "
+                    "destination, decision, decided_by, qc_result_ids) "
+                    "SELECT :i, :a, sha256, :d, 'APPROVED', 'owner', '[]'::jsonb "
+                    "FROM artifact WHERE id = :a"
+                ),
+                {"i": production.instance, "a": production.video, "d": destination},
+            )
 
 
 def test_a_rejection_of_a_final_video_is_still_recorded(

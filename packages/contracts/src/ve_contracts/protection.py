@@ -52,6 +52,9 @@ class ProtectionPlan(BaseModel):
     width_percent: float = Field(ge=WIDTH_PERCENT_MIN, le=WIDTH_PERCENT_MAX)
     opacity: float = Field(ge=OPACITY_MIN, le=OPACITY_MAX)
     scenes: list[Scene] = Field(default_factory=list, max_length=MAX_SCENES)
+    # Set when the deliverable must also meet Instagram's Reels file rules. Left out of the
+    # plan otherwise, so a worker from before this field still follows it.
+    delivery: Literal["instagram"] | None = None
 
 
 class Placement(BaseModel):

@@ -10,12 +10,13 @@ from sqlalchemy import Engine, func
 from sqlalchemy.dialects.postgresql import insert
 
 from ve_artifacts import ArtifactStore
-from ve_orchestrator import SERVICE_NAME, footage, publication, publishing
+from ve_orchestrator import SERVICE_NAME, footage, publication, publishing, staged
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.execution.dispatch import Publisher
 from ve_orchestrator.execution.reconcile import tick
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_orchestrator.footage_providers import Provider
+from ve_orchestrator.instagram import InstagramAdapter
 from ve_orchestrator.metrics import TICK_FAILURES
 from ve_orchestrator.notifications import NotificationSettings, Sender
 from ve_orchestrator.publishing import Adapter
@@ -78,6 +79,25 @@ async def run_publisher(
             await asyncio.to_thread(publishing.run_pass, engine, vault, adapters, store)
         except Exception:
             log.exception("publisher pass failed")
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=PUBLISH_INTERVAL_SECONDS)
+        except TimeoutError:
+            continue
+
+
+async def run_staged_publisher(
+    engine: Engine,
+    vault: Vault | None,
+    adapter: InstagramAdapter,
+    store: ArtifactStore,
+    stop: asyncio.Event,
+) -> None:
+    """The same for Instagram, on its own: a slow or broken Meta never holds YouTube back."""
+    while not stop.is_set():
+        try:
+            await asyncio.to_thread(staged.run_pass, engine, vault, adapter, store)
+        except Exception:
+            log.exception("staged publisher pass failed")
         try:
             await asyncio.wait_for(stop.wait(), timeout=PUBLISH_INTERVAL_SECONDS)
         except TimeoutError:

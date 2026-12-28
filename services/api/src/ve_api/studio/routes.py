@@ -26,7 +26,7 @@ from ve_api.studio import progress as studio_progress
 from ve_api.studio import renderers as studio_renderers
 from ve_api.studio import requests as studio_requests
 from ve_api.studio import skills as studio_skills
-from ve_api.studio import visuals
+from ve_api.studio import targets, visuals
 from ve_api.studio import workflow as studio_workflow
 from ve_api.studio.credentials import CurrentStudioAgent
 from ve_api.studio.models import RequestOutcome, StudioRequestV1
@@ -96,7 +96,7 @@ class StudioProfileView(BaseModel):
     visual_style: str
     language: str
     production_skill: str | None
-    destination_id: str | None
+    destination_ids: list[str]
     mode: str
     archived_at: datetime | None
 
@@ -126,7 +126,7 @@ def _profile_view(row: dict[str, Any]) -> StudioProfileView:
         visual_style=configuration.get("visual_style") or "auto",
         language=configuration.get("language") or defaults["language"],
         production_skill=configuration.get("production_skill"),
-        destination_id=configuration.get("destination_id"),
+        destination_ids=targets.chosen(configuration),
         mode=configuration.get("mode") or defaults["gate_policy"],
         archived_at=row["archived_at"],
     )

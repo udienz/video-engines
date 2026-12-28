@@ -14,7 +14,7 @@ from __future__ import annotations
 import hashlib
 import re
 import zipfile
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
@@ -209,8 +209,13 @@ def _head(credits: list[Credit]) -> list[str]:
     return ["Footage credits", f"{what} from {links}."]
 
 
-def append_to(description: str | None, credits: list[Credit], limit: int) -> str | None:
-    """The description with a credit block that fits in ``limit`` bytes.
+def append_to(
+    description: str | None,
+    credits: list[Credit],
+    limit: int,
+    length: Callable[[str], int] = lambda value: len(value.encode()),
+) -> str | None:
+    """The description with a credit block that fits in ``limit``, counted by ``length`` (bytes).
 
     The owner's text is never cut. The heading and the provider links are always kept, because
     the providers require them; per-picture lines are dropped from the end, and one line says
@@ -221,7 +226,7 @@ def append_to(description: str | None, credits: list[Credit], limit: int) -> str
         return description
     base = description or ""
     sep = SEPARATOR if base else ""
-    room = limit - len(base.encode()) - len(sep.encode())
+    room = limit - length(base) - length(sep)
     head = _head(credits)
     lines = [_line(c) for c in credits]
     for kept in range(len(lines), -1, -1):
@@ -229,6 +234,6 @@ def append_to(description: str | None, credits: list[Credit], limit: int) -> str
         if kept < len(lines):
             block.append(f"- and {len(lines) - kept} more at the providers named above")
         candidate = "\n".join(block)
-        if len(candidate.encode()) <= room:
+        if length(candidate) <= room:
             return base + sep + candidate
     raise CreditsError("publish.credits_too_long")
