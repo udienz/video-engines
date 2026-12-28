@@ -74,6 +74,8 @@ The owner decides which fields an adapter sends. The list is drawn up and agreed
 | `notifySubscribers` (upload parameter) | `false` when switched off | edit, then destination default |
 | playlist (`playlistItems.insert`) | playlist ID, added after the upload | edit, then destination default `playlist_id` |
 
+**Added for issue #704.** The publisher appends the pinned description footer (official channels, owner text and links) under the description and its localizations ([Media Protection](media-protection.md#description-footer)).
+
 **Added on 2026-12-26.** Category per video, translations, notification, playlist, and the thumbnail switch. The publisher also appends to the description, when they fit: chapters for a video of 3 minutes or more (from the render timeline and each scene's screen text; at least 3 chapters of 10 seconds) and up to 3 hashtags from the tags. A description that already has timestamps or a hashtag keeps only its own. The playlist is tried up to 5 times; a failure leaves the video published, shows on QC & Approval, and is audited as `publication.playlist_failed`.
 
 **Studio thumbnail.** `studio_package.py` writes `package/thumbnail.jpg` without AI: the picture of `publish.thumbnail_scene` (else the first pictured scene), 1280×720 or 720×1280, at most 2 MB, with `publish.thumbnail_text` (else the title) drawn by FFmpeg. A thumbnail that cannot be made never holds the package. Whether YouTube shows a custom thumbnail on a Short is not verified.

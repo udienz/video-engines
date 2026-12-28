@@ -30,6 +30,8 @@ os.environ.setdefault("VE_VISUAL_SEED_HUMANOIDS", "0")
 # The coordinator thread would race the tests that drive its passes themselves, and it searches
 # public catalogs.
 os.environ.setdefault("VE_VISUAL_JOBS_ENABLED", "0")
+# Publication tests use unprotected outputs; test_media_protection turns this back on.
+os.environ.setdefault("VE_MEDIA_PROTECTION", "0")
 
 REDIS_DATABASES = 16  # a default Redis has databases 0 to 15
 

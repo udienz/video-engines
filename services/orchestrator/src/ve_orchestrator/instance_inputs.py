@@ -29,6 +29,8 @@ class InstanceAsset:
     artifact_id: UUID
     sha256: str
     role: str | None = None
+    # A master whose quality check failed may still be protected for the owner to judge.
+    allow_quarantined: bool = False
 
 
 def _refuse(code: str, message: str, declaration: dict[str, Any]) -> UnprocessableError:
@@ -58,9 +60,10 @@ def resolve(
         row = conn.execute(
             select(artifact).where(artifact.c.id == asset.artifact_id).with_for_update(read=True)
         ).one_or_none()
+        usable = ("PROMOTED", "QUARANTINED") if asset.allow_quarantined else ("PROMOTED",)
         if (
             row is None
-            or row.state != "PROMOTED"
+            or row.state not in usable
             or row.storage_provider != storage_provider
             or row.sha256 != asset.sha256
             or row.artifact_type != declaration["artifact_type"]

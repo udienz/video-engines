@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, SecretStr, StringConstraints, field_valid
 from ve_api import chat_routes, image_routes
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import production
+from ve_contracts import protection as protection_contract
 from ve_contracts.narration import (
     F5_NFE_DEFAULT,
     LIBRA_LANGUAGES,
@@ -341,6 +342,10 @@ def environment_values(request: Request) -> dict[str, str | None]:
         "studio.render.renderer": app_settings.RENDERER_DEFAULT,
         app_settings.ANIMATION_2D_KEY: app_settings.text_of(settings.studio_animation_2d_enabled),
         "publish.youtube.category_id": app_settings.CATEGORY_DEFAULT,
+        "protection.logo.width_percent": app_settings.text_of(
+            protection_contract.WIDTH_PERCENT_DEFAULT
+        ),
+        "protection.logo.opacity": app_settings.text_of(protection_contract.OPACITY_DEFAULT),
         "intake.workflow_key": settings.intake_workflow_key,
         "intake.render_workflow_key": settings.intake_render_workflow_key,
         **{k: app_settings.text_of(v) for k, v in app_settings.NOTIFY_DEFAULTS.items()},

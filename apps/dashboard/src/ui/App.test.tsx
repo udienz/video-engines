@@ -85,6 +85,27 @@ const review: Schemas["Review"] = {
   decisions: [],
   publications: [],
 };
+// No planned targets: the owner picks the destination, as for a handoff without a package.
+const manualPlan: Schemas["PublicationPlan"] = {
+  artifact_id: review.artifact.id,
+  sha256: "a".repeat(64),
+  mode: "manual",
+  brand_id: null,
+  targets: [],
+  approve: [],
+  description: "",
+  missing_channels: [],
+  protected: true,
+};
+const emptyFooter: Schemas["Footer"] = {
+  version: null,
+  text: "",
+  links: [],
+  channels: [],
+  missing: [],
+  preview: "",
+  limits: { text_chars: 1000, links: 12, label_chars: 80, url_chars: 300, description_bytes: 5000 },
+};
 const summary: Schemas["Summary"] = {
   active_productions: 4,
   awaiting_review: 2,
@@ -178,6 +199,8 @@ beforeEach(() => {
     "GET /api/v1/owner/telegram": { telegram_user_ids: [] },
     "GET /api/v1/owner/workflows": [],
     "GET /api/v1/owner/production-options": productionOptions,
+    "GET /api/v1/owner/publication-plan": manualPlan,
+    "GET /api/v1/owner/publishing-footer": emptyFooter,
     "GET /api/v1/owner/image-routes": { primary: { base_url: "", model: "", key_present: false }, fallback: { base_url: "", model: "", key_present: false }, url_limit: 200, key_limit: 8000, model_pattern: "^.+$" },
     "GET /api/v1/owner/chat-routes": { routes: [], legacy: null, max_routes: 3, url_limit: 200, key_limit: 8000, model_pattern: "^.+$" },
     "GET /api/v1/owner/studio/renderers": rendererOptions,
@@ -2073,6 +2096,67 @@ describe("confirming a decision", () => {
       button("Setujui Judul contoh").getAttribute("aria-describedby")!.split(" ")[0],
     );
     expect(help?.textContent).toContain("Satu keputusan untuk satu tujuan");
+  });
+
+  it("approves every planned target at once, for the bytes on screen", async () => {
+    replies["GET /api/v1/owner/reviews"] = { items: [review], next: null };
+    replies["GET /api/v1/owner/publication-plan"] = {
+      ...manualPlan,
+      mode: "planned",
+      brand_id: "science",
+      targets: [
+        { platform: "youtube", destination_id: "youtube-science", label: "Kanal sains", readiness: "ready", state: "ready" },
+        { platform: "tiktok", destination_id: null, label: null, readiness: null, state: "unsupported" },
+      ],
+      approve: ["youtube-science"],
+    };
+    replies["POST /api/v1/owner/publication-approvals"] = { publication_ids: [] };
+    window.location.hash = "#/qc";
+    render(<App />);
+
+    await screen.findByText("Kanal sains");
+    expect(screen.queryByLabelText("Tujuan publikasi")).toBeNull();
+    fireEvent.click(button("Setujui & terbitkan Judul contoh"));
+    confirmDialog("Setujui & terbitkan");
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({
+      path: "/api/v1/owner/publication-approvals",
+      body: { sha256: "a".repeat(64), destinations: ["youtube-science"], qc_override: false },
+    });
+  });
+
+  it("cannot approve while the logo is still missing", async () => {
+    replies["GET /api/v1/owner/reviews"] = {
+      items: [{ ...review, protection: { state: "waiting_logo", source_artifact_id: review.artifact.id } }],
+      next: null,
+    };
+    window.location.hash = "#/qc";
+    render(<App />);
+
+    await screen.findByRole("link", { name: "Unggah logo" });
+    await screen.findByLabelText("Tujuan publikasi");
+    expect((button("Setujui Judul contoh") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("saves the description footer against the version it was loaded from", async () => {
+    replies["GET /api/v1/owner/publishing-footer"] = { ...emptyFooter, version: 3 };
+    replies["PUT /api/v1/owner/publishing-footer"] = { ...emptyFooter, version: 4 };
+    window.location.hash = "#/pengaturan/publikasi";
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Tambah tautan" }));
+    fireEvent.change(screen.getByLabelText("Nama tautan 1"), { target: { value: "Situs" } });
+    fireEvent.change(screen.getByLabelText("Alamat tautan 1"), {
+      target: { value: "https://example.test" },
+    });
+    replies["GET /api/v1/owner/publishing-footer"] = { ...emptyFooter, version: 4 };
+    fireEvent.click(button("Simpan footer"));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({
+      body: { expected_version: 3, links: [{ label: "Situs", url: "https://example.test" }] },
+    });
+    // The save is still confirmed after the new version was loaded.
+    expect(await screen.findByText("Tersimpan.")).toBeTruthy();
   });
 
   it("retries a refused decision from the failure", async () => {

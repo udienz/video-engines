@@ -26,7 +26,7 @@ from pydantic_settings import SettingsConfigDict
 from sqlalchemy import Connection, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from ve_orchestrator import app_settings, credentials, digests, telegram_actions
+from ve_orchestrator import app_settings, credentials, digests, protection_rules, telegram_actions
 from ve_orchestrator.current_tasks import SUPERSEDED_SQL
 from ve_orchestrator.metrics import NOTIFICATION_FAILURES
 from ve_orchestrator.vault import Vault, VaultOpenError
@@ -375,7 +375,7 @@ READY_DAYS = 7
 # Studio Video waits there (KEPUTUSAN D13), so only the latest package of a Video still sent and
 # not final on YouTube counts. Rows already told are left out, so the batch moves on.
 _READY = text(
-    """
+    f"""
     SELECT s.video_id, x.id AS artifact_id, coalesce(r.package ->> 'title', r.package_id) AS title
     FROM artifact x
     JOIN task_attempt a ON a.id = x.produced_by_attempt_id
@@ -391,12 +391,17 @@ _READY = text(
       AND EXISTS (SELECT 1 FROM qc_result q WHERE q.subject_artifact_id = x.id)
       AND NOT EXISTS (SELECT 1 FROM qc_result q
                       WHERE q.subject_artifact_id = x.id AND q.verdict <> 'PASS')
-      AND NOT EXISTS (SELECT 1 FROM approval p WHERE p.artifact_id = x.id)
+      AND NOT EXISTS (SELECT 1 FROM approval p
+                      WHERE p.artifact_id IN {protection_rules.copies("x.id")})
+      -- Ready to publish only once the protected copy exists.
+      AND (NOT :protect OR EXISTS (SELECT 1 FROM media_protection m
+                                   WHERE m.source_artifact_id = x.id
+                                     AND m.protected_artifact_id IS NOT NULL))
       AND NOT EXISTS (SELECT 1 FROM notification n
                       WHERE n.dedupe_key = 'studio-ready:' || s.video_id || ':' || x.id)
     ORDER BY x.created_at, x.id
     LIMIT :limit
-    """
+    """  # noqa: S608 - a fixed fragment only
 )
 
 
@@ -404,7 +409,8 @@ def enqueue_ready_to_publish(conn: Connection, *, now: datetime) -> int:
     """One message per Studio Video output that waits for the owner's publish approval."""
     queued = 0
     since = now - timedelta(days=READY_DAYS)
-    for row in conn.execute(_READY, {"limit": READY_BATCH, "since": since}).all():
+    values = {"limit": READY_BATCH, "since": since, "protect": protection_rules.enabled()}
+    for row in conn.execute(_READY, values).all():
         payload = {
             "video_id": row.video_id,
             "title": row.title,

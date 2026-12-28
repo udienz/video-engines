@@ -22,7 +22,7 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
-from ve_contracts import humanoid
+from ve_contracts import humanoid, protection
 from ve_contracts.narration import ENGINES, LIBRA_VOICES, VOICE_MODELS
 from ve_orchestrator.errors import UnprocessableError
 from ve_orchestrator.execution.settings import ExecutionSettings
@@ -203,6 +203,7 @@ AI_PRICE_KEY = "studio.token.price_idr"
 AI_PRICE_DEFAULT = 230
 AI_PRICE_MAX = 10_000_000
 ACQUIRE_GROUP = "Visual: Akuisisi"
+PROTECTION_GROUP = "Proteksi video"
 # The 3D models a video needs: who checks them, and how long the package waits (visual_assets).
 MODEL3D_GROUP = "Visual: Model 3D"
 MODEL3D_PREFIX = "visual.model3d."
@@ -600,6 +601,23 @@ def _definitions() -> dict[str, Definition]:
             "5 to 120",
             MODEL3D_GROUP,
             "integer",
+        ),
+        Definition(
+            "protection.logo.width_percent",
+            "Width of the shared logo, as a percent of the video's width; a wide video uses "
+            "three quarters of it",
+            lambda value: protection.WIDTH_PERCENT_MIN <= value <= protection.WIDTH_PERCENT_MAX,
+            "4 to 8",
+            PROTECTION_GROUP,
+            "number",
+        ),
+        Definition(
+            "protection.logo.opacity",
+            "How solid the shared logo is drawn; it is raised where it would fade into the picture",
+            lambda value: protection.OPACITY_MIN <= value <= protection.OPACITY_MAX,
+            "0.5 to 1",
+            PROTECTION_GROUP,
+            "number",
         ),
         Definition(
             "publish.youtube.privacy",

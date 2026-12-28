@@ -19,7 +19,7 @@ from ve_worker import OutputObject, TaskContext, WorkerSettings
 from ve_worker_media.adapter import MediaAdapter
 from ve_worker_render.adapter import RenderAdapter, RenderSettings
 
-MEDIA_TASKS = frozenset({"media.qc", "media.transcode"})
+MEDIA_TASKS = frozenset({"media.qc", "media.transcode", "media.protect"})
 
 
 class UniversalAdapter:

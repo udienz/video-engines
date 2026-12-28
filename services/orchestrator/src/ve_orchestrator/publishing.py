@@ -36,8 +36,10 @@ from ve_orchestrator import (
     app_settings,
     credentials,
     description_extras,
+    description_footer,
     footage_credits,
     notifications,
+    protection,
     publication,
     publish_metadata,
     video_finality,
@@ -488,18 +490,19 @@ _CANDIDATE = text(
            coalesce(r.package ->> 'title', w.display_name) AS title,
            r.package || coalesce(um.metadata, '{}'::jsonb) AS package, r.assets AS assets,
            r.submitter_credential_id AS submitter_id,
-           d.defaults AS defaults, x.provenance -> 'timeline' AS timeline,
+           d.defaults AS defaults,
+           coalesce(src.provenance, x.provenance) -> 'timeline' AS timeline,
            ap.decision AS approval_decision,
-           pl.overrides AS overrides, pl.publish_at AS publish_at,
+           pl.overrides AS overrides, pl.publish_at AS publish_at, pl.footer AS footer,
            t.id AS attempt_id, coalesce(t.attempts, 0) AS attempts
     FROM publication p
     JOIN publishing_destination d ON d.id = p.destination
     JOIN approval ap ON ap.id = p.approval_id
     JOIN artifact x ON x.id = p.artifact_id
-    JOIN task_attempt a ON a.id = x.produced_by_attempt_id
-    JOIN task_instance ti ON ti.id = a.task_id
-    JOIN workflow_instance i ON i.id = ti.workflow_instance_id
+    JOIN workflow_instance i ON i.id = ap.workflow_instance_id
     JOIN workflow_definition w ON w.id = i.workflow_id
+    LEFT JOIN media_protection mp ON mp.protected_artifact_id = x.id
+    LEFT JOIN artifact src ON src.id = mp.source_artifact_id
     LEFT JOIN intake_record r ON r.workflow_instance_id = i.id
     LEFT JOIN LATERAL (
         SELECT u.metadata FROM intake_metadata_update u
@@ -641,6 +644,11 @@ def run_pass(
                 _finish_failed(conn, row, "publish.schedule_passed", attempts=attempts, now=now)
                 tried += 1
                 continue
+            if protection.enabled() and protection.of_deliverable(conn, row.artifact_id) is None:
+                # Queued before protection existed: these bytes must not leave.
+                _finish_failed(conn, row, "publish.unprotected", attempts=attempts, now=now)
+                tried += 1
+                continue
         tried += 1
         _upload(engine, adapters[row.platform], store, row, secrets, options, attempts, now)
     return (
@@ -665,27 +673,41 @@ def _upload(
     code = "publish.error"
     try:
         metadata = publish_metadata.resolve(row.overrides, row.package, row.defaults)
+        limit = publish_metadata.MAX_DESCRIPTION_BYTES
         if row.platform == "youtube":
             with engine.connect() as conn:
                 credits = footage_credits.for_assets(conn, store, row.assets, row.submitter_id)
                 titles = _scene_titles(conn, store, row.assets)
+            # Chapters and hashtags only take the room the footer leaves.
+            bare = description_footer.compose(metadata.description, row.footer, limit)
+            footed = len((bare or "").encode()) - len((metadata.description or "").encode())
             described = description_extras.extend(
-                metadata.description,
-                metadata.tags,
-                row.timeline,
-                titles,
-                publish_metadata.MAX_DESCRIPTION_BYTES,
+                metadata.description, metadata.tags, row.timeline, titles, limit - footed
             )
+            described = description_footer.compose(described, row.footer, limit)
             try:
-                described = footage_credits.append_to(
-                    described, credits, publish_metadata.MAX_DESCRIPTION_BYTES
-                )
+                described = footage_credits.append_to(described, credits, limit)
             except footage_credits.CreditsError:
                 # The required credits matter more than our own chapters and hashtags.
-                described = footage_credits.append_to(
-                    metadata.description, credits, publish_metadata.MAX_DESCRIPTION_BYTES
-                )
+                described = footage_credits.append_to(bare, credits, limit)
             metadata = replace(metadata, description=described)
+        else:
+            described = description_footer.compose(metadata.description, row.footer, limit)
+            metadata = replace(metadata, description=described)
+        if metadata.localizations and row.footer:
+            metadata = replace(
+                metadata,
+                localizations={
+                    language: {
+                        **item,
+                        "description": description_footer.compose(
+                            item.get("description"), row.footer, limit
+                        )
+                        or "",
+                    }
+                    for language, item in metadata.localizations.items()
+                },
+            )
         publish_at = row.publish_at
         if row.approval_decision == "AUTO_APPROVED":
             # An automatic upload is private and unscheduled whatever the plan, the package, or
@@ -695,6 +717,8 @@ def _upload(
         video = Video(store.readable_path(row.object_key), row.title, metadata, publish_at)
         remote = adapter.upload(video, options, secrets)
     except footage_credits.CreditsError as exc:
+        failure, code = UploadError(exc.code), exc.code
+    except UnprocessableError as exc:
         failure, code = UploadError(exc.code), exc.code
     except UploadError as exc:
         failure = exc
@@ -794,10 +818,8 @@ _THUMBNAIL_DUE = text(
     FROM publication_attempt t
     JOIN publication p ON p.id = t.publication_id
     JOIN publishing_destination d ON d.id = p.destination
-    JOIN artifact x ON x.id = p.artifact_id
-    JOIN task_attempt a ON a.id = x.produced_by_attempt_id
-    JOIN task_instance ti ON ti.id = a.task_id
-    JOIN workflow_instance i ON i.id = ti.workflow_instance_id
+    JOIN approval ap ON ap.id = p.approval_id
+    JOIN workflow_instance i ON i.id = ap.workflow_instance_id
     JOIN workflow_definition w ON w.id = i.workflow_id
     LEFT JOIN intake_record r ON r.workflow_instance_id = i.id
     WHERE t.state = 'PUBLISHED' AND t.thumbnail_state = 'PENDING'
@@ -1008,10 +1030,8 @@ _LOST = text(
            coalesce(r.package ->> 'title', w.display_name) AS title
     FROM publication_attempt t
     JOIN publication p ON p.id = t.publication_id
-    JOIN artifact x ON x.id = p.artifact_id
-    JOIN task_attempt a ON a.id = x.produced_by_attempt_id
-    JOIN task_instance ti ON ti.id = a.task_id
-    JOIN workflow_instance i ON i.id = ti.workflow_instance_id
+    JOIN approval ap ON ap.id = p.approval_id
+    JOIN workflow_instance i ON i.id = ap.workflow_instance_id
     JOIN workflow_definition w ON w.id = i.workflow_id
     LEFT JOIN intake_record r ON r.workflow_instance_id = i.id
     WHERE t.state = 'UPLOADING' AND t.updated_at < :before
@@ -1056,14 +1076,13 @@ def save_plan(
     """Keep how the owner wants one handoff published, in the transaction of the handoff."""
     clean = publish_metadata.check_overrides(overrides)
     when = check_schedule(publish_at) if publish_at is not None else None
+    values = {"overrides": clean, "publish_at": when}
     conn.execute(
-        insert(publication_plan).values(
-            publication_id=publication_id,
-            overrides=clean,
-            publish_at=when,
-            created_by=actor.id,
-        )
+        insert(publication_plan)
+        .values(publication_id=publication_id, created_by=actor.id, **values)
+        .on_conflict_do_update(index_elements=[publication_plan.c.publication_id], set_=values)
     )
+    _check_footer_fits(conn, publication_id)
     audit.record(
         conn,
         actor=actor,
@@ -1072,6 +1091,23 @@ def save_plan(
         entity_id=publication_id,
         after={"edited": sorted(clean), "publish_at": when.isoformat() if when else None},
     )
+
+
+def _check_footer_fits(conn: Connection, publication_id: UUID) -> None:
+    """Refuse an edited description that leaves no room for the footer, before it is queued."""
+    row = conn.execute(
+        text(
+            "SELECT pl.overrides, pl.footer, r.package, d.defaults FROM publication p "
+            "JOIN publication_plan pl ON pl.publication_id = p.id "
+            "JOIN approval a ON a.id = p.approval_id "
+            "JOIN publishing_destination d ON d.id = p.destination "
+            "LEFT JOIN intake_record r ON r.workflow_instance_id = a.workflow_instance_id "
+            "WHERE p.id = :p"
+        ),
+        {"p": publication_id},
+    ).one()
+    description = publish_metadata.resolve(row.overrides, row.package, row.defaults).description
+    description_footer.compose(description, row.footer, publish_metadata.MAX_DESCRIPTION_BYTES)
 
 
 def retry(
@@ -1087,6 +1123,11 @@ def retry(
     A new time replaces the old one, which matters when the old one has passed.
     """
     publication.require_publishing()
+    found = conn.execute(
+        text("SELECT artifact_id FROM publication WHERE id = :p"), {"p": publication_id}
+    ).scalar_one_or_none()
+    if found is not None:
+        protection.require_protected(conn, found)
     state = conn.execute(
         select(publication_attempt.c.state)
         .where(publication_attempt.c.publication_id == publication_id)

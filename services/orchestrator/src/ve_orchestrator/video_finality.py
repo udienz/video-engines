@@ -51,6 +51,20 @@ _ACTIVE = text(
     """
 )
 
+# An approval of the published bytes that was given before the video became final.
+_PLANNED = text(
+    """
+    SELECT 1 FROM approval a
+    JOIN intake_record r ON r.workflow_instance_id = a.workflow_instance_id
+    JOIN video_package vp
+      ON vp.package_id = r.package_id AND vp.package_revision = r.package_revision
+    JOIN video v ON v.video_id = vp.video_id
+    JOIN publication f ON f.id = v.final_publication_id
+    WHERE a.id = :a AND a.decision = 'APPROVED' AND a.artifact_id = f.artifact_id
+      AND a.created_at <= v.finalized_at
+    """
+)
+
 # For candidate queries: true when the production's video may not get another handoff to ``d``.
 # ``r`` is the production's intake record and ``d`` the destination row.
 BLOCKED_SQL = """
@@ -76,18 +90,26 @@ def video_of(conn: Connection, instance_id: UUID) -> Any | None:
 
 
 def require_open(
-    conn: Connection, instance_id: UUID, *, prefix: str, destination: str | None = None
+    conn: Connection,
+    instance_id: UUID,
+    *,
+    prefix: str,
+    destination: str | None = None,
+    approval_id: int | None = None,
 ) -> None:
     """Refuse with ``<prefix>.video_final`` when the video is final, and, with a destination,
     ``<prefix>.video_active`` when another handoff of the video there has not failed.
 
-    Locks the video row until the transaction ends.
+    A final video still takes one kind of handoff: ``approval_id`` names an approval, given
+    before the video became final, of the very bytes that made it final. The owner approved those
+    targets together, so a slower one may follow. Locks the video row until the transaction ends.
     """
     found = video_of(conn, instance_id)
     if found is None:
         return
     finalized_at = conn.execute(_LOCK, {"v": found.video_id}).scalar_one()
-    if finalized_at is not None:
+    planned = approval_id is not None and conn.execute(_PLANNED, {"a": approval_id}).first()
+    if finalized_at is not None and not planned:
         raise ConflictError(
             "The video is already published and final",
             code=f"{prefix}.video_final",

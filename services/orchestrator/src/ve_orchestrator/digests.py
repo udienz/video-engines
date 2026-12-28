@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Connection, text
 from sqlalchemy.dialects.postgresql import insert
 
+from ve_orchestrator import protection_rules
 from ve_orchestrator.app_settings import WEEKDAYS
 from ve_orchestrator.current_tasks import SUPERSEDED_SQL
 from ve_orchestrator.supersession import stale_sql
@@ -65,7 +66,8 @@ WITH identities AS (
  (SELECT 1 FROM task_instance t JOIN task_attempt ta ON ta.task_id=t.id
  JOIN artifact x ON x.produced_by_attempt_id=ta.id
  WHERE t.workflow_instance_id=a.id AND x.state='PROMOTED' AND x.artifact_type='media.video'
- AND NOT EXISTS (SELECT 1 FROM approval ap WHERE ap.artifact_id=x.id)))) waiting
+ AND NOT EXISTS (SELECT 1 FROM approval ap WHERE ap.artifact_id
+ IN {protection_rules.copies("x.id")})))) waiting
  FROM identities i LEFT JOIN active a USING(video_id) LEFT JOIN held h USING(video_id)
  LEFT JOIN studio_video s USING(video_id) LEFT JOIN video v USING(video_id)
 )
