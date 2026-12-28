@@ -19,7 +19,7 @@ environment and never the place a real publication happens.
 | Ports | 65432 (PostgreSQL), 65379 (Redis), 29000 (API), 29100 (Gateway), 29443 (HTTPS), 29080 (proxy); all loopback |
 | Node and workers | Node `preprod-node`, its own dispatch queue `ve.dispatch.preprod-node`, its own worker tokens |
 | Network | `make preprod-isolate` denies every PREPROD network the production address, so no worker can reach a production API, gateway or queue by mistake (`make preprod-unisolate`, also run by `preprod-down`, removes the rules) |
-| Publication | Nothing: a destination needs a stored credential and the preprod database has none |
+| Publication | Off (`VE_PUBLISHING_ENABLED=false` in `compose.preprod.yaml`), and the preprod database has no stored credential |
 | Notifications | Nothing: no bot token, no webhook, so an acceptance run cannot reach a person |
 
 The shared service definitions in `compose.dev.yaml` name their node secrets after `dev-node`,
