@@ -54,6 +54,7 @@ log = logging.getLogger(__name__)
 ACTOR = audit.Actor("system", "visual-asset-studio")
 MAX_ATTEMPTS = 3
 ARROW = re.compile(r"\b(arrow_(?:start|end))\s*=\s*(true|false)\b")
+HYPHENATED = re.compile(r"(?m)^[ \t]*([A-Za-z_]\w*(?:-\w+)+)(?=[ \t]*=)")
 MOTION = ("motion.", "bonedry.")  # the reasons that leave the model itself standing
 # A recipe is long (the reviewed ones are 3 to 30 KB) and a reasoning model thinks first.
 AUTHOR_SECONDS = 180.0
@@ -514,7 +515,13 @@ def _brief(
 
 
 def _tidy_script(script: str) -> str:
-    """The language reference gives ``arrow_end`` no type; a plain true stops the script."""
+    """Two slips that stop a whole script and have one reading each.
+
+    The language reference gives ``arrow_end`` no type, so a plain true is written. A hyphen in the
+    name of a line reads as a minus.
+    """
+    for name in set(HYPHENATED.findall(script)):
+        script = re.sub(rf'(?<![\w"-]){name}(?![\w"-])', name.replace("-", "_"), script)
     return ARROW.sub(lambda m: f'{m[1]}="{"triangle" if m[2] == "true" else "none"}"', script)
 
 
