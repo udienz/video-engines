@@ -83,3 +83,16 @@ def test_a_secret_in_a_request_url_never_reaches_the_log(
     written = capsys.readouterr().out
     assert '"sent"' in written  # logging works
     assert "TOP-SECRET-token" not in written
+
+
+def test_the_access_log_keeps_no_login_code(capsys: pytest.CaptureFixture[str]) -> None:
+    configure_logging("api")
+    access = logging.getLogger("uvicorn.access")
+    line = '%s - "%s %s HTTP/%s" %d'
+    access.info(line, "c", "GET", "/v1/owner/oauth/callback?code=abc&state=def", "1.1", 303)
+    access.info(line, "c", "GET", "/v1/owner/reviews?limit=1", "1.1", 200)
+
+    out = capsys.readouterr().out
+    assert "abc" not in out and "def" not in out
+    assert "/v1/owner/oauth/callback?[REDACTED]" in out
+    assert "/v1/owner/reviews?limit=1" in out
