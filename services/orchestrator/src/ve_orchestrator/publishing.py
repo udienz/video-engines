@@ -13,6 +13,9 @@ again until the owner records what the channel shows (``resolve``): not uploaded
 The transaction that records ``PUBLISHED`` also makes the video final when this is its first
 upload to the brand's YouTube destination (``ve_orchestrator.video_finality``).
 
+A platform that prepares an upload before it can be public has its own pass over the same rows,
+with the helpers below: ``ve_orchestrator.staged`` (Instagram).
+
 The adapter for YouTube follows the documented REST endpoints. It has been tested only against a
 fake HTTP transport, never against YouTube itself.
 """
@@ -37,6 +40,7 @@ from ve_orchestrator import (
     credentials,
     description_extras,
     description_footer,
+    destinations,
     footage_credits,
     notifications,
     protection,
@@ -100,13 +104,22 @@ class Remote:
 
 
 class UploadError(Exception):
-    """An upload failed. ``code`` is stable; ``retry`` says whether waiting can help."""
+    """An upload failed. ``code`` is stable; ``retry`` says whether waiting can help, and ``wait``
+    how long when the usual backoff is too short."""
 
-    def __init__(self, code: str, *, retry: bool = False, rejects_credential: bool = False) -> None:
+    def __init__(
+        self,
+        code: str,
+        *,
+        retry: bool = False,
+        rejects_credential: bool = False,
+        wait: timedelta | None = None,
+    ) -> None:
         super().__init__(code)
         self.code = code
         self.retry = retry
         self.rejects_credential = rejects_credential
+        self.wait = wait
 
 
 class Adapter(Protocol):
@@ -490,13 +503,14 @@ _CANDIDATE = text(
            coalesce(r.package ->> 'title', w.display_name) AS title,
            r.package || coalesce(um.metadata, '{}'::jsonb) AS package, r.assets AS assets,
            r.submitter_credential_id AS submitter_id,
-           d.defaults AS defaults,
+           d.defaults AS defaults, d.account_id, acc.remote_id AS account_remote_id,
            coalesce(src.provenance, x.provenance) -> 'timeline' AS timeline,
            ap.decision AS approval_decision,
            pl.overrides AS overrides, pl.publish_at AS publish_at, pl.footer AS footer,
            t.id AS attempt_id, coalesce(t.attempts, 0) AS attempts
     FROM publication p
     JOIN publishing_destination d ON d.id = p.destination
+    LEFT JOIN publishing_account acc ON acc.id = d.account_id
     JOIN approval ap ON ap.id = p.approval_id
     JOIN artifact x ON x.id = p.artifact_id
     JOIN workflow_instance i ON i.id = ap.workflow_instance_id
@@ -512,6 +526,8 @@ _CANDIDATE = text(
     LEFT JOIN publication_attempt t ON t.publication_id = p.id
     WHERE d.platform = ANY(:platforms)
       AND (t.id IS NULL OR (t.state = 'RETRY_WAIT' AND t.next_attempt_at <= :now))
+      -- YouTube keeps the chosen time itself; elsewhere the video leaves shortly before it.
+      AND (d.platform = 'youtube' OR pl.publish_at IS NULL OR pl.publish_at <= :horizon)
     ORDER BY p.created_at, p.id
     LIMIT 1
     FOR UPDATE OF p SKIP LOCKED
@@ -519,7 +535,13 @@ _CANDIDATE = text(
 )
 
 
-def _audit(conn: Connection, action: str, publication_id: UUID, **after: Any) -> None:
+# How long before the chosen time a held upload starts, so the platform has prepared it by then.
+HOLD_LEAD = timedelta(minutes=15)
+# A held upload later than this is not sent by itself any more: the moment is gone.
+HOLD_GRACE = timedelta(hours=24)
+
+
+def audit_step(conn: Connection, action: str, publication_id: UUID, **after: Any) -> None:
     audit.record(
         conn,
         actor=SYSTEM,
@@ -538,7 +560,7 @@ def _options(conn: Connection) -> Options:
     )
 
 
-def _backoff(attempts: int) -> timedelta:
+def backoff(attempts: int) -> timedelta:
     return timedelta(seconds=min(BACKOFF_CAP_SECONDS, BACKOFF_BASE_SECONDS * 2 ** (attempts - 1)))
 
 
@@ -546,20 +568,29 @@ def _backoff(attempts: int) -> timedelta:
 INTERRUPTED = "publish.upload_interrupted"
 
 
-def _finish_failed(
-    conn: Connection, row: Any, code: str, *, rejected: bool = False, attempts: int, now: datetime
+def finish_failed(
+    conn: Connection,
+    row: Any,
+    code: str,
+    *,
+    rejected: bool = False,
+    attempts: int,
+    now: datetime,
+    uncertain: bool = False,
 ) -> None:
     """End an upload as ``FAILED``, or ``UNCERTAIN`` when it was interrupted on the way."""
-    state = "UNCERTAIN" if code == INTERRUPTED else "FAILED"
+    state = "UNCERTAIN" if uncertain or code == INTERRUPTED else "FAILED"
     conn.execute(
         update(publication_attempt)
         .where(publication_attempt.c.publication_id == row.publication_id)
         .values(state=state, error_code=code, next_attempt_at=None, updated_at=now)
     )
     action = "publication.uncertain" if state == "UNCERTAIN" else "publication.failed"
-    _audit(conn, action, row.publication_id, error_code=code, attempts=attempts)
+    audit_step(conn, action, row.publication_id, error_code=code, attempts=attempts)
     if rejected:
-        credentials.mark_rejected(conn, destination_credential_name(row.destination), actor=SYSTEM)
+        name = destinations.credential_name(row.platform, row.destination, row.account_id)
+        if name is not None:
+            credentials.mark_rejected(conn, name, actor=SYSTEM)
     notifications.enqueue_publication_failed(
         conn,
         row.publication_id,
@@ -573,8 +604,10 @@ def _finish_failed(
     )
 
 
-def _claim(conn: Connection, platforms: list[str], now: datetime) -> Any | None:
-    row = conn.execute(_CANDIDATE, {"platforms": platforms, "now": now}).one_or_none()
+def claim(conn: Connection, platforms: list[str], now: datetime) -> Any | None:
+    row = conn.execute(
+        _CANDIDATE, {"platforms": platforms, "now": now, "horizon": now + HOLD_LEAD}
+    ).one_or_none()
     if row is None:
         return None
     if row.attempt_id is None:
@@ -593,9 +626,15 @@ def _claim(conn: Connection, platforms: list[str], now: datetime) -> Any | None:
                 error_code=None,
                 next_attempt_at=None,
                 updated_at=now,
+                # A new attempt never continues with an earlier container.
+                container_id=None,
+                container_created_at=None,
+                publish_requested_at=None,
+                sent_caption=None,
+                checks=0,
             )
         )
-    _audit(conn, "publication.upload_started", row.publication_id, destination=row.destination)
+    audit_step(conn, "publication.upload_started", row.publication_id, destination=row.destination)
     return row
 
 
@@ -622,11 +661,11 @@ def run_pass(
     if not publication.publishing_enabled() or vault is None or not adapters:
         return 0
     now = now or utcnow()
-    _reap(engine, now)
+    _reap(engine, sorted(adapters), now)
     tried = 0
     for _ in range(PASS_LIMIT):
         with engine.begin() as conn:
-            row = _claim(conn, sorted(adapters), now)
+            row = claim(conn, sorted(adapters), now)
             if row is None:
                 break
             attempts = row.attempts + 1
@@ -636,17 +675,17 @@ def run_pass(
             except (VaultOpenError, VaultUnavailableError):
                 secrets, options = None, _options(conn)
             if secrets is None:
-                _finish_failed(conn, row, "publish.credential_missing", attempts=attempts, now=now)
+                finish_failed(conn, row, "publish.credential_missing", attempts=attempts, now=now)
                 tried += 1
                 continue
             if row.publish_at is not None and row.publish_at <= now:
                 # Publishing now would ignore the time the owner chose.
-                _finish_failed(conn, row, "publish.schedule_passed", attempts=attempts, now=now)
+                finish_failed(conn, row, "publish.schedule_passed", attempts=attempts, now=now)
                 tried += 1
                 continue
             if protection.enabled() and protection.of_deliverable(conn, row.artifact_id) is None:
                 # Queued before protection existed: these bytes must not leave.
-                _finish_failed(conn, row, "publish.unprotected", attempts=attempts, now=now)
+                finish_failed(conn, row, "publish.unprotected", attempts=attempts, now=now)
                 tried += 1
                 continue
         tried += 1
@@ -730,31 +769,16 @@ def _upload(
         failure = UploadError("publish.error")
     with engine.begin() as conn:
         if remote is not None:
-            conn.execute(
-                update(publication_attempt)
-                .where(publication_attempt.c.publication_id == row.publication_id)
-                .values(
-                    state="PUBLISHED",
-                    remote_id=remote.id,
-                    remote_url=remote.url,
-                    error_code=None,
-                    next_attempt_at=None,
-                    updated_at=now,
-                    **_thumbnail_start(row, metadata, now),
-                    **_playlist_start(metadata, now),
-                )
-            )
-            _audit(
+            record_published(
                 conn,
-                "publication.published",
-                row.publication_id,
-                destination=row.destination,
-                remote_id=remote.id,
+                row,
+                remote,
+                now=now,
+                **_thumbnail_start(row, metadata, now),
+                **_playlist_start(metadata, now),
             )
-            video_finality.on_published(conn, row.publication_id, SYSTEM)
-            notifications.enqueue_studio_published(conn, row.publication_id, now=now)
         elif failure is not None and failure.retry and attempts < MAX_ATTEMPTS:
-            wait = _backoff(attempts)
+            wait = backoff(attempts)
             conn.execute(
                 update(publication_attempt)
                 .where(publication_attempt.c.publication_id == row.publication_id)
@@ -765,10 +789,38 @@ def _upload(
                     updated_at=now,
                 )
             )
-            _audit(conn, "publication.retry_wait", row.publication_id, error_code=code)
+            audit_step(conn, "publication.retry_wait", row.publication_id, error_code=code)
         else:
             rejected = failure is not None and failure.rejects_credential
-            _finish_failed(conn, row, code, rejected=rejected, attempts=attempts, now=now)
+            finish_failed(conn, row, code, rejected=rejected, attempts=attempts, now=now)
+
+
+def record_published(
+    conn: Connection, row: Any, remote: Remote, *, now: datetime, **more: Any
+) -> None:
+    """The video is at the platform: its ID, the video's finality, and the owner's notice."""
+    conn.execute(
+        update(publication_attempt)
+        .where(publication_attempt.c.publication_id == row.publication_id)
+        .values(
+            state="PUBLISHED",
+            remote_id=remote.id,
+            remote_url=remote.url or None,
+            error_code=None,
+            next_attempt_at=None,
+            updated_at=now,
+            **more,
+        )
+    )
+    audit_step(
+        conn,
+        "publication.published",
+        row.publication_id,
+        destination=row.destination,
+        remote_id=remote.id,
+    )
+    video_finality.on_published(conn, row.publication_id, SYSTEM)
+    notifications.enqueue_studio_published(conn, row.publication_id, now=now)
 
 
 THUMBNAIL_ROLE = "thumbnail"
@@ -905,7 +957,7 @@ def _thumbnail_result(
                     thumbnail_next_at=None,
                 )
             )
-            _audit(conn, "publication.thumbnail_set", row.publication_id)
+            audit_step(conn, "publication.thumbnail_set", row.publication_id)
         elif retry_it and attempts < THUMBNAIL_MAX_ATTEMPTS:
             wait = timedelta(seconds=THUMBNAIL_WAIT_SECONDS * 2 ** (attempts - 1))
             conn.execute(
@@ -928,7 +980,7 @@ def _thumbnail_result(
                     thumbnail_next_at=None,
                 )
             )
-            _audit(conn, "publication.thumbnail_failed", row.publication_id, error_code=code)
+            audit_step(conn, "publication.thumbnail_failed", row.publication_id, error_code=code)
             if rejected:
                 credentials.mark_rejected(
                     conn, destination_credential_name(row.destination), actor=SYSTEM
@@ -1018,34 +1070,38 @@ def _playlists(engine: Engine, vault: Vault, adapters: Mapping[str, Adapter], no
                 .values(**values)
             )
             if values.get("playlist_state") == "ADDED":
-                _audit(conn, "publication.playlist_added", row.publication_id)
+                audit_step(conn, "publication.playlist_added", row.publication_id)
             elif values.get("playlist_state") == "FAILED":
-                _audit(conn, "publication.playlist_failed", row.publication_id, error_code=code)
+                audit_step(conn, "publication.playlist_failed", row.publication_id, error_code=code)
     return done
 
 
 _LOST = text(
     """
-    SELECT t.publication_id, t.attempts, p.destination,
+    SELECT t.publication_id, t.attempts, p.destination, d.platform, d.account_id,
            coalesce(r.package ->> 'title', w.display_name) AS title
     FROM publication_attempt t
     JOIN publication p ON p.id = t.publication_id
+    JOIN publishing_destination d ON d.id = p.destination
     JOIN approval ap ON ap.id = p.approval_id
     JOIN workflow_instance i ON i.id = ap.workflow_instance_id
     JOIN workflow_definition w ON w.id = i.workflow_id
     LEFT JOIN intake_record r ON r.workflow_instance_id = i.id
-    WHERE t.state = 'UPLOADING' AND t.updated_at < :before
+    WHERE t.state = 'UPLOADING' AND t.updated_at < :before AND d.platform = ANY(:platforms)
     FOR UPDATE OF t SKIP LOCKED
     """
 )
 
 
-def _reap(engine: Engine, now: datetime) -> None:
+def lost_uploads(conn: Connection, platforms: list[str], before: datetime) -> list[Any]:
+    return list(conn.execute(_LOST, {"before": before, "platforms": platforms}).all())
+
+
+def _reap(engine: Engine, platforms: list[str], now: datetime) -> None:
     """An upload that never reported back is taken as lost, not retried (see the module note)."""
     with engine.begin() as conn:
-        lost = conn.execute(_LOST, {"before": now - timedelta(seconds=STALE_UPLOAD_SECONDS)}).all()
-        for item in lost:
-            _finish_failed(conn, item, INTERRUPTED, attempts=item.attempts, now=now)
+        for item in lost_uploads(conn, platforms, now - timedelta(seconds=STALE_UPLOAD_SECONDS)):
+            finish_failed(conn, item, INTERRUPTED, attempts=item.attempts, now=now)
 
 
 MIN_SCHEDULE_LEAD = timedelta(minutes=15)  # a default, not confirmed with YouTube
@@ -1097,7 +1153,7 @@ def _check_footer_fits(conn: Connection, publication_id: UUID) -> None:
     """Refuse an edited description that leaves no room for the footer, before it is queued."""
     row = conn.execute(
         text(
-            "SELECT pl.overrides, pl.footer, r.package, d.defaults FROM publication p "
+            "SELECT pl.overrides, pl.footer, r.package, d.defaults, d.platform FROM publication p "
             "JOIN publication_plan pl ON pl.publication_id = p.id "
             "JOIN approval a ON a.id = p.approval_id "
             "JOIN publishing_destination d ON d.id = p.destination "
@@ -1106,6 +1162,8 @@ def _check_footer_fits(conn: Connection, publication_id: UUID) -> None:
         ),
         {"p": publication_id},
     ).one()
+    if row.platform != "youtube":
+        return  # a caption is shortened to fit (ve_orchestrator.instagram.caption)
     description = publish_metadata.resolve(row.overrides, row.package, row.defaults).description
     description_footer.compose(description, row.footer, publish_metadata.MAX_DESCRIPTION_BYTES)
 
@@ -1181,7 +1239,11 @@ def retry(
     )
 
 
-REMOTE_URLS = {"youtube": "https://www.youtube.com/watch?v={id}"}
+# For Instagram the owner gives the code in the address of the Reel, which is what they can see.
+REMOTE_URLS = {
+    "youtube": "https://www.youtube.com/watch?v={id}",
+    "instagram": "https://www.instagram.com/reel/{id}/",
+}
 
 
 def resolve(
@@ -1245,6 +1307,12 @@ def resolve(
         )
     url = REMOTE_URLS.get(found.platform, "{id}").format(id=remote_id)
     metadata = publish_metadata.resolve(found.overrides, found.package, found.defaults)
+    # Only YouTube takes a thumbnail and a playlist after the upload.
+    after = (
+        {**_thumbnail_start(found, metadata, now), **_playlist_start(metadata, now)}
+        if found.platform == "youtube"
+        else {}
+    )
     conn.execute(
         update(publication_attempt)
         .where(publication_attempt.c.publication_id == publication_id)
@@ -1254,8 +1322,7 @@ def resolve(
             remote_url=url,
             error_code=None,
             updated_at=now,
-            **_thumbnail_start(found, metadata, now),
-            **_playlist_start(metadata, now),
+            **after,
         )
     )
     audit.record(

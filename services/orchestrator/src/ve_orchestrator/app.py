@@ -14,7 +14,8 @@ from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.config import OrchestratorSettings
 from ve_orchestrator.execution.dispatch import DramatiqPublisher
 from ve_orchestrator.execution.settings import ExecutionSettings
-from ve_orchestrator.loop import run_publisher, run_scheduler
+from ve_orchestrator.instagram import InstagramAdapter
+from ve_orchestrator.loop import run_publisher, run_scheduler, run_staged_publisher
 from ve_orchestrator.metrics import REGISTRY, StateCollector
 from ve_orchestrator.notifications import (
     NotificationSettings,
@@ -63,11 +64,15 @@ def create_app(settings: OrchestratorSettings) -> FastAPI:
             else None
         )
         uploads = asyncio.create_task(run_publisher(engine, vault, adapters, store, stop))
+        reels = asyncio.create_task(
+            run_staged_publisher(engine, vault, InstagramAdapter(http), store, stop)
+        )
         try:
             yield
         finally:
             stop.set()
             await uploads
+            await reels
             if scheduler is not None:
                 await scheduler
             for close in (http.close, publisher.close, engine.dispose):
