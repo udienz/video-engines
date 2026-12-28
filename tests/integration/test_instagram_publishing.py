@@ -113,7 +113,7 @@ class Meta:
         assert request.url.scheme == "https"
         path = request.url.path.split("/")[2:]
         if request.url.host == instagram.UPLOAD_HOST:
-            assert request.url.params["access_token"] == TOKEN
+            assert request.headers["authorization"] == f"OAuth {TOKEN}"
             return "send"
         assert request.url.host == "graph.facebook.com"
         if path[0] == "oauth":
@@ -294,6 +294,30 @@ def test_a_reel_is_prepared_then_published_once_and_leaks_nothing(
         written = str(conn.execute(text("SELECT * FROM audit_event")).all()) + str(row)
     for secret in (TOKEN, APP_SECRET):
         assert secret not in written and secret not in caplog.text
+
+
+def test_an_upload_meta_keeps_processing_is_not_sent_again(
+    engine: Engine, meta: Meta, store: FakeStore
+) -> None:
+    handed_off(engine)
+    meta.fail["send"] = [
+        httpx.Response(
+            400,
+            json={
+                "debug_info": {
+                    "retriable": False,
+                    "type": "ProcessingFailedError",
+                    "message": "Request processing failed",
+                }
+            },
+        )
+    ]
+    row = go(engine, meta, store)
+    assert (row.state, row.container_id) == ("PROCESSING", "91")
+    assert meta.calls.count("create") == 1 and meta.calls.count("send") == 1
+    row = go(engine, meta, store, 1)
+    assert (row.state, row.remote_id) == ("PUBLISHED", "181")
+    assert len(meta.posts) == 1 and len(meta.containers) == 1
 
 
 def test_nothing_is_sent_while_publishing_is_off(

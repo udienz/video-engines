@@ -216,6 +216,20 @@ def _chunks(path: Path) -> Iterator[bytes]:
             yield block
 
 
+def _upload_pending(response: httpx.Response) -> bool:
+    """Meta's upload gateway can time out after taking the bytes, and still process the container.
+
+    Its status decides whether the upload is usable, not this answer.
+    """
+    if response.status_code != 400:
+        return False
+    try:
+        debug = response.json().get("debug_info")
+    except (ValueError, AttributeError):
+        return False
+    return isinstance(debug, dict) and debug.get("type") == "ProcessingFailedError"
+
+
 def _flag(value: bool) -> str:
     return "true" if value else "false"
 
@@ -322,9 +336,9 @@ class InstagramAdapter:
         try:
             response = self._http.post(
                 f"{UPLOAD_URL}/{container_id}",
-                params={"access_token": access.token},
                 content=_chunks(path),
                 headers={
+                    "Authorization": f"OAuth {access.token}",
                     "offset": "0",
                     "file_size": str(path.stat().st_size),
                     "Content-Length": str(path.stat().st_size),
@@ -333,6 +347,8 @@ class InstagramAdapter:
             )
         except httpx.HTTPError:
             raise UploadError("publish.network", retry=True) from None
+        if _upload_pending(response):
+            return
         if self._document(response).get("success") is not True:
             raise UploadError("publish.platform_unavailable", retry=True)
 
