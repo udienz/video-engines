@@ -322,9 +322,9 @@ class InstagramAdapter:
         try:
             response = self._http.post(
                 f"{UPLOAD_URL}/{container_id}",
+                params={"access_token": access.token},
                 content=_chunks(path),
                 headers={
-                    "Authorization": f"OAuth {access.token}",
                     "offset": "0",
                     "file_size": str(path.stat().st_size),
                     "Content-Length": str(path.stat().st_size),

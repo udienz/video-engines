@@ -113,7 +113,7 @@ class Meta:
         assert request.url.scheme == "https"
         path = request.url.path.split("/")[2:]
         if request.url.host == instagram.UPLOAD_HOST:
-            assert request.headers["authorization"] == f"OAuth {TOKEN}"
+            assert request.url.params["access_token"] == TOKEN
             return "send"
         assert request.url.host == "graph.facebook.com"
         if path[0] == "oauth":
