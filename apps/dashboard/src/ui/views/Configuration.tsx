@@ -436,7 +436,8 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
                 value={values[key]}
                 onChange={(e) => edit(key, e.target.value)}
               >
-                <option value="">{translate("Tidak dikirim")}</option>
+                {/* Instagram shows a Reel in the feed unless told otherwise. */}
+                <option value="">{key === "share_to_feed" ? translate("Ya (bawaan)") : translate("Tidak dikirim")}</option>
                 <option value="ya">{translate("Ya")}</option>
                 <option value="tidak">{translate("Tidak")}</option>
               </NativeSelect>

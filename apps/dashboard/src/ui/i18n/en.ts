@@ -2556,6 +2556,7 @@ export const en: Record<string, string> = {
   "Configuration ID dari Facebook Login for Business.": "The Configuration ID from Facebook Login for Business.",
   "Akun tersambung. Kredensial sudah tersimpan.": "Account connected. The credential is saved.",
   "Izin di platform tidak diberikan, jadi tidak ada yang disimpan.": "Permission was not granted at the platform, so nothing was saved.",
+  "Ya (bawaan)": "Yes (default)",
   "Tampilkan juga di feed": "Also show in the feed",
   "Diproses platform": "Processing at the platform",
   "Belum tersambung": "Not connected",
