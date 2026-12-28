@@ -402,6 +402,24 @@ def test_a_post_whose_answer_was_lost_is_found_and_not_repeated(
     assert meta.calls.count("publish") == 1 and len(meta.posts) == 2
 
 
+def test_a_failure_long_after_the_container_never_posts_again(
+    engine: Engine, meta: Meta, store: FakeStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A scheduled post is published hours after its container was made: recording it fails."""
+    handed_off(engine, publish_at=NOW + timedelta(hours=5))
+    go(engine, meta, store, 60 * 5 - 10)
+
+    def broken(*args: Any) -> None:
+        raise RuntimeError("the database is away")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(staged, "_published", broken)
+        row = go(engine, meta, store, 60 * 8)
+    assert row.state == "PROCESSING" and row.publish_requested_at is not None
+    assert go(engine, meta, store, 60 * 8 + 20).state == "PUBLISHED"
+    assert len(meta.posts) == 1 and len(meta.containers) == 1
+
+
 def test_an_answer_nobody_can_confirm_goes_to_the_owner(
     engine: Engine, meta: Meta, store: FakeStore
 ) -> None:

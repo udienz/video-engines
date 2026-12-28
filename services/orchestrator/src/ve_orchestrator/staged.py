@@ -21,6 +21,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 from sqlalchemy import Connection, Engine, select, text, update
@@ -322,17 +323,45 @@ def _advance_one(engine: Engine, vault: Vault, adapter: InstagramAdapter, now: d
             _search(step)
     except UploadError as exc:
         with engine.begin() as conn:
-            if exc.retry and not _overdue(row, now):
-                _later(conn, row, now + (exc.wait or POLL), now, exc.code)
+            current = _current(conn, row)
+            if current is None:
+                return True
+            if exc.retry and not _overdue(current, now):
+                _later(conn, current, now + (exc.wait or POLL), now, exc.code)
             else:
-                _stop(conn, row, exc, now)
+                _stop(conn, current, exc, now)
     except Exception:
         # Look again later: the row still says how far this got.
         log.exception("container check failed", extra={"fields": {"destination": row.destination}})
         with engine.begin() as conn:
-            if _overdue(row, now):
-                _stop(conn, row, UploadError("publish.error"), now)
+            current = _current(conn, row)
+            if current is not None and _overdue(current, now):
+                _stop(conn, current, UploadError("publish.error"), now)
     return True
+
+
+def _current(conn: Connection, row: Any) -> Any | None:
+    """The row as it is now. The pass may have asked for publishing since it read it, and a
+    failure after that must never start a new container. ``None``: no longer ours to decide."""
+    found = conn.execute(
+        select(
+            attempt.c.state,
+            attempt.c.container_id,
+            attempt.c.publish_requested_at,
+            attempt.c.checks,
+        )
+        .where(attempt.c.publication_id == row.publication_id)
+        .with_for_update()
+    ).one()
+    if (found.state, found.container_id) != ("PROCESSING", row.container_id):
+        return None
+    return SimpleNamespace(
+        **{
+            **row._mapping,
+            "publish_requested_at": found.publish_requested_at,
+            "checks": max(found.checks - 1, 0),  # this pass is already counted
+        }
+    )
 
 
 def _overdue(row: Any, now: datetime) -> bool:
@@ -362,8 +391,8 @@ def _prepare(step: _Step) -> None:
     status = step.adapter.status(step.access, row.container_id)
     if status.code == "PUBLISHED":
         # Public without us having asked: a lost write of our own. Look for the post.
-        _request(step)
-        _search(step)
+        if _request(step):
+            _search(step)
         return
     if status.code in ("EXPIRED", "GONE", "ERROR"):
         code = status.error or instagram.CONTAINER_GONE
@@ -390,7 +419,8 @@ def _prepare(step: _Step) -> None:
         with step.engine.begin() as conn:
             _later(conn, row, now + QUOTA_WAIT, now, "publish.quota_exceeded")
         return
-    _request(step)
+    if not _request(step):
+        return
     try:
         media_id = step.adapter.publish(step.access, row.container_id)
     except PublishUnknownError:
@@ -417,20 +447,29 @@ def _prepare(step: _Step) -> None:
     _published(step, Remote(media_id, link or ""))
 
 
-def _request(step: _Step) -> None:
-    """Commit that publishing is being asked for, before it is."""
+def _request(step: _Step) -> bool:
+    """Commit that publishing is being asked for, before it is. Only one pass can win this:
+    ``False`` means another one already asked, or the upload moved on."""
     with step.engine.begin() as conn:
-        conn.execute(
+        won = conn.execute(
             update(attempt)
-            .where(attempt.c.publication_id == step.row.publication_id)
+            .where(
+                attempt.c.publication_id == step.row.publication_id,
+                attempt.c.state == "PROCESSING",
+                attempt.c.container_id == step.row.container_id,
+                attempt.c.publish_requested_at.is_(None),
+            )
             .values(publish_requested_at=step.now, checks=0, updated_at=step.now)
-        )
+        ).rowcount
+        if not won:
+            return False
         publishing.audit_step(
             conn,
             "publication.publish_requested",
             step.row.publication_id,
             container_id=step.row.container_id,
         )
+    return True
 
 
 def _same(sent: str | None, found: str | None) -> bool:
