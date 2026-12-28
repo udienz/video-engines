@@ -6,7 +6,7 @@ response carries the token; an account shows only whether one is on file and wha
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request
@@ -32,7 +32,7 @@ class AccountOut(BaseModel):
     platform: AccountPlatform
     label: str
     # "choose": the login reaches several accounts, or none was confirmed yet.
-    state: Literal["ready", "disconnected", "rejected", "choose"]
+    state: Literal["ready", "disconnected", "rejected", "expired", "choose"]
     handle: str | None
     remote_id: str | None
     verified_at: datetime | None
@@ -66,11 +66,13 @@ class AccountChecked(BaseModel):
 
 
 def _out(found: publishing_accounts.Account) -> AccountOut:
-    state: Literal["ready", "disconnected", "rejected", "choose"] = "ready"
+    state: Literal["ready", "disconnected", "rejected", "expired", "choose"] = "ready"
     if not found.connected:
         state = "disconnected"
     elif found.rejected:
         state = "rejected"
+    elif found.token_expires_at is not None and found.token_expires_at <= datetime.now(UTC):
+        state = "expired"
     elif found.remote_id is None:
         state = "choose"
     return AccountOut(

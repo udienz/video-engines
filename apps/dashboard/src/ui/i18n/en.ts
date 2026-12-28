@@ -2530,6 +2530,8 @@ export const en: Record<string, string> = {
   "Dipakai tujuan: {list}": "Used by destinations: {list}",
   "Belum dipakai tujuan mana pun.": "No destination uses it yet.",
   "Token berlaku sampai {time}; sambungkan ulang sebelum itu.": "The token is valid until {time}; reconnect before then.",
+  "Token sudah berakhir pada {time}. Sambungkan ulang agar bisa terbit lagi.": "The token ended on {time}. Reconnect to publish again.",
+  "Login sudah berakhir": "Login has ended",
   "Sambungkan akun {id} ke Facebook": "Connect account {id} to Facebook",
   "Sambungkan ulang": "Reconnect",
   "Periksa akun {id}": "Check account {id}",

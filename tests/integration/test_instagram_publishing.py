@@ -47,6 +47,7 @@ from ve_orchestrator import (
     description_footer,
     destinations,
     instagram,
+    notifications,
     publication,
     publish_metadata,
     publishing,
@@ -523,6 +524,35 @@ def test_a_refused_token_stops_both_brands_until_the_owner_connects_again(
         assert found["youtube"] == "ready"
         credentials.store(conn, VAULT, "account:ig-main", TOKEN, actor=OWNER)
         assert destinations.get(conn, "ig-science").readiness == "ready"
+
+
+def test_the_owner_is_asked_to_connect_again_before_and_after_a_login_ends(
+    engine: Engine,
+) -> None:
+    ready(engine)
+    connect_account(engine)
+    link(engine)
+    now = datetime.now(UTC)
+
+    def ask(ends: datetime) -> list[str]:
+        with engine.begin() as conn:
+            publishing_accounts.record_token_expiry(conn, "ig-main", ends)
+            for _ in range(2):  # one message per event, however often it is looked at
+                notifications.enqueue_account_reconnect(conn, now=now)
+            return [
+                notifications.format_message(r.kind, r.payload, "https://d.example")
+                for r in conn.execute(text("SELECT kind, payload FROM notification ORDER BY id"))
+                if r.kind == notifications.KIND_ACCOUNT_RECONNECT
+            ]
+
+    assert ask(now + timedelta(days=30)) == []
+    assert "ends soon" in ask(now + timedelta(days=3))[-1]
+    with engine.begin() as conn:
+        assert destinations.get(conn, "ig").readiness == "ready"
+    sent = ask(now - timedelta(minutes=1))
+    assert len(sent) == 2 and "has ended" in sent[-1] and TOKEN not in "".join(sent)
+    with engine.begin() as conn:
+        assert destinations.get(conn, "ig").readiness == "credential_rejected"
 
 
 def test_the_limit_of_the_account_is_the_one_meta_reports(

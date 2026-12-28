@@ -51,7 +51,9 @@ function AccountCard({ account, reload }: { account: Account; reload: () => void
       </p>
       {account.token_expires_at && (
         <p className="muted m-0">
-          {translate("Token berlaku sampai {time}; sambungkan ulang sebelum itu.", { time: when(account.token_expires_at) })}
+          {account.state === "expired"
+            ? translate("Token sudah berakhir pada {time}. Sambungkan ulang agar bisa terbit lagi.", { time: when(account.token_expires_at) })
+            : translate("Token berlaku sampai {time}; sambungkan ulang sebelum itu.", { time: when(account.token_expires_at) })}
         </p>
       )}
       <div className="actions">

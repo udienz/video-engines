@@ -36,6 +36,7 @@ const STATES: Record<string, [string, Tone]> = {
   disconnected: ["Belum tersambung", "warn"],
   rejected: ["Kredensial ditolak platform", "bad"],
   choose: ["Pilih akun", "warn"],
+  expired: ["Login sudah berakhir", "bad"],
   PUBLISHED: ["Terunggah", "good"],
   UNCERTAIN: ["Belum pasti", "warn"],
   SET: ["Terpasang", "good"],

@@ -49,6 +49,9 @@ KIND_STUDIO_READY = "studio.ready_to_publish"
 KIND_SCHEDULE_RAN = "studio.schedule_ran"
 KIND_SCHEDULE_MISSED = "studio.schedule_missed"
 KIND_RESTORED = "task.capability_restored"
+KIND_ACCOUNT_RECONNECT = "publishing.account_reconnect"
+# How long before a shared account's token ends the owner is asked to connect it again.
+RECONNECT_LEAD = timedelta(days=7)  # a default, not confirmed
 # A task held because the worker that claimed it cannot draw its bundle. The reason names what a
 # worker needs to draw it, so the hold ends as soon as one offers that capability again: the same
 # package then runs on the worker that can, instead of waiting for a person to notice.
@@ -65,6 +68,7 @@ CATEGORIES = {
     KIND_SCHEDULE_MISSED: "critical",
     KIND_RESTORED: "critical",
     KIND_REMINDER: "action",
+    KIND_ACCOUNT_RECONNECT: "action",
     KIND_STUDIO_READY: "action",
     KIND_STUDIO_DESTINATION: "action",
     KIND_HOLD: "failure",
@@ -221,6 +225,42 @@ def remind_studio(conn: Connection, now: datetime, interval: float) -> int:
     return sum(
         _insert(conn, KIND_STUDIO_FAILED, r.key, {**r.payload, "reminder": True}, now) for r in due
     )
+
+
+# A token is a vault credential: only its name and times are read here, never its value.
+_ACCOUNTS = text(
+    """
+    SELECT a.id, a.label, a.token_expires_at,
+           CASE WHEN c.rejected_at >= c.updated_at THEN c.rejected_at END AS rejected_at
+    FROM publishing_account a JOIN credential c ON c.name = 'account:' || a.id
+    ORDER BY a.id
+    """
+)
+
+
+def enqueue_account_reconnect(conn: Connection, *, now: datetime) -> int:
+    """Ask the owner to connect a shared account again: before its token ends, when it has ended,
+    and when the platform refused it. One message per event."""
+    queued = 0
+    for row in conn.execute(_ACCOUNTS).all():
+        ends = row.token_expires_at
+        if row.rejected_at is not None:
+            reason, at = "rejected", row.rejected_at
+        elif ends is not None and ends <= now:
+            reason, at = "expired", ends
+        elif ends is not None and ends <= now + RECONNECT_LEAD:
+            reason, at = "expiring", ends
+        else:
+            continue
+        payload = {
+            "account": row.id,
+            "label": row.label,
+            "reason": reason,
+            "expires_at": ends.isoformat() if ends else None,
+        }
+        key = f"reconnect:{row.id}:{reason}:{at.isoformat()}"
+        queued += _insert(conn, KIND_ACCOUNT_RECONNECT, key, payload, now)
+    return queued
 
 
 def enqueue_publication_failed(
@@ -603,6 +643,21 @@ def format_message(kind: str, payload: dict[str, Any], dashboard_base_url: str |
                 "AI tasks wait in the queue. Raise the limit in the dashboard settings to resume.",
             ]
         )
+    if kind == KIND_ACCOUNT_RECONNECT:
+        lines = [
+            {
+                "expiring": "Publishing account login ends soon",
+                "expired": "Publishing account login has ended",
+                "rejected": "Publishing account login was refused",
+            }[payload["reason"]],
+            f"Account: {payload['label']} ({payload['account']})",
+        ]
+        if payload.get("expires_at"):
+            lines.append(f"Ends: {payload['expires_at'][:16].replace('T', ' ')} UTC")
+        lines.append("Connect it again in Settings, on the Publishing tab.")
+        if dashboard_base_url:
+            lines.append(f"{dashboard_base_url.rstrip('/')}/#/pengaturan")
+        return "\n".join(lines)
     if kind == KIND_FOOTAGE_CREDENTIAL:
         return "\n".join(
             [

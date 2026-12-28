@@ -277,6 +277,10 @@ def tick(
         with engine.begin() as conn:
             return notifications.enqueue_missed_schedules(conn, notify_settings, now=now)
 
+    def accounts_stage() -> int:
+        with engine.begin() as conn:
+            return notifications.enqueue_account_reconnect(conn, now=now)
+
     stage("reconciled", reconcile_stage)
     stage("dispatched", dispatch_stage)
     stage("published", relay_stage)
@@ -287,6 +291,7 @@ def tick(
 
     stage("schedules_checked", schedules_stage)
     stage("ready_checked", ready_stage)
+    stage("accounts_checked", accounts_stage)
 
     def digest_stage() -> int:
         with engine.begin() as conn:

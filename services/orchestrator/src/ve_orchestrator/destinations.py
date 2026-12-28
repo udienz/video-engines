@@ -71,7 +71,7 @@ def _view(row: Any, credentials: dict[str, str], refused: set[str]) -> Destinati
         label=row.label,
         enabled=row.enabled,
         auto_private=row.auto_private,
-        readiness=_readiness(row.enabled, usable, name in refused),
+        readiness=_readiness(row.enabled, usable, name in refused or row.account_expired),
         credential_updated_at=stored,
         defaults=dict(row.defaults or {}),
         account_id=row.account_id,
@@ -91,9 +91,14 @@ def _snapshot(row: Any) -> dict[str, Any]:
 
 
 # The account's ID at the platform says that the platform confirmed it.
-_ROWS = select(table, publishing_account.c.remote_id.label("account_remote_id")).outerjoin(
-    publishing_account, publishing_account.c.id == table.c.account_id
-)
+_ROWS = select(
+    table,
+    publishing_account.c.remote_id.label("account_remote_id"),
+    # A token past its end is as useless as a refused one.
+    func.coalesce(publishing_account.c.token_expires_at <= func.now(), False).label(
+        "account_expired"
+    ),
+).outerjoin(publishing_account, publishing_account.c.id == table.c.account_id)
 
 
 def list_all(conn: Connection) -> list[Destination]:
