@@ -1,6 +1,6 @@
 # MVP Instagram Reels Publishing
 
-- Status: Accepted and built; not yet run against Meta
+- Status: Accepted, built, and run against Meta; live acceptance passed on 2026-12-28 and the release is in production since 2026-12-28
 - Decision date: 2026-12-28
 - Scope: How approved videos, new and already published, reach Instagram Reels
 - Amends: [MVP Publishing Destinations](mvp-publishing-destinations.md)
@@ -23,5 +23,6 @@ One Instagram account serves the Science and Storytelling brands, while their Yo
 ## Consequences
 
 - Live acceptance against Meta is required before Instagram is used: the permissions, the login dialog, the account lookup, the upload, and how Meta treats the files we render.
+- Live acceptance passed on 2026-12-28 in the Visual Lab: a protected Reel (media `17943905955124631`, <https://www.instagram.com/reel/Dhfoqk1yGCi/>) published publicly to `@armunara`. Production connected the same shared account and enabled the Science and Storytelling Instagram destinations the same day.
 - A live test is public. Meta documents no private or draft publication.
 - Deleting a post is manual.
