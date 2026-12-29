@@ -2649,6 +2649,7 @@ export const en: Record<string, string> = {
   "{count} model tersedia. Ketik untuk mencari atau isi manual.": "{count} models available. Type to search or enter one manually.",
   "Daftar model gagal dimuat ({code}). {reason}": "Could not load the model list ({code}). {reason}",
   "Isi URL dan model visi dulu.": "Enter the vision URL and model first.",
+  "Nama model visi tidak sesuai pola yang diizinkan.": "The vision model name does not match the allowed pattern.",
   "Koneksi visi disimpan.": "Vision connection saved.",
   "Koneksi visi khusus dihapus. Visi memakai router teks bersama.": "Dedicated vision connection deleted. Vision uses the shared text router.",
   "Rute tersimpan: {target} ({source}).": "Saved route: {target} ({source}).",

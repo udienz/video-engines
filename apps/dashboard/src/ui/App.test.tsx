@@ -1989,6 +1989,26 @@ describe("settings tabs", () => {
     fireEvent.click(card.getByRole("button", { name: "Tes model visi" }));
     expect(await card.findByText("Isi URL dan model visi dulu.")).toBeTruthy();
     expect(writes()).toEqual([]);
+
+    // The server's model pattern is checked before saving or testing an invalid model id.
+    fireEvent.change(card.getByLabelText("URL router"), {
+      target: { value: "https://vision.invalid/v1" },
+    });
+    fireEvent.change(card.getByLabelText("Kunci API untuk URL ini"), {
+      target: { value: "draft-key" },
+    });
+    fireEvent.change(card.getByLabelText("Model visi"), {
+      target: { value: "bad model" },
+    });
+    fireEvent.click(card.getByRole("button", { name: "Tes model visi" }));
+    expect(
+      await card.findByText("Nama model visi tidak sesuai pola yang diizinkan."),
+    ).toBeTruthy();
+    fireEvent.click(card.getByRole("button", { name: "Simpan koneksi" }));
+    expect(
+      await card.findByText("Nama model visi tidak sesuai pola yang diizinkan."),
+    ).toBeTruthy();
+    expect(writes()).toEqual([]);
   });
 
   it("sends one vision request at a time", async () => {

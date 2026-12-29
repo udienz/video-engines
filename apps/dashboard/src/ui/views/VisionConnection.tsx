@@ -69,6 +69,15 @@ const sameAddress = (left: string, right: string) => {
   return first !== null && first === canonical(right);
 };
 
+/** The server sends the model pattern; check it before a call. An unreadable pattern blocks nothing. */
+const modelAllowed = (pattern: string, model: string): boolean => {
+  try {
+    return new RegExp(pattern).test(model);
+  } catch {
+    return true;
+  }
+};
+
 type Tested = {
   result: Schemas["VisionTestResult"];
   target: string;
@@ -252,6 +261,11 @@ export function VisionConnection({
       setProblem(t("Isi URL dan model visi dulu."));
       return;
     }
+    if (!modelAllowed(data.model_pattern, model)) {
+      invalidate();
+      setProblem(t("Nama model visi tidak sesuai pola yang diizinkan."));
+      return;
+    }
     if (!keySaved && !key) {
       invalidate();
       setProblem(reason("vision.key_missing"));
@@ -291,6 +305,11 @@ export function VisionConnection({
     if (!base_url || !model) {
       invalidate();
       setProblem(t("Isi URL dan model visi dulu."));
+      return;
+    }
+    if (!modelAllowed(data.model_pattern, model)) {
+      invalidate();
+      setProblem(t("Nama model visi tidak sesuai pola yang diizinkan."));
       return;
     }
     if (!keySaved && !key) {
@@ -508,7 +527,6 @@ export function VisionConnection({
                     required
                     autoComplete="off"
                     spellCheck={false}
-                    pattern={data.model_pattern.replace(/^\^|\$$/g, "")}
                     list={`${field}-models`}
                     value={edited.model}
                     onChange={(event) => changeModel(event.target.value)}
