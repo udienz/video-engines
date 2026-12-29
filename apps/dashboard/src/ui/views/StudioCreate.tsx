@@ -305,7 +305,7 @@ function Form({ presets }: { presets: Preset[] }) {
           <span className="muted">
             {selectedSkill
               ? `${selectedSkill.description} ${translate("Gaya yang cocok:")} ${selectedSkill.compatible_styles.join(", ")}`
-              : translate("Ikuti alur bawaan Studio (video-write).")}
+              : translate("Ikuti skill bawaan Studio (ve-explainer).")}
           </span>
           {skills.error && <Failure error={skills.error} />}
         </div>

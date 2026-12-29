@@ -41,6 +41,7 @@ def test_bundle_matches_provenance_and_is_reproducible(tmp_path: Path) -> None:
         # or a host would need another repository checked out for a task to run.
         assert {
             "content/.claude/skills/video/SKILL.md",
+            "content/.claude/skills/ve-explainer/SKILL.md",
             "content/.claude/skills/video-package/SKILL.md",
             "content/.claude/agents/video-footage-judge.md",
             "templates/compose/README.md",

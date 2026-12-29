@@ -9,6 +9,7 @@ single eligibility rule: the selector, the preflight, and the schedule refusal a
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from ve_api.skill_lifecycle import custom_metas
 from ve_api.visual_assets.skills import SkillMeta, production_skills
 
 AUTOMATIC = "auto"
+DEFAULT = "ve-explainer"
 STYLES = (AUTOMATIC, "cartoon-2d", "cartoon-2.5d", "full-3d")
 
 
@@ -64,3 +66,9 @@ def selected(value: object) -> str | None:
         return None
     name = value.strip()
     return None if name in ("", AUTOMATIC) else name
+
+
+def default(skills: Sequence[SkillMeta]) -> SkillMeta | None:
+    """The verified skill Automatic follows when the bundle provides it."""
+    meta = next((item for item in skills if item.name == DEFAULT), None)
+    return meta if meta is not None and selectable(meta) else None

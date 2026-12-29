@@ -807,7 +807,7 @@ export const en: Record<string, string> = {
   "{seconds} detik": "{seconds} seconds",
   "Skill yang dikenali:": "Recognised skill:",
   "Skill produksi": "Production skill",
-  "Ikuti alur bawaan Studio (video-write).": "Follow the Studio default workflow (video-write).",
+  "Ikuti skill bawaan Studio (ve-explainer).": "Follow the Studio default skill (ve-explainer).",
   "Gaya yang cocok:": "Compatible styles:",
   "Gaya dan skill tidak cocok. Pilih gaya yang cocok atau ubah skill ke Otomatis.": "The style and skill are incompatible. Choose a compatible style or set the skill to Automatic.",
   " (tidak tersedia)": " (unavailable)",

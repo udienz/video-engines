@@ -76,8 +76,8 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
         "language": task.language,
         "overrides": task.overrides,
         "requested_skills": mentioned_skills(task.input_text),
-        # The verified production skill this Video follows, with its pinned digest; null means
-        # Automatic (the video-write and video-rewrite workflow). On a develop task the Video does
+        # The verified production skill this Video follows, with its pinned digest; null means no
+        # skill is pinned (Automatic when the bundle has none). On a develop task the Video does
         # not exist yet, so the same pair arrives in ``input.visual_plan``.
         "production_skill": (
             {
