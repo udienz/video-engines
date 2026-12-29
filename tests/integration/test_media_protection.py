@@ -211,6 +211,45 @@ def test_only_the_protected_copy_can_be_approved_and_uploaded(
     assert publication_id
 
 
+def test_a_master_whose_protected_copy_was_published_can_be_protected_again(
+    engine: Engine, storage: artifacts.StorageSettings, tmp_path: Path
+) -> None:
+    master = master_of(engine)
+    save_logo(engine, storage)
+    assert protect(engine, storage) == 1
+    protected = copy_of(master, run_protection(engine, storage))
+    assert protect(engine, storage) == 1
+
+    protected.decide()
+    with engine.begin() as conn:
+        description_footer.save(
+            conn, text="", links=[], profiles=[("youtube", "Example", CHANNEL)], actor=OWNER
+        )
+    protected.hand_off()
+    path = tmp_path / "video.mp4"
+    path.write_bytes(b"video")
+
+    class Store:
+        def readable_path(self, key: str) -> Path:
+            return path
+
+    adapter = FakeAdapter(Remote("yt-1", "https://www.youtube.com/watch?v=yt-1"))
+    publishing.run_pass(engine, VAULT, {"youtube": adapter}, Store(), now=NOW)  # type: ignore[dict-item,arg-type]
+    with engine.connect() as conn:
+        assert (
+            conn.execute(text("SELECT state FROM publication_attempt")).scalar_one() == "PUBLISHED"
+        )
+
+    started = protection.reprotect(engine, storage.store(), storage, master.video, OWNER)
+    assert started is not None
+    with engine.connect() as conn:
+        runs = conn.execute(
+            text("SELECT count(*) FROM media_protection WHERE source_artifact_id = :s"),
+            {"s": master.video},
+        ).scalar_one()
+    assert runs == 2
+
+
 def test_a_queued_unprotected_upload_is_stopped(
     engine: Engine, storage: artifacts.StorageSettings, monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
