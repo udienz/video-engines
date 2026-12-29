@@ -18,6 +18,7 @@ from ve_contracts import protection, video_fingerprint
 from ve_orchestrator import tiktok
 from ve_worker import TaskContext
 from ve_worker_media.protect import ProtectAdapter
+from ve_worker_media.qc import QcParameters, evaluate, probe_streams
 
 pytestmark = [pytest.mark.integration, pytest.mark.ffmpeg]
 
@@ -124,6 +125,20 @@ def test_a_deliverable_for_instagram_meets_its_file_rules(
     assert len(data) <= 25_000_000
     dims = probe(made, "-select_streams", "v:0", "-show_entries", "stream=width,height")
     assert tuple(int(v) for v in dims.split(",")) == expected
+    master_width, master_height = (int(v) for v in size.split("x"))
+    qc = evaluate(
+        probe_streams(made),
+        QcParameters(
+            allow_landscape=True,
+            width=master_width,
+            height=master_height,
+            video_codec="h264",
+            audio_codec="aac",
+            require_audio=True,
+            delivery="instagram",
+        ),
+    )
+    assert all(finding["passed"] for finding in qc)
     assert int(probe(made, "-select_streams", "a:0", "-show_entries", "stream=bit_rate")) < 140_000
     frames = ("-count_frames", "-select_streams", "v:0", "-show_entries", "stream=nb_read_frames")
     assert probe(made, *frames) == probe(master, *frames)

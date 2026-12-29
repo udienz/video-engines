@@ -21,7 +21,7 @@ import json
 import re
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -44,6 +44,7 @@ class QcParameters(BaseModel):
     allow_landscape: bool = False
     width: int | None = Field(default=None, ge=1, le=15360)
     height: int | None = Field(default=None, ge=1, le=15360)
+    delivery: Literal["instagram"] | None = None
     min_duration_seconds: float | None = Field(default=None, ge=0)
     max_duration_seconds: float | None = Field(default=None, gt=0)
     video_codec: str | None = Field(default=None, max_length=32)
@@ -145,11 +146,33 @@ def evaluate(probe: dict[str, Any] | None, params: QcParameters) -> list[dict[st
             )
         )
     else:
-        if params.width is not None:
-            findings.append(_finding("media.width", width == params.width, params.width, width))
-        if params.height is not None:
+        widths = [params.width] if params.width is not None else []
+        heights = [params.height] if params.height is not None else []
+        if (
+            params.delivery == "instagram"
+            and params.width is not None
+            and params.height is not None
+            and params.width > 720
+        ):
+            widths.append(720)
+            heights.append(round(params.height * 720 / params.width / 2) * 2)
+        if widths:
             findings.append(
-                _finding("media.height", height == params.height, params.height, height)
+                _finding(
+                    "media.width",
+                    width in widths,
+                    " or ".join(str(value) for value in widths),
+                    width,
+                )
+            )
+        if heights:
+            findings.append(
+                _finding(
+                    "media.height",
+                    height in heights,
+                    " or ".join(str(value) for value in heights),
+                    height,
+                )
             )
     for rule, wanted, actual in (
         ("media.video_codec", params.video_codec, video.get("codec_name")),
