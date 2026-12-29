@@ -360,6 +360,11 @@ def test_preflight_uses_the_installed_verified_production_skill(
     )
     _pinned_skill(
         tmp_path,
+        "ve-explainer",
+        "name: ve-explainer\ndescription: explains a subject\nuser-invocable: true",
+    )
+    _pinned_skill(
+        tmp_path,
         "flat-only",
         "name: flat-only\ndescription: flat pictures\nuser-invocable: true\nstyles: [cartoon-2d]",
     )
@@ -372,7 +377,16 @@ def test_preflight_uses_the_installed_verified_production_skill(
         sync_presets(conn, tmp_path / "presets", "a" * 40)
     agent = _token(engine, "agent", "request")
     digest = hashlib.sha256((content / "video-write" / "SKILL.md").read_bytes()).hexdigest()
+    default_digest = hashlib.sha256(
+        (content / "ve-explainer" / "SKILL.md").read_bytes()
+    ).hexdigest()
     with TestClient(app, base_url=ORIGIN, raise_server_exceptions=False) as client:
+        automatic = client.post("/v1/studio/preflight", headers=agent, json=BODY)
+        assert automatic.status_code == 200, automatic.text
+        assert automatic.json()["skill"] == "ve-explainer"
+        assert automatic.json()["skill_digest"] == default_digest
+        assert automatic.json()["blockers"] == []
+
         chosen = client.post(
             "/v1/studio/preflight",
             headers=agent,
@@ -404,6 +418,8 @@ def test_preflight_uses_the_installed_verified_production_skill(
             client, agent, "skill-1", {**BODY, "overrides": {"production_skill": "video-write"}}
         )
         assert created.status_code == 201, created.text
+        default_made = _post(client, agent, "skill-default", BODY)
+        assert default_made.status_code == 201, default_made.text
         rejected = _post(
             client, agent, "skill-2", {**BODY, "overrides": {"production_skill": "video-nope"}}
         )
@@ -411,19 +427,25 @@ def test_preflight_uses_the_installed_verified_production_skill(
         assert rejected.json()["error"]["code"] == "studio.visual_conflict"
 
     with engine.connect() as conn:
-        row = conn.execute(
+        rows = conn.execute(
             text(
                 "SELECT task_id, input->'visual_plan' AS plan FROM studio_task "
                 "WHERE kind = 'develop'"
             )
-        ).one()
-        plan = row.plan
-        assert plan["skill"] == "video-write" and plan["skill_digest"] == digest
-        files = build_manifest(conn, row.task_id)
-        task = json.loads(next(f.body for f in files if f.path == ".studio/task.json" and f.body))
-        assert task["input"]["visual_plan"]["skill_digest"] == digest
-        assert task["production_skill"] is None
-        assert task["facts"] == "check"  # an agent wrote this brief
+        ).all()
+        assert len(rows) == 2
+        plans = {row.plan["skill"]: row.plan for row in rows}
+        assert plans["video-write"]["skill_digest"] == digest
+        assert plans["ve-explainer"]["skill_digest"] == default_digest
+        for skill_name, expected in (("video-write", digest), ("ve-explainer", default_digest)):
+            row = next(row for row in rows if row.plan["skill"] == skill_name)
+            files = build_manifest(conn, row.task_id)
+            task = json.loads(
+                next(f.body for f in files if f.path == ".studio/task.json" and f.body)
+            )
+            assert task["input"]["visual_plan"]["skill_digest"] == expected
+            assert task["production_skill"] is None
+            assert task["facts"] == "check"  # an agent wrote this brief
 
 
 def test_an_unsupported_language_is_refused_before_the_claim(

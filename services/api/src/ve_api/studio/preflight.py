@@ -373,7 +373,8 @@ def _production_skill(
     """Resolve the chosen production skill; an explicit choice is never replaced by another."""
     wanted = studio_skills.selected(options.get("production_skill"))
     if wanted is None:
-        return None, None
+        fallback = studio_skills.default(skills)
+        return (fallback, fallback.digest) if fallback is not None else (None, None)
     meta = next((item for item in skills if item.name == wanted), None)
     english = locale == "en"
     if meta is None or not meta.user_invocable:

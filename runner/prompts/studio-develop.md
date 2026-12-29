@@ -138,9 +138,12 @@ conservative default and note it in the QA note.
    skill only when explicitly optional and record the omission in the QA note.
    Leave rendering to Engines.
 2. Follow the production skill named in `.studio/task.json` (`production_skill.name`; on a
-   develop task without a Video yet, `input.visual_plan.skill` when `skill_digest` is present)
-   in its **Studio mode** section. When no production skill is named, follow the `video-write`
-   skill. Never substitute another skill for the one named. The input type decides the start:
+   develop task without a Video yet, `input.visual_plan.skill` when `skill_digest` is present).
+   This prompt, `templates/studio-files.md` and the Studio schemas are the host contract: put the
+   named skill's plan into the Studio files these steps require. If the named skill has a
+   **Studio mode** section, follow it too. When no production skill is named, follow the
+   `video-write` skill. Never substitute another skill for the one named. The input type decides
+   the start:
    for a `brief`, write the script from it; for a `raw_script`, keep the owner's wording and change
    only what the narration needs: spoken form, length and the split into scenes.
    `facts` in `.studio/task.json` says who answers for the facts:
@@ -155,11 +158,12 @@ conservative default and note it in the QA note.
    with everything the script needs in one call. It searches, so do not guess page titles, and keeps
    the text: to check a fact again, run it with only `--find`. Use webfetch only for a page it
    cannot read. Two or three calls are enough.
-3. Make the files under `videos/<video_id>/` and `families/<slug>/` as `video-write` says, with
-   the effective format, size, fps, and length from step 1. Create exactly one new Video
-   and one new Family. The Family slug and the Video id you write must be new: never reuse a
-   name listed in `input.existing_slugs` of `.studio/task.json` (the Family slugs and Video
-   ids that already exist, plus any name an earlier attempt of this task repeated). A repeated
+3. Make the files under `videos/<video_id>/` and `families/<slug>/` in the shapes
+   `templates/studio-files.md` and `video-write` give, with the effective format, size, fps, and
+   length from step 1. Create exactly one new Video and one new Family. The Family slug and the
+   Video id you write must be new: never reuse a name listed in `input.existing_slugs` of
+   `.studio/task.json` (the Family slugs and Video ids that already exist, plus any name an
+   earlier attempt of this task repeated). A repeated
    name is refused; the task then runs once more with that name excluded.
    `deliverable.md` carries `deliverable_id` (the same value as `handoff.md`,
    e.g. `DEL-...`) and `topic_id` in its front matter.

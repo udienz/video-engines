@@ -198,3 +198,14 @@ def test_studio_catalogue_reads_configured_paths_and_parses_styles(tmp_path: Pat
     assert studio_skills.selected("auto") is None
     assert studio_skills.selected(None) is None
     assert studio_skills.selected("cartoon-skill") == "cartoon-skill"
+
+
+def test_the_bundled_ve_explainer_is_the_selectable_default() -> None:
+    root = Path(__file__).resolve().parents[2] / "runner"
+    content, provenance = root / "content/.claude/skills", root / "provenance.json"
+    metas = {meta.name: meta for meta in skills.production_skills(content, provenance)}
+    meta = metas["ve-explainer"]
+    assert meta.user_invocable and meta.trusted and meta.digest is not None
+    document = skills.load_skill(content, provenance, "ve-explainer")
+    assert document.digest == meta.digest
+    assert document.metadata["user_invocable"] is True

@@ -178,7 +178,8 @@ def main():
     work = root / "work"
     prompt = Path(sys.argv[2]).read_text()
     instructions = prompt + (
-        "\nRead named skills from .claude/skills/<name>/SKILL.md. Use Studio mode only. "
+        "\nRead named skills from .claude/skills/<name>/SKILL.md. Follow this prompt as the host "
+        "contract; when a named skill has a Studio mode section, use that mode only. "
         "Never push, commit, publish or call Studio directly. Write .studio/result.json."
     )
     authoring = Path(sys.argv[2]).name in ("studio-develop.md", "studio-revise.md")
