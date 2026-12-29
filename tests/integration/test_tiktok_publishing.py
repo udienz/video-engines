@@ -903,21 +903,58 @@ def test_failed_status_retries_only_temporary_failures_three_times_then_fails(
     media = Media(engine, storage)
     fake = FakeTikTok(media)
     _, publication_id = setup(engine, storage, mp4_bytes, publish_at=NOW)
+    fake.status_script = [{"status": "FAILED", "fail_reason": "temporary network timeout"}] * 4
     go(engine, storage, fake, NOW)
-    fake.status_script = [{"status": "FAILED", "fail_reason": "temporary network timeout"}] * 5
-    go(engine, storage, fake, NOW + timedelta(seconds=20))
-    row = attempt(engine, publication_id)
-    assert (row.state, row.error_code) == ("RETRY_WAIT", "tiktok.platform_failed")
-    assert row.next_attempt_at == NOW + timedelta(seconds=20) + timedelta(minutes=1)
-    # No automatic retry after the schedule passed grace.
-    gen = latest_gen(engine, publication_id)
-    assert gen.state == "FAILED"
-    go(engine, storage, fake, NOW + timedelta(minutes=2))
-    assert fake.publish_calls == 2
-    fake.status_script = [{"status": "FAILED", "fail_reason": "account permanently suspended"}]
-    go(engine, storage, fake, NOW + timedelta(minutes=20))
+    moment = NOW
+    for retry, delay in enumerate(tiktok_publishing.RETRY_DELAYS, start=1):
+        moment += timedelta(seconds=15)
+        assert go(engine, storage, fake, moment) == 1
+        row = attempt(engine, publication_id)
+        assert (row.state, row.error_code) == ("RETRY_WAIT", "tiktok.platform_failed")
+        assert row.next_attempt_at == moment + delay
+        assert fake.publish_calls == retry
+        moment = row.next_attempt_at
+        assert go(engine, storage, fake, moment) == 1
+        assert fake.publish_calls == retry + 1
+        assert attempt(engine, publication_id).state == "PROCESSING"
+    moment += timedelta(seconds=15)
+    assert go(engine, storage, fake, moment) == 1
     row = attempt(engine, publication_id)
     assert (row.state, row.error_code) == ("FAILED", "tiktok.platform_failed")
+    assert latest_gen(engine, publication_id).state == "FAILED"
+    assert fake.publish_calls == 4
+    assert len(rows(engine, "SELECT 1 FROM tiktok_attempt")) == 4
+    assert rows(engine, "SELECT 1 FROM tiktok_grant WHERE revoked_at IS NULL") == []
+    assert go(engine, storage, fake, moment + timedelta(hours=1)) == 0
+    assert fake.publish_calls == 4
+
+
+@pytest.mark.parametrize(
+    ("reason", "code"),
+    [
+        ("account permanently suspended", "tiktok.platform_failed"),
+        ("permission denied by account", "tiktok.permission_missing"),
+    ],
+)
+def test_permanent_and_permission_failures_do_not_retry(
+    engine: Engine,
+    storage: artifacts.StorageSettings,
+    mp4_bytes: bytes,
+    reason: str,
+    code: str,
+) -> None:
+    media = Media(engine, storage)
+    fake = FakeTikTok(media)
+    _, publication_id = setup(engine, storage, mp4_bytes, publish_at=NOW)
+    go(engine, storage, fake, NOW)
+    fake.status_script = [{"status": "FAILED", "fail_reason": reason}]
+    go(engine, storage, fake, NOW + timedelta(seconds=20))
+    row = attempt(engine, publication_id)
+    assert (row.state, row.error_code) == ("FAILED", code)
+    assert latest_gen(engine, publication_id).state == "FAILED"
+    assert fake.publish_calls == 1
+    assert go(engine, storage, fake, NOW + timedelta(minutes=30)) == 0
+    assert fake.publish_calls == 1
 
 
 def test_a_crash_after_intent_goes_unknown_on_restart_and_never_sends_twice(
