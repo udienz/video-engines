@@ -183,7 +183,8 @@ yang ditarik tidak lagi dikirim ke runner. Video yang sudah diserahkan tetap men
 Tanpa router, hanya kata di `concept` yang dipakai.
 
 **Pemeriksaan.** Setiap kandidat dirender satu putaran (enam bingkai) dan dinilai model yang bisa membaca
-gambar (`looks.py`, setelan `visual.model3d.judge_model`): objeknya benar, utuh, bertekstur, dan `detail`
+gambar (`looks.py`, rute visi khusus bila tersimpan, atau setelan `visual.model3d.judge_model` pada rute
+warisan): objeknya benar, utuh, bertekstur, dan `detail`
 (`detailed`, `low_poly`, `primitive`). Yang lolos lisensi, `ve_contracts.model.validate`, dan pemeriksaan ini
 disetujui otomatis. Objek yang salah, rusak, atau primitif dikesampingkan. Low-poly boleh dipakai, tetapi
 kalah dari model detail untuk objek yang sama. Pustaka lama dinilai dengan cara yang sama, satu model per
@@ -199,6 +200,101 @@ mulus pernah dipasang untuk "fractured rock with open cracks".
 
 Setelannya ada di grup "Visual: Model 3D": model pemeriksa, waktu tunggu paket (45 menit), pembuatan
 model (menyala), dan tambahan waktu tunggunya (20 menit).
+
+## Koneksi visi khusus
+
+Pertanyaan tentang gambar (pemeriksaan kandidat, pratinjau, gerakan, gambar) memakai rute visi
+(`looks.vision_router`). Ada dua mode:
+
+- **Warisi** (bawaan): tanpa kredensial `visual.model3d.vision_route`, visi memakai jalur lama
+  persis seperti sebelumnya: rute chat bersama (`chat_routes`) dengan override
+  `visual.model3d.judge_model` pada rute pertama (override juga mengosongkan cadangan; kosong berarti
+  rute utama beserta cadangannya dipakai), atau rute akuisisi lama (`visual.acquire.*`) bila rute
+  chat belum ada. Ini perilaku sebelum fitur ini.
+- **Khusus**: satu kredensial terenkripsi `visual.model3d.vision_route` berisi JSON
+  `{"version": 1, "base_url", "model", "api_key"}` tanpa field lain. Kredensial ini hanya ditulis
+  lewat rute pemilik di atas; ia tidak pernah muncul di `GET /v1/owner/credentials`, tidak bisa
+  diubah lewat `/v1/owner/managed-settings`, tidak pernah dikembalikan API, log, audit, atau
+  dashboard, dan tidak pernah dibaca bersama kunci chat/gambar. Kunci tersimpan hanya dipakai ulang
+  untuk alamat kanonik yang sama (skema, host, port, dan path tanpa garis miring akhir); alamat
+  berbeda selalu butuh kunci baru (`vision.key_missing`). Kunci kosong yang dikirim ditolak. Bila
+  kredensial khusus tidak bisa dibuka atau isinya rusak, visi gagal tertutup (`vision.key_unreadable`
+  / `vision.unconfigured`) dan tidak pindah ke rute bersama.
+
+Hanya `looks.ask` dengan gambar yang memakai rute visi khusus. Pertanyaan teks murni (mis. penamaan
+objek di `demand_search`) dan penulisan resep (`generation._author`) tetap memakai jalur lama
+`looks.legacy_router`: rute chat bersama dengan override `visual.model3d.judge_model`. Override itu
+berlabel "Model override for recipe authoring / inherited vision". Routing OpenCode, pembuatan
+gambar, akuisisi, katalog, dan publikasi tidak berubah.
+
+Pemeriksaan memakai rute khusus dengan model dan kuncinya saja, tanpa rute cadangan. Kegagalan
+(kunci ditolak, model tidak ada, batas laju, waktu habis, galat HTTP, jawaban tidak sesuai skema,
+jawaban terlalu besar, atau gambar salah dibaca) gagal tertutup dan tidak pernah mengirim gambar
+atau kunci ke rute lain. Pemeriksaan yang gagal tidak pernah dicatat lulus, dan perilaku mundur
+`check_library` (`_blind_until`) tetap sama. Percakapan visi biasa memakai coba ulang normal dan
+batas waktu 90 detik (`looks.TIMEOUT_SECONDS`).
+
+### API pemilik
+
+Rute ada di `/v1/owner` (`managed.py`, `vision_routes.py`), semuanya khusus pemilik; rute tulis
+memakai sesi pemilik dan CSRF yang sama dengan rute lain.
+
+| Rute | Isi |
+| --- | --- |
+| `GET /v1/owner/model3d-vision-route` | `{mode, dedicated, effective, status, error_code, url_limit, model_pattern, key_limit}`. `mode`: `inherit`/`dedicated`. `effective`: `{source, base_url, model, key_present, fallback_count}` dengan `source` `dedicated`/`chat_primary`/`legacy_acquire`/`unconfigured`. `status`: `ready`/`missing`/`invalid`/`credential_unreadable`. Kredensial khusus yang tidak terbaca tetap `mode: dedicated` dengan `dedicated` dan `effective` `null` (tanpa alamat warisan). `key_limit` 3724, panjang kunci terbesar yang menjamin amplop JSON muat dalam batas 8000 byte |
+| `PUT /v1/owner/model3d-vision-route` | Simpan `{base_url, model, api_key?}` dalam satu transaksi (204). Tanpa `api_key`, kunci lama dipakai hanya bila alamat kanonik sama; alamat baru tanpa kunci ditolak `vision.key_missing`. Baris dikunci (`SELECT ... FOR UPDATE`) agar balapan ganti alamat tidak memakai kunci lama. Kegagalan simpan membiarkan setelan lama utuh. `base_url` harus HTTP(S) berakhir `/v1` tanpa kredensial atau query; `model` mengikuti `model_pattern` |
+| `DELETE /v1/owner/model3d-vision-route` | Hapus kredensial visi khusus dan kembali ke warisan (204, idempoten). Kunci dan setelan lain tidak disentuh |
+| `POST /v1/owner/model3d-vision-route/models` | Daftar model lewat `GET {base_url}/models` dengan kunci bearer. Badan `{base_url, api_key?}` untuk alamat draf (tanpa model); tanpa badan memakai rute efektif tersimpan. Kunci khusus tersimpan hanya dipakai untuk alamat kanonik yang sama dan tidak pernah meminjam kunci warisan. Hanya membaca: tidak menulis basis data dan tidak menjalankan inferensi berbayar. Jawaban `{outcome, error_code, models}` |
+| `POST /v1/owner/model3d-vision-route/test` | Satu uji gambar nyata. Badan `{base_url, model, api_key?}` untuk isian yang belum disimpan, atau tanpa badan untuk rute efektif tersimpan; pada mode warisi hanya router utama yang diuji dan `fallback_count` cadangan dilaporkan tetapi tidak diuji. Hanya membaca: isian draf tidak mengubah basis data. Jawaban `{outcome, error_code, model, source, latency_ms, vision_verified}` |
+
+### Uji gambar nyata dan biayanya
+
+`POST .../test` menggambar JPEG 384x256 RGB berisi tiga bentuk geometris berwarna kontras pada
+latar putih tulang, dipilih acak di server dari 16 pasangan bentuk/warna (4 bentuk × 4 warna, tiga
+berbeda) dalam urutan kiri ke kanan. Model diminta menjawab JSON ketat
+`{"shapes": [{"shape", "color"} × 3]}` dengan enum tetap; jawaban yang diharapkan tidak pernah ada di
+permintaan. Jawaban dibandingkan persis. Panggilan memakai `router_client.complete_json` dengan
+`max_attempts=1` ke rute itu saja, tanpa cadangan atau coba ulang, batas waktu 30 detik,
+`max_output_tokens` 1024, kunci bearer, dan gambar sebagai data URI JPEG. Uji tidak berjalan otomatis
+saat halaman dimuat, mengetik, menyimpan, atau memuat daftar model; hanya saat tombol tes ditekan.
+Biaya: satu panggilan inferensi berbayar per tekanan tes, dan satu `GET /models` tanpa inferensi
+untuk tombol Muat model.
+
+Panduan operasi: **Pengaturan → Produksi → Visual: Model 3D → Koneksi visi → Pakai router visi
+khusus → isi URL, kunci, model → Muat model / Tes model visi → Simpan koneksi**. Kembali ke warisan
+lewat radio "Warisi router teks bersama" (konfirmasi bila rute khusus tersimpan) atau tombol hapus.
+Kunci hanya bisa ditulis: setelah tersimpan ia tidak ditampilkan lagi, dan mengganti URL
+mengosongkan isian kunci serta saran model.
+
+### Kode galat aman
+
+Jawaban memakai kode aman `vision.*`; teks atau badan router tidak pernah diteruskan.
+
+| Kode | Arti |
+| --- | --- |
+| `vision.key_missing` | Alamat baru atau draf tanpa kunci |
+| `vision.key_unreadable` | Kredensial khusus (atau kunci warisan) tidak bisa dibuka; vault tidak ada atau kunci salah |
+| `vision.unconfigured` | Tidak ada rute yang bisa dipakai, alamat/model tidak valid, atau isi kredensial khusus rusak |
+| `vision.key_rejected` | Router menolak kunci (401/403) |
+| `vision.model_unavailable` | Model tidak ditemukan (404) |
+| `vision.rate_limited` | Router membatasi laju (429) |
+| `vision.timeout` | Waktu habis (termasuk 408/425) |
+| `vision.unreachable` | Router tidak bisa dihubungi |
+| `vision.http_error` | Galat HTTP lain dari router |
+| `vision.invalid_response` | Jawaban bukan JSON ketat sesuai skema, atau daftar model tidak terbaca |
+| `vision.image_check_failed` | Model menjawab, tetapi tidak membaca gambar dengan benar |
+| `vision.output_too_large` | Jawaban melebihi batas ukuran dan tidak diperiksa |
+
+Kode `image.*` dari daftar model dipetakan ke `vision.*`; HTTP 400 tidak otomatis dianggap model
+tidak mendukung gambar.
+
+### Rollback dan reset
+
+Untuk kembali ke perilaku warisan tanpa rollback kode, hapus koneksi visi khusus dari dashboard
+atau `DELETE /v1/owner/model3d-vision-route`. Versi sebelum fitur ini mengabaikan kredensial
+terenkripsi `visual.model3d.vision_route`: kredensial itu tidak mengganggu dan tidak perlu dihapus,
+dan kunci lain (chat, gambar, akuisisi) tidak boleh ikut dihapus. Bila kode di-rollback lebih dulu,
+hapus koneksi khusus sebelum rollback agar perilaku warisan langsung kembali.
 
 ## Aset buatan: enam engine
 
@@ -219,7 +315,8 @@ dipin di `studio/sculta.py`; lima engine lain (MIT) di stage `engines`
 dipin) dan dibungkus `visual_assets/engines.py` (`prlimit`, batas waktu, env kosong).
 
 1. Resep Sculta yang sudah diperiksa (`recipes/*.sculta`) dipakai bila namanya persis objek itu.
-   Selain itu router chat (model teks akuisisi, atau `visual.model3d.judge_model`) menulis resep dari
+   Selain itu router chat (model teks akuisisi, atau `visual.model3d.judge_model`, selalu jalur
+   `looks.legacy_router` meskipun ada koneksi visi khusus) menulis resep dari
    referensi bahasa engine yang terpasang (`spec`).
 2. Engine membangun asetnya. `ve_contracts.model` memeriksa GLB (klip yang menggerakkan node boleh,
    skin tidak), lalu pratinjau dilihat router. Bagian bantu Sculta yang sudah termuat dalam sebuah

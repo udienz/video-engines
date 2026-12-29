@@ -580,7 +580,7 @@ def _author(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine:
             data, model = caller(payload)
         else:
             _extend_lease(deps, claim, 2 * AUTHOR_SECONDS + 60)
-            target = looks.router(deps)
+            target = looks.legacy_router(deps)
             reply = router_client.complete_json(
                 target,
                 step="write_recipe",

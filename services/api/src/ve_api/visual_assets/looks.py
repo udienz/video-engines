@@ -148,8 +148,13 @@ DRAWING_MOTION_PROMPT = (
 )
 
 
-def router(deps: Any) -> router_client.RouterTarget:
-    """The chat router, asked for the owner's picture-reading model when one is set."""
+def legacy_router(deps: Any) -> router_client.RouterTarget:
+    """The chat router, asked for the owner's picture-reading model when one is set.
+
+    This is the pre-existing text/vision route: shared chat routes first, with the old
+    ``visual.model3d.judge_model`` override applied to the first route and no fallbacks. Recipe
+    authoring always uses this resolver; vision uses it only while no dedicated route is saved.
+    """
     with deps.engine.connect() as conn:
         try:
             target = acquisition.default_router(conn, deps.vault, deps.settings)
@@ -160,6 +165,28 @@ def router(deps: Any) -> router_client.RouterTarget:
         return target
     # Only the first route is known to list this model; another provider would refuse the name.
     return replace(target, model=model, fallbacks=())
+
+
+def vision_router(deps: Any) -> router_client.RouterTarget:
+    """The dedicated visual-check route when saved; otherwise the pre-existing inherited route.
+
+    A dedicated row that cannot be read or validated fails closed: it never borrows the shared
+    chat route or its key.
+    """
+    from ve_api import vision_routes
+
+    with deps.engine.connect() as conn:
+        dedicated = vision_routes.read_dedicated(conn, deps.vault)
+    if dedicated.state == "absent":
+        return legacy_router(deps)
+    if dedicated.state == "credential_unreadable":
+        raise RouterError("vision.key_unreadable", "The dedicated vision credential cannot be read")
+    route = dedicated.route
+    if dedicated.state != "ready" or route is None:
+        raise RouterError("vision.unconfigured", "The dedicated vision route is not usable")
+    return router_client.RouterTarget(
+        route.base_url, route.model, route.api_key.get_secret_value(), ()
+    )
 
 
 def ask[Answer: BaseModel](
@@ -182,8 +209,11 @@ def ask[Answer: BaseModel](
             out = io.BytesIO()
             small.save(out, format="JPEG", quality=88)
         images = (out.getvalue(),)
+    # Every question with a picture is a visual check; genuinely text-only questions keep the
+    # shared text route.
+    target = vision_router(deps) if picture is not None else legacy_router(deps)
     reply = router_client.complete_json(
-        router(deps),
+        target,
         step=step,
         system=system,
         payload=payload,

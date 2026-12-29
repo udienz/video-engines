@@ -384,8 +384,8 @@ const SETTING_TEXT: Record<string, [string, string]> = {
     "kuncinya adalah kredensial visual.acquire_router_api_key",
   ],
   "visual.model3d.judge_model": [
-    "Model AI yang memeriksa gambar dan model 3D",
-    "Harus bisa membaca gambar; kosong memakai router teks pertama",
+    "Model override untuk penulisan resep / visi warisan",
+    "Dipakai untuk penulisan resep teks; juga memeriksa gambar hanya dalam mode visi warisan. Kosong memakai model Router Teks bersama.",
   ],
   "visual.model3d.wait_minutes": [
     "Waktu tunggu paket untuk model 3D (menit)",

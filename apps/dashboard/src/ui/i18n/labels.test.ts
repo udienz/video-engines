@@ -10,6 +10,7 @@ import { en } from "./en";
 import { ROLES, STATUSES } from "../views/Users";
 import { TABS } from "../views/Settings";
 import { SCIENCE_LABEL } from "../visual-assets/api";
+import { VISION_ERRORS, VISION_SOURCES, VISION_STATUS } from "../views/VisionConnection";
 
 function missing(labels: readonly string[]): string[] {
   return labels.filter((label) => !(label in en));
@@ -26,5 +27,15 @@ describe("label tables reach the English catalog", () => {
 
   it("translates the subjects, kinds and accuracy of the scientific library", () => {
     expect(missing(Object.values(SCIENCE_LABEL))).toEqual([]);
+  });
+
+  it("translates every vision route error, source, and status", () => {
+    expect(
+      missing([
+        ...Object.values(VISION_ERRORS),
+        ...Object.values(VISION_SOURCES),
+        ...Object.values(VISION_STATUS).map(([label]) => label),
+      ]),
+    ).toEqual([]);
   });
 });
