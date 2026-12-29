@@ -500,6 +500,7 @@ class YouTubeAdapter:
 _CANDIDATE = text(
     """
     SELECT p.id AS publication_id, p.artifact_id, p.destination, d.platform, x.object_key,
+           t.error_code AS previous_error,
            coalesce(r.package ->> 'title', w.display_name) AS title,
            r.package || coalesce(um.metadata, '{}'::jsonb) AS package, r.assets AS assets,
            r.submitter_credential_id AS submitter_id,

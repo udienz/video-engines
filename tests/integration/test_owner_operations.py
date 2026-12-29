@@ -164,6 +164,12 @@ def test_every_operational_route_needs_the_owner(owner: Owner) -> None:
             ("/login", "/login/password", "/callback", "/environment", "/password-policy")
         ):
             continue
+        # Public on purpose: the platform has no session; the signed link is the permission.
+        if path.startswith("/v1/owner/publishing/instagram/source/"):
+            response = owner.client.get(path.replace("{name}", "nope.mp4"))
+            assert response.status_code == 404, response.text
+            checked += 1
+            continue
         url = path
         for name in ("workflow_id", "instance_id", "task_id", "artifact_id"):
             url = url.replace("{" + name + "}", str(uuid4()))

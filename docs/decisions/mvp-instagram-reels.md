@@ -13,7 +13,7 @@ One Instagram account serves the Science and Storytelling brands, while their Yo
 ## Decision
 
 1. **Automatic means one approval.** The owner approves once for all targets; the system then uploads and retries by itself. No public publication happens without that approval.
-2. **Facebook Login for Business with resumable upload.** The Instagram account is linked to a Facebook Page and a business portfolio. The bytes go straight to Meta, so no public media URL exists.
+2. **Facebook Login for Business with resumable upload.** The Instagram account is linked to a Facebook Page and a business portfolio. The bytes normally go straight to Meta. Meta's direct upload currently fails on Reels longer than about 50 seconds and leaves a container whose `video_status` reports an upload error while its top-level status still says `IN_PROGRESS`; after that failure (or a processing timeout) the next attempt gives Meta a short-lived signed link (`video_url`) to the same approved artifact served by the API public ingress. The link is minted with `VE_CREDENTIAL_KEY`, expires after one hour, opens only one promoted artifact, and exposes nothing else.
 3. **A shared account.** The login belongs to an account that several destinations use. There is still one destination per platform and brand, and a new account needs no code change.
 4. **Published videos.** The owner may ask for a protected copy of a published master (a re-encode, not a new render). The copy gets its own check and approval. The master does not change and nothing is backfilled by itself.
 5. **Finality is narrowed.** A final video still refuses revisions and new content. The published file, or a protected copy of its master, may be approved and handed off to a platform other than YouTube.

@@ -24065,6 +24065,41 @@
         ]
       }
     },
+    "/v1/owner/publishing/instagram/source/{name}": {
+      "get": {
+        "operationId": "instagram_source_v1_owner_publishing_instagram_source__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bytes of an approved artifact; supports Range"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Instagram Source",
+        "tags": [
+          "publishing-media"
+        ]
+      }
+    },
     "/v1/owner/reviews": {
       "get": {
         "description": "Outputs of succeeded workflows that a checker looked at, newest first.\n\n``video_id`` keeps the outputs of one Video; ``studio`` keeps only the outputs of Studio-owned\nVideos (true) or only the others (false); ``artifact_id`` keeps one output.",

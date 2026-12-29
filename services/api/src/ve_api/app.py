@@ -21,6 +21,7 @@ from ve_api.managed import router as managed_router
 from ve_api.oauth import router as oauth_router
 from ve_api.operations import router as operations_router
 from ve_api.preferences import router as preferences_router
+from ve_api.public_media import router as public_media_router
 from ve_api.publication_metadata import router as publication_metadata_router
 from ve_api.publishing_accounts import router as publishing_accounts_router
 from ve_api.routes import router
@@ -148,6 +149,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.include_router(operations_router)
     app.include_router(managed_router)
     app.include_router(preferences_router)
+    app.include_router(public_media_router)
     app.include_router(oauth_router)
     app.include_router(publishing_accounts_router)
     app.include_router(publication_metadata_router)

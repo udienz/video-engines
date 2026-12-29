@@ -19,8 +19,10 @@ A pass never sleeps. A container that is not ready is looked at again on a later
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -47,8 +49,11 @@ from ve_persistence.schema import publication_attempt as attempt
 log = logging.getLogger(__name__)
 
 POLL = timedelta(seconds=60)  # Meta advises about once per minute
-# A container still being prepared after this long is given up for a new one.
-PROCESSING_LIMIT = timedelta(hours=2)
+# Meta advises polling for no more than 5 minutes; a dead container is caught much sooner by
+# looking at ``video_status``, so this only bounds a container that truly never finishes.
+PROCESSING_LIMIT = timedelta(minutes=5)
+# After the direct upload endpoint fails, the next attempt gives Meta a signed source URL.
+_FALLBACK_AFTER = frozenset({instagram.PROCESSING_FAILED, "publish.processing_timeout"})
 # While one pass looks at a container, no other does; long enough for every call it makes.
 CLAIM = timedelta(minutes=15)
 LOST_UPLOAD = timedelta(hours=3)
@@ -80,6 +85,7 @@ def run_pass(
     store: ArtifactStore,
     *,
     now: datetime | None = None,
+    fallback_url: Callable[[str], str] | None = None,
 ) -> int:
     """Move every waiting handoff one step on. Returns how many were touched."""
     if not publication.publishing_enabled() or vault is None:
@@ -92,7 +98,7 @@ def run_pass(
             break
         touched += 1
     for _ in range(PASS_LIMIT):
-        if not _upload_one(engine, vault, adapter, store, now):
+        if not _upload_one(engine, vault, adapter, store, now, fallback_url):
             break
         touched += 1
     return touched
@@ -143,7 +149,12 @@ def _reap(engine: Engine, platform: str, now: datetime) -> None:
 
 
 def _upload_one(
-    engine: Engine, vault: Vault, adapter: InstagramAdapter, store: ArtifactStore, now: datetime
+    engine: Engine,
+    vault: Vault,
+    adapter: InstagramAdapter,
+    store: ArtifactStore,
+    now: datetime,
+    fallback_url: Callable[[str], str] | None,
 ) -> bool:
     with engine.begin() as conn:
         row = publishing.claim(conn, [adapter.platform], now)
@@ -165,14 +176,28 @@ def _upload_one(
             return True
     container: str | None = None
     failure: UploadError | None = None
+    via_url = fallback_url is not None and row.previous_error in _FALLBACK_AFTER
     try:
-        reel = _reel(engine, store, row)
+        reel = _reel(engine, store, row, with_path=not via_url)
         if not adapter.room(access):
             raise UploadError("publish.quota_exceeded", retry=True, wait=instagram.LIMIT_WAIT)
-        container = adapter.create(access, reel)
-        if not _keep_container(engine, row, access, container, reel.caption, attempts, now):
+        source_url = (
+            fallback_url(str(row.artifact_id)) if via_url and fallback_url is not None else None
+        )
+        container = adapter.create(access, reel, source_url=source_url)
+        if not _keep_container(
+            engine,
+            row,
+            access,
+            container,
+            reel.caption,
+            attempts,
+            now,
+            source="video_url" if via_url else "upload",
+        ):
             return True  # another pass took this upload over; its container is the one that counts
-        adapter.send(access, container, reel.path)
+        if not via_url:
+            adapter.send(access, container, reel.path)
     except (footage_credits.CreditsError, UnprocessableError) as exc:
         failure = UploadError(exc.code)
     except UploadError as exc:
@@ -199,7 +224,7 @@ def _upload_one(
     return True
 
 
-def _reel(engine: Engine, store: ArtifactStore, row: Any) -> Reel:
+def _reel(engine: Engine, store: ArtifactStore, row: Any, *, with_path: bool = True) -> Reel:
     metadata = publish_metadata.resolve(row.overrides, row.package, row.defaults)
     with engine.connect() as conn:
         credits = footage_credits.for_assets(conn, store, row.assets, row.submitter_id)
@@ -207,7 +232,7 @@ def _reel(engine: Engine, store: ArtifactStore, row: Any) -> Reel:
     if offset is not None and offset >= _length_ms(row.timeline):
         offset = None  # the default of a destination may be longer than this video
     return Reel(
-        path=store.readable_path(row.object_key),
+        path=store.readable_path(row.object_key) if with_path else Path(),
         caption=instagram.caption(metadata, credits, row.footer),
         share_to_feed=metadata.share_to_feed is not False,
         thumb_offset_ms=offset,
@@ -239,6 +264,8 @@ def _keep_container(
     caption: str,
     attempts: int,
     now: datetime,
+    *,
+    source: str = "upload",
 ) -> bool:
     with engine.begin() as conn:
         if not _still_ours(conn, row, attempts, "UPLOADING"):
@@ -260,6 +287,7 @@ def _keep_container(
             row.publication_id,
             container_id=container,
             account=access.user_id,
+            via=source,
         )
     return True
 
