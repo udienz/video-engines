@@ -50,7 +50,7 @@ Then, on the same tab:
 2. **Sambungkan**, sign in to Facebook, and choose the Page and Instagram account. If the login reaches several accounts, pick one.
 3. **Tujuan publikasi > Tambah tujuan**: platform Instagram and the brand. Then press **Kelola** on the new destination and choose the account under **Akun publikasi**. Press **Aktifkan** once the account shows ready.
 
-Add the destinations **before** protecting the next videos. A protected copy made for a brand that has an Instagram destination follows Instagram's file rules; an earlier copy does not, and one already published elsewhere cannot be made again.
+Add the destinations **before** protecting the next videos. A protected copy made for a brand that has an Instagram destination follows Instagram's file rules; an earlier copy does not. The owner can protect the master again, even after the earlier copy was published, to get a new copy with these rules; the automatic pass never does this by itself.
 
 ## 4. When the login ends
 

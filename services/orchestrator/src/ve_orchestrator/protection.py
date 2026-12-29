@@ -147,22 +147,22 @@ _UNPROTECTED = text(
     """
 )
 _ONE_MASTER = text(_MASTERS + " AND x.id = :source")
-# What a platform already shows, published without the logo. When its video is final, only the file
-# that made it final counts: no other content may follow it.
+# What a platform already shows, published without the logo or through a protected copy. When its
+# video is final, only the file that made it final counts: no other content may follow it.
 _PUBLISHED_MASTER = text(
     f"""
     {_SOURCE}
     WHERE x.id = :source AND x.artifact_type = 'media.video' AND x.state = 'PROMOTED'
       AND EXISTS (SELECT 1 FROM publication p
                   JOIN publication_attempt pa ON pa.publication_id = p.id
-                  WHERE p.artifact_id = x.id AND pa.state = 'PUBLISHED')
+                  WHERE p.artifact_id IN {copies("x.id")} AND pa.state = 'PUBLISHED')
       AND NOT EXISTS (SELECT 1 FROM media_protection m WHERE m.protected_artifact_id = x.id)
       AND NOT EXISTS (
           SELECT 1 FROM video_package vp
           JOIN video fv ON fv.video_id = vp.video_id
           JOIN publication f ON f.id = fv.final_publication_id
           WHERE vp.package_id = r.package_id AND vp.package_revision = r.package_revision
-            AND f.artifact_id <> x.id)
+            AND f.artifact_id NOT IN {copies("x.id")})
     """  # noqa: S608 - fixed fragments only
 )
 
@@ -399,7 +399,8 @@ def reprotect(
     actor: audit.Actor,
 ) -> UUID:
     """The owner protects a master again, for a new logo or after a failed run, or protects one
-    that was published before protection existed, to send it to another platform.
+    that was published before protection existed or whose protected copy was published, to send a
+    new file to a platform.
 
     The earlier deliverable stays as it was; the new one needs its own approval.
     """
