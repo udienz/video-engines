@@ -10,13 +10,14 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
 
 import httpx
 import pytest
 from execsupport import OWNER
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
-from test_managed_configuration import add
+from test_managed_configuration import KEY, add
 from test_media_protection import (
     copy_of,
     protect,
@@ -42,6 +43,7 @@ from test_publishing import (
 from test_video_finality import VIDEO, of_video, ready
 
 from ve_api import video_protection
+from ve_artifacts import object_key
 from ve_orchestrator import (
     credentials,
     description_footer,
@@ -59,6 +61,7 @@ from ve_orchestrator.footage_credits import Credit
 from ve_orchestrator.instagram import InstagramAdapter
 from ve_orchestrator.publishing import Remote, UploadError
 from ve_orchestrator.publishing_accounts import Choice
+from ve_shared import media_fetch
 
 # Fixtures imported by name are "redefined" by the tests that take them.
 # ruff: noqa: F811
@@ -90,6 +93,7 @@ class Meta:
         self.fail: dict[str, list[Any]] = {}
         self.lost: list[Any] = []  # publish carries the request out, then answers this
         self.new_status = "FINISHED"
+        self.dead_direct = False  # direct upload containers fail like Meta now does on long clips
         self.used, self.total = 0, 100
         self.pages = [{"id": "1", "instagram_business_account": {"id": USER, "username": "ig"}}]
 
@@ -145,7 +149,15 @@ class Meta:
 
     def create(self, request: httpx.Request) -> httpx.Response:
         id_ = f"9{len(self.containers) + 1}"
-        self.containers[id_] = {**self.form(request), "status": self.new_status, "bytes": b""}
+        form = self.form(request)
+        container: dict[str, Any] = {**form, "status": self.new_status, "bytes": b""}
+        if self.dead_direct and "video_url" not in form:
+            container["status"] = "IN_PROGRESS"
+            container["video_status"] = {
+                "uploading_phase": {"status": "error", "bytes_transferred": 0},
+                "processing_phase": {"status": "not_started"},
+            }
+        self.containers[id_] = container
         return httpx.Response(200, json={"id": id_})
 
     def send(self, request: httpx.Request) -> httpx.Response:
@@ -157,7 +169,10 @@ class Meta:
     def status(self, request: httpx.Request) -> httpx.Response:
         found = self.containers[request.url.path.split("/")[-1]]
         code = found["status"]
-        return httpx.Response(200, json={"id": "x", "status": code, "status_code": code[:11]})
+        answer: dict[str, Any] = {"id": "x", "status": code, "status_code": code[:11]}
+        if "video_status" in found:
+            answer["video_status"] = found["video_status"]
+        return httpx.Response(200, json=answer)
 
     def publish(self, request: httpx.Request) -> httpx.Response:
         container = self.containers[self.form(request)["creation_id"]]
@@ -246,10 +261,23 @@ def handed_off(
     return production
 
 
-def go(engine: Engine, meta: Meta, store: FakeStore, minutes: float = 0) -> Any:
+def go(
+    engine: Engine,
+    meta: Meta,
+    store: FakeStore,
+    minutes: float = 0,
+    fallback: Callable[[str], str] | None = None,
+) -> Any:
     """One pass that many minutes later; returns the attempt."""
     meta.now = NOW + timedelta(minutes=minutes)
-    staged.run_pass(engine, VAULT, meta.adapter(), store, now=meta.now)  # type: ignore[arg-type]
+    staged.run_pass(
+        engine,
+        VAULT,
+        meta.adapter(),
+        store,
+        now=meta.now,
+        fallback_url=fallback,  # type: ignore[arg-type]
+    )
     return reel(engine)
 
 
@@ -318,6 +346,70 @@ def test_an_upload_meta_keeps_processing_is_not_sent_again(
     row = go(engine, meta, store, 1)
     assert (row.state, row.remote_id) == ("PUBLISHED", "181")
     assert len(meta.posts) == 1 and len(meta.containers) == 1
+
+
+@pytest.mark.parametrize("top", ["IN_PROGRESS", "FINISHED"])
+def test_a_container_whose_video_status_failed_is_not_left_processing(
+    engine: Engine, meta: Meta, store: FakeStore, top: str
+) -> None:
+    handed_off(engine)
+    assert go(engine, meta, store).state == "PROCESSING"
+    meta.containers["91"]["status"] = top
+    meta.containers["91"]["video_status"] = {
+        "uploading_phase": {"status": "error", "bytes_transferred": 0},
+        "processing_phase": {"status": "not_started"},
+    }
+    row = go(engine, meta, store, 1)
+    assert (row.state, row.error_code) == ("RETRY_WAIT", "publish.processing_failed")
+    assert meta.posts == []
+
+
+def test_a_dead_direct_upload_falls_back_to_a_signed_source_url(
+    engine: Engine, meta: Meta, store: FakeStore
+) -> None:
+    production = handed_off(engine)
+    meta.dead_direct = True
+    meta.fail["send"] = [
+        httpx.Response(
+            400,
+            json={"debug_info": {"retriable": False, "type": "ProcessingFailedError"}},
+        )
+    ]
+    links: list[str] = []
+
+    def fallback(artifact_id: str) -> str:
+        links.append(artifact_id)
+        return f"https://video.example/api/v1/owner/publishing/instagram/source/{artifact_id}.mp4"
+
+    row = go(engine, meta, store, fallback=fallback)
+    # The 400 answer is checked at once against video_status: no two-hour wait for a dead container.
+    assert (row.state, row.error_code) == ("RETRY_WAIT", "publish.processing_failed")
+    assert links == [] and meta.calls.count("send") == 1
+    row = go(engine, meta, store, 1, fallback=fallback)
+    assert row.state == "PROCESSING" and row.container_id == "92"
+    assert links == [str(production.video)]
+    assert meta.containers["92"]["video_url"] == (
+        f"https://video.example/api/v1/owner/publishing/instagram/source/{production.video}.mp4"
+    )
+    assert "upload_type" not in meta.containers["92"]
+    assert meta.calls.count("send") == 1  # the fallback does not upload the bytes ourselves
+    row = go(engine, meta, store, 2, fallback=fallback)
+    assert (row.state, row.remote_id) == ("PUBLISHED", "181")
+    assert len(meta.posts) == 1
+
+
+def test_status_before_meta_knows_the_media_type_is_not_a_failure(
+    engine: Engine, meta: Meta, store: FakeStore
+) -> None:
+    handed_off(engine)
+    assert go(engine, meta, store).state == "PROCESSING"
+    meta.fail["status"] = [refusal(400, 2207065)]
+    row = go(engine, meta, store, 1)
+    assert (row.state, row.error_code) == ("PROCESSING", "publish.not_ready")
+    assert meta.posts == []
+    row = go(engine, meta, store, 2)
+    assert row.state == "PUBLISHED"
+    assert len(meta.posts) == 1
 
 
 def test_nothing_is_sent_while_publishing_is_off(
@@ -548,6 +640,62 @@ def test_a_refused_token_stops_both_brands_until_the_owner_connects_again(
         assert found["youtube"] == "ready"
         credentials.store(conn, VAULT, "account:ig-main", TOKEN, actor=OWNER)
         assert destinations.get(conn, "ig-science").readiness == "ready"
+
+
+def test_a_signed_link_serves_only_one_promoted_artifact_for_a_short_time(
+    api: TestClient, engine: Engine
+) -> None:
+    store = api.app.state.store
+    store.initialize()
+    artifact_id = uuid4()
+    upload = store.upload(100)
+    upload.write(b"video-bytes")
+    measured = upload.seal()
+    key = object_key(artifact_id)
+    upload.commit(key)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO artifact (id, artifact_type, media_type, state, storage_provider, "
+                "object_key, size_bytes, sha256, promoted_at) VALUES (:i, 'media.video', "
+                "'video/mp4', 'PROMOTED', :p, :k, :s, :h, now())"
+            ),
+            {
+                "i": artifact_id,
+                "p": api.app.state.storage.provider,
+                "k": key,
+                "s": measured.size_bytes,
+                "h": measured.sha256,
+            },
+        )
+    secret = KEY.get_secret_value()
+    now = int(datetime.now(UTC).timestamp())
+    api.cookies.clear()  # a platform fetcher has no owner session
+    path = "/v1/owner/publishing/instagram/source"
+    token = media_fetch.mint(secret, str(artifact_id), now + 60)
+    reply = api.get(f"{path}/{token}.mp4")
+    assert reply.status_code == 200 and reply.content == b"video-bytes"
+    assert reply.headers["content-type"].startswith("video/mp4")
+    assert reply.headers["content-disposition"].startswith("inline")
+    assert reply.headers["x-content-type-options"] == "nosniff"
+    assert "sandbox" in reply.headers["content-security-policy"]
+    partial = api.get(f"{path}/{token}.mp4", headers={"Range": "bytes=1-3"})
+    assert (partial.status_code, partial.content) == (206, b"ide")
+    expired = media_fetch.mint(secret, str(artifact_id), now - 1)
+    assert api.get(f"{path}/{expired}.mp4").status_code == 404
+    forged = media_fetch.mint("another-key", str(artifact_id), now + 60)
+    assert api.get(f"{path}/{forged}.mp4").status_code == 404
+    unknown = media_fetch.mint(secret, str(uuid4()), now + 60)
+    assert api.get(f"{path}/{unknown}.mp4").status_code == 404
+    assert api.get(f"{path}/{token}").status_code == 404
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE artifact SET state = 'QUARANTINED' WHERE id = :i"), {"i": artifact_id}
+        )
+    assert api.get(f"{path}/{token}.mp4").status_code == 404
+    assert media_fetch.open(secret, media_fetch.mint(secret, str(artifact_id), now + 60), now) == (
+        str(artifact_id)
+    )
 
 
 def test_the_owner_is_asked_to_connect_again_before_and_after_a_login_ends(

@@ -15,6 +15,9 @@ services:
     secrets:
       - source: oidc_client_secret
         target: ve_oidc_client_secret
+  orchestrator:
+    environment:
+      VE_OWNER_PUBLIC_ORIGIN: ${VE_OWNER_PUBLIC_ORIGIN:-}
 
 secrets:
   oidc_client_secret:

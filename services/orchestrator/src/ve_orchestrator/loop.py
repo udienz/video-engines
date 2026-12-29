@@ -91,11 +91,15 @@ async def run_staged_publisher(
     adapter: InstagramAdapter,
     store: ArtifactStore,
     stop: asyncio.Event,
+    *,
+    fallback_url: Callable[[str], str] | None = None,
 ) -> None:
     """The same for Instagram, on its own: a slow or broken Meta never holds YouTube back."""
     while not stop.is_set():
         try:
-            await asyncio.to_thread(staged.run_pass, engine, vault, adapter, store)
+            await asyncio.to_thread(
+                staged.run_pass, engine, vault, adapter, store, fallback_url=fallback_url
+            )
         except Exception:
             log.exception("staged publisher pass failed")
         try:

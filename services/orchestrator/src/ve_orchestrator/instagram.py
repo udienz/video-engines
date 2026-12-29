@@ -2,7 +2,9 @@
 
 Design: docs/architecture/publishing-adapters.md. The file goes straight to Meta with the
 resumable upload, so no public address of our storage is ever needed. That upload is documented
-only for Facebook Login for Business, which is why the login is that one.
+only for Facebook Login for Business, which is why the login is that one. When that upload
+endpoint fails on a long video, ``ve_orchestrator.staged`` may retry the container with a
+short-lived signed link (``video_url``) for the same approved artifact.
 
 An upload has two halves. ``create``, ``send`` and ``status`` fill a *container* nobody can see;
 ``publish`` makes it a public post. Only ``publish`` can leave a doubt, and it says so with
@@ -153,10 +155,12 @@ class PublishUnknownError(Exception):
 
 NOT_READY = "publish.not_ready"
 CONTAINER_GONE = "publish.container_gone"
+PROCESSING_FAILED = "publish.processing_failed"
 
 _SUBCODES: Mapping[int, UploadError] = {
     2207042: UploadError("publish.quota_exceeded", retry=True, wait=LIMIT_WAIT),
     2207027: UploadError(NOT_READY, retry=True),
+    2207065: UploadError(NOT_READY, retry=True),  # video_status unknown until the type is known
     2207006: UploadError(CONTAINER_GONE, retry=True),
     2207008: UploadError(CONTAINER_GONE, retry=True),
     2207020: UploadError(CONTAINER_GONE, retry=True),
@@ -228,6 +232,17 @@ def _upload_pending(response: httpx.Response) -> bool:
     except (ValueError, AttributeError):
         return False
     return isinstance(debug, dict) and debug.get("type") == "ProcessingFailedError"
+
+
+def _phase_error(video_status: Any) -> bool:
+    """Whether Meta's upload or processing phase says the container is broken."""
+    if not isinstance(video_status, dict):
+        return False
+    for name in ("uploading_phase", "processing_phase"):
+        phase = video_status.get(name)
+        if isinstance(phase, dict) and str(phase.get("status") or "").lower() == "error":
+            return True
+    return False
 
 
 def _flag(value: bool) -> str:
@@ -306,13 +321,16 @@ class InstagramAdapter:
 
     # --- filling a container: nothing here is public ---
 
-    def create(self, access: Access, reel: Reel) -> str:
+    def create(self, access: Access, reel: Reel, *, source_url: str | None = None) -> str:
         data = {
             "media_type": "REELS",
-            "upload_type": "resumable",
             "caption": reel.caption,
             "share_to_feed": _flag(reel.share_to_feed),
         }
+        if source_url is not None:
+            data["video_url"] = source_url
+        else:
+            data["upload_type"] = "resumable"
         if reel.thumb_offset_ms is not None:
             data["thumb_offset"] = str(reel.thumb_offset_ms)
         if reel.ai_generated is not None:
@@ -348,17 +366,30 @@ class InstagramAdapter:
         except httpx.HTTPError:
             raise UploadError("publish.network", retry=True) from None
         if _upload_pending(response):
+            # A ProcessingFailedError can leave a container that is already dead, while its
+            # top-level status still says IN_PROGRESS. Ask now instead of waiting two hours.
+            try:
+                state = self.status(access, container_id)
+            except UploadError:
+                return
+            if state.code in ("ERROR", "EXPIRED", "GONE"):
+                code = state.error or PROCESSING_FAILED
+                raise UploadError(code, retry=state.retry or state.code != "ERROR")
             return
         if self._document(response).get("success") is not True:
             raise UploadError("publish.platform_unavailable", retry=True)
 
     def status(self, access: Access, container_id: str) -> Status:
         try:
-            found = self._get(access, container_id, fields="id,status,status_code")
+            found = self._get(access, container_id, fields="id,status,status_code,video_status")
         except UploadError as exc:
             if exc.code == CONTAINER_GONE:
                 return Status("GONE")
             raise
+        if _phase_error(found.get("video_status")):
+            # Meta can report an error inside the phases while the top-level status is still
+            # IN_PROGRESS, or even FINISHED. The bytes are gone and the container is unusable.
+            return Status("ERROR", PROCESSING_FAILED, True)
         code = str(found.get("status_code") or "IN_PROGRESS")
         if code != "ERROR":
             return Status(code)
@@ -366,7 +397,7 @@ class InstagramAdapter:
         known = _SUBCODES.get(int(named.group(1))) if named else None
         if known is not None:
             return Status(code, known.code, known.retry)
-        return Status(code, "publish.processing_failed", True)
+        return Status(code, PROCESSING_FAILED, True)
 
     # --- making it public ---
 

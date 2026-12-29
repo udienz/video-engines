@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+import time
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from importlib.metadata import version
 
@@ -27,9 +28,23 @@ from ve_orchestrator.publishing import Adapter, YouTubeAdapter
 from ve_orchestrator.vault import Vault
 from ve_persistence.db import make_engine
 from ve_persistence.readiness import schema_check
+from ve_shared import media_fetch
 from ve_shared.config import load_settings
 from ve_shared.health import postgres_check, redis_check
 from ve_shared.service import create_service_app
+
+
+def _media_fallback(settings: OrchestratorSettings) -> Callable[[str], str] | None:
+    """A short-lived public link for one artifact, only when both the origin and key are known."""
+    key = settings.credential_key.get_secret_value() if settings.credential_key else None
+    origin = (settings.owner_public_origin or "").rstrip("/")
+    if not key or not origin:
+        return None
+
+    def url(artifact_id: str) -> str:
+        return media_fetch.source_url(key, origin, artifact_id, int(time.time()))
+
+    return url
 
 
 def create_app(settings: OrchestratorSettings) -> FastAPI:
@@ -65,7 +80,14 @@ def create_app(settings: OrchestratorSettings) -> FastAPI:
         )
         uploads = asyncio.create_task(run_publisher(engine, vault, adapters, store, stop))
         reels = asyncio.create_task(
-            run_staged_publisher(engine, vault, InstagramAdapter(http), store, stop)
+            run_staged_publisher(
+                engine,
+                vault,
+                InstagramAdapter(http),
+                store,
+                stop,
+                fallback_url=_media_fallback(settings),
+            )
         )
         try:
             yield
