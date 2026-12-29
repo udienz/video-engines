@@ -11,7 +11,7 @@ records its ID there. Until then its destinations are not ready.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
@@ -38,6 +38,8 @@ class Account:
     connected: bool  # a token is on file
     rejected: bool  # the platform refused it after it was stored
     destinations: tuple[str, ...]
+    token_version: int = 0
+    permissions: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -61,6 +63,8 @@ def _view(row: Any, stored: Sequence[str], refused: set[str], linked: dict[str, 
         connected=name in stored,
         rejected=name in refused,
         destinations=tuple(linked.get(row.id, ())),
+        token_version=int(row.token_version or 0),
+        permissions=dict(row.permissions or {}),
     )
 
 
@@ -142,10 +146,26 @@ def disconnect(conn: Connection, account_id: str, *, actor: audit.Actor) -> Acco
             handle=None,
             verified_at=None,
             token_expires_at=None,
+            permissions={},
+            token_version=table.c.token_version + 1,
             updated_at=func.now(),
         )
     )
     return get(conn, account_id)
+
+
+def set_permissions(conn: Connection, account_id: str, permissions: dict[str, Any]) -> None:
+    """Merge reported capabilities into the account row; nothing secret is stored here."""
+    get(conn, account_id)
+    current = (
+        conn.execute(select(table.c.permissions).where(table.c.id == account_id)).scalar_one() or {}
+    )
+    merged = {**dict(current), **permissions}
+    conn.execute(
+        update(table)
+        .where(table.c.id == account_id)
+        .values(permissions=merged, updated_at=func.now())
+    )
 
 
 def record_token_expiry(conn: Connection, account_id: str, expires_at: datetime | None) -> None:

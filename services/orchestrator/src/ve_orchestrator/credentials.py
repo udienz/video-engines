@@ -67,6 +67,24 @@ def mark_rejected(conn: Connection, name: str, *, actor: audit.Actor) -> None:
         )
 
 
+def clear_rejected(conn: Connection, name: str, *, actor: audit.Actor) -> bool:
+    """A later check or refresh showed the platform accepts this credential again."""
+    done = conn.execute(
+        update(credential)
+        .where(credential.c.name == name, credential.c.rejected_at.is_not(None))
+        .values(rejected_at=None)
+    ).rowcount
+    if done:
+        audit.record(
+            conn,
+            actor=actor,
+            action="credential.recovered",
+            entity_type="credential",
+            entity_id=name,
+        )
+    return bool(done)
+
+
 Freshness = Literal["current", "stale", "never"]
 
 

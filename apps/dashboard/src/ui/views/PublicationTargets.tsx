@@ -31,11 +31,56 @@ export function TargetSummary({ plan }: { plan: Plan }) {
       <ul className="m-0 grid list-none gap-1.5 p-0">
         {plan.targets.map((target) => {
           const [label, tone] = STATES[target.state]();
+          const view = target.destination_id
+            ? plan.target_plans?.[target.destination_id]
+            : undefined;
+          const issues = (view?.issues ?? []) as {
+            code?: string;
+            message?: string;
+            action?: string;
+            warning?: boolean;
+          }[];
+          const needsAccount =
+            target.platform === "tiktok" &&
+            issues.some((issue) =>
+              [
+                "tiktok.permission_missing",
+                "tiktok.account_not_connected",
+                "tiktok.media_origin_missing",
+              ].includes(issue.code ?? ""),
+            );
           return (
-            <li key={target.platform} className="flex flex-wrap items-center gap-2">
-              <strong>{PLATFORMS[target.platform] ?? target.platform}</strong>
-              {target.label && <span>{target.label}</span>}
-              <span className={`badge ${tone}`}>{label}</span>
+            <li key={target.platform} className="grid gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <strong>{PLATFORMS[target.platform] ?? target.platform}</strong>
+                {target.label && <span>{target.label}</span>}
+                <span className={`badge ${tone}`}>{label}</span>
+                {view?.account_id && (
+                  <span className="muted text-sm">
+                    {translate("Akun {account}", { account: view.account_id })}
+                  </span>
+                )}
+                {view?.mode && (
+                  <span className="text-sm">
+                    {view.mode === "public" ? translate("Publik") : translate("Draft")}
+                  </span>
+                )}
+              </div>
+              {issues
+                .filter((issue) => !issue.warning)
+                .map((issue, index) => (
+                  <small key={`${issue.code ?? "issue"}-${index}`} className="failure block">
+                    {issue.message ?? issue.code}
+                    {issue.action ? ` — ${issue.action}` : ""}
+                  </small>
+                ))}
+              {needsAccount && (
+                <small className="block">
+                  <a href="#/pengaturan/publikasi">
+                    {translate("Perbaiki akun, izin, atau origin media TikTok di Pengaturan → Publikasi")}
+                  </a>
+                </small>
+              )}
             </li>
           );
         })}
@@ -143,6 +188,17 @@ export function ProtectionNotice({
   );
 }
 
+function readinessReason(destination: Schemas["DestinationOut"]): string {
+  if (destination.platform === "tiktok" && !destination.account_id) {
+    return translate("Akun TikTok belum dipilih");
+  }
+  if (destination.readiness === "disabled") return translate("Tujuan nonaktif");
+  if (destination.readiness === "credential_rejected") {
+    return translate("Token ditolak atau kedaluwarsa");
+  }
+  return translate("Kredensial belum terhubung");
+}
+
 /** The targets of a profile or schedule: none means the preset decides. */
 export function TargetChecks({
   name,
@@ -168,8 +224,17 @@ export function TargetChecks({
           />
           <span>
             {destination.label} ({PLATFORMS[destination.platform] ?? destination.platform})
+            {destination.platform === "tiktok" && destination.account_id && (
+              <small className="muted">
+                {" · "}
+                {translate("Akun {account}", { account: destination.account_id })}
+              </small>
+            )}
             {destination.readiness !== "ready" && (
-              <small className="text-warn"> {translate("Tujuan belum siap")}</small>
+              <small className="text-warn">
+                {" "}
+                {translate("Tujuan belum siap")}: {readinessReason(destination)}
+              </small>
             )}
           </span>
         </label>
@@ -180,7 +245,12 @@ export function TargetChecks({
           <span>{id}</span>
         </label>
       ))}
-      <p className="muted m-0 text-sm">{translate("Tanpa pilihan: ikuti preset.")}</p>
+      <p className="muted m-0 text-sm">
+        {translate("Tanpa pilihan: ikuti preset.")}{" "}
+        <a href="#/pengaturan/publikasi">
+          {translate("Perbaiki akun atau tujuan di Pengaturan → Publikasi")}
+        </a>
+      </p>
     </fieldset>
   );
 }

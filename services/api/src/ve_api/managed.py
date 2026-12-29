@@ -60,6 +60,8 @@ SERVICE_CREDENTIALS = {
     instagram.APP_ID: "Meta app ID (Instagram)",
     instagram.APP_SECRET: "Meta app secret (Instagram)",
     instagram.LOGIN_CONFIG_ID: "Facebook Login for Business configuration ID (Instagram)",
+    "tiktok.app_id": "TikTok app ID (TikTok)",
+    "tiktok.app_secret": "TikTok app secret (TikTok)",
     "footage.pexels_api_key": "Pexels API key (stock footage)",
     "footage.pixabay_api_key": "Pixabay API key (stock footage)",
     "visual.acquire_router_api_key": "Acquisition router API key (Visual: Akuisisi)",
@@ -372,6 +374,9 @@ def environment_values(request: Request) -> dict[str, str | None]:
         "studio.render.renderer": app_settings.RENDERER_DEFAULT,
         app_settings.ANIMATION_2D_KEY: app_settings.text_of(settings.studio_animation_2d_enabled),
         "publish.youtube.category_id": app_settings.CATEGORY_DEFAULT,
+        app_settings.TIKTOK_ENABLED_KEY: "false",
+        app_settings.TIKTOK_MEDIA_ORIGIN_KEY: None,
+        app_settings.TIKTOK_MEDIA_TTL_KEY: str(app_settings.TIKTOK_MEDIA_TTL_DEFAULT),
         "protection.logo.width_percent": app_settings.text_of(
             protection_contract.WIDTH_PERCENT_DEFAULT
         ),

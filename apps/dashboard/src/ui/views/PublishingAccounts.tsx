@@ -34,6 +34,15 @@ function AccountCard({ account, reload }: { account: Account; reload: () => void
       setChoices(found.choices);
     });
   const connected = account.state !== "disconnected";
+  const permissions = (account.permissions ?? {}) as {
+    public?: boolean;
+    draft?: boolean;
+    max_video_post_duration_sec?: number | null;
+  };
+  const needsRecovery =
+    account.state === "rejected" ||
+    account.state === "expired" ||
+    (account.state === "ready" && (!permissions.public || !permissions.draft));
   return (
     <article className="rounded-xl bg-muted p-3.5" aria-label={translate("Akun {id}", { id: account.id })}>
       <div className="flex flex-wrap items-center gap-2.5">
@@ -49,6 +58,33 @@ function AccountCard({ account, reload }: { account: Account; reload: () => void
           ? translate("Dipakai tujuan: {list}", { list: account.destinations.join(", ") })
           : translate("Belum dipakai tujuan mana pun.")}
       </p>
+      {account.platform === "tiktok" && (
+        <p className="muted m-0">
+          {translate("Izin kirim:")}{" "}
+          <span className={`badge ${permissions.public ? "good" : "warn"}`}>
+            {permissions.public ? translate("Publik diizinkan") : translate("Publik belum ada")}
+          </span>{" "}
+          <span className={`badge ${permissions.draft ? "good" : "warn"}`}>
+            {permissions.draft ? translate("Draft diizinkan") : translate("Draft belum ada")}
+          </span>
+          {typeof permissions.max_video_post_duration_sec === "number" && (
+            <>
+              {" "}
+              {translate("Durasi maksimum {seconds} detik.", {
+                seconds: permissions.max_video_post_duration_sec,
+              })}
+            </>
+          )}
+        </p>
+      )}
+      {account.platform === "tiktok" && needsRecovery && (
+        <p className="failure m-0" role="status">
+          {translate(
+            "Otorisasi TikTok putus atau izin publik/draft belum lengkap. Periksa akun; bila perlu, minta izin di portal TikTok lalu sambungkan ulang.",
+          )}{" "}
+          <a href="#/pengaturan/publikasi">{translate("Pengaturan → Publikasi")}</a>
+        </p>
+      )}
       {account.token_expires_at && (
         <p className="muted m-0">
           {account.state === "expired"
@@ -60,7 +96,7 @@ function AccountCard({ account, reload }: { account: Account; reload: () => void
         <Button
           variant="outline"
           disabled={busy}
-          aria-label={translate("Sambungkan akun {id} ke Facebook", { id: account.id })}
+          aria-label={translate("Sambungkan akun {id}", { id: account.id })}
           onClick={() => void connect()}
         >
           {connected ? translate("Sambungkan ulang") : translate("Sambungkan")}
@@ -88,7 +124,13 @@ function AccountCard({ account, reload }: { account: Account; reload: () => void
                 </Button>
               }
             >
-              {translate("Token dihapus dari sini dan tujuan yang memakainya berhenti siap. Izin di Facebook dicabut terpisah.")}
+              {account.platform === "tiktok"
+                ? translate(
+                    "Token dihapus dari sini dan tujuan yang memakainya berhenti siap. Izin dicabut terpisah di TikTok.",
+                  )
+                : translate(
+                    "Token dihapus dari sini dan tujuan yang memakainya berhenti siap. Izin di Facebook dicabut terpisah.",
+                  )}
             </Confirm>
           </>
         )}
@@ -212,7 +254,7 @@ export function PublishingAccounts() {
     <SectionCard
       icon="link"
       title={translate("Akun publikasi bersama")}
-      note={translate("Satu login Instagram bisa dipakai beberapa brand.")}
+      note={translate("Satu login Instagram atau TikTok bisa dipakai beberapa brand.")}
     >
       <Loaded resource={list} what={translate("akun publikasi")}>
         {(items) => (

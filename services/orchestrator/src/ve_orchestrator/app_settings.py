@@ -70,6 +70,22 @@ def _private_only(value: Any) -> bool:
     return bool(value == STUDIO_PUBLISH_PRIVACY)
 
 
+def _https_origin(value: Any) -> bool:
+    """An HTTPS origin without a path, query, credentials, or fragment."""
+    if not isinstance(value, str) or len(value) > 253 or value != value.strip():
+        return False
+    parts = urlsplit(value)
+    return (
+        parts.scheme == "https"
+        and bool(parts.hostname)
+        and parts.path in ("",)
+        and not parts.query
+        and not parts.fragment
+        and not parts.username
+        and not parts.password
+    )
+
+
 def _always(_: Any) -> bool:
     return True
 
@@ -140,6 +156,14 @@ PRIVACY_DEFAULT = "private"
 # studio-automatic-private-only.md); a public or unlisted video needs a person.
 STUDIO_PUBLISH_PRIVACY = "private"
 CATEGORY_DEFAULT = "27"  # Education on YouTube
+# TikTok Accounts API settings (docs/architecture/publishing-adapters.md). Sending starts off
+# until the owner turns it on; the media origin stays empty until an owned HTTPS origin exists.
+TIKTOK_ENABLED_KEY = "publish.tiktok.enabled"
+TIKTOK_MEDIA_ORIGIN_KEY = "publish.tiktok.media_origin"
+TIKTOK_MEDIA_TTL_KEY = "publish.tiktok.media_ttl_minutes"
+TIKTOK_MEDIA_TTL_DEFAULT = 90
+TIKTOK_MEDIA_TTL_MIN = 30
+TIKTOK_MEDIA_TTL_MAX = 1440
 # Studio production defaults (docs/architecture/studio.md, "Production settings"): an AI picture
 # first, stock footage as the fallback, and HyperFrames for bundles it can draw.
 IMAGE_STRATEGIES = ("ai_first", "stock_first")
@@ -632,6 +656,33 @@ def _definitions() -> dict[str, Definition]:
             _category,
             "a number, such as 27 (Education) or 22 (People and Blogs)",
             "Publikasi",
+        ),
+        Definition(
+            TIKTOK_ENABLED_KEY,
+            "Allow new TikTok sends through the Accounts API; status checks continue when off",
+            lambda value: type(value) is bool,
+            "true or false; off by default",
+            "Publikasi",
+            "boolean",
+            allowed_values=BOOLEAN_VALUES,
+        ),
+        Definition(
+            TIKTOK_MEDIA_ORIGIN_KEY,
+            "Owned HTTPS origin where TikTok may fetch approved media; empty until set",
+            _blank_or(_https_origin),
+            "an https origin without a path, such as https://media.example.org, or empty",
+            "Publikasi",
+        ),
+        Definition(
+            TIKTOK_MEDIA_TTL_KEY,
+            "How long a TikTok media transfer link stays valid (minutes)",
+            lambda value: (
+                type(value) is int and TIKTOK_MEDIA_TTL_MIN <= value <= TIKTOK_MEDIA_TTL_MAX
+            ),
+            f"{TIKTOK_MEDIA_TTL_MIN} to {TIKTOK_MEDIA_TTL_MAX}; {TIKTOK_MEDIA_TTL_DEFAULT} is the "
+            f"default and {TIKTOK_MEDIA_TTL_MIN} the operational floor",
+            "Publikasi",
+            "integer",
         ),
     ]
     for name, key in HUMANOID_KEYS.items():
