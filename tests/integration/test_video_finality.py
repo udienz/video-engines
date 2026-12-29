@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+import httpx
 import pytest
 from execsupport import (
     OWNER,
@@ -23,7 +24,24 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from test_publication_gate import CFG, Production, report, running_check
 from test_publishing import VAULT, FakeAdapter, FakeStore
+from test_tiktok_publishing import (
+    FakeTikTok,
+    Media,
+    connect_account,
+    enable_sending,
+    mp4_bytes,  # noqa: F401
+    storage,  # noqa: F401
+    with_video,
+)
+from test_tiktok_publishing import (
+    go as tiktok_go,
+)
+from test_tiktok_publishing import (
+    prepared as tiktok_prepared,
+)
 
+# Fixtures imported by name are "redefined" by the tests that take them.
+# ruff: noqa: F811
 from ve_api import inventory_videos, submitters
 from ve_api.intake import _register_video
 from ve_contracts.models import EditorialHandoffV2
@@ -221,12 +239,13 @@ def test_the_first_youtube_upload_makes_the_video_final(
     assert [e.after["video_id"] for e in events] == [VIDEO]
 
 
+@pytest.mark.parametrize("platform", ["instagram", "tiktok"])
 def test_an_upload_elsewhere_does_not_make_the_video_final(
-    engine: Engine, first: Production
+    engine: Engine, first: Production, platform: str
 ) -> None:
     publication_id = handed_off(engine, first)
     with engine.begin() as conn:
-        conn.execute(text("UPDATE publishing_destination SET platform = 'instagram'"))
+        conn.execute(text("UPDATE publishing_destination SET platform = :p"), {"p": platform})
         assert video_finality.on_published(conn, publication_id) is False
     assert video_row(engine).finalized_at is None
 
@@ -338,6 +357,94 @@ def test_a_final_video_sends_only_its_own_file_and_only_to_another_platform(
                 ),
                 {"i": production.instance, "a": production.video, "d": destination},
             )
+
+
+def test_a_final_video_sends_to_tiktok_without_new_revision_or_backfill(
+    engine: Engine, store: FakeStore, storage: Any, mp4_bytes: bytes
+) -> None:
+    ready(engine)
+    ready_instagram(engine, "ig", "youtube")
+    connect_account(engine)
+    enable_sending(engine)
+    production = with_video(engine, storage, mp4_bytes)
+    youtube_id = handed_off(engine, production)
+    run(engine, store, Remote("yt-1", "https://www.youtube.com/watch?v=yt-1"))
+    before = video_row(engine)
+    assert before.finalized_at is not None and before.final_publication_id == youtube_id
+    with engine.connect() as conn:
+        master_sha = conn.execute(
+            text("SELECT sha256 FROM artifact WHERE id = :a"), {"a": production.video}
+        ).scalar_one()
+        packages = conn.execute(text("SELECT count(*) FROM video_package")).scalar_one()
+
+    plan = tiktok_prepared(engine, storage, production, destination="tiktok")
+    with engine.begin() as conn:
+        publication.decide(
+            conn,
+            artifact_id=production.video,
+            destination="tiktok",
+            decision="APPROVED",
+            actor=OWNER,
+        )
+        tiktok = publication.hand_off(
+            conn,
+            artifact_id=production.video,
+            destination="tiktok",
+            actor=OWNER,
+            target_plan=plan,
+        )
+        publication.decide(
+            conn,
+            artifact_id=production.video,
+            destination="ig",
+            decision="APPROVED",
+            actor=OWNER,
+        )
+        instagram = publication.hand_off(
+            conn,
+            artifact_id=production.video,
+            destination="ig",
+            actor=OWNER,
+        )
+    assert tiktok.created and instagram.created
+
+    fake = FakeTikTok(Media(engine, storage))
+    fake.fail["publish"] = [
+        httpx.Response(400, json={"code": 40001, "message": "video rejected by moderation"})
+    ]
+    assert tiktok_go(engine, storage, fake, NOW) == 1
+    assert fake.publish_calls == 1
+    with engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT state, error_code FROM publication_attempt WHERE publication_id = :p"),
+            {"p": tiktok.publication_id},
+        ).one()
+        destinations = list(
+            conn.execute(
+                text(
+                    "SELECT destination FROM publication WHERE artifact_id = :a ORDER BY destination"
+                ),
+                {"a": production.video},
+            ).scalars()
+        )
+        after_sha = conn.execute(
+            text("SELECT sha256 FROM artifact WHERE id = :a"), {"a": production.video}
+        ).scalar_one()
+        still_packages = conn.execute(text("SELECT count(*) FROM video_package")).scalar_one()
+        posts = conn.execute(text("SELECT count(*) FROM tiktok_post_id")).scalar_one()
+        finalized = conn.execute(
+            text("SELECT count(*) FROM audit_event WHERE action = 'video.finalized'")
+        ).scalar_one()
+    assert (row.state, row.error_code) == ("FAILED", "publish.platform_refused")
+    # The other approved target still has its handoff, and YouTube was not sent again.
+    assert destinations == ["ig", "tiktok", "youtube"]
+    assert (after_sha, still_packages, posts) == (master_sha, packages, 0)
+    after = video_row(engine)
+    assert (after.finalized_at, after.final_publication_id) == (
+        before.finalized_at,
+        before.final_publication_id,
+    )
+    assert finalized == 1
 
 
 def test_a_rejection_of_a_final_video_is_still_recorded(

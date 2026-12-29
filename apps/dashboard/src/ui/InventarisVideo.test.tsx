@@ -50,6 +50,7 @@ function video(over: Partial<Schemas["VideoRow"]>): Schemas["VideoRow"] {
 
 const english = video({ video_id: "fractal-pola-alam_en_short_std", lang: "en", language: "en-US", latest: null, title: null, package_count: 0 });
 const PUBLICATION = "11111111-1111-1111-1111-111111111111";
+const NOW = "2026-12-09T10:00:00Z";
 const indonesian = video({ finalized_at: "2026-12-09T09:00:00Z", final_publication_id: PUBLICATION });
 
 const event: Schemas["VideoTimelineEvent"] = {
@@ -229,6 +230,85 @@ describe("Inventaris per Video", () => {
     fireEvent.change(screen.getByLabelText("Judul"), { target: { value: "Baru" } });
     fireEvent.click(screen.getByRole("button", { name: "Ubah di YouTube" }));
     expect(await screen.findByText(/sambungkan ulang tujuan di Pengaturan/)).toBeTruthy();
+  });
+
+  it("records a manual TikTok export as evidence without making a PUBLISHED result", async () => {
+    const artifactId = "44444444-4444-4444-4444-444444444444";
+    const exportId = "55555555-5555-5555-5555-555555555555";
+    const document = {
+      caption: "Caption TikTok dengan kredit dan footer",
+      checklist: [
+        "The caption, credits, and description footer are copied unchanged.",
+        "Confirm the AI-generated label and any paid promotion labels in TikTok.",
+        "Posting this manually is recorded as manual export evidence, not an API publication.",
+      ],
+      issues: [],
+    };
+    const exportRow = (state: string) => ({
+      id: exportId,
+      artifact_id: artifactId,
+      destination_id: "tiktok-science",
+      video_id: "fractal-pola-alam_id_short_std",
+      sha256: "a".repeat(64),
+      state,
+      document,
+      note: null,
+      created_by: "owner",
+      created_at: NOW,
+      confirmed_by: state === "CONFIRMED" ? "owner" : null,
+      confirmed_at: state === "CONFIRMED" ? NOW : null,
+    });
+    replies["GET /api/v1/owner/videos/fractal-pola-alam_id_short_std/other-platforms"] = {
+      published_artifact_id: PUBLICATION,
+      protection: "ready",
+      review_artifact_id: artifactId,
+      targets: [
+        {
+          platform: "tiktok",
+          destination_id: "tiktok-science",
+          label: "TikTok sains",
+          readiness: "ready",
+          state: "ready",
+        },
+      ],
+      target_plans: {},
+    };
+    replies["GET /api/v1/owner/tiktok/manual-exports"] = [];
+    replies["GET /api/v1/owner/tiktok/manual-export-preview"] = { document };
+    replies["POST /api/v1/owner/tiktok/manual-exports"] = exportRow("AWAITING");
+    replies["POST /api/v1/owner/tiktok/manual-exports/55555555-5555-5555-5555-555555555555/confirm"] =
+      exportRow("CONFIRMED");
+    const copied: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: (value: string) => { copied.push(value); return Promise.resolve(); } },
+      configurable: true,
+    });
+    window.location.hash = "#/inventaris/video/fractal-pola-alam_id_short_std";
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("tab", { name: "Publikasi" }));
+    expect(await screen.findByRole("heading", { name: "Ekspor manual TikTok · TikTok sains" })).toBeTruthy();
+    expect(screen.getByText(/tidak membuat status PUBLISHED/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Lihat pratinjau ekspor" }));
+    expect(await screen.findByText(document.caption)).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Confirm the AI-generated label and any paid promotion labels in TikTok." })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Salin caption" }));
+    expect(copied).toEqual([document.caption]);
+
+    replies["GET /api/v1/owner/tiktok/manual-exports"] = [exportRow("AWAITING")];
+    fireEvent.click(screen.getByRole("button", { name: "Mulai ekspor manual" }));
+    await waitFor(() => expect(urls.some((url) => url.endsWith("/tiktok/manual-exports"))).toBe(true));
+    expect(await screen.findByText(/Menunggu konfirmasi/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Unduh MP4" }).getAttribute("href")).toBe(
+      `/api/v1/owner/tiktok/manual-exports/${exportId}/download`,
+    );
+    expect(screen.getByRole("link", { name: "Unduh MP4" }).getAttribute("download")).not.toBeNull();
+
+    replies["GET /api/v1/owner/tiktok/manual-exports"] = [exportRow("CONFIRMED")];
+    fireEvent.click(screen.getByRole("button", { name: "Konfirmasi sudah diunggah" }));
+    await waitFor(() => expect(urls.some((url) => url.includes(`/${exportId}/confirm`))).toBe(true));
+    expect(await screen.findByText(/Sudah dikonfirmasi manual/)).toBeTruthy();
   });
 
   it("shows the history and why the platform could not be read", async () => {

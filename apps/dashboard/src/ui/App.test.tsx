@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "../api/client";
 import { Button } from "@/components/ui/button";
 import { App } from "./App";
-import { age, aspect, initials, recent, size } from "./format";
+import { age, aspect, initials, recent, size, wib } from "./format";
 import { pageTitle } from "./headings";
 import { parseHash, useHashQuery } from "./hooks";
 import { ErrorBoundary } from "./parts";
@@ -958,6 +958,7 @@ describe("uploads", () => {
       remote_id: null,
       verified_at: null,
       token_expires_at: NOW,
+      permissions: {},
       destinations: [],
     };
     replies["GET /api/v1/owner/publishing-accounts"] = [account];
@@ -1015,6 +1016,206 @@ describe("uploads", () => {
       path: "/api/v1/owner/destinations/youtube-science/connect",
       csrf: "t-1",
     });
+  });
+});
+
+describe("TikTok targets in a review", () => {
+  const tiktokTarget = {
+    platform: "tiktok",
+    destination_id: "tiktok-science",
+    label: "TikTok sains",
+    readiness: "ready",
+    state: "ready" as const,
+  };
+  const plan: Schemas["PublicationPlan"] = {
+    ...manualPlan,
+    mode: "planned",
+    brand_id: "science",
+    targets: [
+      { platform: "youtube", destination_id: "youtube-science", label: "Kanal sains", readiness: "ready", state: "ready" },
+      { platform: "instagram", destination_id: "ig-science", label: "Instagram sains", readiness: "ready", state: "ready" },
+      tiktokTarget,
+    ],
+    approve: ["youtube-science", "ig-science", "tiktok-science"],
+  };
+  const view = (over: Partial<Schemas["TargetPlanView"]> = {}): Schemas["TargetPlanView"] => ({
+    account_id: "tiktok-main",
+    account_remote_id: "7000000000000000001",
+    ai_generated: null,
+    artifact_id: review.artifact.id,
+    brand_organic: false,
+    branded_content: false,
+    caption: "A TikTok story",
+    destination_id: "tiktok-science",
+    disable_comment: false,
+    disable_duet: false,
+    disable_stitch: false,
+    document: {},
+    issues: [],
+    label: "TikTok sains",
+    mode: null,
+    platform: "tiktok",
+    publish_at: null,
+    sha256: "a".repeat(64),
+    snapshot_version: "v1",
+    thumbnail_offset_ms: null,
+    ...over,
+  });
+  const preview = (target: Schemas["TargetPlanView"]) => ({
+    ...plan,
+    target_plans: { "tiktok-science": target },
+  });
+
+  it("previews TikTok, requires mode and label, and sends the previewed snapshot version", async () => {
+    replies["GET /api/v1/owner/reviews"] = { items: [review], next: null };
+    replies["GET /api/v1/owner/publication-plan"] = plan;
+    replies["POST /api/v1/owner/publication-plan/preview"] = preview(
+      view({
+        issues: [
+          { code: "tiktok.mode_missing", field: "mode", message: "Choose public or draft", warning: false },
+          { code: "tiktok.disclosure_missing", field: "ai_generated", message: "Say if AI-generated", warning: false },
+        ],
+      }),
+    );
+    replies["POST /api/v1/owner/publication-approvals"] = { publication_ids: [] };
+    window.location.hash = "#/qc";
+    render(<App />);
+
+    const mode = (await screen.findByLabelText("Mode TikTok TikTok sains")) as HTMLSelectElement;
+    const ai = screen.getByLabelText("Label konten AI TikTok sains") as HTMLSelectElement;
+    const publish = button("Setujui & terbitkan");
+    await waitFor(() => expect((publish as HTMLButtonElement).disabled).toBe(true));
+    expect(screen.getByText(/Akun tiktok-main/)).toBeTruthy();
+    expect(screen.getByText(/ID bisnis/)).toBeTruthy();
+    expect(screen.getByText("A TikTok story")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Jadwal tayang (zona waktu browser ini)"), {
+      target: { value: "2027-01-09T19:00" },
+    });
+    expect(
+      await screen.findByText(
+        `Setara ${wib(new Date("2027-01-09T19:00").toISOString())}; dikirim ke API sebagai waktu UTC.`,
+      ),
+    ).toBeTruthy();
+
+    // The mode alone is not enough: the AI label is still missing.
+    replies["POST /api/v1/owner/publication-plan/preview"] = preview(
+      view({
+        mode: "public",
+        publish_at: "2027-01-09T12:00:00Z",
+        issues: [{ code: "tiktok.disclosure_missing", field: "ai_generated", message: "Say if AI-generated", warning: false }],
+      }),
+    );
+    fireEvent.change(mode, { target: { value: "public" } });
+    const partly = (await screen.findByRole("button", { name: "Setujui 3 tujuan · TikTok publik 19.00 WIB" })) as HTMLButtonElement;
+    await waitFor(() => expect(partly.disabled).toBe(true));
+
+    replies["POST /api/v1/owner/publication-plan/preview"] = preview(
+      view({
+        mode: "public",
+        ai_generated: false,
+        publish_at: "2027-01-09T12:00:00Z",
+        snapshot_version: "v2",
+      }),
+    );
+    fireEvent.change(ai, { target: { value: "no" } });
+    const ready = (await screen.findByRole("button", { name: "Setujui 3 tujuan · TikTok publik 19.00 WIB" })) as HTMLButtonElement;
+    await waitFor(() => expect(ready.disabled).toBe(false));
+
+    fireEvent.click(ready);
+    confirmDialog("Setujui & terbitkan");
+    await waitFor(() =>
+      expect(sent.some((call) => call.path === "/api/v1/owner/publication-approvals")).toBe(true),
+    );
+    const approval = sent.find((call) => call.path === "/api/v1/owner/publication-approvals")!;
+    const body = approval.body as {
+      destinations: string[];
+      publish_at: string | null;
+      target_plans: Record<string, Record<string, unknown>>;
+    };
+    expect(body.destinations).toEqual(["youtube-science", "ig-science", "tiktok-science"]);
+    expect(body.publish_at).toBe(new Date("2027-01-09T19:00").toISOString());
+    expect(body.target_plans["tiktok-science"]).toEqual({
+      mode: "public",
+      brand_organic: false,
+      branded_content: false,
+      ai_generated: false,
+      allow_comment: true,
+      allow_duet: true,
+      allow_stitch: true,
+      thumbnail_offset_ms: null,
+      snapshot_version: "v2",
+    });
+  });
+
+  it("renders the TikTok review in English", async () => {
+    replies["GET /api/v1/owner/preferences"] = {
+      locale: "en",
+      default: "en",
+      options: ["en", "id"],
+      updated_at: null,
+    };
+    replies["GET /api/v1/owner/reviews"] = { items: [review], next: null };
+    replies["GET /api/v1/owner/publication-plan"] = plan;
+    replies["POST /api/v1/owner/publication-plan/preview"] = preview(
+      view({
+        mode: "public",
+        publish_at: "2027-01-09T12:00:00Z",
+        issues: [{ code: "tiktok.disclosure_missing", field: "ai_generated", message: "Say if AI-generated", warning: false }],
+      }),
+    );
+    window.location.hash = "#/qc";
+    render(<App />);
+
+    expect(await screen.findByText("TikTok targets: mode and labels")).toBeTruthy();
+    expect(screen.getByLabelText("TikTok mode TikTok sains")).toBeTruthy();
+    expect(screen.getByLabelText("AI content label TikTok sains")).toBeTruthy();
+    expect(
+      await screen.findByText("TikTok takes no schedule from the API: the system holds the upload and sends it at that time.", { exact: false }),
+    ).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Approve 3 targets · TikTok public 19.00 WIB" })).toBeTruthy();
+  });
+
+  it("shows TikTok send permissions and recovery in Publishing settings without publishing on connect", async () => {
+    const account: Schemas["AccountOut"] = {
+      id: "tiktok-main",
+      platform: "tiktok",
+      label: "TikTok utama",
+      state: "ready",
+      handle: "sains",
+      remote_id: "7000000000000000001",
+      verified_at: NOW,
+      token_expires_at: NOW,
+      permissions: { public: false, draft: true, max_video_post_duration_sec: 180 },
+      destinations: ["tiktok-science"],
+    };
+    replies["GET /api/v1/owner/publishing-accounts"] = [account];
+    replies["GET /api/v1/owner/production-options"] = {
+      ...productionOptions,
+      publishing_platforms: ["youtube", "instagram", "tiktok"],
+      account_platforms: ["instagram", "tiktok"],
+    };
+    replies["POST /api/v1/owner/publishing-accounts/tiktok-main/connect"] = {
+      authorization_url: "about:blank#tiktok",
+    };
+    window.location.hash = "#/pengaturan/publikasi";
+    render(<App />);
+
+    expect(await screen.findByText("Publik belum ada")).toBeTruthy();
+    expect(screen.getByText("Draft diizinkan")).toBeTruthy();
+    expect(screen.getByText(/Durasi maksimum 180 detik\./)).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Otorisasi TikTok putus atau izin publik/draft belum lengkap. Periksa akun; bila perlu, minta izin di portal TikTok lalu sambungkan ulang.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Sambungkan akun tiktok-main" }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({
+      method: "POST",
+      path: "/api/v1/owner/publishing-accounts/tiktok-main/connect",
+    });
+    expect(sent.some((call) => call.path.includes("/business/video/publish"))).toBe(false);
   });
 });
 

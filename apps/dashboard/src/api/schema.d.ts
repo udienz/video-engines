@@ -38,6 +38,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tiktok-media/{token}.mp4": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tiktok Media */
+        get: operations["tiktok_media_tiktok_media__token__mp4_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /** Tiktok Media Head */
+        head: operations["tiktok_media_head_tiktok_media__token__mp4_head"];
+        patch?: never;
+        trace?: never;
+    };
     "/v1/assets/{sha256}": {
         parameters: {
             query?: never;
@@ -934,6 +952,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/publication-plan/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Publication Plan
+         * @description Recalculate the effective values and snapshot version of the choices before submit.
+         */
+        post: operations["preview_publication_plan_v1_owner_publication_plan_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/publications": {
         parameters: {
             query?: never;
@@ -1101,7 +1139,7 @@ export interface paths {
         put?: never;
         /**
          * Connect Account
-         * @description Start the Facebook login for a shared Instagram account.
+         * @description Start the platform login for a shared account, chosen by the account's platform.
          */
         post: operations["connect_account_v1_owner_publishing_accounts__account_id__connect_post"];
         delete?: never;
@@ -1121,7 +1159,7 @@ export interface paths {
         put?: never;
         /**
          * Disconnect Account
-         * @description Forget the token here. The permission itself is withdrawn at Facebook.
+         * @description Forget the token here, and withdraw the permission at the platform when it offers that.
          */
         post: operations["disconnect_account_v1_owner_publishing_accounts__account_id__disconnect_post"];
         delete?: never;
@@ -2759,6 +2797,92 @@ export interface paths {
         post?: never;
         /** Revoke Link */
         delete: operations["revoke_link_v1_owner_telegram__telegram_user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/tiktok/manual-export-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Manual Export Preview */
+        get: operations["manual_export_preview_v1_owner_tiktok_manual_export_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/tiktok/manual-exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Manual Exports */
+        get: operations["list_manual_exports_v1_owner_tiktok_manual_exports_get"];
+        put?: never;
+        /** Start Manual Export */
+        post: operations["start_manual_export_v1_owner_tiktok_manual_exports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/tiktok/manual-exports/{export_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Manual Export */
+        post: operations["cancel_manual_export_v1_owner_tiktok_manual_exports__export_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/tiktok/manual-exports/{export_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Manual Export */
+        post: operations["confirm_manual_export_v1_owner_tiktok_manual_exports__export_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/tiktok/manual-exports/{export_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Manual Export */
+        get: operations["download_manual_export_v1_owner_tiktok_manual_exports__export_id__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4420,9 +4544,9 @@ export interface components {
             label: string;
             /**
              * Platform
-             * @constant
+             * @enum {string}
              */
-            platform: "instagram";
+            platform: "instagram" | "tiktok";
         };
         /** AccountOut */
         AccountOut: {
@@ -4435,10 +4559,17 @@ export interface components {
             /** Label */
             label: string;
             /**
-             * Platform
-             * @constant
+             * Permissions
+             * @default {}
              */
-            platform: "instagram";
+            permissions: {
+                [key: string]: unknown;
+            };
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "instagram" | "tiktok";
             /** Remote Id */
             remote_id: string | null;
             /**
@@ -7006,6 +7137,59 @@ export interface components {
             /** Sha256 */
             sha256: string;
         };
+        /** ManualExportConfirm */
+        ManualExportConfirm: {
+            /** Note */
+            note?: string | null;
+        };
+        /** ManualExportOut */
+        ManualExportOut: {
+            /** Artifact Id */
+            artifact_id: string;
+            /** Confirmed At */
+            confirmed_at: string | null;
+            /** Confirmed By */
+            confirmed_by: string | null;
+            /** Created At */
+            created_at: string | null;
+            /** Created By */
+            created_by: string;
+            /** Destination Id */
+            destination_id: string;
+            /** Document */
+            document: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: string;
+            /** Note */
+            note: string | null;
+            /** Sha256 */
+            sha256: string;
+            /** State */
+            state: string;
+            /** Video Id */
+            video_id: string | null;
+        };
+        /** ManualExportPreview */
+        ManualExportPreview: {
+            /** Document */
+            document: {
+                [key: string]: unknown;
+            };
+        };
+        /** ManualExportStart */
+        ManualExportStart: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Destination Id */
+            destination_id: string;
+            /** Video Id */
+            video_id?: string | null;
+        };
         /**
          * MetadataChanges
          * @description Only the agreed fields. A field that is left out is not changed.
@@ -7162,6 +7346,10 @@ export interface components {
             published_artifact_id: string | null;
             /** Review Artifact Id */
             review_artifact_id: string | null;
+            /** Target Plans */
+            target_plans?: {
+                [key: string]: components["schemas"]["TargetPlanView"];
+            };
             /** Targets */
             targets: components["schemas"]["Target"][];
         };
@@ -7297,11 +7485,30 @@ export interface components {
             reason?: string | null;
             /** Sha256 */
             sha256: string;
+            /** Target Plans */
+            target_plans?: {
+                [key: string]: components["schemas"]["TikTokTargetPlan"];
+            };
         };
         /** PlanApproved */
         PlanApproved: {
             /** Publication Ids */
             publication_ids: string[];
+        };
+        /** PlanPreviewRequest */
+        PlanPreviewRequest: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            overrides?: components["schemas"]["PublishOverrides"] | null;
+            /** Publish At */
+            publish_at?: string | null;
+            /** Target Plans */
+            target_plans?: {
+                [key: string]: components["schemas"]["TikTokTargetPlan"];
+            };
         };
         /** PreferenceIn */
         PreferenceIn: {
@@ -7921,6 +8128,10 @@ export interface components {
             protected: boolean;
             /** Sha256 */
             sha256: string;
+            /** Target Plans */
+            target_plans?: {
+                [key: string]: components["schemas"]["TargetPlanView"];
+            };
             /** Targets */
             targets: components["schemas"]["Target"][];
         };
@@ -9454,6 +9665,59 @@ export interface components {
             /** Readiness */
             readiness: string;
         };
+        /**
+         * TargetPlanView
+         * @description The validated plan of one TikTok target as the server computed it.
+         */
+        TargetPlanView: {
+            /** Account Id */
+            account_id: string | null;
+            /** Account Remote Id */
+            account_remote_id: string | null;
+            /** Ai Generated */
+            ai_generated: boolean | null;
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Brand Organic */
+            brand_organic: boolean;
+            /** Branded Content */
+            branded_content: boolean;
+            /** Caption */
+            caption: string | null;
+            /** Destination Id */
+            destination_id: string;
+            /** Disable Comment */
+            disable_comment: boolean;
+            /** Disable Duet */
+            disable_duet: boolean;
+            /** Disable Stitch */
+            disable_stitch: boolean;
+            /** Document */
+            document: {
+                [key: string]: unknown;
+            };
+            /** Issues */
+            issues: {
+                [key: string]: unknown;
+            }[];
+            /** Label */
+            label: string | null;
+            /** Mode */
+            mode: string | null;
+            /** Platform */
+            platform: string;
+            /** Publish At */
+            publish_at: string | null;
+            /** Sha256 */
+            sha256: string;
+            /** Snapshot Version */
+            snapshot_version: string;
+            /** Thumbnail Offset Ms */
+            thumbnail_offset_ms: number | null;
+        };
         /** Task */
         Task: {
             /** Actions */
@@ -9574,6 +9838,52 @@ export interface components {
              * @enum {string}
              */
             kind: "package" | "render";
+        };
+        /**
+         * TikTokTargetPlan
+         * @description The owner's choices for one TikTok target; the server computes the effective values.
+         */
+        TikTokTargetPlan: {
+            /** Ai Generated */
+            ai_generated?: boolean | null;
+            /**
+             * Allow Comment
+             * @default true
+             */
+            allow_comment: boolean;
+            /**
+             * Allow Duet
+             * @default true
+             */
+            allow_duet: boolean;
+            /**
+             * Allow Stitch
+             * @default true
+             */
+            allow_stitch: boolean;
+            /**
+             * Brand Organic
+             * @default false
+             */
+            brand_organic: boolean;
+            /**
+             * Branded Content
+             * @default false
+             */
+            branded_content: boolean;
+            /** Explicit Disables */
+            explicit_disables?: {
+                [key: string]: boolean;
+            } | null;
+            /** Mode */
+            mode?: ("public" | "draft") | null;
+            overrides?: components["schemas"]["PublishOverrides"] | null;
+            /** Publish At */
+            publish_at?: string | null;
+            /** Snapshot Version */
+            snapshot_version?: string | null;
+            /** Thumbnail Offset Ms */
+            thumbnail_offset_ms?: number | null;
         };
         /**
          * TimelineEvent
@@ -10466,6 +10776,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    tiktok_media_tiktok_media__token__mp4_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tiktok_media_head_tiktok_media__token__mp4_head: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -12339,6 +12711,43 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationPlan"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_publication_plan_v1_owner_publication_plan_preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanPreviewRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -16385,6 +16794,224 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    manual_export_preview_v1_owner_tiktok_manual_export_preview_get: {
+        parameters: {
+            query: {
+                artifact_id: string;
+                destination_id: string;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualExportPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_manual_exports_v1_owner_tiktok_manual_exports_get: {
+        parameters: {
+            query?: {
+                artifact_id?: string | null;
+                destination_id?: string | null;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualExportOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_manual_export_v1_owner_tiktok_manual_exports_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualExportStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualExportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_manual_export_v1_owner_tiktok_manual_exports__export_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualExportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_manual_export_v1_owner_tiktok_manual_exports__export_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualExportConfirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualExportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_manual_export_v1_owner_tiktok_manual_exports__export_id__download_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
             };
             /** @description Validation Error */
             422: {

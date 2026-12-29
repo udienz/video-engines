@@ -166,6 +166,47 @@ def test_a_platform_without_private_upload_is_refused_by_the_gate(engine: Engine
     assert refused.value.code == "auto.no_private_upload"
 
 
+def test_tiktok_can_never_be_an_automatic_private_destination(engine: Engine) -> None:
+    made = production(
+        engine,
+        platform="tiktok",
+        brand="science",
+        auto=False,
+        credential=False,
+        package={"brand_id": "science", "target_platforms": ["tiktok"]},
+    )
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO publishing_account (id, platform, label, remote_id, verified_at) "
+                "VALUES ('tt-main', 'tiktok', 'tt-main', '7000000000000000001', now())"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO credential (name, ciphertext, key_id, updated_by) "
+                "VALUES ('account:tt-main', :c, 'test', 'test')"
+            ),
+            {"c": b"x" * 40},
+        )
+        destinations.change(conn, "youtube-science", actor=OWNER, account_id="tt-main")
+    with pytest.raises(ConflictError) as refused, engine.begin() as conn:
+        destinations.change(conn, "youtube-science", actor=OWNER, auto_private=True)
+    assert refused.value.code == "auto.no_private_upload"
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE publishing_destination SET enabled = true, auto_private = true "
+                "WHERE id = 'youtube-science'"
+            )
+        )
+    assert publication.auto_pass(engine) == 0
+    with pytest.raises(ConflictError) as refused, engine.begin() as conn:
+        publication.auto_hand_off(conn, artifact_id=made.video, destination="youtube-science")
+    assert refused.value.code == "auto.no_private_upload"
+    assert count(engine, "approval") == 0 and count(engine, "publication") == 0
+
+
 def test_people_and_tokens_still_cannot_approve_or_publish(engine: Engine) -> None:
     made = production(engine)
     for actor in (Actor("system", "system:automatic-private"), Actor("worker", "w-1")):

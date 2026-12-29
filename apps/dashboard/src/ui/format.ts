@@ -34,6 +34,16 @@ export function recent(value: string | null | undefined, now: Date = new Date())
 
 export const timeOfDay = (value: string) => clock.format(new Date(value));
 
+const wibClock = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Jakarta",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** A moment on the Jakarta clock, the time the owner publishes by. */
+export const wib = (value: string | null | undefined): string =>
+  value ? `${wibClock.format(new Date(value)).replace(":", ".")} WIB` : "";
+
 export function when(value: string | null | undefined): string {
   if (!value) return translate("Belum ada");
   return new Date(value).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "medium" });

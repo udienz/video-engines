@@ -5,6 +5,7 @@ import { useCallback, useId, useState, type ReactNode } from "react";
 import { api, unwrap } from "../../api/client";
 import { useResource } from "../hooks";
 import { translate } from "../i18n";
+import { wib } from "../format";
 import type { Edits } from "./publishPlan";
 import { CATEGORIES, MAX_TAG_CHARS, playlistId, tagLength } from "./youtubeChoices";
 
@@ -109,6 +110,7 @@ export function PublishFields({
   const coverId = useId();
   const youtube = !platforms.length || platforms.includes("youtube");
   const reel = platforms.includes("instagram");
+  const tiktok = platforms.includes("tiktok");
   const limits = useResource(
     useCallback(() => unwrap(api.GET("/v1/owner/production-options")), []),
     false,
@@ -262,7 +264,15 @@ export function PublishFields({
             {youtube &&
               translate("Kosong: tayang segera setelah diunggah. Diisi: diunggah sebagai privat, lalu YouTube menayangkannya pada waktu itu, paling cepat 15 menit dari sekarang.")}
             {reel && ` ${translate("Instagram tidak punya jadwal sendiri: sistem ini menahan unggahan lalu menerbitkannya pada waktu itu.")}`}
+            {tiktok && ` ${translate("TikTok tidak menerima jadwal dari API: sistem ini menahan unggahan lalu mengirimkannya pada waktu itu.")}`}
           </span>
+          {publishAt && (
+            <span className="muted" role="status">
+              {translate("Setara {time}; dikirim ke API sebagai waktu UTC.", {
+                time: wib(new Date(publishAt).toISOString()),
+              })}
+            </span>
+          )}
         </div>
       </div>
     </details>

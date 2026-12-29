@@ -175,6 +175,37 @@ def _edit(flow: Flow, fixture: dict[str, Any], key: str, **changes: Any) -> Any:
     )
 
 
+def _tiktok_account(engine: Engine, account: str, remote: str, credential: bool = True) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO publishing_account (id, platform, label, remote_id, verified_at) "
+                "VALUES (:a, 'tiktok', :a, :r, now()) ON CONFLICT DO NOTHING"
+            ),
+            {"a": account, "r": remote},
+        )
+        if credential:
+            conn.execute(
+                text(
+                    "INSERT INTO credential (name, ciphertext, key_id, updated_by) "
+                    "VALUES ('account:' || :a, :c, 'test', 'test') ON CONFLICT DO NOTHING"
+                ),
+                {"a": account, "c": b"x" * 40},
+            )
+
+
+def _tiktok_destination(engine: Engine, destination: str, brand: str, account: str) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO publishing_destination "
+                "(id, platform, brand_id, label, enabled, account_id) "
+                "VALUES (:d, 'tiktok', :b, :d, true, :a)"
+            ),
+            {"d": destination, "b": brand, "a": account},
+        )
+
+
 @pytest.fixture
 def workers(monkeypatch: pytest.MonkeyPatch) -> None:
     """A render worker that draws every style, so the profile's style is not the blocker."""
@@ -293,6 +324,152 @@ def test_every_target_of_a_profile_reaches_the_requests_and_the_video(
             {**base, "title": "x", "configuration": {**configuration, "destination_ids": refused}},
         )
         assert only.json()["error"]["code"] == "studio.destination_unavailable", refused
+
+
+@pytest.mark.parametrize(
+    ("accounts", "expected_credentials"),
+    [
+        ({"tiktok-sains": "tiktok-main", "tiktok-nusantara": "tiktok-main"}, 1),
+        ({"tiktok-sains": "tiktok-sains", "tiktok-nusantara": "tiktok-nusantara"}, 2),
+    ],
+)
+def test_shared_and_separate_tiktok_accounts_reach_profiles_and_schedules(
+    flow: Flow,
+    workers: None,
+    accounts: dict[str, str],
+    expected_credentials: int,
+) -> None:
+    ready_destination(flow.engine, "youtube-sains", brand="sains")
+    ready_destination(flow.engine, "youtube-nusantara", brand="nusantara")
+    for number, account in enumerate(dict.fromkeys(accounts.values())):
+        _tiktok_account(flow.engine, account, f"700000000000000000{number + 1}")
+    for destination, account in accounts.items():
+        brand = "sains" if destination == "tiktok-sains" else "nusantara"
+        _tiktok_destination(flow.engine, destination, brand, account)
+
+    science = PROFILES[0]
+    science_destinations = ["youtube-sains", "tiktok-sains"]
+    saved_science = _profile(
+        flow,
+        {
+            **science,
+            "configuration": {
+                **science["configuration"],
+                "destination_ids": science_destinations,
+            },
+        },
+    )
+    assert saved_science.status_code == 201, saved_science.text
+    assert saved_science.json()["destination_ids"] == science_destinations
+    made = _request(
+        flow,
+        {**BODY, "preset_key": science["preset_key"]},
+        "tiktok-targets-1",
+        saved_science.json()["profile_key"],
+    )
+    assert made.status_code == 201, made.text
+    asked = "SELECT input->'target_platforms' FROM studio_task WHERE kind = 'develop'"
+    assert _one(flow, asked) == ["youtube", "tiktok"]
+    done = flow.complete(flow.claim("develop"), develop_files())
+    assert done.status_code == 200, done.text
+    assert _one(flow, "SELECT target_platforms FROM studio_video") == ["youtube", "tiktok"]
+
+    story = PROFILES[2]
+    story_destinations = ["youtube-nusantara", "tiktok-nusantara"]
+    saved_story = _profile(
+        flow,
+        {
+            **story,
+            "configuration": {**story["configuration"], "destination_ids": story_destinations},
+        },
+    )
+    assert saved_story.status_code == 201, saved_story.text
+    key = saved_story.json()["profile_key"]
+    schedule = flow.api.put(
+        f"{PREFIX}/schedules/story",
+        json={
+            "cron": "0 3 * * *",
+            "preset_key": "nusantara-short",
+            "shadow": False,
+            "active": True,
+            "profile_key": key,
+            "configuration": {"display_name": "Nusantara malam", "timezone": "Asia/Jakarta"},
+        },
+        headers=HEADERS,
+    )
+    assert schedule.status_code == 200, schedule.text
+    assert schedule.json()["configuration"]["destination_ids"] == story_destinations
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_schedule SET next_fire_at = now() - interval '1 minute'"))
+        assert fire_due(conn, utcnow()) == 1
+    claimed = flow.claim("discover")
+    assert claimed["input"]["configuration"]["destination_ids"] == story_destinations
+    brief = "---\ntitle: Asal usul Danau Toba\n---\n\n# Asal usul Danau Toba\n\nSudut: ...\n"
+    done = flow.complete(claimed, [_doc("research/briefs/2026-12-21-danau-toba.md", brief)])
+    assert done.status_code == 200, done.text
+    assert (
+        _one(
+            flow,
+            "SELECT overrides->'destination_ids' FROM studio_request WHERE schedule_key IS NOT NULL",
+        )
+        == story_destinations
+    )
+    request_id = _one(flow, "SELECT request_id FROM studio_request WHERE schedule_key IS NOT NULL")
+    assert request_id is not None
+    develop = (
+        "SELECT input->'target_platforms' FROM studio_task "
+        f"WHERE kind = 'develop' AND request_id = '{request_id}'"
+    )
+    assert _one(flow, develop) == ["youtube", "tiktok"]
+    with flow.engine.connect() as conn:
+        found = conn.execute(
+            text(
+                "SELECT id, account_id FROM publishing_destination "
+                "WHERE platform = 'tiktok' ORDER BY id"
+            )
+        ).all()
+        credentials = conn.execute(
+            text(
+                "SELECT count(*) FROM credential WHERE name IN ('account:tiktok-main', "
+                "'account:tiktok-sains', 'account:tiktok-nusantara')"
+            )
+        ).scalar_one()
+    assert [(r.id, r.account_id) for r in found] == [
+        ("tiktok-nusantara", accounts["tiktok-nusantara"]),
+        ("tiktok-sains", accounts["tiktok-sains"]),
+    ]
+    assert credentials == expected_credentials
+
+
+def test_an_unready_tiktok_destination_needs_a_ready_companion(flow: Flow) -> None:
+    ready_destination(flow.engine, "youtube-sains", brand="sains")
+    _tiktok_account(flow.engine, "tiktok-unconnected", "7000000000000000099", credential=False)
+    _tiktok_destination(flow.engine, "tiktok-sains", "sains", "tiktok-unconnected")
+    base = PROFILES[0]
+    allowed = _profile(
+        flow,
+        {
+            **base,
+            "configuration": {
+                **base["configuration"],
+                "destination_ids": ["youtube-sains", "tiktok-sains"],
+            },
+        },
+    )
+    assert allowed.status_code == 201, allowed.text
+    assert allowed.json()["destination_ids"] == ["youtube-sains", "tiktok-sains"]
+
+    _tiktok_destination(flow.engine, "tiktok-story", "nusantara", "tiktok-unconnected")
+    story = PROFILES[2]
+    refused = _profile(
+        flow,
+        {
+            **story,
+            "configuration": {**story["configuration"], "destination_ids": ["tiktok-story"]},
+        },
+    )
+    assert refused.status_code == 422
+    assert refused.json()["error"]["code"] == "studio.destination_unavailable"
 
 
 def test_a_verified_skill_is_stored_and_a_long_preset_takes_long_durations(
