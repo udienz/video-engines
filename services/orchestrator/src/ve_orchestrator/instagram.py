@@ -139,6 +139,7 @@ class Status:
     code: str  # Meta's IN_PROGRESS, FINISHED, PUBLISHED, EXPIRED, ERROR, or our GONE
     error: str | None = None  # our stable code, when ``code`` is ERROR
     retry: bool = False
+    transient: bool = False  # ERROR that may still finish; poll this container again
 
 
 @dataclass(frozen=True)
@@ -372,7 +373,7 @@ class InstagramAdapter:
                 state = self.status(access, container_id)
             except UploadError:
                 return
-            if state.code in ("ERROR", "EXPIRED", "GONE"):
+            if state.code in ("ERROR", "EXPIRED", "GONE") and not state.transient:
                 code = state.error or PROCESSING_FAILED
                 raise UploadError(code, retry=state.retry or state.code != "ERROR")
             return
@@ -403,7 +404,12 @@ class InstagramAdapter:
         if code != "ERROR":
             return Status(code)
         named = re.search(r"\b(22070\d\d)\b", str(found.get("status") or ""))
-        known = _SUBCODES.get(int(named.group(1))) if named else None
+        subcode = int(named.group(1)) if named else None
+        if subcode == 2207077:
+            # Meta reports this about two minutes after creating a long video_url container and
+            # can still finish the same container later (confirmed live 29 Dec 2026).
+            return Status(code, PROCESSING_FAILED, True, transient=True)
+        known = _SUBCODES.get(subcode) if subcode is not None else None
         if known is not None:
             return Status(code, known.code, known.retry)
         return Status(code, PROCESSING_FAILED, True)

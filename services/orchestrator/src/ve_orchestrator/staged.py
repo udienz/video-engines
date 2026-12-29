@@ -424,6 +424,10 @@ def _prepare(step: _Step) -> None:
             _search(step)
         return
     if status.code in ("EXPIRED", "GONE", "ERROR"):
+        if status.code == "ERROR" and status.transient and not _overdue(row, now):
+            with step.engine.begin() as conn:
+                _later(conn, row, now + POLL, now, status.error)
+            return
         code = status.error or instagram.CONTAINER_GONE
         with step.engine.begin() as conn:
             _again(
