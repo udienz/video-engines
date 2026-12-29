@@ -50,6 +50,8 @@ KIND_SCHEDULE_RAN = "studio.schedule_ran"
 KIND_SCHEDULE_MISSED = "studio.schedule_missed"
 KIND_RESTORED = "task.capability_restored"
 KIND_ACCOUNT_RECONNECT = "publishing.account_reconnect"
+KIND_ACCOUNT_RECOVERED = "publishing.account_recovered"
+KIND_TIKTOK_DRAFT = "publication.tiktok_draft_sent"
 # How long before a shared account's token ends the owner is asked to connect it again.
 RECONNECT_LEAD = timedelta(days=7)  # a default, not confirmed
 # A task held because the worker that claimed it cannot draw its bundle. The reason names what a
@@ -69,12 +71,14 @@ CATEGORIES = {
     KIND_RESTORED: "critical",
     KIND_REMINDER: "action",
     KIND_ACCOUNT_RECONNECT: "action",
+    KIND_ACCOUNT_RECOVERED: "action",
     KIND_STUDIO_READY: "action",
     KIND_STUDIO_DESTINATION: "action",
     KIND_HOLD: "failure",
     KIND_STUDIO_FAILED: "failure",
     KIND_PUBLICATION_FAILED: "publication",
     KIND_THUMBNAIL_FAILED: "publication",
+    KIND_TIKTOK_DRAFT: "publication",
     KIND_STUDIO_PUBLISHED: "publication",
 }
 KIND_TEST = "notify.test"
@@ -261,6 +265,40 @@ def enqueue_account_reconnect(conn: Connection, *, now: datetime) -> int:
         key = f"reconnect:{row.id}:{reason}:{at.isoformat()}"
         queued += _insert(conn, KIND_ACCOUNT_RECONNECT, key, payload, now)
     return queued
+
+
+def enqueue_account_broken(conn: Connection, *, account_id: str, label: str, now: datetime) -> bool:
+    """One message when a shared account stops working, at most once a day per account."""
+    key = f"account-broken:{account_id}:{now.date().isoformat()}"
+    return _insert(
+        conn,
+        KIND_ACCOUNT_RECONNECT,
+        key,
+        {"account": account_id, "label": label, "reason": "rejected"},
+        now,
+    )
+
+
+def enqueue_account_recovered(
+    conn: Connection, *, account_id: str, label: str, now: datetime
+) -> bool:
+    """One message when a shared account that was refused or expired works again."""
+    key = f"recovered:{account_id}:{now.date().isoformat()}"
+    return _insert(
+        conn,
+        KIND_ACCOUNT_RECOVERED,
+        key,
+        {"account": account_id, "label": label, "at": now.isoformat()},
+        now,
+    )
+
+
+def enqueue_tiktok_draft_sent(
+    conn: Connection, publication_id: Any, payload: dict[str, Any], *, now: datetime
+) -> bool:
+    """One message when a TikTok draft reached the account's inbox; no public post exists."""
+    key = f"tiktok-draft:{publication_id}:{now.isoformat()}"
+    return _insert(conn, KIND_TIKTOK_DRAFT, key, payload, now)
 
 
 def enqueue_publication_failed(
@@ -658,6 +696,23 @@ def format_message(kind: str, payload: dict[str, Any], dashboard_base_url: str |
         if dashboard_base_url:
             lines.append(f"{dashboard_base_url.rstrip('/')}/#/pengaturan")
         return "\n".join(lines)
+    if kind == KIND_ACCOUNT_RECOVERED:
+        return "\n".join(
+            [
+                "Publishing account works again",
+                f"Account: {payload['label']} ({payload['account']})",
+                "Status checks and approved sends can run again.",
+            ]
+        )
+    if kind == KIND_TIKTOK_DRAFT:
+        return "\n".join(
+            [
+                "TikTok draft is in the inbox",
+                f"Video: {payload.get('title') or '-'}",
+                f"Destination: {payload.get('destination') or '-'}",
+                "Open TikTok on the phone to post it. Nothing is public yet.",
+            ]
+        )
     if kind == KIND_FOOTAGE_CREDENTIAL:
         return "\n".join(
             [

@@ -1129,11 +1129,17 @@ def save_plan(
     overrides: dict[str, Any],
     publish_at: datetime | None,
     actor: audit.Actor,
+    target_plan: dict[str, Any] | None = None,
+    snapshot_version: str | None = None,
 ) -> None:
     """Keep how the owner wants one handoff published, in the transaction of the handoff."""
     clean = publish_metadata.check_overrides(overrides)
     when = check_schedule(publish_at) if publish_at is not None else None
-    values = {"overrides": clean, "publish_at": when}
+    values: dict[str, Any] = {"overrides": clean, "publish_at": when}
+    if target_plan is not None:
+        values["target_plan"] = target_plan
+    if snapshot_version is not None:
+        values["snapshot_version"] = snapshot_version
     conn.execute(
         insert(publication_plan)
         .values(publication_id=publication_id, created_by=actor.id, **values)
@@ -1285,7 +1291,14 @@ def resolve(
             details={"state": found.state},
         )
     now = utcnow()
+    is_tiktok = found.platform == "tiktok"
     if not uploaded:
+        if is_tiktok:
+            from ve_orchestrator import tiktok_publishing
+
+            tiktok_publishing.resolve_owner(
+                conn, publication_id, uploaded=False, remote_id=None, now=now
+            )
         conn.execute(
             update(publication_attempt)
             .where(publication_attempt.c.publication_id == publication_id)
@@ -1306,7 +1319,14 @@ def resolve(
             "Give the platform's ID of the video you found",
             code="publication.remote_id_required",
         )
-    url = REMOTE_URLS.get(found.platform, "{id}").format(id=remote_id)
+    if is_tiktok:
+        from ve_orchestrator import tiktok_publishing
+
+        tiktok_publishing.resolve_owner(
+            conn, publication_id, uploaded=True, remote_id=remote_id, now=now
+        )
+    template = REMOTE_URLS.get(found.platform)
+    url = template.format(id=remote_id) if template is not None else None
     metadata = publish_metadata.resolve(found.overrides, found.package, found.defaults)
     # Only YouTube takes a thumbnail and a playlist after the upload.
     after = (

@@ -1,16 +1,17 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, contentUrl, unwrap, type Schemas } from "../../api/client";
-import { size, when } from "../format";
+import { size, when, wib } from "../format";
 import { useHashQuery, useResource } from "../hooks";
 import { translate } from "../i18n";
 import { jobRef, reasonLabel, waiting } from "../labels";
 import { Badge, Code, Confirm, Failure, Loaded, Pager, Panel, ReasonAction, Table } from "../parts";
 import { PLATFORMS, ProtectionNotice, TargetSummary } from "./PublicationTargets";
 import { PublishFields } from "./PublishFields";
-import { planOf, type Edits } from "./publishPlan";
+import { newTikTokChoice, planOf, tiktokPlanBody, type Edits, type TikTokChoice } from "./publishPlan";
+import { TikTokPlans } from "./TikTokPlans";
 import { blocks as blockingFailure, verdict } from "./qcSeverity";
 
 type Item = Schemas["Review"];
@@ -162,6 +163,12 @@ function Output({
   const [reason, setReason] = useState("");
   const [edits, setEdits] = useState<Edits>({});
   const [publishAt, setPublishAt] = useState("");
+  const [tiktokChoices, setTiktokChoices] = useState<Record<string, TikTokChoice>>({});
+  const [preview, setPreview] = useState<{
+    request?: unknown;
+    data?: Schemas["PublicationPlan"];
+    error?: Error;
+  }>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error>();
   const ids = useId();
@@ -179,6 +186,85 @@ function Output({
     false,
   );
   const planned = plan.data?.mode === "planned" ? plan.data : undefined;
+  const tiktokTargets = useMemo(
+    () =>
+      (planned?.targets ?? []).filter(
+        (target) =>
+          target.platform === "tiktok" && target.destination_id && target.state !== "done",
+      ),
+    [planned],
+  );
+  const readyTiktok = tiktokTargets.filter(
+    (target) => target.state === "ready" && (planned?.approve ?? []).includes(target.destination_id as string),
+  );
+  const tiktokReady = readyTiktok.length > 0;
+  const previewRequest = useMemo(() => {
+    if (!planned || tiktokTargets.length === 0) return null;
+    const targetPlans: Record<string, ReturnType<typeof tiktokPlanBody>> = {};
+    for (const target of tiktokTargets) {
+      const id = target.destination_id as string;
+      targetPlans[id] = tiktokPlanBody(tiktokChoices[id] ?? newTikTokChoice());
+    }
+    const base = planOf(edits, publishAt);
+    return {
+      artifact_id: artifact.id,
+      overrides: base.overrides,
+      publish_at: base.publish_at,
+      target_plans: targetPlans,
+    };
+  }, [planned, tiktokTargets, tiktokChoices, edits, publishAt, artifact.id]);
+  useEffect(() => {
+    if (!previewRequest) return;
+    let current = true;
+    unwrap(api.POST("/v1/owner/publication-plan/preview", { body: previewRequest })).then(
+      (data) => {
+        if (current) setPreview({ request: previewRequest, data });
+      },
+      (caught) => {
+        if (current) setPreview({ request: previewRequest, error: caught as Error });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [previewRequest]);
+  // Loading is derived from whether the latest request has answered, so the effect never
+  // sets state synchronously.
+  const currentPreview =
+    previewRequest && preview.request === previewRequest ? preview : undefined;
+  const previewLoading = previewRequest !== null && currentPreview === undefined;
+  const previewPlan =
+    currentPreview?.data?.mode === "planned" ? currentPreview.data : undefined;
+  const targetPlans = previewPlan?.target_plans ?? planned?.target_plans ?? {};
+  const tiktokBlocking = readyTiktok.some((target) => {
+    const view = targetPlans[target.destination_id as string];
+    if (!view) return true;
+    return view.issues.some((issue) => !(issue as { warning?: boolean }).warning);
+  });
+  const approveDestinations = previewPlan?.approve ?? planned?.approve ?? [];
+  const approveLabel = (() => {
+    if (tiktokReady && approveDestinations.length > 0) {
+      const view = readyTiktok
+        .map((target) => targetPlans[target.destination_id as string])
+        .find(Boolean);
+      const mode =
+        view?.mode === "public"
+          ? translate("TikTok publik")
+          : view?.mode === "draft"
+            ? translate("TikTok draft")
+            : "";
+      if (mode) {
+        return translate("Setujui {count} tujuan · {mode}{time}", {
+          count: approveDestinations.length,
+          mode,
+          time: view?.publish_at ? ` ${wib(view.publish_at)}` : "",
+        });
+      }
+    }
+    return item.qc_passed
+      ? translate("Setujui & terbitkan")
+      : translate("Override QC dan setujui");
+  })();
   // No picker or buttons until the server has said which of the two forms this is.
   const planning = !plan.data && !plan.error;
   const protection = item.protection;
@@ -195,6 +281,7 @@ function Output({
     !planned && `${ids}-help`,
     !item.qc_passed && `${ids}-closed`,
     published && `${ids}-final`,
+    tiktokBlocking && `${ids}-tiktok`,
   ]
     .filter(Boolean)
     .join(" ");
@@ -220,22 +307,42 @@ function Output({
     }
   }
 
-  // One decision for every planned target; the server records all of them or none.
+  // One decision for every planned target; the server records all of them or none. For TikTok,
+  // preview first so the submitted snapshot versions are the ones the owner just saw.
   const approvePlan = (qcOverride: boolean) =>
-    send(() =>
-      unwrap(
+    send(async () => {
+      let form = planned;
+      let views = targetPlans;
+      if (previewRequest) {
+        const fresh = await unwrap(
+          api.POST("/v1/owner/publication-plan/preview", { body: previewRequest }),
+        );
+        form = fresh.mode === "planned" ? fresh : form;
+        views = fresh.target_plans ?? {};
+        setPreview({ request: previewRequest, data: fresh });
+      }
+      const targetPlansBody: Record<string, Schemas["TikTokTargetPlan"]> = {};
+      for (const target of readyTiktok) {
+        const id = target.destination_id as string;
+        targetPlansBody[id] = {
+          ...tiktokPlanBody(tiktokChoices[id] ?? newTikTokChoice()),
+          snapshot_version: views[id]?.snapshot_version ?? null,
+        };
+      }
+      await unwrap(
         api.POST("/v1/owner/publication-approvals", {
           body: {
             artifact_id: artifact.id,
-            sha256: planned?.sha256 ?? "",
-            destinations: planned?.approve ?? [],
+            sha256: form?.sha256 ?? "",
+            destinations: form?.approve ?? [],
             reason: reason || null,
             qc_override: qcOverride,
             ...planOf(edits, publishAt),
+            ...(readyTiktok.length > 0 ? { target_plans: targetPlansBody } : {}),
           },
         }),
-      ),
-    );
+      );
+    });
 
   const rejectable = (planned?.targets ?? []).flatMap((target) =>
     target.destination_id && target.state !== "done" ? [target.destination_id] : [],
@@ -600,6 +707,18 @@ function Output({
                 maxLength={2000}
                 onChange={(e) => setReason(e.target.value)}
               />
+              {planned && tiktokTargets.length > 0 && (
+                <TikTokPlans
+                  targets={planned.targets}
+                  choices={tiktokChoices}
+                  views={targetPlans}
+                  loading={previewLoading}
+                  error={currentPreview?.error}
+                  onChange={(id, next) =>
+                    setTiktokChoices((old) => ({ ...old, [id]: next }))
+                  }
+                />
+              )}
               <PublishFields
                 platforms={
                   planned
@@ -613,6 +732,11 @@ function Output({
               {!item.qc_passed && (
                 <p id={`${ids}-closed`}>{translate("Persetujuan biasa ditutup karena QC gagal.")}</p>
               )}
+              {tiktokReady && tiktokBlocking && (
+                <p id={`${ids}-tiktok`}>
+                  {translate("Lengkapi pilihan TikTok dan perbaiki temuannya sebelum menyetujui.")}
+                </p>
+              )}
               {planning ? null : planned ? (
                 <div className="actions">
                   <Confirm
@@ -621,13 +745,22 @@ function Output({
                     onConfirm={() => void approvePlan(!item.qc_passed)}
                     trigger={
                       <Button
-                        aria-label={translate("Setujui & terbitkan {title}", { title: item.title })}
+                        aria-label={
+                          tiktokReady
+                            ? undefined
+                            : translate("Setujui & terbitkan {title}", { title: item.title })
+                        }
                         aria-describedby={why || undefined}
                         disabled={
-                          busy || unprotected || nothingToApprove || (!item.qc_passed && !reason.trim())
+                          busy ||
+                          unprotected ||
+                          nothingToApprove ||
+                          tiktokBlocking ||
+                          previewLoading ||
+                          (!item.qc_passed && !reason.trim())
                         }
                       >
-                        {item.qc_passed ? translate("Setujui & terbitkan") : translate("Override QC dan setujui")}
+                        {approveLabel}
                       </Button>
                     }
                   >

@@ -342,9 +342,19 @@ def decide(
 
 
 def hand_off(
-    conn: Connection, *, artifact_id: UUID, destination: str, actor: audit.Actor
+    conn: Connection,
+    *,
+    artifact_id: UUID,
+    destination: str,
+    actor: audit.Actor,
+    target_plan: Any | None = None,
+    publish_at: Any | None = None,
 ) -> Handoff:
-    """Hand an approved artifact to a destination. Repeating it returns the first handoff."""
+    """Hand an approved artifact to a destination. Repeating it returns the first handoff.
+
+    A TikTok destination needs the reviewed target plan: its immutable snapshot is written in
+    the same transaction as the publication, so an old request without a mode cannot enqueue it.
+    """
     require_publishing()
     _require_person(actor)
     _lock(conn, artifact_id, destination)
@@ -365,6 +375,36 @@ def hand_off(
             code="destination.platform_unsupported",
             details={"destination": destination, "platform": ready.platform},
         )
+    tiktok_export = None
+    if ready.platform == "tiktok":
+        if target_plan is None:
+            raise UnprocessableError(
+                "A TikTok target needs a reviewed plan with its mode and disclosure",
+                code="tiktok.plan_required",
+                details={
+                    "field": "target_plans",
+                    "action": "Review the TikTok target and choose public or draft",
+                },
+            )
+        from ve_orchestrator import tiktok_export as _tiktok_export
+
+        tiktok_export = _tiktok_export
+        if (
+            target_plan.destination_id != destination
+            or target_plan.artifact_id != artifact_id
+            or target_plan.account_id != ready.account_id
+        ):
+            raise ConflictError(
+                "The reviewed TikTok plan does not match this target",
+                code="approval.plan_changed",
+                details={"destination": destination},
+            )
+        reviewed = reviewable(conn, artifact_id, override=bool(governing.qc_override))
+        if target_plan.artifact_sha256 != reviewed.sha256:
+            raise ConflictError(
+                "The file changed since the TikTok plan was reviewed",
+                code="approval.stale",
+            )
     protection.require_protected(conn, artifact_id)
     target = reviewable(conn, artifact_id, override=bool(governing.qc_override))
     video_finality.require_open(
@@ -388,6 +428,21 @@ def hand_off(
         .returning(publication.c.id)
     ).scalar_one()
     description_footer.pin(conn, publication_id, footer, actor)
+    if tiktok_export is not None and target_plan is not None:
+        snapshot = tiktok_export.write_snapshot(
+            conn, publication_id, target_plan, publish_at=publish_at
+        )
+        from ve_orchestrator import publishing as _publishing
+
+        _publishing.save_plan(
+            conn,
+            publication_id,
+            overrides={},
+            publish_at=publish_at,
+            actor=actor,
+            target_plan=snapshot,
+            snapshot_version=target_plan.snapshot_version,
+        )
     audit.record(
         conn,
         actor=actor,
@@ -408,7 +463,7 @@ def hand_off(
 AUTO = audit.Actor("system", AUTO_ACTOR)
 # The platforms the control plane has an adapter for. A destination on any other platform is
 # recorded but never uploaded, so a handoff to it is refused with a reason the owner can act on.
-UPLOAD_PLATFORMS = ("youtube", "instagram")
+UPLOAD_PLATFORMS = ("youtube", "instagram", "tiktok")
 # Platforms with an upload that nobody else can see. Elsewhere the owner's approval stays.
 PRIVATE_PLATFORMS = ("youtube",)
 AUTO_BATCH = 50

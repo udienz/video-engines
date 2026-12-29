@@ -49,7 +49,7 @@ _HANDOFFS = """
     LEFT JOIN publication_attempt t ON t.publication_id = p.id
     WHERE vp.video_id = :v AND (t.state IS NULL OR t.state <> 'FAILED')
 """
-_ACTIVE = text(f"SELECT p.id {_HANDOFFS} AND p.destination = :d LIMIT 1")
+_ACTIVE = text(f"SELECT p.id {_HANDOFFS} AND p.destination = :d")
 _TAKEN = text(f"SELECT DISTINCT p.destination {_HANDOFFS}")
 
 
@@ -113,6 +113,7 @@ def require_open(
     destination: str | None = None,
     artifact_id: UUID | None = None,
     exclusive: bool = True,
+    exclude_publication: UUID | None = None,
 ) -> None:
     """Refuse with ``<prefix>.video_final`` when the video is final, and, with a destination,
     ``<prefix>.video_active`` when another handoff of the video there has not failed.
@@ -139,7 +140,14 @@ def require_open(
             details={"video_id": found.video_id},
         )
     if destination is not None and exclusive:
-        active = conn.execute(_ACTIVE, {"v": found.video_id, "d": destination}).scalar()
+        active = next(
+            (
+                item
+                for item in conn.execute(_ACTIVE, {"v": found.video_id, "d": destination}).scalars()
+                if item != exclude_publication
+            ),
+            None,
+        )
         if active is not None:
             raise ConflictError(
                 "Another handoff of this video to this destination has not failed",

@@ -1018,7 +1018,7 @@ APPROVAL_DECISIONS = ("APPROVED", "REJECTED", "AUTO_APPROVED")
 AUTO_ACTOR = "system:automatic-private"
 PUBLISHING_PLATFORMS = ("youtube", "instagram", "tiktok")
 # Platforms whose login belongs to a shared account, not to each destination.
-ACCOUNT_PLATFORMS = ("instagram",)
+ACCOUNT_PLATFORMS = ("instagram", "tiktok")
 # PROCESSING: the platform holds the bytes and nothing is public yet (ve_orchestrator.staged).
 # UNCERTAIN: the bytes may have arrived; only the owner moves it on (ve_orchestrator.publishing).
 PUBLICATION_ATTEMPT_STATES = (
@@ -1200,12 +1200,27 @@ publishing_account = Table(
         DateTime(timezone=True),
         comment="When the platform said the token ends; NULL when it does not",
     ),
+    Column(
+        "token_version",
+        Integer,
+        nullable=False,
+        server_default=text("0"),
+        comment="Bumped on every stored token; an older refresh cannot overwrite a newer one",
+    ),
+    Column(
+        "permissions",
+        JSONB,
+        nullable=False,
+        server_default=text("'{}'::jsonb"),
+        comment="Account capabilities the platform reported, such as publish or draft",
+    ),
     _created_at(),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
     UniqueConstraint("id", "platform"),
     UniqueConstraint("platform", "remote_id"),
     CheckConstraint(f"id {IDENTIFIER_CHECK}", name="id_format"),
-    CheckConstraint("platform = 'instagram'", name="platform_valid"),
+    CheckConstraint(_in("platform", ACCOUNT_PLATFORMS), name="platform_valid"),
+    CheckConstraint("jsonb_typeof(permissions) = 'object'", name="permissions_object"),
     CheckConstraint("length(label) BETWEEN 1 AND 80", name="label_length"),
     CheckConstraint("(remote_id IS NULL) = (verified_at IS NULL)", name="verified_has_remote_id"),
     comment="One login at a platform, shared by the destinations that name it",
@@ -1398,6 +1413,11 @@ publication_attempt = Table(
     Column("container_id", Text, comment="The unpublished upload at the platform"),
     Column("container_created_at", DateTime(timezone=True)),
     Column(
+        "tiktok_share_id",
+        Text,
+        comment="TikTok publish task ID of the active attempt; never the post ID",
+    ),
+    Column(
         "publish_requested_at",
         DateTime(timezone=True),
         comment="Set before publishing is asked for: from then on a second post is possible",
@@ -1427,7 +1447,11 @@ publication_attempt = Table(
     CheckConstraint(_in("state", PUBLICATION_ATTEMPT_STATES), name="state_valid"),
     CheckConstraint("attempts >= 1", name="attempts_positive"),
     CheckConstraint(
-        "state <> 'PROCESSING' OR container_id IS NOT NULL", name="processing_has_container"
+        "state <> 'PROCESSING' OR ((container_id IS NOT NULL) <> (tiktok_share_id IS NOT NULL))",
+        name="processing_has_container",
+    ),
+    CheckConstraint(
+        "container_id IS NULL OR tiktok_share_id IS NULL", name="one_container_reference"
     ),
     CheckConstraint(
         "publish_requested_at IS NULL OR container_id IS NOT NULL", name="publish_has_container"
@@ -1486,10 +1510,162 @@ publication_plan = Table(
     ),
     Column("publish_at", DateTime(timezone=True), comment="When the platform should publish"),
     Column("footer", JSONB, comment="The description footer as approved"),
+    Column(
+        "target_plan",
+        JSONB,
+        comment="The reviewed snapshot of the target (mode, file, caption, flags, cover)",
+    ),
+    Column("snapshot_version", Text, comment="Hash binding the reviewed snapshot"),
     Column("created_by", Text, nullable=False),
     _created_at(),
     CheckConstraint("jsonb_typeof(overrides) = 'object'", name="overrides_object"),
+    CheckConstraint(
+        "target_plan IS NULL OR jsonb_typeof(target_plan) = 'object'", name="target_plan_object"
+    ),
     comment="How the owner wants one handoff published. Written with the handoff",
+)
+
+tiktok_snapshot = Table(
+    "tiktok_snapshot",
+    metadata,
+    Column("publication_id", UUID(as_uuid=True), ForeignKey("publication.id"), primary_key=True),
+    Column("account_id", Text, nullable=False),
+    Column("account_remote_id", Text, nullable=False, comment="The open_id (business_id)"),
+    Column("mode", Text, nullable=False, comment="public or draft"),
+    Column("payload_version", Integer, nullable=False, server_default=text("1")),
+    Column("artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id"), nullable=False),
+    Column("sha256", Text, nullable=False),
+    Column("caption", Text, nullable=False),
+    Column("brand_organic", Boolean, nullable=False, server_default=text("false")),
+    Column("branded_content", Boolean, nullable=False, server_default=text("false")),
+    Column("ai_generated", Boolean, nullable=False, server_default=text("false")),
+    Column("disable_comment", Boolean, nullable=False, server_default=text("false")),
+    Column("disable_duet", Boolean, nullable=False, server_default=text("false")),
+    Column("disable_stitch", Boolean, nullable=False, server_default=text("false")),
+    Column("thumbnail_offset_ms", Integer),
+    Column("publish_at", DateTime(timezone=True)),
+    Column(
+        "dedupe_key",
+        Text,
+        nullable=False,
+        comment="Account + source master + revision: blocks a second send on the same account",
+    ),
+    _created_at(),
+    CheckConstraint(_in("mode", ("public", "draft")), name="mode_valid"),
+    CheckConstraint(f"sha256 {SHA256_CHECK}", name="sha256_format"),
+    CheckConstraint(
+        "thumbnail_offset_ms IS NULL OR thumbnail_offset_ms >= 0",
+        name="thumbnail_offset_nonnegative",
+    ),
+    Index(None, "dedupe_key"),
+    comment="Immutable TikTok snapshot of one publication, written with the handoff",
+)
+
+tiktok_attempt = Table(
+    "tiktok_attempt",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("publication_id", UUID(as_uuid=True), ForeignKey("publication.id"), nullable=False),
+    Column("generation", Integer, nullable=False),
+    Column("account_remote_id", Text, nullable=False),
+    Column("state", Text, nullable=False),
+    Column(
+        "intent_at",
+        DateTime(timezone=True),
+        comment="Committed before the one POST; NULL means no publish call may have happened",
+    ),
+    Column("mode", Text, nullable=False),
+    Column("payload_version", Integer, nullable=False),
+    Column("request_id", Text, comment="TikTok request_id of the publish call, for tracing"),
+    Column("share_id", Text, comment="TikTok publish task ID (publish_id)"),
+    Column("platform_status", Text, comment="Last status seen at TikTok"),
+    Column("error_code", Text),
+    Column("next_check_at", DateTime(timezone=True)),
+    Column("lease_until", DateTime(timezone=True)),
+    Column("checks", Integer, nullable=False, server_default=text("0")),
+    Column("retries", Integer, nullable=False, server_default=text("0")),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("publication_id", "generation"),
+    CheckConstraint(_in("state", PUBLICATION_ATTEMPT_STATES), name="state_valid"),
+    CheckConstraint(_in("mode", ("public", "draft")), name="mode_valid"),
+    CheckConstraint("generation >= 1", name="generation_positive"),
+    CheckConstraint("share_id IS NULL OR length(share_id) > 0", name="share_id_nonempty"),
+    CheckConstraint("request_id IS NULL OR length(request_id) > 0", name="request_id_nonempty"),
+    Index(
+        None,
+        "account_remote_id",
+        "share_id",
+        unique=True,
+        postgresql_where=text("share_id IS NOT NULL"),
+    ),
+    Index(None, "publication_id", "generation"),
+    comment="History of TikTok publish attempts per publication and generation",
+)
+
+tiktok_post_id = Table(
+    "tiktok_post_id",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("publication_id", UUID(as_uuid=True), ForeignKey("publication.id"), nullable=False),
+    Column("account_remote_id", Text, nullable=False),
+    Column("post_id", Text, nullable=False),
+    Column("is_primary", Boolean, nullable=False, server_default=text("false")),
+    _created_at(),
+    UniqueConstraint("account_remote_id", "post_id"),
+    UniqueConstraint("publication_id", "post_id"),
+    CheckConstraint("length(post_id) > 0", name="post_id_nonempty"),
+    Index(
+        None,
+        "publication_id",
+        unique=True,
+        postgresql_where=text("is_primary"),
+    ),
+    comment="Every post ID TikTok returned for one publication; the first valid one is primary",
+)
+
+tiktok_grant = Table(
+    "tiktok_grant",
+    metadata,
+    _uuid_pk(),
+    Column("token_sha256", Text, nullable=False),
+    Column("publication_id", UUID(as_uuid=True), ForeignKey("publication.id"), nullable=False),
+    Column("generation", Integer, nullable=False),
+    Column("artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id"), nullable=False),
+    Column("sha256", Text, nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("revoked_at", DateTime(timezone=True)),
+    _created_at(),
+    UniqueConstraint("token_sha256"),
+    CheckConstraint(f"token_sha256 {SHA256_CHECK}", name="token_sha256_format"),
+    CheckConstraint(f"sha256 {SHA256_CHECK}", name="sha256_format"),
+    Index(None, "publication_id", "generation"),
+    comment="Short-lived media grant for a TikTok attempt; the token itself is never stored",
+)
+
+tiktok_manual_export = Table(
+    "tiktok_manual_export",
+    metadata,
+    _uuid_pk(),
+    Column("artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id"), nullable=False),
+    Column("destination_id", Text, ForeignKey("publishing_destination.id"), nullable=False),
+    Column("video_id", Text),
+    Column("sha256", Text, nullable=False),
+    Column("state", Text, nullable=False, server_default=text("'AWAITING'")),
+    Column("document", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("note", Text),
+    Column("created_by", Text, nullable=False),
+    Column("confirmed_by", Text),
+    Column("confirmed_at", DateTime(timezone=True)),
+    _created_at(),
+    CheckConstraint("state IN ('AWAITING', 'CONFIRMED', 'CANCELLED')", name="state_valid"),
+    CheckConstraint(f"sha256 {SHA256_CHECK}", name="sha256_format"),
+    CheckConstraint("jsonb_typeof(document) = 'object'", name="document_object"),
+    CheckConstraint(
+        "(state = 'CONFIRMED') = (confirmed_at IS NOT NULL)", name="confirmed_has_time"
+    ),
+    Index(None, "destination_id", "artifact_id", "state"),
+    comment="Manual TikTok export evidence, apart from API results; never PUBLISHED",
 )
 
 oauth_flow = Table(

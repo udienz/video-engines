@@ -193,6 +193,12 @@ def change(
             if value is None:
                 merged.pop(name, None)
         values["defaults"] = merged
+    if before.platform == "tiktok" and values.get("auto_private"):
+        raise ConflictError(
+            "TikTok has no automatic private upload; every post needs the owner's approval",
+            code="auto.no_private_upload",
+            details={"destination": destination_id},
+        )
     if values and any(getattr(before, k) != v for k, v in values.items()):
         conn.execute(
             update(table)

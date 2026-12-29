@@ -96,3 +96,48 @@ def test_the_access_log_keeps_no_login_code(capsys: pytest.CaptureFixture[str]) 
     assert "abc" not in out and "def" not in out
     assert "/v1/owner/oauth/callback?[REDACTED]" in out
     assert "/v1/owner/reviews?limit=1" in out
+
+
+def test_the_access_log_keeps_no_tiktok_media_grant_token(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    token = "GRANT-TOKEN-0123456789abcdef"
+    try:
+        configure_logging("api")
+        access = logging.getLogger("uvicorn.access")
+        line = '%s - "%s %s HTTP/%s" %d'
+        access.info(line, "c", "GET", f"/tiktok-media/{token}.mp4", "1.1", 200)
+        access.info(line, "c", "HEAD", f"/tiktok-media/{token}.mp4", "1.1", 206)
+    finally:
+        root.handlers[:] = handlers
+        root.setLevel(level)
+    out = capsys.readouterr().out
+    assert token not in out
+    assert out.count(f"/tiktok-media/{REDACTED}") == 2
+
+
+def test_a_tiktok_oauth_url_never_reaches_the_log(capsys: pytest.CaptureFixture[str]) -> None:
+    import httpx
+
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    try:
+        configure_logging("orchestrator", "DEBUG", "json")
+        client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200)))
+        client.get(
+            "https://business-api.tiktok.com/open_api/v1.3/tt_user/token_info/get/",
+            params={
+                "access_token": "TOP-SECRET-access",
+                "app_secret": "ALSO-SECRET-app",
+                "app_id": "app",
+            },
+        )
+        logging.getLogger("ve_orchestrator").info("checked")
+    finally:
+        root.handlers[:] = handlers
+        root.setLevel(level)
+    out = capsys.readouterr().out
+    assert '"checked"' in out
+    assert "TOP-SECRET-access" not in out and "ALSO-SECRET-app" not in out

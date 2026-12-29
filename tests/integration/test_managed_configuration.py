@@ -538,6 +538,8 @@ def test_a_credential_cannot_be_read_back_through_any_route(client: TestClient) 
         "meta.app_id": False,
         "meta.app_secret": False,
         "meta.login_config_id": False,
+        "tiktok.app_id": False,
+        "tiktok.app_secret": False,
         "footage.pexels_api_key": False,
         "footage.pixabay_api_key": False,
         "studio.image_api_key": False,
@@ -639,6 +641,84 @@ def test_the_long_video_limit_has_a_default_and_takes_only_a_listed_value(
     assert (row()["stored"], seconds()) == ("20", 1200)
     assert client.put(path, json={"value": None}, headers=WRITE).status_code == 204
     assert (row()["stored"], seconds()) == (None, 900)
+
+
+def test_tiktok_settings_api_defaults_validation_update_and_reset(
+    client: TestClient, engine: Engine
+) -> None:
+    keys = (
+        app_settings.TIKTOK_ENABLED_KEY,
+        app_settings.TIKTOK_MEDIA_ORIGIN_KEY,
+        app_settings.TIKTOK_MEDIA_TTL_KEY,
+    )
+
+    def rows() -> dict[str, Any]:
+        return {
+            r["key"]: r for r in client.get("/v1/owner/managed-settings").json() if r["key"] in keys
+        }
+
+    def row(key: str) -> Any:
+        return rows()[key]
+
+    initial = rows()
+    assert initial[app_settings.TIKTOK_ENABLED_KEY]["effective"] == "false"
+    assert initial[app_settings.TIKTOK_ENABLED_KEY]["stored"] is None
+    assert initial[app_settings.TIKTOK_ENABLED_KEY]["allowed_values"] == ["true", "false"]
+    assert initial[app_settings.TIKTOK_MEDIA_ORIGIN_KEY]["effective"] is None
+    assert initial[app_settings.TIKTOK_MEDIA_ORIGIN_KEY]["stored"] is None
+    assert initial[app_settings.TIKTOK_MEDIA_TTL_KEY]["effective"] == "90"
+    assert initial[app_settings.TIKTOK_MEDIA_TTL_KEY]["stored"] is None
+    for key in keys:
+        assert initial[key]["group"] == "Publikasi"
+
+    enabled_path = f"/v1/owner/managed-settings/{app_settings.TIKTOK_ENABLED_KEY}"
+    origin_path = f"/v1/owner/managed-settings/{app_settings.TIKTOK_MEDIA_ORIGIN_KEY}"
+    ttl_path = f"/v1/owner/managed-settings/{app_settings.TIKTOK_MEDIA_TTL_KEY}"
+    assert client.put(enabled_path, json={"value": "1"}, headers=WRITE).status_code == 422
+    assert client.put(enabled_path, json={"value": "true"}, headers=WRITE).status_code == 204
+    assert row(app_settings.TIKTOK_ENABLED_KEY)["effective"] == "true"
+    for bad in (
+        "http://media.example.invalid",
+        "https://media.example.invalid/path",
+        "https://media.example.invalid?x=1",
+        "https://media.example.invalid#frag",
+        "https://user:pass@media.example.invalid",
+    ):
+        refused = client.put(origin_path, json={"value": bad}, headers=WRITE)
+        assert refused.status_code == 422, bad
+        assert refused.json()["error"]["code"] == "setting.invalid"
+    assert (
+        client.put(
+            origin_path, json={"value": "https://media.example.invalid"}, headers=WRITE
+        ).status_code
+        == 204
+    )
+    assert row(app_settings.TIKTOK_MEDIA_ORIGIN_KEY)["effective"] == "https://media.example.invalid"
+    for bad in ("29", "1441", "90.5", "banyak", "0"):
+        refused = client.put(ttl_path, json={"value": bad}, headers=WRITE)
+        assert refused.status_code == 422, bad
+        assert refused.json()["error"]["code"] == "setting.invalid"
+    assert client.put(ttl_path, json={"value": "30"}, headers=WRITE).status_code == 204
+    assert row(app_settings.TIKTOK_MEDIA_TTL_KEY)["effective"] == "30"
+    assert "30" in row(app_settings.TIKTOK_MEDIA_TTL_KEY)["hint"]
+    assert client.put(ttl_path, json={"value": "1440"}, headers=WRITE).status_code == 204
+    assert row(app_settings.TIKTOK_MEDIA_TTL_KEY)["effective"] == "1440"
+    with engine.connect() as conn:
+        stored = app_settings.stored(conn)
+        assert stored[app_settings.TIKTOK_ENABLED_KEY] is True
+        assert stored[app_settings.TIKTOK_MEDIA_ORIGIN_KEY] == "https://media.example.invalid"
+        assert stored[app_settings.TIKTOK_MEDIA_TTL_KEY] == 1440
+    for path, key in (
+        (enabled_path, app_settings.TIKTOK_ENABLED_KEY),
+        (origin_path, app_settings.TIKTOK_MEDIA_ORIGIN_KEY),
+        (ttl_path, app_settings.TIKTOK_MEDIA_TTL_KEY),
+    ):
+        assert client.put(path, json={"value": None}, headers=WRITE).status_code == 204
+        assert row(key)["stored"] is None
+    restored = rows()
+    assert restored[app_settings.TIKTOK_ENABLED_KEY]["effective"] == "false"
+    assert restored[app_settings.TIKTOK_MEDIA_ORIGIN_KEY]["effective"] is None
+    assert restored[app_settings.TIKTOK_MEDIA_TTL_KEY]["effective"] == "90"
 
 
 def test_without_a_key_the_vault_is_reported_unavailable_and_credentials_are_refused(

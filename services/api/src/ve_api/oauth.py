@@ -27,7 +27,14 @@ from pydantic import BaseModel
 from sqlalchemy import Connection, delete, insert
 
 from ve_api.owner_auth import CurrentOwner
-from ve_orchestrator import credentials, destinations, instagram, publishing_accounts
+from ve_orchestrator import (
+    credentials,
+    destinations,
+    instagram,
+    publishing_accounts,
+    tiktok,
+    tiktok_accounts,
+)
 from ve_orchestrator.errors import ConflictError, UnprocessableError
 from ve_orchestrator.instagram import InstagramAdapter
 from ve_orchestrator.publishing import (
@@ -163,6 +170,9 @@ def callback(
     expired = datetime.now(UTC) - timedelta(seconds=FLOW_SECONDS)
     if flow is None or flow.owner_subject != who.subject or flow.created_at < expired:
         return RedirectResponse(FAILED, status_code=303)
+    public = (request.app.state.settings.owner_public_origin or "").rstrip("/")
+    if public and flow.redirect_uri != public + CALLBACK_PATH:
+        return RedirectResponse(FAILED, status_code=303)
     if error or not code:
         return RedirectResponse(DENIED, status_code=303)
     if flow.account_id is not None:
@@ -222,12 +232,31 @@ def _exchange(request: Request, flow: Any, code: str) -> str | None:
 
 @router.post("/publishing-accounts/{account_id}/connect")
 def connect_account(request: Request, account_id: str, who: CurrentOwner) -> ConnectReply:
-    """Start the Facebook login for a shared Instagram account."""
+    """Start the platform login for a shared account, chosen by the account's platform."""
     who.require_owner()
     public = _public_origin(request)
     vault = request.app.state.vault
+    redirect_uri = public + CALLBACK_PATH
     with request.app.state.engine.begin() as conn:
-        publishing_accounts.get(conn, account_id)
+        account = publishing_accounts.get(conn, account_id)
+        if account.platform == tiktok.PLATFORM:
+            app_id = credentials.read(conn, vault, tiktok.APP_ID)
+            app_secret = credentials.read(conn, vault, tiktok.APP_SECRET)
+            if app_id is None or app_secret is None:
+                raise ConflictError(
+                    "Enter the TikTok app ID and app secret first",
+                    code="oauth.client_missing",
+                )
+            state = _start(conn, who, redirect_uri, "", account_id=account_id)
+            return ConnectReply(
+                authorization_url=tiktok.login_url(
+                    app_id=app_id, redirect_uri=redirect_uri, state=state
+                )
+            )
+        if account.platform != instagram.PLATFORM:
+            raise UnprocessableError(
+                "This account's platform has no login here", code="oauth.unsupported_platform"
+            )
         app_id = credentials.read(conn, vault, instagram.APP_ID)
         config_id = credentials.read(conn, vault, instagram.LOGIN_CONFIG_ID)
         if (
@@ -239,7 +268,6 @@ def connect_account(request: Request, account_id: str, who: CurrentOwner) -> Con
                 "Enter the Meta app ID, app secret and login configuration ID first",
                 code="oauth.client_missing",
             )
-        redirect_uri = public + CALLBACK_PATH
         state = _start(conn, who, redirect_uri, "", account_id=account_id)
     return ConnectReply(
         authorization_url=instagram.login_url(
@@ -250,6 +278,59 @@ def connect_account(request: Request, account_id: str, who: CurrentOwner) -> Con
 
 def _connect_account(request: Request, flow: Any, code: str, who: CurrentOwner) -> bool:
     """Store the token and find out which account it is for. False: nothing was stored."""
+    state = request.app.state
+    try:
+        with state.engine.connect() as conn:
+            account = publishing_accounts.get(conn, flow.account_id)
+        if account.platform == tiktok.PLATFORM:
+            return _connect_tiktok(request, flow, code, who)
+        return _connect_instagram(request, flow, code, who)
+    except VideoEnginesError:
+        return False
+
+
+def _connect_tiktok(request: Request, flow: Any, code: str, who: CurrentOwner) -> bool:
+    state = request.app.state
+    try:
+        with state.engine.connect() as conn:
+            app_id = credentials.read(conn, state.vault, tiktok.APP_ID)
+            app_secret = credentials.read(conn, state.vault, tiktok.APP_SECRET)
+        if app_id is None or app_secret is None:
+            return False
+        with http_client(request) as client:
+            token = tiktok.exchange_code(client, app_id=app_id, app_secret=app_secret, code=code)
+            open_id = token.open_id
+            if not open_id:
+                try:
+                    info = tiktok.token_info(
+                        client,
+                        app_id=app_id,
+                        app_secret=app_secret,
+                        access_token=token.access_token,
+                    )
+                except UploadError:
+                    info = None
+                open_id = info.open_id if info is not None else None
+            scopes = token.scope
+        with state.engine.begin() as conn:
+            tiktok_accounts.store_new_token(
+                conn, state.vault, flow.account_id, token, actor=who.actor
+            )
+            if open_id:
+                publishing_accounts.select_remote(
+                    conn,
+                    flow.account_id,
+                    [publishing_accounts.Choice(remote_id=open_id, handle=open_id)],
+                    wanted=open_id,
+                    actor=who.actor,
+                )
+                publishing_accounts.set_permissions(conn, flow.account_id, {"scopes": list(scopes)})
+    except (VideoEnginesError, UploadError):
+        return False
+    return True
+
+
+def _connect_instagram(request: Request, flow: Any, code: str, who: CurrentOwner) -> bool:
     state = request.app.state
     try:
         with state.engine.connect() as conn:

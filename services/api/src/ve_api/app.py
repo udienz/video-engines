@@ -39,6 +39,8 @@ from ve_api.studio.runner import router as studio_runner_router
 from ve_api.studio.scene_owner import router as studio_scene_router
 from ve_api.telegram_control import run_telegram_loop
 from ve_api.telegram_routes import router as telegram_router
+from ve_api.tiktok_routes import media_router as tiktok_media_router
+from ve_api.tiktok_routes import router as tiktok_router
 from ve_api.users import router as users_router
 from ve_api.video_protection import router as video_protection_router
 from ve_api.video_protection import run_protection_loop
@@ -172,6 +174,8 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.include_router(studio_external_router)
     app.include_router(studio_external_owner_router)
     app.include_router(studio_runner_router)
+    app.include_router(tiktok_router)
+    app.include_router(tiktok_media_router)
     app.include_router(telegram_router)
     return app
 

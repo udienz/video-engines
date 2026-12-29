@@ -7,7 +7,7 @@
           "remote_id": {
             "anyOf": [
               {
-                "pattern": "^[0-9]{1,40}$",
+                "pattern": "^[A-Za-z0-9_.-]{1,128}$",
                 "type": "string"
               },
               {
@@ -73,7 +73,10 @@
             "type": "string"
           },
           "platform": {
-            "const": "instagram",
+            "enum": [
+              "instagram",
+              "tiktok"
+            ],
             "title": "Platform",
             "type": "string"
           }
@@ -114,8 +117,17 @@
             "title": "Label",
             "type": "string"
           },
+          "permissions": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Permissions",
+            "type": "object"
+          },
           "platform": {
-            "const": "instagram",
+            "enum": [
+              "instagram",
+              "tiktok"
+            ],
             "title": "Platform",
             "type": "string"
           },
@@ -7511,6 +7523,177 @@
         "title": "ManifestFile",
         "type": "object"
       },
+      "ManualExportConfirm": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "title": "ManualExportConfirm",
+        "type": "object"
+      },
+      "ManualExportOut": {
+        "properties": {
+          "artifact_id": {
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "confirmed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed By"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "destination_id": {
+            "title": "Destination Id",
+            "type": "string"
+          },
+          "document": {
+            "additionalProperties": true,
+            "title": "Document",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
+          }
+        },
+        "required": [
+          "id",
+          "artifact_id",
+          "destination_id",
+          "video_id",
+          "sha256",
+          "state",
+          "document",
+          "note",
+          "created_by",
+          "created_at",
+          "confirmed_by",
+          "confirmed_at"
+        ],
+        "title": "ManualExportOut",
+        "type": "object"
+      },
+      "ManualExportPreview": {
+        "properties": {
+          "document": {
+            "additionalProperties": true,
+            "title": "Document",
+            "type": "object"
+          }
+        },
+        "required": [
+          "document"
+        ],
+        "title": "ManualExportPreview",
+        "type": "object"
+      },
+      "ManualExportStart": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "format": "uuid",
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "destination_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Destination Id",
+            "type": "string"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "destination_id"
+        ],
+        "title": "ManualExportStart",
+        "type": "object"
+      },
       "MetadataChanges": {
         "additionalProperties": false,
         "description": "Only the agreed fields. A field that is left out is not changed.",
@@ -7991,6 +8174,13 @@
             ],
             "title": "Review Artifact Id"
           },
+          "target_plans": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TargetPlanView"
+            },
+            "title": "Target Plans",
+            "type": "object"
+          },
           "targets": {
             "items": {
               "$ref": "#/components/schemas/Target"
@@ -8375,6 +8565,13 @@
           "sha256": {
             "title": "Sha256",
             "type": "string"
+          },
+          "target_plans": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TikTokTargetPlan"
+            },
+            "title": "Target Plans",
+            "type": "object"
           }
         },
         "required": [
@@ -8400,6 +8597,50 @@
           "publication_ids"
         ],
         "title": "PlanApproved",
+        "type": "object"
+      },
+      "PlanPreviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "format": "uuid",
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "overrides": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublishOverrides"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publish_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publish At"
+          },
+          "target_plans": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TikTokTargetPlan"
+            },
+            "title": "Target Plans",
+            "type": "object"
+          }
+        },
+        "required": [
+          "artifact_id"
+        ],
+        "title": "PlanPreviewRequest",
         "type": "object"
       },
       "PreferenceIn": {
@@ -10254,6 +10495,13 @@
           "sha256": {
             "title": "Sha256",
             "type": "string"
+          },
+          "target_plans": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TargetPlanView"
+            },
+            "title": "Target Plans",
+            "type": "object"
           },
           "targets": {
             "items": {
@@ -15060,6 +15308,177 @@
         "title": "TargetOption",
         "type": "object"
       },
+      "TargetPlanView": {
+        "description": "The validated plan of one TikTok target as the server computed it.",
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "account_remote_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Remote Id"
+          },
+          "ai_generated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Generated"
+          },
+          "artifact_id": {
+            "format": "uuid",
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "brand_organic": {
+            "title": "Brand Organic",
+            "type": "boolean"
+          },
+          "branded_content": {
+            "title": "Branded Content",
+            "type": "boolean"
+          },
+          "caption": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption"
+          },
+          "destination_id": {
+            "title": "Destination Id",
+            "type": "string"
+          },
+          "disable_comment": {
+            "title": "Disable Comment",
+            "type": "boolean"
+          },
+          "disable_duet": {
+            "title": "Disable Duet",
+            "type": "boolean"
+          },
+          "disable_stitch": {
+            "title": "Disable Stitch",
+            "type": "boolean"
+          },
+          "document": {
+            "additionalProperties": true,
+            "title": "Document",
+            "type": "object"
+          },
+          "issues": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "publish_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publish At"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "snapshot_version": {
+            "title": "Snapshot Version",
+            "type": "string"
+          },
+          "thumbnail_offset_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Offset Ms"
+          }
+        },
+        "required": [
+          "destination_id",
+          "platform",
+          "label",
+          "account_id",
+          "account_remote_id",
+          "artifact_id",
+          "sha256",
+          "mode",
+          "caption",
+          "brand_organic",
+          "branded_content",
+          "ai_generated",
+          "disable_comment",
+          "disable_duet",
+          "disable_stitch",
+          "thumbnail_offset_ms",
+          "publish_at",
+          "snapshot_version",
+          "issues",
+          "document"
+        ],
+        "title": "TargetPlanView",
+        "type": "object"
+      },
       "Task": {
         "properties": {
           "actions": {
@@ -15379,6 +15798,123 @@
           "kind"
         ],
         "title": "TaskTrigger",
+        "type": "object"
+      },
+      "TikTokTargetPlan": {
+        "additionalProperties": false,
+        "description": "The owner's choices for one TikTok target; the server computes the effective values.",
+        "properties": {
+          "ai_generated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Generated"
+          },
+          "allow_comment": {
+            "default": true,
+            "title": "Allow Comment",
+            "type": "boolean"
+          },
+          "allow_duet": {
+            "default": true,
+            "title": "Allow Duet",
+            "type": "boolean"
+          },
+          "allow_stitch": {
+            "default": true,
+            "title": "Allow Stitch",
+            "type": "boolean"
+          },
+          "brand_organic": {
+            "default": false,
+            "title": "Brand Organic",
+            "type": "boolean"
+          },
+          "branded_content": {
+            "default": false,
+            "title": "Branded Content",
+            "type": "boolean"
+          },
+          "explicit_disables": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explicit Disables"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "public",
+                  "draft"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "overrides": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublishOverrides"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publish_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publish At"
+          },
+          "snapshot_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Version"
+          },
+          "thumbnail_offset_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Offset Ms"
+          }
+        },
+        "title": "TikTokTargetPlan",
         "type": "object"
       },
       "TimelineEvent": {
@@ -17924,6 +18460,86 @@
         "summary": "Readyz",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/tiktok-media/{token}.mp4": {
+      "get": {
+        "operationId": "tiktok_media_tiktok_media__token__mp4_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tiktok Media",
+        "tags": [
+          "tiktok-media"
+        ]
+      },
+      "head": {
+        "operationId": "tiktok_media_head_tiktok_media__token__mp4_head",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tiktok Media Head",
+        "tags": [
+          "tiktok-media"
         ]
       }
     },
@@ -22784,6 +23400,98 @@
         ]
       }
     },
+    "/v1/owner/publication-plan/preview": {
+      "post": {
+        "description": "Recalculate the effective values and snapshot version of the choices before submit.",
+        "operationId": "preview_publication_plan_v1_owner_publication_plan_preview_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationPlan"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Publication Plan",
+        "tags": [
+          "owner-video-protection"
+        ]
+      }
+    },
     "/v1/owner/publications": {
       "post": {
         "operationId": "create_publication_v1_owner_publications_post",
@@ -23714,7 +24422,7 @@
     },
     "/v1/owner/publishing-accounts/{account_id}/connect": {
       "post": {
-        "description": "Start the Facebook login for a shared Instagram account.",
+        "description": "Start the platform login for a shared account, chosen by the account's platform.",
         "operationId": "connect_account_v1_owner_publishing_accounts__account_id__connect_post",
         "parameters": [
           {
@@ -23805,7 +24513,7 @@
     },
     "/v1/owner/publishing-accounts/{account_id}/disconnect": {
       "post": {
-        "description": "Forget the token here. The permission itself is withdrawn at Facebook.",
+        "description": "Forget the token here, and withdraw the permission at the platform when it offers that.",
         "operationId": "disconnect_account_v1_owner_publishing_accounts__account_id__disconnect_post",
         "parameters": [
           {
@@ -33693,6 +34401,597 @@
         "summary": "Revoke Link",
         "tags": [
           "owner-telegram"
+        ]
+      }
+    },
+    "/v1/owner/tiktok/manual-export-preview": {
+      "get": {
+        "operationId": "manual_export_preview_v1_owner_tiktok_manual_export_preview_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artifact Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "destination_id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Destination Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualExportPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Manual Export Preview",
+        "tags": [
+          "owner-publishing"
+        ]
+      }
+    },
+    "/v1/owner/tiktok/manual-exports": {
+      "get": {
+        "operationId": "list_manual_exports_v1_owner_tiktok_manual_exports_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "artifact_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Artifact Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "destination_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Destination Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ManualExportOut"
+                  },
+                  "title": "Response List Manual Exports V1 Owner Tiktok Manual Exports Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Manual Exports",
+        "tags": [
+          "owner-publishing"
+        ]
+      },
+      "post": {
+        "operationId": "start_manual_export_v1_owner_tiktok_manual_exports_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualExportStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualExportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Manual Export",
+        "tags": [
+          "owner-publishing"
+        ]
+      }
+    },
+    "/v1/owner/tiktok/manual-exports/{export_id}/cancel": {
+      "post": {
+        "operationId": "cancel_manual_export_v1_owner_tiktok_manual_exports__export_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "export_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Export Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualExportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Manual Export",
+        "tags": [
+          "owner-publishing"
+        ]
+      }
+    },
+    "/v1/owner/tiktok/manual-exports/{export_id}/confirm": {
+      "post": {
+        "operationId": "confirm_manual_export_v1_owner_tiktok_manual_exports__export_id__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "export_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Export Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualExportConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualExportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Manual Export",
+        "tags": [
+          "owner-publishing"
+        ]
+      }
+    },
+    "/v1/owner/tiktok/manual-exports/{export_id}/download": {
+      "get": {
+        "operationId": "download_manual_export_v1_owner_tiktok_manual_exports__export_id__download_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "export_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Export Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Manual Export",
+        "tags": [
+          "owner-publishing"
         ]
       }
     },

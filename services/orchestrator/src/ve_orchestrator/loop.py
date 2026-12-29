@@ -10,7 +10,14 @@ from sqlalchemy import Engine, func
 from sqlalchemy.dialects.postgresql import insert
 
 from ve_artifacts import ArtifactStore
-from ve_orchestrator import SERVICE_NAME, footage, publication, publishing, staged
+from ve_orchestrator import (
+    SERVICE_NAME,
+    footage,
+    publication,
+    publishing,
+    staged,
+    tiktok_publishing,
+)
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.execution.dispatch import Publisher
 from ve_orchestrator.execution.reconcile import tick
@@ -20,6 +27,7 @@ from ve_orchestrator.instagram import InstagramAdapter
 from ve_orchestrator.metrics import TICK_FAILURES
 from ve_orchestrator.notifications import NotificationSettings, Sender
 from ve_orchestrator.publishing import Adapter
+from ve_orchestrator.tiktok import TikTokAdapter
 from ve_orchestrator.vault import Vault
 from ve_persistence.schema import service_heartbeat
 
@@ -102,6 +110,25 @@ async def run_staged_publisher(
             )
         except Exception:
             log.exception("staged publisher pass failed")
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=PUBLISH_INTERVAL_SECONDS)
+        except TimeoutError:
+            continue
+
+
+async def run_tiktok_publisher(
+    engine: Engine,
+    vault: Vault | None,
+    adapter: TikTokAdapter,
+    store: ArtifactStore,
+    stop: asyncio.Event,
+) -> None:
+    """TikTok has its own pass: one POST per generation and GET-only status checks."""
+    while not stop.is_set():
+        try:
+            await asyncio.to_thread(tiktok_publishing.run_pass, engine, vault, adapter, store)
+        except Exception:
+            log.exception("tiktok publisher pass failed")
         try:
             await asyncio.wait_for(stop.wait(), timeout=PUBLISH_INTERVAL_SECONDS)
         except TimeoutError:

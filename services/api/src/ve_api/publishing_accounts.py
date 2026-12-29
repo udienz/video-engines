@@ -7,7 +7,7 @@ response carries the token; an account shows only whether one is on file and wha
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,7 +16,7 @@ from sqlalchemy import Connection
 from ve_api.managed import Identifier, Label
 from ve_api.oauth import http_client
 from ve_api.owner_auth import CurrentOwner
-from ve_orchestrator import credentials, instagram, publishing_accounts
+from ve_orchestrator import credentials, instagram, publishing_accounts, tiktok, tiktok_accounts
 from ve_orchestrator.errors import ConflictError
 from ve_orchestrator.instagram import InstagramAdapter
 from ve_orchestrator.publishing import UploadError
@@ -38,6 +38,7 @@ class AccountOut(BaseModel):
     verified_at: datetime | None
     token_expires_at: datetime | None
     destinations: list[str]
+    permissions: dict[str, Any] = {}
 
 
 class AccountCreate(BaseModel):
@@ -52,7 +53,7 @@ class AccountCheck(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # The platform account to use, when the login reaches more than one.
-    remote_id: Annotated[str, Field(pattern=r"^[0-9]{1,40}$")] | None = None
+    remote_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]{1,128}$")] | None = None
 
 
 class AccountChoice(BaseModel):
@@ -85,6 +86,7 @@ def _out(found: publishing_accounts.Account) -> AccountOut:
         verified_at=found.verified_at,
         token_expires_at=found.token_expires_at,
         destinations=list(found.destinations),
+        permissions=found.permissions,
     )
 
 
@@ -114,9 +116,19 @@ def remove_account(request: Request, account_id: Identifier, who: CurrentOwner) 
 
 @router.post("/publishing-accounts/{account_id}/disconnect")
 def disconnect_account(request: Request, account_id: Identifier, who: CurrentOwner) -> AccountOut:
-    """Forget the token here. The permission itself is withdrawn at Facebook."""
+    """Forget the token here, and withdraw the permission at the platform when it offers that."""
     who.require_owner()
-    with request.app.state.engine.begin() as conn:
+    state = request.app.state
+    with state.engine.connect() as conn:
+        account = publishing_accounts.get(conn, account_id)
+    if account.platform == tiktok.PLATFORM:
+        with http_client(request) as client:
+            tiktok_accounts.disconnect(
+                state.engine, state.vault, account_id, client, actor=who.actor
+            )
+    with state.engine.begin() as conn:
+        if account.platform == tiktok.PLATFORM:
+            return _out(publishing_accounts.get(conn, account_id))
         return _out(publishing_accounts.disconnect(conn, account_id, actor=who.actor))
 
 
@@ -137,6 +149,19 @@ def check_account(
     """Ask the platform what this login can publish to, and record or change the account used."""
     who.require_owner()
     engine = request.app.state.engine
+    with engine.connect() as conn:
+        platform = publishing_accounts.get(conn, account_id).platform
+    if platform == tiktok.PLATFORM:
+        with http_client(request) as client:
+            checked = tiktok_accounts.check_account(
+                engine, request.app.state.vault, account_id, client, actor=who.actor
+            )
+        with engine.connect() as conn:
+            found = publishing_accounts.get(conn, account_id)
+        return AccountChecked(
+            account=_out(found),
+            choices=[AccountChoice(remote_id=checked.remote_id, handle=checked.handle or "")],
+        )
     with engine.connect() as conn:
         token, app_secret = _token(conn, request, account_id)
     try:

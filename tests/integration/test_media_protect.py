@@ -15,6 +15,7 @@ import pytest
 
 from ve_artifacts import FilesystemStore, object_key
 from ve_contracts import protection, video_fingerprint
+from ve_orchestrator import tiktok
 from ve_worker import TaskContext
 from ve_worker_media.protect import ProtectAdapter
 
@@ -119,6 +120,23 @@ def test_a_deliverable_for_instagram_meets_its_file_rules(tmp_path: Path) -> Non
     assert probe(made, *frames) == probe(master, *frames)
     start = ("-select_streams", "v:0", "-show_entries", "stream=start_time")
     assert float(probe(made, *start)) == pytest.approx(0, abs=0.001)
+
+
+def test_a_tiktok_deliverable_keeps_the_original_audio_and_passes_its_rules(tmp_path: Path) -> None:
+    """Default delivery keeps the master audio: only Instagram re-encodes it."""
+    master = tmp_path / "master.mp4"
+    ffmpeg(
+        "-f", "lavfi", "-i", "testsrc=size=360x640:rate=30", "-f", "lavfi",
+        "-i", "anoisesrc=r=48000", "-t", "4", "-c:v", "libx264", "-bf", "2",
+        "-c:a", "aac", "-b:a", "320k", "-ac", "2", str(master),
+    )  # fmt: skip
+    logo = tmp_path / "logo.png"
+    ffmpeg("-f", "lavfi", "-i", "color=c=red:size=64x64", "-vf", "format=rgba",
+           "-frames:v", "1", str(logo))  # fmt: skip
+    plan = protection.ProtectionPlan(logo_version=1, width_percent=8, opacity=1)
+    made = run(tmp_path, master, logo, plan)["video"]
+    assert audio(made) == audio(master)
+    assert tiktok.validate_media(tiktok.probe_file(made), max_video_post_duration_sec=600) == []
 
 
 @pytest.mark.parametrize("size", ["270x480", "480x270"])
