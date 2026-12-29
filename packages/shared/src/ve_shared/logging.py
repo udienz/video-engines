@@ -122,7 +122,7 @@ class ConsoleFormatter(logging.Formatter):
 
 
 class _HideCallbackQuery(logging.Filter):
-    """A login callback carries its one-time code and state in the query: keep the path only."""
+    """Keep secrets out of access lines: a login callback's query and a TikTok media grant token."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args
@@ -130,6 +130,8 @@ class _HideCallbackQuery(logging.Filter):
             path, mark, _ = str(args[2]).partition("?")
             if mark and path.endswith("/callback"):
                 record.args = (*args[:2], f"{path}?{REDACTED}", *args[3:])
+            elif path.startswith("/tiktok-media/"):
+                record.args = (*args[:2], f"/tiktok-media/{REDACTED}", *args[3:])
         return True
 
 

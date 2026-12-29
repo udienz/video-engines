@@ -16,7 +16,12 @@ from ve_orchestrator.config import OrchestratorSettings
 from ve_orchestrator.execution.dispatch import DramatiqPublisher
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_orchestrator.instagram import InstagramAdapter
-from ve_orchestrator.loop import run_publisher, run_scheduler, run_staged_publisher
+from ve_orchestrator.loop import (
+    run_publisher,
+    run_scheduler,
+    run_staged_publisher,
+    run_tiktok_publisher,
+)
 from ve_orchestrator.metrics import REGISTRY, StateCollector
 from ve_orchestrator.notifications import (
     NotificationSettings,
@@ -25,6 +30,7 @@ from ve_orchestrator.notifications import (
     senders_from_settings,
 )
 from ve_orchestrator.publishing import Adapter, YouTubeAdapter
+from ve_orchestrator.tiktok import TikTokAdapter
 from ve_orchestrator.vault import Vault
 from ve_persistence.db import make_engine
 from ve_persistence.readiness import schema_check
@@ -89,12 +95,16 @@ def create_app(settings: OrchestratorSettings) -> FastAPI:
                 fallback_url=_media_fallback(settings),
             )
         )
+        tiktok = asyncio.create_task(
+            run_tiktok_publisher(engine, vault, TikTokAdapter(http), store, stop)
+        )
         try:
             yield
         finally:
             stop.set()
             await uploads
             await reels
+            await tiktok
             if scheduler is not None:
                 await scheduler
             for close in (http.close, publisher.close, engine.dispose):

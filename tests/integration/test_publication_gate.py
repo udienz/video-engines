@@ -288,14 +288,35 @@ def test_a_disabled_deployment_refuses_every_handoff(
     assert (done.approval_id, done.created) == (approval_id, True)
 
 
-def test_a_destination_without_an_uploader_is_refused_before_upload(engine: Engine) -> None:
+def test_a_destination_without_an_uploader_is_refused_before_upload(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """New: only a platform with an uploader can receive a handoff (PUB-01)."""
+    monkeypatch.setattr(publication, "UPLOAD_PLATFORMS", ("youtube", "instagram"))
     production = running_check(engine)
     production.complete(report(production.video))
-    ready_destination(engine, "tiktok")
     with engine.begin() as conn:
         conn.execute(
-            text("UPDATE publishing_destination SET platform = 'tiktok' WHERE id = 'tiktok'")
+            text(
+                "INSERT INTO publishing_account "
+                "(id, platform, label, remote_id, verified_at) "
+                "VALUES ('tt-main', 'tiktok', 'tt-main', 'tt-remote', now()) "
+                "ON CONFLICT DO NOTHING"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO credential (name, ciphertext, key_id, updated_by) "
+                "VALUES ('account:tt-main', :c, 'test', 'test') ON CONFLICT DO NOTHING"
+            ),
+            {"c": b"x" * 40},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO publishing_destination "
+                "(id, platform, brand_id, label, enabled, account_id) "
+                "VALUES ('tiktok', 'tiktok', 'tiktok', 'tiktok', true, 'tt-main')"
+            )
         )
     with engine.begin() as conn:
         publication.decide(
