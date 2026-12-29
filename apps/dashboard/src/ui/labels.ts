@@ -92,6 +92,8 @@ const REASONS: Record<string, string> = {
   "publish.container_gone": "Unggahan yang disiapkan sudah kedaluwarsa; diunggah ulang",
   "publish.processing_failed": "Platform gagal memproses video",
   "publish.processing_timeout": "Platform terlalu lama memproses video",
+  "publish.truncated_media": "Video yang terbit di platform terpotong; hapus lalu unggah ulang",
+  "publish.media_unverified": "Durasi video yang terbit belum bisa diperiksa ulang",
   "publish.outcome_unknown": "Belum diketahui apakah video sudah terbit; periksa akun sebelum mengulang",
   "publish.account_changed": "Akun yang tersambung berganti; diunggah ulang ke akun sekarang",
   "publish.account_restricted": "Platform membatasi akun ini; periksa di aplikasinya",

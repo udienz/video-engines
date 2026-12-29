@@ -30,15 +30,23 @@ from ve_worker_media.transcode import INPUT_LIMITS, PROBE_TIMEOUT_SECONDS, run_f
 log = logging.getLogger("ve_worker_media")
 
 ADAPTER = "ffmpeg-protect"
-ADAPTER_VERSION = "2"
+ADAPTER_VERSION = "3"
 CRF = 18
 PRESET = "medium"
 AUDIO_COPIED = ("aac", "mp3")
-# Instagram Reels: AAC at 128 kbps, at most 48 kHz stereo; at most 25 Mbps of video and 300 MB
-# of file; no edit lists. The margin is for what a "128k" encode really averages.
+# Instagram Reels: AAC at 128 kbps, at most 48 kHz stereo; no edit lists. Meta fetches a
+# signed source over our public path at about 0.5 MB/s and gives up after about 120 seconds,
+# so an Instagram deliverable is kept near 25 MB whatever its length: a long Reel is fetched
+# in about 50 seconds. The margin covers rate-control overshoot and AAC's average.
 INSTAGRAM_AUDIO_RATE, INSTAGRAM_AUDIO_BITS = 48_000, 128_000
 INSTAGRAM_AUDIO_MARGIN = 1.05
-INSTAGRAM_VIDEO_BITS, INSTAGRAM_FILE_BYTES = 25_000_000, 300_000_000
+INSTAGRAM_VIDEO_BITS = 25_000_000
+INSTAGRAM_FILE_BYTES = 25_000_000
+INSTAGRAM_SIZE_MARGIN = 0.90
+# Below this bitrate the frame is scaled down to 720 px wide before encoding.
+INSTAGRAM_720_BITS = 2_000_000
+# A floor only keeps x264's rate control valid on clips longer than a Reel may be.
+INSTAGRAM_MIN_VIDEO_BITS = 50_000
 # A logo this close in brightness to what is behind it is drawn more solid.
 LOW_CONTRAST = 40
 CONTRAST_BOOST = 0.15
@@ -55,6 +63,12 @@ class Stream:
     audio_rate: int = 0
     audio_bits: int = 0
     audio_channels: int = 0
+
+
+@dataclass(frozen=True)
+class InstagramDelivery:
+    video_bits: int
+    width: int | None  # 720 when the size target needs a smaller frame
 
 
 def probe(path: Path) -> Stream | None:
@@ -154,20 +168,53 @@ def _audio_fits_instagram(source: Stream) -> bool:
     )
 
 
+def _instagram_delivery(source: Stream) -> InstagramDelivery:
+    room = (
+        INSTAGRAM_FILE_BYTES * 8 * INSTAGRAM_SIZE_MARGIN / max(source.duration, 1.0)
+        - INSTAGRAM_AUDIO_BITS
+    )
+    bits = int(max(INSTAGRAM_MIN_VIDEO_BITS, min(INSTAGRAM_VIDEO_BITS, room)))
+    width = 720 if bits < INSTAGRAM_720_BITS and source.width > 720 else None
+    return InstagramDelivery(bits, width)
+
+
 def command(
     master: Path, logo: Path, graph: str, source: Stream, target: Path, delivery: str | None
 ) -> list[str]:
+    video = ["-c:v", "libx264", "-preset", PRESET]
+    if delivery == "instagram":
+        chosen = _instagram_delivery(source)
+        video += [
+            "-b:v",
+            str(chosen.video_bits),
+            "-maxrate",
+            str(int(chosen.video_bits * 1.2)),
+            "-bufsize",
+            str(chosen.video_bits * 2),
+        ]
+        if chosen.width is not None:
+            graph = f"{graph};[out]scale={chosen.width}:-2,format=yuv420p[vout]"
+        label = "vout" if chosen.width is not None else "out"
+    else:
+        video += ["-crf", str(CRF)]
+        label = "out"
     argv = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y"]
     argv += [*INPUT_LIMITS, "-i", str(master)]
     argv += [*IMAGE_LIMITS, "-f", "png_pipe", "-i", str(logo)]
-    argv += ["-filter_complex", graph, "-map", "[out]", "-map", "0:a:0?", "-map_metadata", "-1"]
-    argv += ["-c:v", "libx264", "-preset", PRESET, "-crf", str(CRF)]
+    argv += [
+        "-filter_complex",
+        graph,
+        "-map",
+        f"[{label}]",
+        "-map",
+        "0:a:0?",
+        "-map_metadata",
+        "-1",
+    ]
+    argv += video
     movflags = "+faststart"
     if delivery == "instagram":
-        # The picture keeps its quality unless the file would pass Instagram's size.
-        room = INSTAGRAM_FILE_BYTES * 8 * 0.9 / max(source.duration, 1.0) - INSTAGRAM_AUDIO_BITS
-        rate = int(min(INSTAGRAM_VIDEO_BITS, room))
-        argv += ["-maxrate", str(rate), "-bufsize", str(rate * 2), "-use_editlist", "0"]
+        argv += ["-use_editlist", "0"]
         movflags += "+negative_cts_offsets"  # keeps B-frames on time without an edit list
         if _audio_fits_instagram(source):
             argv += ["-c:a", "copy"]
@@ -229,9 +276,17 @@ class ProtectAdapter:
 
         ctx.progress("verify")
         made = probe(target)
+        delivery = _instagram_delivery(source) if plan.delivery == "instagram" else None
+        scaled = (
+            delivery is not None
+            and delivery.width is not None
+            and made is not None
+            and made.width == delivery.width
+            and abs(made.height - source.height * delivery.width / source.width) <= 2
+        )
         if (
             made is None
-            or (made.width, made.height) != (source.width, source.height)
+            or ((made.width, made.height) != (source.width, source.height) and not scaled)
             or abs(made.duration - source.duration) > DURATION_TOLERANCE
             or (made.audio_codec is None) != (source.audio_codec is None)
         ):
@@ -257,13 +312,19 @@ class ProtectAdapter:
                 sort_keys=True,
             )
         )
+        parameters: dict[str, object] = {"width": made.width, "height": made.height}
+        if delivery is None:
+            parameters["crf"] = CRF
+        else:
+            parameters["delivery"] = "instagram"
+            parameters["video_bits"] = delivery.video_bits
         provenance = {
             "adapter": ADAPTER,
             "adapter_version": ADAPTER_VERSION,
             "ffmpeg_version": self._version,
             "inputs": [i["artifact_id"] for i in ctx.inputs],
             "duration_seconds": made.duration,
-            "parameters": {"width": made.width, "height": made.height, "crf": CRF},
+            "parameters": parameters,
             "logo_version": plan.logo_version,
         }
         return {

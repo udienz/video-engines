@@ -6,6 +6,7 @@ can ask how many posts exist after a crash instead of trusting our own record of
 
 from __future__ import annotations
 
+import struct
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -70,7 +71,18 @@ pytestmark = pytest.mark.integration
 NOW = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
 USER = "17841400000000001"
 TOKEN, APP_SECRET = "meta-token-value", "meta-app-secret-value"
+CDN_HOST = "cdn.example"
 Answer = Callable[[], httpx.Response]
+
+
+def mp4(seconds: float) -> bytes:
+    """A faststart MP4 head whose moov/mvhd carries ``seconds``."""
+    timescale = 1000
+    body = b"\x00" * 12 + struct.pack(">II", timescale, round(seconds * timescale))
+    body += b"\x00" * 80
+    mvhd = struct.pack(">I4s", 8 + len(body), b"mvhd") + body
+    moov = struct.pack(">I4s", 8 + len(mvhd), b"moov") + mvhd
+    return struct.pack(">I4s4sI", 16, b"ftyp", b"isom", 0) + moov
 
 
 def refusal(code: int, subcode: int | None = None, status: int = 400) -> httpx.Response:
@@ -94,6 +106,8 @@ class Meta:
         self.lost: list[Any] = []  # publish carries the request out, then answers this
         self.new_status = "FINISHED"
         self.dead_direct = False  # direct upload containers fail like Meta now does on long clips
+        self.video_seconds = 10.0
+        self.media_broken = False
         self.used, self.total = 0, 100
         self.pages = [{"id": "1", "instagram_business_account": {"id": USER, "username": "ig"}}]
 
@@ -115,6 +129,8 @@ class Meta:
 
     def name(self, request: httpx.Request) -> str:
         assert request.url.scheme == "https"
+        if request.url.host == CDN_HOST:
+            return "video"
         path = request.url.path.split("/")[2:]
         if request.url.host == instagram.UPLOAD_HOST:
             assert request.headers["authorization"] == f"OAuth {TOKEN}"
@@ -126,7 +142,13 @@ class Meta:
         if request.method == "POST":
             return {"media": "create", "media_publish": "publish"}[tail]
         known = {"accounts": "accounts", "content_publishing_limit": "limit", "media": "search"}
-        return known.get(tail) or ("status" if tail in self.containers else "permalink")
+        if tail in known:
+            return known[tail]
+        if tail in self.containers:
+            return "status"
+        if "media_url" in request.url.params.get("fields", ""):
+            return "media_url"
+        return "permalink"
 
     @staticmethod
     def form(request: httpx.Request) -> dict[str, str]:
@@ -205,6 +227,15 @@ class Meta:
         id_ = request.url.path.split("/")[-1]
         return httpx.Response(200, json=next(p for p in self.posts if p["id"] == id_))
 
+    def media_url(self, request: httpx.Request) -> httpx.Response:
+        if self.media_broken:
+            return refusal(100)
+        id_ = request.url.path.split("/")[-1]
+        return httpx.Response(200, json={"id": id_, "media_url": f"https://{CDN_HOST}/{id_}.mp4"})
+
+    def video(self, request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=mp4(self.video_seconds))
+
 
 @pytest.fixture
 def meta() -> Meta:
@@ -240,6 +271,14 @@ def handed_off(
     connect_account(engine)
     link(engine)
     production = of_video(engine, running_check(engine))
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE artifact SET provenance = provenance || "
+                "'{\"duration_seconds\": 10.0}'::jsonb WHERE id = :a"
+            ),
+            {"a": production.video},
+        )
     _update_metadata(engine, description="A story", tags=["space"])
     with engine.begin() as conn:
         for destination in ("youtube", "ig") if youtube else ("ig",):
@@ -516,6 +555,35 @@ def test_a_crash_while_uploading_starts_over_after_the_lease(
     go(engine, meta, store, 300)
     assert go(engine, meta, store, 302).state == "PUBLISHED"
     assert len(meta.posts) == 1
+
+
+def test_a_truncated_post_is_flagged_for_the_owner(
+    engine: Engine, meta: Meta, store: FakeStore
+) -> None:
+    """Meta published a 1 s copy of a 10 s video and called the container FINISHED."""
+    handed_off(engine)
+    assert go(engine, meta, store).state == "PROCESSING"
+    meta.video_seconds = 1.0
+    row = go(engine, meta, store, 1)
+    assert (row.state, row.error_code) == ("UNCERTAIN", "publish.truncated_media")
+    assert row.publish_requested_at is not None and len(meta.posts) == 1
+    steps = [a for a in actions(engine) if a.startswith("publication.")]
+    assert "publication.media_truncated" in steps and "publication.published" not in steps
+
+
+def test_a_post_whose_duration_cannot_be_read_yet_is_checked_again(
+    engine: Engine, meta: Meta, store: FakeStore
+) -> None:
+    handed_off(engine)
+    go(engine, meta, store)
+    meta.media_broken = True
+    row = go(engine, meta, store, 1)
+    assert (row.state, row.error_code) == ("PROCESSING", "publish.media_unverified")
+    assert len(meta.posts) == 1 and meta.calls.count("publish") == 1
+    meta.media_broken = False
+    row = go(engine, meta, store, 2)
+    assert (row.state, row.remote_id) == ("PUBLISHED", "181")
+    assert meta.calls.count("publish") == 1 and len(meta.posts) == 1
 
 
 @pytest.mark.parametrize(
