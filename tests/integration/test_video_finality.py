@@ -359,6 +359,7 @@ def test_a_final_video_sends_only_its_own_file_and_only_to_another_platform(
             )
 
 
+@pytest.mark.ffmpeg
 def test_a_final_video_sends_to_tiktok_without_new_revision_or_backfill(
     engine: Engine, store: FakeStore, storage: Any, mp4_bytes: bytes
 ) -> None:

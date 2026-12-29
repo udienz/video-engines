@@ -796,6 +796,48 @@ def test_a_lost_answer_after_intent_is_uncertain_and_only_owner_resolution_finis
     assert actions(engine).count("publication.resolved") == 1
 
 
+def test_disabled_sending_polls_an_accepted_share_but_the_global_switch_stops_all_calls(
+    engine: Engine,
+    storage: artifacts.StorageSettings,
+    mp4_bytes: bytes,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    media = Media(engine, storage)
+    fake = FakeTikTok(media)
+    _, publication_id = setup(engine, storage, mp4_bytes, publish_at=NOW)
+    go(engine, storage, fake, NOW)
+    assert fake.publish_calls == 1
+    row = attempt(engine, publication_id)
+    assert row.state == "PROCESSING"
+
+    monkeypatch.setenv("VE_PUBLISHING_ENABLED", "false")
+    assert go(engine, storage, fake, NOW + timedelta(seconds=15)) == 0
+    assert (fake.publish_calls, fake.status_calls, fake.refresh_calls) == (1, 0, 0)
+
+    monkeypatch.setenv("VE_PUBLISHING_ENABLED", "true")
+    enable_sending(engine, enabled=False)
+    fake.status_script = [{"status": "PUBLISH_COMPLETE", "post_ids": ["post-1"]}]
+    assert go(engine, storage, fake, NOW + timedelta(seconds=15)) >= 1
+    assert (fake.publish_calls, fake.status_calls) == (1, 1)
+    row = attempt(engine, row.publication_id)
+    assert (row.state, row.remote_id) == ("PUBLISHED", "post-1")
+
+
+def test_sending_disabled_starts_no_post_until_the_owner_enables_it(
+    engine: Engine, storage: artifacts.StorageSettings, mp4_bytes: bytes
+) -> None:
+    media = Media(engine, storage)
+    fake = FakeTikTok(media)
+    _, publication_id = setup(engine, storage, mp4_bytes, publish_at=NOW, enabled=False)
+    assert go(engine, storage, fake, NOW) == 0
+    assert (fake.publish_calls, fake.status_calls, fake.refresh_calls) == (0, 0, 0)
+    assert rows(engine, "SELECT 1 FROM publication_attempt") == []
+    enable_sending(engine, enabled=True)
+    assert go(engine, storage, fake, NOW) == 1
+    assert fake.publish_calls == 1
+    assert attempt(engine, publication_id).state == "PROCESSING"
+
+
 def test_tiktok_scheduling_uses_exact_time_without_the_youtube_hold_lead(
     engine: Engine, storage: artifacts.StorageSettings, mp4_bytes: bytes
 ) -> None:
@@ -1501,6 +1543,42 @@ def test_a_crash_before_the_intent_commits_is_safe_to_retry_without_a_double_pos
     assert fake.publish_calls == 1
     assert attempt(engine, publication_id).state == "PROCESSING"
     assert latest_gen(engine, publication_id).state == "PROCESSING"
+
+
+def test_a_crash_after_the_post_is_accepted_before_share_is_stored_stays_unknown(
+    engine: Engine,
+    storage: artifacts.StorageSettings,
+    mp4_bytes: bytes,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    media = Media(engine, storage)
+    fake = FakeTikTok(media)
+    _, publication_id = setup(engine, storage, mp4_bytes, publish_at=NOW)
+    original = tiktok_publishing._store_share
+
+    def die(*args: Any, **kwargs: Any) -> Any:
+        raise Crash()
+
+    monkeypatch.setattr(tiktok_publishing, "_store_share", die)
+    with pytest.raises(Crash):
+        go(engine, storage, fake, NOW)
+    gen = latest_gen(engine, publication_id)
+    assert (gen.state, gen.intent_at, gen.share_id) == ("UPLOADING", NOW, None)
+    assert fake.publish_calls == 1 and "share-1" in fake.published
+    monkeypatch.setattr(tiktok_publishing, "_store_share", original)
+    reaped = NOW + tiktok_publishing.CLAIM + timedelta(seconds=1)
+    assert go(engine, storage, fake, reaped) >= 1
+    row = attempt(engine, publication_id)
+    gen = latest_gen(engine, publication_id)
+    assert (row.state, row.error_code, gen.state) == (
+        "UNCERTAIN",
+        "publish.outcome_unknown",
+        "UNCERTAIN",
+    )
+    for at in (reaped + timedelta(minutes=5), reaped + timedelta(hours=1)):
+        go(engine, storage, fake, at)
+    assert fake.publish_calls == 1 and fake.status_calls == 0
+    assert rows(engine, "SELECT 1 FROM tiktok_grant WHERE revoked_at IS NULL") == []
 
 
 def test_a_crash_after_the_share_is_stored_never_posts_again_on_restart(
