@@ -39,8 +39,7 @@ def upgrade() -> None:
             sa.Integer(),
             server_default=sa.text("0"),
             nullable=False,
-            comment="Bumped on every stored token; an older refresh response cannot overwrite a "
-            "newer one",
+            comment="Bumped on every stored token; an older refresh cannot overwrite a newer one",
         ),
     )
     op.add_column(
@@ -130,7 +129,10 @@ def upgrade() -> None:
             comment="The reviewed snapshot of the target (mode, file, caption, flags, cover)",
         ),
     )
-    op.add_column("publication_plan", sa.Column("snapshot_version", sa.Text()))
+    op.add_column(
+        "publication_plan",
+        sa.Column("snapshot_version", sa.Text(), comment="Hash binding the reviewed snapshot"),
+    )
     op.create_check_constraint(
         op.f("ck_publication_plan_target_plan_object"),
         "publication_plan",
@@ -275,6 +277,11 @@ def upgrade() -> None:
         ["account_remote_id", "share_id"],
         unique=True,
         postgresql_where=sa.text("share_id IS NOT NULL"),
+    )
+    op.create_index(
+        "ix_tiktok_attempt_publication_id_generation",
+        "tiktok_attempt",
+        ["publication_id", "generation"],
     )
 
     op.create_table(
@@ -456,6 +463,7 @@ def downgrade() -> None:
     op.drop_table("tiktok_grant")
     op.drop_index("ix_tiktok_post_id_publication_id", table_name="tiktok_post_id")
     op.drop_table("tiktok_post_id")
+    op.drop_index("ix_tiktok_attempt_publication_id_generation", table_name="tiktok_attempt")
     op.drop_index("ix_tiktok_attempt_account_remote_id_share_id", table_name="tiktok_attempt")
     op.drop_table("tiktok_attempt")
     op.execute("DROP TRIGGER ve_reject_tiktok_snapshot_change ON tiktok_snapshot")
