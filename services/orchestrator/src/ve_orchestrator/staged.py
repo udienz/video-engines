@@ -49,9 +49,10 @@ from ve_persistence.schema import publication_attempt as attempt
 log = logging.getLogger(__name__)
 
 POLL = timedelta(seconds=60)  # Meta advises about once per minute
-# Meta advises polling for no more than 5 minutes; a dead container is caught much sooner by
-# looking at ``video_status``, so this only bounds a container that truly never finishes.
-PROCESSING_LIMIT = timedelta(minutes=5)
+# A container still being prepared after this long is given up for a new one. A broken container
+# is caught much sooner through ``video_status``; this only bounds one that truly never finishes.
+# Long Reels take several minutes to prepare (123 s took 4 min 16 s), so keep headroom.
+PROCESSING_LIMIT = timedelta(minutes=15)
 # After the direct upload endpoint fails, the next attempt gives Meta a signed source URL.
 _FALLBACK_AFTER = frozenset({instagram.PROCESSING_FAILED, "publish.processing_timeout"})
 # While one pass looks at a container, no other does; long enough for every call it makes.

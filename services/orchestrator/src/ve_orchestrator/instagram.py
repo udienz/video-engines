@@ -385,7 +385,16 @@ class InstagramAdapter:
         except UploadError as exc:
             if exc.code == CONTAINER_GONE:
                 return Status("GONE")
-            raise
+            if exc.code != NOT_READY:
+                raise
+            # A container that failed while Meta was reading its source rejects the video_status
+            # field with 2207065 instead of reporting the error. Ask for the plain fields.
+            try:
+                found = self._get(access, container_id, fields="id,status,status_code")
+            except UploadError as plain:
+                if plain.code == CONTAINER_GONE:
+                    return Status("GONE")
+                raise
         if _phase_error(found.get("video_status")):
             # Meta can report an error inside the phases while the top-level status is still
             # IN_PROGRESS, or even FINISHED. The bytes are gone and the container is unusable.

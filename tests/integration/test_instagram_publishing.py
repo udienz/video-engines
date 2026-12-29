@@ -169,7 +169,11 @@ class Meta:
     def status(self, request: httpx.Request) -> httpx.Response:
         found = self.containers[request.url.path.split("/")[-1]]
         code = found["status"]
-        answer: dict[str, Any] = {"id": "x", "status": code, "status_code": code[:11]}
+        answer: dict[str, Any] = {
+            "id": "x",
+            "status": found.get("status_text", code),
+            "status_code": code[:11],
+        }
         if "video_status" in found:
             answer["video_status"] = found["video_status"]
         return httpx.Response(200, json=answer)
@@ -403,13 +407,28 @@ def test_status_before_meta_knows_the_media_type_is_not_a_failure(
 ) -> None:
     handed_off(engine)
     assert go(engine, meta, store).state == "PROCESSING"
-    meta.fail["status"] = [refusal(400, 2207065)]
+    # Both the video_status and the plain status call answer 2207065 until Meta knows the type.
+    meta.fail["status"] = [refusal(400, 2207065), refusal(400, 2207065)]
     row = go(engine, meta, store, 1)
     assert (row.state, row.error_code) == ("PROCESSING", "publish.not_ready")
     assert meta.posts == []
     row = go(engine, meta, store, 2)
     assert row.state == "PUBLISHED"
     assert len(meta.posts) == 1
+
+
+def test_a_container_error_masked_by_video_status_is_seen(
+    engine: Engine, meta: Meta, store: FakeStore
+) -> None:
+    handed_off(engine)
+    assert go(engine, meta, store).state == "PROCESSING"
+    meta.containers["91"]["status"] = "ERROR"
+    meta.containers["91"]["status_text"] = "Error: Media upload has failed with error code 2207077"
+    meta.fail["status"] = [refusal(400, 2207065)]
+    row = go(engine, meta, store, 1)
+    assert (row.state, row.error_code) == ("RETRY_WAIT", "publish.processing_failed")
+    assert meta.calls.count("status") == 2
+    assert meta.posts == []
 
 
 def test_nothing_is_sent_while_publishing_is_off(
