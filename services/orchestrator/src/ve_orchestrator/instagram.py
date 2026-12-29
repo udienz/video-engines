@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import re
+import struct
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -45,6 +46,8 @@ REEL_URL = "https://www.instagram.com/reel/{id}/"
 
 TIMEOUT = httpx.Timeout(10.0, read=120.0, write=120.0)
 CHUNK_BYTES = 8 * 1024 * 1024
+# The index and duration of an MP4 are in the first box after ftyp when faststart is used.
+MP4_HEAD_BYTES = 4 * 1024 * 1024
 
 # Waiting longer than the usual backoff is what helps against a limit.
 LIMIT_WAIT = timedelta(hours=6)
@@ -157,6 +160,8 @@ class PublishUnknownError(Exception):
 NOT_READY = "publish.not_ready"
 CONTAINER_GONE = "publish.container_gone"
 PROCESSING_FAILED = "publish.processing_failed"
+TRUNCATED_MEDIA = "publish.truncated_media"
+MEDIA_UNVERIFIED = "publish.media_unverified"
 
 _SUBCODES: Mapping[int, UploadError] = {
     2207042: UploadError("publish.quota_exceeded", retry=True, wait=LIMIT_WAIT),
@@ -252,6 +257,58 @@ def _flag(value: bool) -> str:
 
 def _proof(token: str, app_secret: str) -> str:
     return hmac.new(app_secret.encode(), token.encode(), hashlib.sha256).hexdigest()
+
+
+def _moov_seconds(moov: bytes) -> float | None:
+    pos = 0
+    while pos + 8 <= len(moov):
+        size, kind = struct.unpack(">I4s", moov[pos : pos + 8])
+        header = 8
+        if size == 1:
+            if pos + 16 > len(moov):
+                return None
+            size = struct.unpack(">Q", moov[pos + 8 : pos + 16])[0]
+            header = 16
+        if size < header or pos + size > len(moov):
+            return None
+        if kind == b"mvhd":
+            body = moov[pos + header : pos + size]
+            if len(body) < 20:
+                return None
+            if body[0] == 1:
+                if len(body) < 32:
+                    return None
+                timescale, duration = struct.unpack(">IQ", body[20:32])
+            else:
+                timescale, duration = struct.unpack(">II", body[12:20])
+            return duration / timescale if timescale else None
+        pos += size
+    return None
+
+
+def mp4_seconds(head: bytes) -> float | None:
+    """The movie duration of an MP4 when its moov box is complete in ``head``."""
+    pos = 0
+    while pos + 8 <= len(head):
+        size, kind = struct.unpack(">I4s", head[pos : pos + 8])
+        header = 8
+        if size == 1:
+            if pos + 16 > len(head):
+                return None
+            size = struct.unpack(">Q", head[pos + 8 : pos + 16])[0]
+            header = 16
+        elif size == 0:
+            size = len(head) - pos
+        if size < header:
+            return None
+        if kind == b"moov":
+            if pos + size > len(head):
+                return None
+            return _moov_seconds(head[pos + header : pos + size])
+        if pos + size > len(head):
+            return None
+        pos += size
+    return None
 
 
 class InstagramAdapter:
@@ -445,6 +502,37 @@ class InstagramAdapter:
 
     def permalink(self, access: Access, media_id: str) -> str | None:
         return _instagram_url(self._get(access, media_id, fields="permalink").get("permalink"))
+
+    def media_seconds(self, access: Access, media_id: str) -> float | None:
+        """The duration Meta serves for a published Reel, or ``None`` when it cannot be read."""
+        try:
+            found = self._get(access, media_id, fields="media_url")
+        except UploadError:
+            return None
+        url = found.get("media_url")
+        if not isinstance(url, str) or urlsplit(url).scheme != "https":
+            return None
+        try:
+            with self._http.stream(
+                "GET",
+                url,
+                headers={"Range": f"bytes=0-{MP4_HEAD_BYTES - 1}"},
+                timeout=TIMEOUT,
+                follow_redirects=True,
+            ) as response:
+                if response.status_code not in (200, 206):
+                    return None
+                head = bytearray()
+                for chunk in response.iter_bytes():
+                    head.extend(chunk)
+                    seconds = mp4_seconds(bytes(head))
+                    if seconds is not None:
+                        return seconds
+                    if len(head) >= MP4_HEAD_BYTES:
+                        return None
+        except httpx.HTTPError:
+            return None
+        return None
 
     def posts_since(self, access: Access, since: datetime) -> list[Post]:
         """The account's Reels published since then, to find one whose answer was lost."""

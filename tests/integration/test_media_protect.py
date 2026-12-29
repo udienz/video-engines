@@ -90,12 +90,18 @@ def run(root: Path, master: Path, logo: Path, plan: protection.ProtectionPlan) -
     return {name: out.path for name, out in ProtectAdapter("test").execute(ctx).items()}
 
 
-def test_a_deliverable_for_instagram_meets_its_file_rules(tmp_path: Path) -> None:
-    """No edit list, the index first, AAC near 128 kbps, and the same pictures at the same time."""
+@pytest.mark.parametrize(
+    ("size", "seconds", "rate", "expected"),
+    [("270x480", 8, 30, (270, 480)), ("1080x1920", 90, 1, (720, 1280))],
+)
+def test_a_deliverable_for_instagram_meets_its_file_rules(
+    tmp_path: Path, size: str, seconds: int, rate: int, expected: tuple[int, int]
+) -> None:
+    """No edit list, the index first, AAC near 128 kbps, size-bounded, same pictures and time."""
     master = tmp_path / "master.mp4"
     ffmpeg(
-        "-f", "lavfi", "-i", "testsrc=size=270x480:rate=30", "-f", "lavfi",
-        "-i", "anoisesrc=r=48000", "-t", "8", "-c:v", "libx264", "-bf", "2",
+        "-f", "lavfi", "-i", f"testsrc=size={size}:rate={rate}", "-f", "lavfi",
+        "-i", "anoisesrc=r=48000", "-t", str(seconds), "-c:v", "libx264", "-bf", "2",
         "-c:a", "aac", "-b:a", "320k", "-ac", "2", str(master),
     )  # fmt: skip
     logo = tmp_path / "logo.png"
@@ -115,6 +121,9 @@ def test_a_deliverable_for_instagram_meets_its_file_rules(tmp_path: Path) -> Non
     data = made.read_bytes()
     assert b"elst" in master.read_bytes() and b"elst" not in data
     assert data.index(b"moov") < data.index(b"mdat")
+    assert len(data) <= 25_000_000
+    dims = probe(made, "-select_streams", "v:0", "-show_entries", "stream=width,height")
+    assert tuple(int(v) for v in dims.split(",")) == expected
     assert int(probe(made, "-select_streams", "a:0", "-show_entries", "stream=bit_rate")) < 140_000
     frames = ("-count_frames", "-select_streams", "v:0", "-show_entries", "stream=nb_read_frames")
     assert probe(made, *frames) == probe(master, *frames)

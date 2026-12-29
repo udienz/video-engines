@@ -301,6 +301,7 @@ _DUE = text(
            t.publish_requested_at, t.checks, t.sent_caption,
            t.account_remote_id AS sent_to, p.destination, d.platform, d.account_id,
            acc.remote_id AS account_remote_id, pl.publish_at,
+           cur.provenance ->> 'duration_seconds' AS duration_seconds,
            coalesce(r.package ->> 'title', w.display_name) AS title
     FROM publication_attempt t
     JOIN publication p ON p.id = t.publication_id
@@ -311,6 +312,7 @@ _DUE = text(
     JOIN workflow_definition w ON w.id = i.workflow_id
     LEFT JOIN intake_record r ON r.workflow_instance_id = i.id
     LEFT JOIN publication_plan pl ON pl.publication_id = p.id
+    LEFT JOIN artifact cur ON cur.id = p.artifact_id
     WHERE t.state = 'PROCESSING' AND t.next_attempt_at <= :now AND d.platform = :platform
     ORDER BY t.next_attempt_at
     LIMIT 1
@@ -415,6 +417,50 @@ def _stop(conn: Connection, row: Any, error: UploadError, now: datetime) -> None
     )
 
 
+def _expected_seconds(row: Any) -> float | None:
+    try:
+        value = float(row.duration_seconds)
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
+def _verified_media(step: _Step, media_id: str) -> bool:
+    """Whether Meta's published copy lasts as long as the approved artifact.
+
+    Meta can mark a container FINISHED and publish it while it holds only a partial fetch of
+    the source (Palu, 29 Dec 2026: 1.067 s published for a 112.9 s artifact). A short public
+    post is real and cannot be undone by asking again, so a mismatch ends as UNCERTAIN for the
+    owner; an unreadable answer is retried like any other waiting step.
+    """
+    expected = _expected_seconds(step.row)
+    if expected is None:
+        return True
+    actual = step.adapter.media_seconds(step.access, media_id)
+    if actual is None:
+        raise UploadError(instagram.MEDIA_UNVERIFIED, retry=True)
+    if abs(actual - expected) > max(0.5, expected * 0.005):
+        with step.engine.begin() as conn:
+            publishing.audit_step(
+                conn,
+                "publication.media_truncated",
+                step.row.publication_id,
+                media_id=media_id,
+                expected_seconds=expected,
+                actual_seconds=round(actual, 3),
+            )
+            publishing.finish_failed(
+                conn,
+                step.row,
+                instagram.TRUNCATED_MEDIA,
+                attempts=step.row.attempts,
+                now=step.now,
+                uncertain=True,
+            )
+        return False
+    return True
+
+
 def _prepare(step: _Step) -> None:
     row, now = step.row, step.now
     status = step.adapter.status(step.access, row.container_id)
@@ -473,6 +519,8 @@ def _prepare(step: _Step) -> None:
             else:
                 _again(conn, row, exc, row.attempts, now)
         return
+    if not _verified_media(step, media_id):
+        return
     try:
         link = step.adapter.permalink(step.access, media_id)
     except UploadError:
@@ -524,7 +572,8 @@ def _search(step: _Step) -> None:
         )
     mine = [p for p in posts if p.id not in known and _same(row.sent_caption, p.caption)]
     if len(mine) == 1:
-        _published(step, Remote(mine[0].id, mine[0].permalink or ""))
+        if _verified_media(step, mine[0].id):
+            _published(step, Remote(mine[0].id, mine[0].permalink or ""))
         return
     if not mine and step.adapter.status(step.access, row.container_id).code == "EXPIRED":
         # Meta: the container was not published within a day. A new one cannot repeat a post.
