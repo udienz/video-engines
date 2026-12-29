@@ -87,3 +87,17 @@ def test_a_bundle_size_must_fit_the_orientation_of_the_video_format(
     from ve_api.studio import production
 
     assert production.size_fits_format(size, video_format) is fits
+
+
+def test_a_protection_workflow_tells_qc_an_instagram_delivery_may_be_scaled() -> None:
+    from ve_orchestrator import protection
+
+    payload = json.loads((WORKFLOWS / "production-master.json").read_text())
+    key, definition = protection.definition(
+        protection._qc_parameters(payload, delivery="instagram")
+    )
+    assert validate_definition(definition) == []
+    check = next(task for task in definition["tasks"] if task["id"] == "check")
+    assert check["parameters"]["delivery"] == "instagram"
+    assert (check["parameters"]["width"], check["parameters"]["height"]) == (1080, 1920)
+    assert key.startswith(protection.WORKFLOW_PREFIX)

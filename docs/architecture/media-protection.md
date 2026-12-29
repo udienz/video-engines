@@ -10,7 +10,7 @@ Every video published from now on carries one shared logo, a perceptual fingerpr
 The production workflow ends with a clean master, as before. A pass in the API, every 10 seconds, then starts a second workflow for it (the API writes the plan of the run to the artifact store; the orchestrator mounts the store read-only):
 
 1. `protect` (`media.protect`, class `ffmpeg`) draws the logo and writes a `protection.report` with the fingerprint.
-2. `check` (`media.qc`) runs with the production's own quality limits on the protected file.
+2. `check` (`media.qc`) runs with the production's own quality limits on the protected file; for an Instagram deliverable it also accepts the 720-pixel-wide scaled size.
 
 Only that protected copy can be approved, handed off, uploaded or retried. The check is made where the publication is recorded (`require_protected`), apart from the quality check, so a QC override does not open a way around it. Automatic private handoff, scheduled uploads and the direct API pass through the same place. An upload queued for an unprotected file before this existed fails with `publish.unprotected`.
 

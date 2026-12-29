@@ -20,7 +20,7 @@ import hashlib
 import json
 import logging
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy import Connection, Engine, insert, select, text, update
@@ -177,12 +177,16 @@ _RUNNING = text(
 _VIDEO = {"name": contract.VIDEO_SLOT, "artifact_type": "media.video", "contract_version": 1}
 
 
-def _qc_parameters(payload: Any) -> dict[str, Any]:
+def _qc_parameters(payload: Any, *, delivery: Literal["instagram"] | None = None) -> dict[str, Any]:
     """The production's own quality limits, so the protected bytes are judged like the master."""
+    params: dict[str, Any] = {"allow_landscape": True, "video_codec": "h264"}
     for task in (payload or {}).get("tasks", []):
         if isinstance(task, dict) and task.get("task_type") == "media.qc":
-            return dict(task.get("parameters") or {})
-    return {"allow_landscape": True, "video_codec": "h264"}
+            params = dict(task.get("parameters") or {})
+            break
+    if delivery is not None:
+        params["delivery"] = delivery
+    return params
 
 
 def definition(qc_parameters: dict[str, Any]) -> tuple[str, dict[str, Any]]:
@@ -326,15 +330,20 @@ def _start(
     again: bool = False,
 ) -> UUID | None:
     width, opacity = look_
+    delivery: Literal["instagram"] | None = (
+        "instagram" if _goes_to_instagram(engine, master.brand_id) else None
+    )
     plan = contract.ProtectionPlan(
         logo_version=logo.version,
         width_percent=width,
         opacity=opacity,
         scenes=_scenes(master.timeline),
-        delivery="instagram" if _goes_to_instagram(engine, master.brand_id) else None,
+        delivery=delivery,
     )
     planned = _register(engine, store, storage, plan.model_dump_json(exclude_none=True).encode())
-    key = _publish_workflow(engine, _qc_parameters(master.payload), master.owner_subject)
+    key = _publish_workflow(
+        engine, _qc_parameters(master.payload, delivery=delivery), master.owner_subject
+    )
     with engine.begin() as conn:
         conn.execute(
             text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
