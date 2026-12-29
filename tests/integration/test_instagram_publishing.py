@@ -344,6 +344,16 @@ def test_an_upload_meta_keeps_processing_is_not_sent_again(
             },
         )
     ]
+    meta.fail["status"] = [
+        httpx.Response(
+            200,
+            json={
+                "id": "x",
+                "status": "Error: Media upload has failed with error code 2207077",
+                "status_code": "ERROR",
+            },
+        )
+    ]
     row = go(engine, meta, store)
     assert (row.state, row.container_id) == ("PROCESSING", "91")
     assert meta.calls.count("create") == 1 and meta.calls.count("send") == 1
@@ -426,9 +436,18 @@ def test_a_container_error_masked_by_video_status_is_seen(
     meta.containers["91"]["status_text"] = "Error: Media upload has failed with error code 2207077"
     meta.fail["status"] = [refusal(400, 2207065)]
     row = go(engine, meta, store, 1)
-    assert (row.state, row.error_code) == ("RETRY_WAIT", "publish.processing_failed")
+    assert (row.state, row.container_id, row.error_code) == (
+        "PROCESSING",
+        "91",
+        "publish.processing_failed",
+    )
     assert meta.calls.count("status") == 2
     assert meta.posts == []
+    # The same container can still finish; wait for it instead of spending another attempt.
+    meta.containers["91"]["status"] = "FINISHED"
+    row = go(engine, meta, store, 2)
+    assert (row.state, row.remote_id) == ("PUBLISHED", "181")
+    assert len(meta.posts) == 1 and len(meta.containers) == 1
 
 
 def test_nothing_is_sent_while_publishing_is_off(
@@ -628,8 +647,12 @@ def test_a_container_that_never_gets_ready_is_replaced(
     handed_off(engine)
     meta.new_status = status
     go(engine, meta, store)
+    if status == "ERROR":
+        meta.containers["91"]["status_text"] = (
+            "Error: Media upload has failed with error code 2207077"
+        )
     row = go(engine, meta, store, 1)
-    if status == "IN_PROGRESS":
+    if status in ("IN_PROGRESS", "ERROR"):
         assert row.state == "PROCESSING"
         row = go(engine, meta, store, 125)
     assert (row.state, row.error_code) == ("RETRY_WAIT", code)
