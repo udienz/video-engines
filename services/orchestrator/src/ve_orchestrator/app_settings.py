@@ -587,10 +587,10 @@ def _definitions() -> dict[str, Definition]:
         ),
         Definition(
             MODEL3D_PREFIX + "judge_model",
-            "Model of the chat router that looks at pictures and checks a 3D model before use; "
-            "empty: the first chat route",
+            "Model override for recipe authoring / inherited vision",
             _blank_or(_model),
-            "a model that accepts images, as the chat router lists it",
+            "Used for current text recipe authoring; also used to check images only in inherited "
+            "mode. Blank uses the shared Text Router's configured model.",
             MODEL3D_GROUP,
         ),
         Definition(

@@ -209,6 +209,16 @@ beforeEach(() => {
     "GET /api/v1/owner/publishing-footer": emptyFooter,
     "GET /api/v1/owner/image-routes": { primary: { base_url: "", model: "", key_present: false }, fallback: { base_url: "", model: "", key_present: false }, url_limit: 200, key_limit: 8000, model_pattern: "^.+$" },
     "GET /api/v1/owner/chat-routes": { routes: [], legacy: null, max_routes: 3, url_limit: 200, key_limit: 8000, model_pattern: "^.+$" },
+    "GET /api/v1/owner/model3d-vision-route": {
+      mode: "inherit",
+      dedicated: null,
+      effective: null,
+      status: "missing",
+      error_code: "vision.unconfigured",
+      url_limit: 200,
+      model_pattern: "^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$",
+      key_limit: 3724,
+    },
     "GET /api/v1/owner/studio/renderers": rendererOptions,
     "GET /api/v1/owner/studio/schedules": { items: [] },
     "GET /api/v1/owner/studio/presets": [],
@@ -1683,6 +1693,382 @@ describe("settings tabs", () => {
     expect(await screen.findByRole("combobox", { name: /Renderer video/ })).toBeTruthy();
     expect(screen.queryByText("auth.forbidden")).toBeNull();
     expect(screen.queryByText(/Memuat pengaturan/)).toBeNull();
+  });
+
+  const visionSettings = (
+    overrides: Partial<Schemas["VisionRouteSettings"]> = {},
+  ): Schemas["VisionRouteSettings"] => ({
+    mode: "inherit",
+    dedicated: null,
+    effective: null,
+    status: "missing",
+    error_code: "vision.unconfigured",
+    url_limit: 200,
+    model_pattern: "^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$",
+    key_limit: 3724,
+    ...overrides,
+  });
+  const savedVision = visionSettings({
+    mode: "dedicated",
+    dedicated: { base_url: "https://vision.invalid/v1", model: "vision/model", key_present: true },
+    effective: {
+      source: "dedicated",
+      base_url: "https://vision.invalid/v1",
+      model: "vision/model",
+      key_present: true,
+      fallback_count: 0,
+    },
+    status: "ready",
+    error_code: null,
+  });
+
+  it("shows the inherited vision route and tests only the primary with fallbacks labeled", async () => {
+    replies["GET /api/v1/owner/managed-settings"] = [
+      setting("visual.model3d.judge_model", "Visual: Model 3D"),
+    ];
+    replies["GET /api/v1/owner/model3d-vision-route"] = visionSettings({
+      effective: {
+        source: "chat_primary",
+        base_url: "https://chat.invalid/v1",
+        model: "judge/override",
+        key_present: true,
+        fallback_count: 2,
+      },
+      status: "ready",
+      error_code: null,
+    });
+    replies["POST /api/v1/owner/model3d-vision-route/test"] = {
+      outcome: "ok",
+      error_code: null,
+      model: "judge/override",
+      source: "chat_primary",
+      latency_ms: 42,
+      vision_verified: true,
+    };
+    window.location.hash = "#/pengaturan/produksi";
+    render(<App />);
+    const card = within(await screen.findByRole("form", { name: "Koneksi visi" }));
+    expect(screen.getByText("Model override untuk penulisan resep / visi warisan")).toBeTruthy();
+    expect(card.getByText("https://chat.invalid/v1")).toBeTruthy();
+    expect(card.getByText("judge/override")).toBeTruthy();
+    expect(card.getByText("Router teks utama bersama")).toBeTruthy();
+    expect(card.getByText("Terkonfigurasi")).toBeTruthy();
+    expect(
+      (card.getByRole("radio", { name: "Warisi router teks bersama" }) as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(card.queryByLabelText("URL router")).toBeNull();
+    // Nothing is probed or listed on load.
+    expect(writes()).toEqual([]);
+
+    fireEvent.click(card.getByRole("button", { name: "Tes model visi" }));
+    expect(
+      await card.findByText("Terverifikasi dalam 42 ms: judge/override membaca gambar dengan benar."),
+    ).toBeTruthy();
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0]).toMatchObject({
+      method: "POST",
+      path: "/api/v1/owner/model3d-vision-route/test",
+      body: null,
+      csrf: "t-1",
+    });
+    expect(
+      card.getByText(
+        /Rute tersimpan: https:\/\/chat\.invalid\/v1 · judge\/override · Sumber: Router teks utama bersama · Hanya router utama yang diuji; 2 router cadangan tidak diuji/,
+      ),
+    ).toBeTruthy();
+
+    replies["POST /api/v1/owner/model3d-vision-route/test"] = {
+      outcome: "failed",
+      error_code: "vision.image_check_failed",
+      model: "judge/override",
+      source: "chat_primary",
+      latency_ms: 15,
+      vision_verified: false,
+    };
+    fireEvent.click(card.getByRole("button", { name: "Tes model visi" }));
+    expect(await card.findByText(/Gagal dalam 15 ms \(vision.image_check_failed\)/)).toBeTruthy();
+    expect(card.getByText(/Model tidak membaca gambar dengan benar/)).toBeTruthy();
+  });
+
+  it("keeps the dedicated vision route write-only, invalidates stale results, and saves atomically", async () => {
+    replies["GET /api/v1/owner/managed-settings"] = [
+      setting("visual.model3d.judge_model", "Visual: Model 3D"),
+    ];
+    replies["GET /api/v1/owner/model3d-vision-route"] = savedVision;
+    replies["POST /api/v1/owner/model3d-vision-route/models"] = {
+      outcome: "ok",
+      error_code: null,
+      models: ["vision/model", "vision/large"],
+    };
+    replies["POST /api/v1/owner/model3d-vision-route/test"] = {
+      outcome: "ok",
+      error_code: null,
+      model: "vision/model",
+      source: "dedicated",
+      latency_ms: 30,
+      vision_verified: true,
+    };
+    replies["PUT /api/v1/owner/model3d-vision-route"] = new Response(null, { status: 204 });
+    window.location.hash = "#/pengaturan/produksi";
+    render(<App />);
+    let card = within(await screen.findByRole("form", { name: "Koneksi visi" }));
+    const url = () => card.getByLabelText("URL router") as HTMLInputElement;
+    const key = () => card.getByLabelText("Kunci API untuk URL ini") as HTMLInputElement;
+    const model = () => card.getByLabelText("Model visi") as HTMLInputElement;
+    expect(url().maxLength).toBe(200);
+    expect(key().maxLength).toBe(3724);
+    expect(key().type).toBe("password");
+    expect(key().value).toBe("");
+    expect(key().placeholder).toBe("••••••••");
+    expect(key().required).toBe(false);
+    expect(
+      (card.getByRole("radio", { name: "Pakai router visi khusus" }) as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(card.queryByText(/Perubahan belum disimpan/)).toBeNull();
+
+    // The saved key is reused for the same address: neither request carries it.
+    fireEvent.click(card.getByRole("button", { name: "Muat model" }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({
+      method: "POST",
+      path: "/api/v1/owner/model3d-vision-route/models",
+      body: { base_url: "https://vision.invalid/v1" },
+    });
+    expect(await card.findAllByText("2 model tersedia. Ketik untuk mencari atau isi manual.")).toHaveLength(2);
+    fireEvent.click(card.getByRole("button", { name: "Tes model visi" }));
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    expect(writes()[1]).toMatchObject({
+      method: "POST",
+      path: "/api/v1/owner/model3d-vision-route/test",
+      body: { base_url: "https://vision.invalid/v1", model: "vision/model" },
+    });
+    expect(await card.findByText("Terverifikasi dalam 30 ms: vision/model membaca gambar dengan benar.")).toBeTruthy();
+    expect(writes().map((call) => call.method)).toEqual(["POST", "POST"]);
+
+    // Any edit clears a test result and keeps the draft across settings tabs.
+    fireEvent.change(model(), { target: { value: "vision/edited" } });
+    expect(card.queryByText(/Terverifikasi dalam 30 ms/)).toBeNull();
+    expect(card.getByText("Perubahan belum disimpan")).toBeTruthy();
+    expect(screen.getByText("Koneksi AI belum disimpan. Simpan di kartunya.")).toBeTruthy();
+    act(() => {
+      window.location.hash = "#/pengaturan/intake";
+    });
+    await waitFor(() => expect(screen.queryByRole("form", { name: "Koneksi visi" })).toBeNull());
+    act(() => {
+      window.location.hash = "#/pengaturan/produksi";
+    });
+    card = within(await screen.findByRole("form", { name: "Koneksi visi" }));
+    expect(model().value).toBe("vision/edited");
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    act(() => {
+      window.location.hash = "#/jobs";
+    });
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(window.location.hash).toBe("#/pengaturan/produksi");
+    ask.mockRestore();
+
+    // A new address needs its own key and clears the old model suggestions.
+    fireEvent.change(key(), { target: { value: "typed-key" } });
+    fireEvent.change(url(), { target: { value: "https://other.invalid/v1" } });
+    expect(key().value).toBe("");
+    expect(key().required).toBe(true);
+    expect(card.queryByText("2 model tersedia. Ketik untuk mencari atau isi manual.")).toBeNull();
+
+    // A failed model list still allows typing a model by hand.
+    replies["POST /api/v1/owner/model3d-vision-route/models"] = {
+      outcome: "failed",
+      error_code: "vision.model_unavailable",
+      models: [],
+    };
+    fireEvent.change(key(), { target: { value: "new-key" } });
+    fireEvent.click(card.getByRole("button", { name: "Muat model" }));
+    expect(await card.findByText(/Daftar model gagal dimuat \(vision.model_unavailable\)/)).toBeTruthy();
+    expect(writes()[2]).toMatchObject({
+      method: "POST",
+      path: "/api/v1/owner/model3d-vision-route/models",
+      body: { base_url: "https://other.invalid/v1", api_key: "new-key" },
+    });
+    fireEvent.change(model(), { target: { value: "vision/manual" } });
+    replies["GET /api/v1/owner/model3d-vision-route"] = visionSettings({
+      mode: "dedicated",
+      dedicated: { base_url: "https://other.invalid/v1", model: "vision/manual", key_present: true },
+      effective: {
+        source: "dedicated",
+        base_url: "https://other.invalid/v1",
+        model: "vision/manual",
+        key_present: true,
+        fallback_count: 0,
+      },
+      status: "ready",
+      error_code: null,
+    });
+    fireEvent.click(card.getByRole("button", { name: "Simpan koneksi" }));
+    await waitFor(() => expect(writes()).toHaveLength(4));
+    expect(writes()[3]).toMatchObject({
+      method: "PUT",
+      path: "/api/v1/owner/model3d-vision-route",
+      body: { base_url: "https://other.invalid/v1", model: "vision/manual", api_key: "new-key" },
+      csrf: "t-1",
+    });
+    expect(await card.findByText("Koneksi visi disimpan.")).toBeTruthy();
+    await waitFor(() => expect(key().required).toBe(false));
+    expect(key().value).toBe("");
+    expect(JSON.stringify(window.localStorage)).not.toContain("new-key");
+  });
+
+  it("asks before deleting or inheriting over a saved vision route, and reports a refused save", async () => {
+    replies["GET /api/v1/owner/managed-settings"] = [
+      setting("visual.model3d.judge_model", "Visual: Model 3D"),
+    ];
+    replies["GET /api/v1/owner/model3d-vision-route"] = savedVision;
+    replies["DELETE /api/v1/owner/model3d-vision-route"] = new Response(null, { status: 204 });
+    replies["PUT /api/v1/owner/model3d-vision-route"] = json(
+      { error: { code: "vision.key_missing", message: "Enter the key for this address" } },
+      422,
+    );
+    window.location.hash = "#/pengaturan/produksi";
+    render(<App />);
+    const card = within(await screen.findByRole("form", { name: "Koneksi visi" }));
+
+    fireEvent.change(card.getByLabelText("Model visi"), { target: { value: "vision/draft" } });
+    expect(card.getByText("Perubahan belum disimpan")).toBeTruthy();
+    fireEvent.click(card.getByRole("button", { name: "Buang perubahan" }));
+    expect((card.getByLabelText("Model visi") as HTMLInputElement).value).toBe("vision/model");
+    expect(card.queryByText("Perubahan belum disimpan")).toBeNull();
+
+    fireEvent.change(card.getByLabelText("Model visi"), { target: { value: "vision/changed" } });
+    fireEvent.click(card.getByRole("button", { name: "Simpan koneksi" }));
+    expect(await card.findByText("Kunci API untuk URL ini belum diisi.")).toBeTruthy();
+    expect(card.getByText("vision.key_missing")).toBeTruthy();
+    expect((card.getByLabelText("Model visi") as HTMLInputElement).value).toBe("vision/changed");
+    expect(card.getByText("Perubahan belum disimpan")).toBeTruthy();
+    fireEvent.click(card.getByRole("button", { name: "Buang perubahan" }));
+
+    fireEvent.click(card.getByRole("button", { name: "Hapus koneksi visi khusus" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(within(dialog).getByText("Hapus koneksi visi khusus?")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
+    expect(sent.some((call) => call.method === "DELETE")).toBe(false);
+
+    fireEvent.click(card.getByRole("radio", { name: "Warisi router teks bersama" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Batal" }),
+    );
+    expect(
+      (card.getByRole("radio", { name: "Pakai router visi khusus" }) as HTMLInputElement).checked,
+    ).toBe(true);
+
+    replies["GET /api/v1/owner/model3d-vision-route"] = visionSettings();
+    fireEvent.click(card.getByRole("radio", { name: "Warisi router teks bersama" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Hapus dan pakai warisan" }),
+    );
+    await waitFor(() => expect(writes().some((call) => call.method === "DELETE")).toBe(true));
+    expect(
+      await card.findByText("Koneksi visi khusus dihapus. Visi memakai router teks bersama."),
+    ).toBeTruthy();
+    await waitFor(() => expect(card.queryByLabelText("URL router")).toBeNull());
+    expect(
+      (card.getByRole("radio", { name: "Warisi router teks bersama" }) as HTMLInputElement).checked,
+    ).toBe(true);
+  });
+
+  it("starts a dedicated vision draft from inherit mode and validates before testing", async () => {
+    replies["GET /api/v1/owner/managed-settings"] = [
+      setting("visual.model3d.judge_model", "Visual: Model 3D"),
+    ];
+    window.location.hash = "#/pengaturan/produksi";
+    render(<App />);
+    const card = within(await screen.findByRole("form", { name: "Koneksi visi" }));
+    expect(card.queryByLabelText("URL router")).toBeNull();
+    fireEvent.click(card.getByRole("radio", { name: "Pakai router visi khusus" }));
+    expect(card.getByLabelText("URL router")).toBeTruthy();
+    expect((card.getByRole("button", { name: "Simpan koneksi" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    fireEvent.click(card.getByRole("button", { name: "Tes model visi" }));
+    expect(await card.findByText("Isi URL dan model visi dulu.")).toBeTruthy();
+    expect(writes()).toEqual([]);
+  });
+
+  it("sends one vision request at a time", async () => {
+    replies["GET /api/v1/owner/managed-settings"] = [
+      setting("visual.model3d.judge_model", "Visual: Model 3D"),
+    ];
+    replies["GET /api/v1/owner/model3d-vision-route"] = savedVision;
+    const answers: Array<() => void> = [];
+    const base = globalThis.fetch;
+    vi.stubGlobal("fetch", (request: Request) => {
+      if (new URL(request.url).pathname === "/api/v1/owner/model3d-vision-route/test") {
+        return new Promise<Response>((resolve) => {
+          answers.push(() =>
+            resolve(
+              json({
+                outcome: "ok",
+                error_code: null,
+                model: "vision/model",
+                source: "dedicated",
+                latency_ms: 12,
+                vision_verified: true,
+              }),
+            ),
+          );
+        });
+      }
+      return base(request);
+    });
+    window.location.hash = "#/pengaturan/produksi";
+    render(<App />);
+    const card = within(await screen.findByRole("form", { name: "Koneksi visi" }));
+    const test = card.getByRole("button", { name: "Tes model visi" });
+    fireEvent.click(test);
+    fireEvent.click(test);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    answers[0]();
+    expect(await card.findByText(/Terverifikasi dalam 12 ms/)).toBeTruthy();
+    fireEvent.click(test);
+    await waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]();
+  });
+
+  it("keeps the vision connection owner-only and draws it in English", async () => {
+    replies["GET /api/v1/owner/managed-settings"] = [
+      setting("visual.model3d.judge_model", "Visual: Model 3D"),
+    ];
+    replies["GET /api/v1/owner/model3d-vision-route"] = new Response(
+      JSON.stringify({ error: { code: "auth.forbidden", message: "no" } }),
+      { status: 403, headers: { "Content-Type": "application/json" } },
+    );
+    window.location.hash = "#/pengaturan/produksi";
+    const first = render(<App />);
+    expect(
+      await screen.findByText("Hanya pemilik yang bisa melihat dan mengubah koneksi visi."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("form", { name: "Koneksi visi" })).toBeNull();
+    expect(screen.queryByText("auth.forbidden")).toBeNull();
+    first.unmount();
+    cleanup();
+
+    replies["GET /api/v1/owner/preferences"] = {
+      locale: "en",
+      default: "en",
+      options: ["en", "id"],
+      updated_at: null,
+    };
+    replies["GET /api/v1/owner/model3d-vision-route"] = savedVision;
+    render(<App />);
+    const card = within(await screen.findByRole("form", { name: "Vision connection" }));
+    expect(
+      screen.getByText("Model override for recipe authoring / inherited vision"),
+    ).toBeTruthy();
+    expect(card.getByRole("radio", { name: "Inherit the shared text router" })).toBeTruthy();
+    expect(card.getByRole("radio", { name: "Use a dedicated vision router" })).toBeTruthy();
+    expect(card.getByText("Dedicated vision router")).toBeTruthy();
+    expect(card.getByText("Configured")).toBeTruthy();
+    expect(card.getByRole("button", { name: "Load models" })).toBeTruthy();
+    expect(card.getByRole("button", { name: "Test vision model" })).toBeTruthy();
+    expect(card.getByRole("button", { name: "Save connection" })).toBeTruthy();
+    expect(card.getByRole("button", { name: "Delete dedicated vision connection" })).toBeTruthy();
   });
 
   it("shows the old acquisition router only until the shared one is set", async () => {

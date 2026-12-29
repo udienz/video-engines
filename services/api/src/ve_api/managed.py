@@ -8,6 +8,7 @@ was set or cleared.
 
 from __future__ import annotations
 
+import time
 from dataclasses import asdict
 from datetime import datetime
 from typing import Annotated, Literal
@@ -15,9 +16,10 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field, SecretStr, StringConstraints, field_validator
 
-from ve_api import chat_routes, image_routes
+from ve_api import chat_routes, image_routes, vision_routes
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import production
+from ve_api.visual_assets.router_client import RouterError
 from ve_contracts import protection as protection_contract
 from ve_contracts.narration import (
     F5_NFE_DEFAULT,
@@ -514,6 +516,100 @@ class ImageRouterTestResult(BaseModel):
     error_code: str | None
     # The model ids the router lists, for the model field; empty when the test failed.
     models: list[str]
+
+
+@router.get("/model3d-vision-route")
+def read_model3d_vision_route(
+    request: Request, who: CurrentOwner
+) -> vision_routes.VisionRouteSettings:
+    who.require_owner()
+    state = request.app.state
+    with state.engine.connect() as conn:
+        return vision_routes.view(conn, state.vault, state.visual)
+
+
+@router.put("/model3d-vision-route", status_code=204)
+def save_model3d_vision_route(
+    request: Request, body: vision_routes.VisionRouteInput, who: CurrentOwner
+) -> None:
+    who.require_owner()
+    state = request.app.state
+    with state.engine.begin() as conn:
+        vision_routes.save(conn, state.vault, body, who.actor)
+
+
+@router.delete("/model3d-vision-route", status_code=204)
+def clear_model3d_vision_route(request: Request, who: CurrentOwner) -> None:
+    who.require_owner()
+    with request.app.state.engine.begin() as conn:
+        vision_routes.clear(conn, who.actor)
+
+
+@router.post("/model3d-vision-route/models")
+def list_model3d_vision_models(
+    request: Request,
+    who: CurrentOwner,
+    body: vision_routes.VisionModelsInput | None = None,
+) -> vision_routes.VisionModelsResult:
+    who.require_owner()
+    state = request.app.state
+    with state.engine.connect() as conn:
+        candidate = vision_routes.candidate(conn, state.vault, state.visual, body)
+    if candidate.error_code:
+        return vision_routes.VisionModelsResult(
+            outcome="failed", error_code=candidate.error_code, models=[]
+        )
+    try:
+        with state.http_factory() as http:
+            models = vision_routes.fetch_models(http, candidate.base_url, candidate.api_key)
+    except RouterError as exc:
+        return vision_routes.VisionModelsResult(outcome="failed", error_code=exc.code, models=[])
+    return vision_routes.VisionModelsResult(outcome="ok", error_code=None, models=models)
+
+
+@router.post("/model3d-vision-route/test")
+def test_model3d_vision_route(
+    request: Request,
+    who: CurrentOwner,
+    body: vision_routes.VisionRouteInput | None = None,
+) -> vision_routes.VisionTestResult:
+    who.require_owner()
+    state = request.app.state
+    with state.engine.connect() as conn:
+        candidate = vision_routes.candidate(conn, state.vault, state.visual, body)
+    if candidate.error_code:
+        return vision_routes.VisionTestResult(
+            outcome="failed",
+            error_code=candidate.error_code,
+            model=candidate.model,
+            source=candidate.source,
+            latency_ms=0,
+            vision_verified=False,
+        )
+    started = time.monotonic()
+    try:
+        vision_routes.run_probe(
+            candidate,
+            rng=getattr(state, "vision_probe_rng", None),
+            transport=getattr(state, "vision_probe_transport", None),
+        )
+    except RouterError as exc:
+        return vision_routes.VisionTestResult(
+            outcome="failed",
+            error_code=vision_routes.vision_error_code(exc),
+            model=candidate.model,
+            source=candidate.source,
+            latency_ms=vision_routes.elapsed_ms(started),
+            vision_verified=False,
+        )
+    return vision_routes.VisionTestResult(
+        outcome="ok",
+        error_code=None,
+        model=candidate.model,
+        source=candidate.source,
+        latency_ms=vision_routes.elapsed_ms(started),
+        vision_verified=True,
+    )
 
 
 @router.get("/chat-routes")

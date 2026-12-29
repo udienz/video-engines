@@ -779,6 +779,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/model3d-vision-route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Model3D Vision Route */
+        get: operations["read_model3d_vision_route_v1_owner_model3d_vision_route_get"];
+        /** Save Model3D Vision Route */
+        put: operations["save_model3d_vision_route_v1_owner_model3d_vision_route_put"];
+        post?: never;
+        /** Clear Model3D Vision Route */
+        delete: operations["clear_model3d_vision_route_v1_owner_model3d_vision_route_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/model3d-vision-route/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** List Model3D Vision Models */
+        post: operations["list_model3d_vision_models_v1_owner_model3d_vision_route_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/model3d-vision-route/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Model3D Vision Route */
+        post: operations["test_model3d_vision_route_v1_owner_model3d_vision_route_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/notifications/test": {
         parameters: {
             query?: never;
@@ -5786,6 +5839,15 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** DedicatedView */
+        DedicatedView: {
+            /** Base Url */
+            base_url: string;
+            /** Key Present */
+            key_present: boolean;
+            /** Model */
+            model: string;
+        };
         /** DemandCandidate */
         DemandCandidate: {
             /**
@@ -6166,6 +6228,22 @@ export interface components {
             name: string;
             /** Token */
             token: string;
+        };
+        /** EffectiveView */
+        EffectiveView: {
+            /** Base Url */
+            base_url: string;
+            /** Fallback Count */
+            fallback_count: number;
+            /** Key Present */
+            key_present: boolean;
+            /** Model */
+            model: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "dedicated" | "chat_primary" | "legacy_acquire" | "unconfigured";
         };
         /** Endpoint */
         Endpoint: {
@@ -10365,6 +10443,81 @@ export interface components {
                 [key: string]: components["schemas"]["ViewSettings"];
             };
         };
+        /**
+         * VisionModelsInput
+         * @description A draft address for listing models; a list needs no model id.
+         */
+        VisionModelsInput: {
+            /** Api Key */
+            api_key?: string | null;
+            /** Base Url */
+            base_url: string;
+        };
+        /** VisionModelsResult */
+        VisionModelsResult: {
+            /** Error Code */
+            error_code: string | null;
+            /** Models */
+            models: string[];
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "ok" | "failed";
+        };
+        /** VisionRouteInput */
+        VisionRouteInput: {
+            /** Api Key */
+            api_key?: string | null;
+            /** Base Url */
+            base_url: string;
+            /** Model */
+            model: string;
+        };
+        /** VisionRouteSettings */
+        VisionRouteSettings: {
+            dedicated: components["schemas"]["DedicatedView"] | null;
+            effective: components["schemas"]["EffectiveView"] | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Key Limit */
+            key_limit: number;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "inherit" | "dedicated";
+            /** Model Pattern */
+            model_pattern: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "missing" | "invalid" | "credential_unreadable";
+            /** Url Limit */
+            url_limit: number;
+        };
+        /** VisionTestResult */
+        VisionTestResult: {
+            /** Error Code */
+            error_code: string | null;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Model */
+            model: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "ok" | "failed";
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "dedicated" | "chat_primary" | "legacy_acquire" | "unconfigured";
+            /** Vision Verified */
+            vision_verified: boolean;
+        };
         /** VisualBody */
         VisualBody: {
             /**
@@ -12345,6 +12498,179 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_model3d_vision_route_v1_owner_model3d_vision_route_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionRouteSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_model3d_vision_route_v1_owner_model3d_vision_route_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisionRouteInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_model3d_vision_route_v1_owner_model3d_vision_route_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_model3d_vision_models_v1_owner_model3d_vision_route_models_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VisionModelsInput"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionModelsResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_model3d_vision_route_v1_owner_model3d_vision_route_test_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VisionRouteInput"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionTestResult"];
+                };
             };
             /** @description Validation Error */
             422: {

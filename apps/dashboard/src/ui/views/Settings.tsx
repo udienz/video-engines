@@ -28,6 +28,7 @@ import { StudioProfiles } from "./StudioProfiles";
 import { StudioSchedules } from "./StudioSchedules";
 import { DescriptionFooter } from "./DescriptionFooter";
 import { VideoProtection } from "./VideoProtection";
+import { VisionConnection, type VisionDraft } from "./VisionConnection";
 import { TelegramLink } from "./TelegramLink";
 
 export const TABS = [
@@ -343,6 +344,7 @@ export function Settings() {
   // The AI connections have their own save buttons; their edits wait here across tabs too.
   const [chatDraft, setChatDraft] = useState<Draft<Schemas["RouteInput"][]>>();
   const [imageDrafts, setImageDrafts] = useState<ImageDrafts>({});
+  const [visionDraft, setVisionDraft] = useState<Draft<VisionDraft>>();
   const setImageDraft = useCallback(
     (source: keyof ImageDrafts, draft: ImageDrafts[keyof ImageDrafts]) =>
       setImageDrafts((old) => ({ ...old, [source]: draft })),
@@ -369,7 +371,7 @@ export function Settings() {
     (item) => drafts[item.key] !== undefined && drafts[item.key].trim() !== (item.stored ?? ""),
   );
   const here = dirty.filter((item) => tabOf(item) === tab);
-  const aiUnsaved = [chatDraft, imageDrafts.primary, imageDrafts.fallback].some(
+  const aiUnsaved = [chatDraft, imageDrafts.primary, imageDrafts.fallback, visionDraft].some(
     (draft) => draft && !draft.saved,
   );
   const unsaved = dirty.length > 0 || aiUnsaved || forms.size > 0;
@@ -509,6 +511,9 @@ export function Settings() {
     const problem = name === "Studio: Produksi" ? voiceProblem(current, options.data) : undefined;
     return (
       <SectionCard key={name} icon={icon} title={titleText} note={noteText}>
+        {name === "Visual: Model 3D" && (
+          <VisionConnection draft={visionDraft} onDraft={setVisionDraft} />
+        )}
         <div className={cn(own.length > 2 && "grid gap-x-5 md:grid-cols-2")}>{shown.map(field)}</div>
         {problem && (
           <p className="text-warn m-0 mt-3 font-bold" role="status">
