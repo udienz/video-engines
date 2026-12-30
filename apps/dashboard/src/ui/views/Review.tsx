@@ -10,7 +10,17 @@ import { jobRef, reasonLabel, waiting } from "../labels";
 import { Badge, Code, Confirm, Failure, Loaded, Pager, Panel, ReasonAction, Table } from "../parts";
 import { PLATFORMS, ProtectionNotice, TargetSummary } from "./PublicationTargets";
 import { PublishFields } from "./PublishFields";
-import { newTikTokChoice, planOf, tiktokPlanBody, type Edits, type TikTokChoice } from "./publishPlan";
+import {
+  isNativeDisabled,
+  newTikTokChoice,
+  planOf,
+  tiktokPlanBody,
+  type Edits,
+  type TikTokChoice,
+  type ZernioPlan,
+  type ZernioTarget,
+  type ZernioTargetPlanView,
+} from "./publishPlan";
 import { TikTokPlans } from "./TikTokPlans";
 import { blocks as blockingFailure, verdict } from "./qcSeverity";
 
@@ -70,6 +80,69 @@ function qcFailureLines(item: Item): string[] {
 }
 
 const EMPTY = "–";
+
+type PublicationState = NonNullable<Schemas["Publication"]["upload_state"]>;
+
+function uploadStatusText(state: PublicationState, errorCode?: string | null): string {
+  const quota = /quota|rate|limit|usage|429/i.test(errorCode ?? "");
+  switch (state) {
+    case "UPLOADING":
+    case "PROCESSING":
+      return translate("Sedang diproses.");
+    case "RETRY_WAIT":
+      return quota
+        ? translate("Tertunda karena kuota; sistem menunggu jadwal berikutnya, tanpa kirim ulang manual.")
+        : translate("Menunggu percobaan ulang otomatis.");
+    case "UNCERTAIN":
+      return translate("Hasil belum pasti; kirim ulang dinonaktifkan sampai hasil dikonfirmasi.");
+    case "FAILED":
+      return translate("Gagal; periksa kode galat dan tindakan pemulihan.");
+    case "PUBLISHED":
+      return translate("Terbit.");
+  }
+}
+
+/** Provider labels and the Z4 native block, shown beside the target summary. */
+function TargetProviderNotes({ plan }: { plan: ZernioPlan }) {
+  const tiktok = plan.targets.filter((target: ZernioTarget) => target.platform === "tiktok");
+  if (tiktok.length === 0) return null;
+  return (
+    <div className="grid gap-1" aria-label={translate("Provider tujuan")}>
+      {tiktok.map((target) => {
+        const provider = target.provider ?? (isNativeDisabled(target) ? "native" : "zernio");
+        const nativeBlocked = isNativeDisabled(target);
+        return (
+          <p
+            key={target.platform + (target.destination_id ?? "")}
+            className={nativeBlocked ? "failure m-0" : "muted m-0"}
+            role={nativeBlocked ? "alert" : "status"}
+          >
+            <strong>{translate("TikTok · {label}", { label: target.label ?? "TikTok" })}</strong>{" "}
+            <span>
+              {translate("Penyedia: {provider}", {
+                provider:
+                  provider === "zernio" ? "Zernio" : translate("TikTok native"),
+              })}
+            </span>
+            {nativeBlocked ? (
+              <>
+                {" "}— <strong>{translate("TikTok native dinonaktifkan sementara")}</strong>
+                {target.reason ? ` · ${target.reason}` : ""}
+                {target.consequence ? ` · ${target.consequence}` : ""}
+              </>
+            ) : target.reason_code ? (
+              <>
+                {" "}· <Code>{target.reason_code}</Code>
+                {target.reason ? ` ${target.reason}` : ""}
+                {target.consequence ? ` · ${target.consequence}` : ""}
+              </>
+            ) : null}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
 
 /** A decision that cannot be taken back is asked about first, naming what and where. */
 /** Failing findings first; rules that passed stay folded, with the raw report one link away. */
@@ -146,7 +219,7 @@ function QcFindings({ item }: { item: Item }) {
   );
 }
 
-function Output({
+export function Output({
   item,
   destinations,
   chosen,
@@ -164,6 +237,23 @@ function Output({
   const [edits, setEdits] = useState<Edits>({});
   const [publishAt, setPublishAt] = useState("");
   const [tiktokChoices, setTiktokChoices] = useState<Record<string, TikTokChoice>>({});
+  const [confirmed, setConfirmed] = useState(false);
+  const updateDestination = (value: string) => {
+    setDestination(value);
+    setConfirmed(false);
+  };
+  const updateEdits = (next: Edits) => {
+    setEdits(next);
+    setConfirmed(false);
+  };
+  const updatePublishAt = (value: string) => {
+    setPublishAt(value);
+    setConfirmed(false);
+  };
+  const updateTiktokChoice = (id: string, next: TikTokChoice) => {
+    setTiktokChoices((old) => ({ ...old, [id]: next }));
+    setConfirmed(false);
+  };
   const [preview, setPreview] = useState<{
     request?: unknown;
     data?: Schemas["PublicationPlan"];
@@ -185,7 +275,7 @@ function Output({
     ),
     false,
   );
-  const planned = plan.data?.mode === "planned" ? plan.data : undefined;
+  const planned = plan.data?.mode === "planned" ? (plan.data as ZernioPlan) : undefined;
   const tiktokTargets = useMemo(
     () =>
       (planned?.targets ?? []).filter(
@@ -234,8 +324,9 @@ function Output({
     previewRequest && preview.request === previewRequest ? preview : undefined;
   const previewLoading = previewRequest !== null && currentPreview === undefined;
   const previewPlan =
-    currentPreview?.data?.mode === "planned" ? currentPreview.data : undefined;
-  const targetPlans = previewPlan?.target_plans ?? planned?.target_plans ?? {};
+    currentPreview?.data?.mode === "planned" ? (currentPreview.data as ZernioPlan) : undefined;
+  const targetPlans: Record<string, ZernioTargetPlanView> =
+    previewPlan?.target_plans ?? planned?.target_plans ?? {};
   const tiktokBlocking = readyTiktok.some((target) => {
     const view = targetPlans[target.destination_id as string];
     if (!view) return true;
@@ -282,6 +373,7 @@ function Output({
     !item.qc_passed && `${ids}-closed`,
     published && `${ids}-final`,
     tiktokBlocking && `${ids}-tiktok`,
+    !confirmed && `${ids}-confirm`,
   ]
     .filter(Boolean)
     .join(" ");
@@ -543,7 +635,10 @@ function Output({
               {translate("Diserahkan ke")} <strong>{p.destination}</strong>{" "}
               {translate("pada {time}.", { time: when(p.created_at) })}{" "}
               {p.upload_state ? (
-                <Badge value={p.upload_state} />
+                <>
+                  <Badge value={p.upload_state} />{" "}
+                  <span>{uploadStatusText(p.upload_state, p.error_code)}</span>
+                </>
               ) : (
                 <span className="muted">{translate("Belum ada adapter yang mengunggahnya.")}</span>
               )}{" "}
@@ -604,6 +699,9 @@ function Output({
                     "Upload terputus saat video sedang dikirim, jadi video mungkin sudah ada di kanal. Periksa kanal, lalu catat yang Anda temukan. Upload baru menunggu catatan ini.",
                   )}
                 </p>
+                <p className="muted m-0">
+                  {translate("Kirim ulang dinonaktifkan selama hasil belum pasti.")}
+                </p>
                 <ReasonAction
                   label="Tidak ada di kanal"
                   subject={p.destination}
@@ -661,7 +759,10 @@ function Output({
           {planning ? (
             <p className="muted m-0" role="status">{translate("Memuat rencana publikasi…")}</p>
           ) : planned ? (
-            <TargetSummary plan={planned} />
+            <>
+              <TargetSummary plan={planned} />
+              <TargetProviderNotes plan={planned} />
+            </>
           ) : (
             <>
             <label htmlFor={`${ids}-destination`}>{translate("Tujuan publikasi")}</label>
@@ -669,7 +770,7 @@ function Output({
               id={`${ids}-destination`}
               value={destination}
               aria-describedby={`${ids}-help`}
-              onChange={(e) => setDestination(e.target.value)}
+              onChange={(e) => updateDestination(e.target.value)}
             >
               <option value="">{translate("Pilih tujuan…")}</option>
               {options.map((d) => (
@@ -714,9 +815,7 @@ function Output({
                   views={targetPlans}
                   loading={previewLoading}
                   error={currentPreview?.error}
-                  onChange={(id, next) =>
-                    setTiktokChoices((old) => ({ ...old, [id]: next }))
-                  }
+                  onChange={updateTiktokChoice}
                 />
               )}
               <PublishFields
@@ -727,8 +826,31 @@ function Output({
                 }
                 metadata={item.publish_metadata}
                 hasThumbnail={item.has_thumbnail}
-                {...{ edits, setEdits, publishAt, setPublishAt }}
+                edits={edits}
+                setEdits={updateEdits}
+                publishAt={publishAt}
+                setPublishAt={updatePublishAt}
               />
+              <div className="field">
+                <label className="flex min-h-11 items-start gap-2" htmlFor={`${ids}-confirm`}>
+                  <input
+                    id={`${ids}-confirm`}
+                    type="checkbox"
+                    checked={confirmed}
+                    onChange={(e) => setConfirmed(e.target.checked)}
+                  />
+                  <span>
+                    {translate(
+                      "Saya sudah memeriksa video final, caption dan kredit, sampul, zona waktu, audiens, interaksi, label AI, dan deklarasi komersial.",
+                    )}
+                  </span>
+                </label>
+                <span className="muted">
+                  {translate(
+                    "Konfirmasi ini tidak aktif secara bawaan dan dihapus setiap kali materi berubah.",
+                  )}
+                </span>
+              </div>
               {!item.qc_passed && (
                 <p id={`${ids}-closed`}>{translate("Persetujuan biasa ditutup karena QC gagal.")}</p>
               )}
@@ -757,6 +879,7 @@ function Output({
                           nothingToApprove ||
                           tiktokBlocking ||
                           previewLoading ||
+                          !confirmed ||
                           (!item.qc_passed && !reason.trim())
                         }
                       >
@@ -796,7 +919,7 @@ function Output({
                       <Button
                         aria-label={translate("Setujui {title}", { title: item.title })}
                         aria-describedby={why}
-                        disabled={busy || unprotected || !valid || published || !item.qc_passed}
+                        disabled={busy || unprotected || !valid || published || !item.qc_passed || !confirmed}
                       >
                         {translate("Setujui")}
                       </Button>
@@ -817,7 +940,7 @@ function Output({
                           variant="outline"
                           aria-label={translate("Override QC dan setujui {title}", { title: item.title })}
                           aria-describedby={`${ids}-closed`}
-                          disabled={busy || unprotected || !valid || published || !reason.trim()}
+                          disabled={busy || unprotected || !valid || published || !reason.trim() || !confirmed}
                         >
                           {translate("Override QC dan setujui")}
                         </Button>
@@ -862,7 +985,7 @@ function Output({
                         <Button
                           aria-label={translate("Setujui & serahkan {title}", { title: item.title })}
                           aria-describedby={why}
-                          disabled={busy || unprotected || !valid || published}
+                          disabled={busy || unprotected || !valid || published || !confirmed}
                         >
                           {translate("Setujui & serahkan")}
                         </Button>
