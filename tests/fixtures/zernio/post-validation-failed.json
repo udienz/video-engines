@@ -1,0 +1,25 @@
+{
+  "destinations": [
+    {
+      "accountId": "acc_tiktok_example",
+      "characters": {
+        "count": 41,
+        "limit": 2200
+      },
+      "platform": "tiktok",
+      "tiktokDirectPost": {
+        "canPublish": false,
+        "reason": "example_reason"
+      }
+    }
+  ],
+  "issues": [
+    {
+      "code": "invalid_field_value",
+      "message": "Example validation failure",
+      "platform": "tiktok",
+      "severity": "error"
+    }
+  ],
+  "valid": false
+}

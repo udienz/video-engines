@@ -111,6 +111,7 @@ export function PublishFields({
   const youtube = !platforms.length || platforms.includes("youtube");
   const reel = platforms.includes("instagram");
   const tiktok = platforms.includes("tiktok");
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const limits = useResource(
     useCallback(() => unwrap(api.GET("/v1/owner/production-options")), []),
     false,
@@ -261,11 +262,19 @@ export function PublishFields({
             onChange={(e) => setPublishAt(e.target.value)}
           />
           <span className="muted">
+            {translate("Zona waktu browser: {zone}.", { zone })}
+          </span>
+          <span className="muted">
             {youtube &&
               translate("Kosong: tayang segera setelah diunggah. Diisi: diunggah sebagai privat, lalu YouTube menayangkannya pada waktu itu, paling cepat 15 menit dari sekarang.")}
             {reel && ` ${translate("Instagram tidak punya jadwal sendiri: sistem ini menahan unggahan lalu menerbitkannya pada waktu itu.")}`}
             {tiktok && ` ${translate("TikTok tidak menerima jadwal dari API: sistem ini menahan unggahan lalu mengirimkannya pada waktu itu.")}`}
           </span>
+          {tiktok && (
+            <span className="muted">
+              {translate("TikTok memakai koneksi Zernio; tidak ada formulir secret native di sini.")}
+            </span>
+          )}
           {publishAt && (
             <span className="muted" role="status">
               {translate("Setara {time}; dikirim ke API sebagai waktu UTC.", {

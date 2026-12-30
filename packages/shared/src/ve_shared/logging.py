@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sys
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -41,7 +42,42 @@ _SECRET_KEY_PARTS = (
     "database_url",
     "redis_url",
     "dsn",
+    "zernio",
+    "x-api-key",
+    "upload_url",
+    "uploadurl",
+    "presigned",
+    "set-cookie",
+    "refresh_token",
+    "access_token",
 )
+
+_BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
+_URL_QUERY = re.compile(r"(?i)(https?://[^\s?#)]+)\?[^\s)\]\"']*")
+_HEADER = re.compile(
+    r"(?i)\b(authorization|cookie|set-cookie|x-api-key|x-auth-token)\s*[:=]\s*[^\s,;]+"
+)
+_QUERY_PARAM = re.compile(
+    r"(?i)([?&](?:token|sig|signature|key|api_key|access_token|refresh_token|id_token|"
+    r"code|state|client_secret|x-amz-[a-z-]+)=)[^&\s]+"
+)
+_KEY_VALUE = re.compile(
+    r"(?i)\b([a-z0-9_.-]*(?:token|secret|password|api[_-]?key|apikey|signature|"
+    r"credential|cookie|authorization|code_verifier|state)[a-z0-9_.-]*)\s*([:=])\s*"
+    r"([^\s,;&}\]]+)"
+)
+_ZERNIO_KEY = re.compile(r"\bsk_[A-Za-z0-9_-]{8,}\b")
+
+
+def scrub_text(text: str) -> str:
+    """Remove bearer tokens, signed URL queries, sensitive headers and API keys from text."""
+    value = _BEARER.sub("Bearer " + REDACTED, text)
+    value = _URL_QUERY.sub(lambda m: m.group(1) + "?" + REDACTED, value)
+    value = _HEADER.sub(lambda m: m.group(1) + ": " + REDACTED, value)
+    value = _QUERY_PARAM.sub(lambda m: m.group(1) + REDACTED, value)
+    value = _KEY_VALUE.sub(lambda m: m.group(1) + m.group(2) + REDACTED, value)
+    return _ZERNIO_KEY.sub(REDACTED, value)
+
 
 _correlation: ContextVar[Mapping[str, str] | None] = ContextVar("ve_correlation", default=None)
 
@@ -75,6 +111,8 @@ def redact(value: Any) -> Any:
         return {str(k): REDACTED if is_secret_key(str(k)) else redact(v) for k, v in value.items()}
     if isinstance(value, list | tuple):
         return [redact(v) for v in value]
+    if isinstance(value, str):
+        return scrub_text(value)
     return value
 
 
@@ -91,15 +129,17 @@ class JsonFormatter(logging.Formatter):
             "level": record.levelname,
             "logger": record.name,
             "service": self.service,
-            "msg": record.getMessage(),
+            "msg": scrub_text(record.getMessage()),
         }
-        payload.update(current_correlation())
+        payload.update(
+            {key: scrub_text(str(value)) for key, value in current_correlation().items()}
+        )
         fields = getattr(record, "fields", None)
         if isinstance(fields, Mapping):
             payload["fields"] = redact(fields)
         if record.exc_info and record.exc_info[0] is not None:
             payload["exc_type"] = record.exc_info[0].__name__
-            payload["exc"] = self.formatException(record.exc_info)
+            payload["exc"] = scrub_text(self.formatException(record.exc_info))
         return json.dumps(payload, default=str, ensure_ascii=False)
 
 
@@ -111,14 +151,14 @@ class ConsoleFormatter(logging.Formatter):
         self.service = service
 
     def format(self, record: logging.LogRecord) -> str:
-        line = super().format(record)
+        line = scrub_text(super().format(record))
         extras = current_correlation()
         fields = getattr(record, "fields", None)
         if isinstance(fields, Mapping):
             extras.update({str(k): str(v) for k, v in redact(fields).items()})
         if extras:
-            line += " " + " ".join(f"{k}={v}" for k, v in sorted(extras.items()))
-        return line
+            line += " " + " ".join(f"{k}={scrub_text(str(v))}" for k, v in sorted(extras.items()))
+        return scrub_text(line)
 
 
 class _HideCallbackQuery(logging.Filter):

@@ -17,6 +17,7 @@ from ve_orchestrator import (
     publishing,
     staged,
     tiktok_publishing,
+    zernio_publishing,
 )
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.execution.dispatch import Publisher
@@ -133,6 +134,16 @@ async def run_tiktok_publisher(
             await asyncio.wait_for(stop.wait(), timeout=PUBLISH_INTERVAL_SECONDS)
         except TimeoutError:
             continue
+
+
+async def run_zernio_publisher(
+    engine: Engine,
+    vault: Vault | None,
+    store: ArtifactStore,
+    stop: asyncio.Event,
+) -> None:
+    """Zernio TikTok has its own pass: durable upload, one create, GET-only polling."""
+    await zernio_publishing.run_zernio_publisher(engine, vault, store, stop)
 
 
 FOOTAGE_INTERVAL_SECONDS = 5.0

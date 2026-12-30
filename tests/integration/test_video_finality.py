@@ -6,10 +6,10 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
-import httpx
 import pytest
 from execsupport import (
     OWNER,
@@ -25,19 +25,10 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from test_publication_gate import CFG, Production, report, running_check
 from test_publishing import VAULT, FakeAdapter, FakeStore
 from test_tiktok_publishing import (
-    FakeTikTok,
-    Media,
-    connect_account,
-    enable_sending,
+    ACCOUNT,
     mp4_bytes,  # noqa: F401
     storage,  # noqa: F401
     with_video,
-)
-from test_tiktok_publishing import (
-    go as tiktok_go,
-)
-from test_tiktok_publishing import (
-    prepared as tiktok_prepared,
 )
 
 # Fixtures imported by name are "redefined" by the tests that take them.
@@ -45,7 +36,13 @@ from test_tiktok_publishing import (
 from ve_api import inventory_videos, submitters
 from ve_api.intake import _register_video
 from ve_contracts.models import EditorialHandoffV2
-from ve_orchestrator import credentials, publication, publishing, video_finality
+from ve_orchestrator import (
+    credentials,
+    publication,
+    publishing,
+    publishing_accounts,
+    video_finality,
+)
 from ve_orchestrator.errors import ConflictError, UnprocessableError
 from ve_orchestrator.execution.dispatch import dispatch_ready
 from ve_orchestrator.publishing import Remote, UploadError
@@ -360,14 +357,33 @@ def test_a_final_video_sends_only_its_own_file_and_only_to_another_platform(
 
 
 @pytest.mark.ffmpeg
-def test_a_final_video_sends_to_tiktok_without_new_revision_or_backfill(
+def test_a_final_video_refuses_native_tiktok_without_new_revision_or_backfill(
     engine: Engine, store: FakeStore, storage: Any, mp4_bytes: bytes
 ) -> None:
     ready(engine)
     ready_instagram(engine, "ig", "youtube")
-    connect_account(engine)
-    enable_sending(engine)
+    with engine.begin() as conn:
+        publishing_accounts.create(
+            conn, account_id=ACCOUNT, platform="tiktok", label="TikTok", actor=OWNER
+        )
     production = with_video(engine, storage, mp4_bytes)
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE publishing_destination SET enabled = true WHERE id = 'tiktok'"))
+        conn.execute(
+            text(
+                "UPDATE publishing_account SET remote_id = '7000000000000000001', "
+                "verified_at = now() WHERE id = :a"
+            ),
+            {"a": ACCOUNT},
+        )
+        for name in ("destination:tiktok", f"account:{ACCOUNT}"):
+            conn.execute(
+                text(
+                    "INSERT INTO credential (name, ciphertext, key_id, updated_by) "
+                    "VALUES (:n, :c, 'test', 'test') ON CONFLICT DO NOTHING"
+                ),
+                {"n": name, "c": b"x" * 40},
+            )
     youtube_id = handed_off(engine, production)
     run(engine, store, Remote("yt-1", "https://www.youtube.com/watch?v=yt-1"))
     before = video_row(engine)
@@ -378,8 +394,8 @@ def test_a_final_video_sends_to_tiktok_without_new_revision_or_backfill(
         ).scalar_one()
         packages = conn.execute(text("SELECT count(*) FROM video_package")).scalar_one()
 
-    plan = tiktok_prepared(engine, storage, production, destination="tiktok")
-    with engine.begin() as conn:
+    plan: Any = SimpleNamespace()
+    with pytest.raises(ConflictError) as caught, engine.begin() as conn:
         publication.decide(
             conn,
             artifact_id=production.video,
@@ -387,13 +403,16 @@ def test_a_final_video_sends_to_tiktok_without_new_revision_or_backfill(
             decision="APPROVED",
             actor=OWNER,
         )
-        tiktok = publication.hand_off(
+        publication.hand_off(
             conn,
             artifact_id=production.video,
             destination="tiktok",
             actor=OWNER,
             target_plan=plan,
         )
+    assert caught.value.code == "tiktok.native_disabled"
+
+    with engine.begin() as conn:
         publication.decide(
             conn,
             artifact_id=production.video,
@@ -407,19 +426,8 @@ def test_a_final_video_sends_to_tiktok_without_new_revision_or_backfill(
             destination="ig",
             actor=OWNER,
         )
-    assert tiktok.created and instagram.created
-
-    fake = FakeTikTok(Media(engine, storage))
-    fake.fail["publish"] = [
-        httpx.Response(400, json={"code": 40001, "message": "video rejected by moderation"})
-    ]
-    assert tiktok_go(engine, storage, fake, NOW) == 1
-    assert fake.publish_calls == 1
+    assert instagram.created
     with engine.connect() as conn:
-        row = conn.execute(
-            text("SELECT state, error_code FROM publication_attempt WHERE publication_id = :p"),
-            {"p": tiktok.publication_id},
-        ).one()
         destinations = list(
             conn.execute(
                 text(
@@ -436,9 +444,8 @@ def test_a_final_video_sends_to_tiktok_without_new_revision_or_backfill(
         finalized = conn.execute(
             text("SELECT count(*) FROM audit_event WHERE action = 'video.finalized'")
         ).scalar_one()
-    assert (row.state, row.error_code) == ("FAILED", "publish.platform_refused")
-    # The other approved target still has its handoff, and YouTube was not sent again.
-    assert destinations == ["ig", "tiktok", "youtube"]
+    # Native TikTok was refused; the other approved target still has its handoff.
+    assert destinations == ["ig", "youtube"]
     assert (after_sha, still_packages, posts) == (master_sha, packages, 0)
     after = video_row(engine)
     assert (after.finalized_at, after.final_publication_id) == (

@@ -1,0 +1,13 @@
+{
+  "data": [
+    {
+      "id": "prof_example_01",
+      "name": "Example Brand",
+      "timezone": "Asia/Jakarta"
+    }
+  ],
+  "pagination": {
+    "hasMore": false,
+    "nextCursor": null
+  }
+}

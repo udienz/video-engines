@@ -37,6 +37,7 @@ from ve_orchestrator import (
     publish_metadata,
     publishing,
     tiktok,
+    tiktok_accounts,
     tiktok_export,
     video_finality,
 )
@@ -446,6 +447,10 @@ class Target(BaseModel):
     state: TargetState
     # The text as this platform gets it, when that is not the plan's ``description``.
     caption: str | None = None
+    provider: str | None = None
+    reason_code: str | None = None
+    reason: str | None = None
+    consequence: str | None = None
 
 
 class TikTokTargetPlan(BaseModel):
@@ -458,9 +463,9 @@ class TikTokTargetPlan(BaseModel):
     brand_organic: bool = False
     branded_content: bool = False
     ai_generated: bool | None = None
-    allow_comment: bool = True
-    allow_duet: bool = True
-    allow_stitch: bool = True
+    allow_comment: bool = Field(default=False, strict=True)
+    allow_duet: bool = Field(default=False, strict=True)
+    allow_stitch: bool = Field(default=False, strict=True)
     explicit_disables: dict[str, bool] | None = None
     thumbnail_offset_ms: int | None = None
     publish_at: AwareDatetime | None = None
@@ -490,6 +495,15 @@ class TargetPlanView(BaseModel):
     snapshot_version: str
     issues: list[dict[str, Any]]
     document: dict[str, Any]
+    provider: str = "native"
+    contract_version: str | None = None
+    audience: str | None = None
+    zernio_binding: dict[str, Any] | None = None
+    identity: dict[str, Any] | None = None
+    capabilities: dict[str, Any] | None = None
+    interactions: dict[str, Any] | None = None
+    disclosure: dict[str, Any] | None = None
+    cover: dict[str, Any] | None = None
 
 
 class PublicationPlan(BaseModel):
@@ -548,6 +562,7 @@ def _tiktok_prepared(
     store: ArtifactStore,
     artifact_id: UUID,
     destination_id: str,
+    vault: Any,
     choice: TikTokTargetPlan | None,
     overrides: dict[str, Any],
     publish_at: Any,
@@ -564,6 +579,7 @@ def _tiktok_prepared(
         store,
         artifact_id,
         destination_id,
+        vault=vault,
         mode=choice.mode,
         caption_overrides=chosen_overrides or None,
         publish_at=when,
@@ -601,6 +617,15 @@ def _view_of(prepared: tiktok_export.Prepared, label: str | None) -> TargetPlanV
         snapshot_version=prepared.snapshot_version,
         issues=[issue.as_dict() for issue in prepared.issues],
         document=doc,
+        provider=prepared.provider,
+        contract_version=prepared.contract_version,
+        audience=doc.get("audience"),
+        zernio_binding=prepared.zernio_binding,
+        identity=prepared.identity,
+        capabilities=prepared.capabilities,
+        interactions=doc.get("interactions"),
+        disclosure=doc.get("disclosure"),
+        cover=doc.get("cover"),
     )
 
 
@@ -609,6 +634,8 @@ def _plan(
     store: ArtifactStore,
     artifact_id: UUID,
     *,
+    vault: Any = None,
+    prepared_targets: dict[str, tiktok_export.Prepared] | None = None,
     choices: dict[str, TikTokTargetPlan] | None = None,
     overrides: dict[str, Any] | None = None,
     publish_at: Any = None,
@@ -617,7 +644,7 @@ def _plan(
     package = row.package or {}
     brand = package.get("brand_id")
     platforms = [p for p in package.get("target_platforms") or [] if isinstance(p, str)]
-    every = {(d.platform, d.brand_id): d for d in destinations.list_all(conn)}
+    every = destinations.for_brand(destinations.list_all(conn), str(brand))
     # The same video in another file counts too: a protected copy, or an earlier revision.
     handed = video_finality.taken(conn, row.instance_id) | set(
         conn.execute(
@@ -634,49 +661,114 @@ def _plan(
     final = video_finality.is_final_bytes(conn, artifact_id)
     if final and brand:
         # A published video may also go where its handoff did not ask, if the brand has a place.
-        platforms += [
-            p
-            for p in publication.UPLOAD_PLATFORMS
-            if p not in platforms and (p, str(brand)) in every
-        ]
+        platforms += [p for p in publication.UPLOAD_PLATFORMS if p not in platforms and p in every]
     footer, missing = description_footer.snapshot(conn)
     targets = []
     plans: dict[str, TargetPlanView] = {}
     choices = choices or {}
     overrides = overrides or {}
     for platform in platforms if brand else []:
-        found = every.get((platform, str(brand)))
+        found = every.get(platform)
         state: TargetState
+        binding = (
+            tiktok_export.zernio_binding(conn, found.id)
+            if found is not None and platform == tiktok.PLATFORM
+            else None
+        )
+        provider = (
+            "zernio"
+            if binding is not None
+            else ("native" if platform == tiktok.PLATFORM and found is not None else None)
+        )
+        readiness: str | None = None if found is None else found.readiness
+        reason_code: str | None = None
+        reason: str | None = None
+        consequence: str | None = None
         if platform not in publication.UPLOAD_PLATFORMS:
             state = "unsupported"
+            reason_code = "destination.platform_unsupported"
+            reason = f"{platform} has no uploader"
+            consequence = "This target is shown but cannot be approved."
         elif found is None:
             state = "missing"
+            reason_code = "destination.missing"
+            reason = "No destination is configured for this platform and brand"
+            consequence = "Add the destination in Settings before it can be approved."
         elif found.id in handed or (final and platform == video_finality.FINAL_PLATFORM):
             state = "done"
+        elif platform == tiktok.PLATFORM and binding is None:
+            state = "not_ready"
+            readiness = "native_disabled"
+            reason_code = tiktok_accounts.NATIVE_DISABLED_CODE
+            reason = "Native TikTok publishing is disabled; use Zernio"
+            consequence = (
+                "This TikTok target will not be published until a Zernio account is bound; "
+                "other ready targets can still be approved."
+            )
+        elif platform == tiktok.PLATFORM and not found.enabled:
+            state = "not_ready"
+            reason_code = "destination.disabled"
+            reason = "This destination is disabled"
+            consequence = "Enable this destination in Settings before approving it."
+        elif (
+            platform == tiktok.PLATFORM
+            and binding is not None
+            and binding.brand_id != found.brand_id
+        ):
+            state = "not_ready"
+            reason_code = "zernio.binding_brand_mismatch"
+            reason = "The Zernio binding serves another brand than this destination"
+            consequence = "Reconnect the Zernio account for this brand before approving."
+        elif platform == tiktok.PLATFORM and binding is not None:
+            state = "ready"
+            readiness = "ready"
         else:
             state = "ready" if found.readiness == "ready" else "not_ready"
+            if state == "not_ready":
+                reason_code = f"destination.{found.readiness}"
+                reason = f"This destination is {found.readiness}"
+                consequence = "Repair or reconnect this destination before approving it."
         targets.append(
             Target(
                 platform=platform,
                 destination_id=None if found is None else found.id,
                 label=None if found is None else found.label,
-                readiness=None if found is None else found.readiness,
+                readiness=readiness,
                 state=state,
                 caption=None
                 if platform != instagram.PLATFORM or found is None
                 else _caption(conn, store, row, found.defaults, footer),
+                provider=provider,
+                reason_code=reason_code,
+                reason=reason,
+                consequence=consequence,
             )
         )
-        if platform == tiktok.PLATFORM and found is not None:
-            prepared = _tiktok_prepared(
-                conn,
-                store,
-                artifact_id,
-                found.id,
-                choices.get(found.id),
-                overrides,
-                publish_at,
-            )
+        if (
+            platform == tiktok.PLATFORM
+            and found is not None
+            and binding is not None
+            and binding.brand_id == found.brand_id
+        ):
+            try:
+                prepared = _tiktok_prepared(
+                    conn,
+                    store,
+                    artifact_id,
+                    found.id,
+                    vault,
+                    choices.get(found.id),
+                    overrides,
+                    publish_at,
+                )
+            except ConflictError as exc:
+                targets[-1].state = "not_ready"
+                targets[-1].reason_code = exc.code
+                targets[-1].reason = "Cannot verify the TikTok account and posting limits"
+                targets[-1].consequence = "Check Zernio in Settings and refresh the review."
+                continue
+            if prepared_targets is not None:
+                prepared_targets[found.id] = prepared
             plans[found.id] = _view_of(prepared, found.label)
     metadata = publish_metadata.resolve(None, package, {})
     return PublicationPlan(
@@ -711,7 +803,12 @@ def publication_plan(
     """Where this output goes when it is approved, and what stands in the way."""
     with request.app.state.engine.connect() as conn:
         _owned_artifact(conn, artifact_id, who.subject)
-        return _plan(conn, request.app.state.store, artifact_id)
+        return _plan(
+            conn,
+            request.app.state.store,
+            artifact_id,
+            vault=getattr(request.app.state, "vault", None),
+        )
 
 
 class PlanPreviewRequest(BaseModel):
@@ -734,6 +831,7 @@ def preview_publication_plan(
             conn,
             request.app.state.store,
             body.artifact_id,
+            vault=getattr(request.app.state, "vault", None),
             choices=body.target_plans,
             overrides=body.overrides.model_dump(exclude_none=True) if body.overrides else {},
             publish_at=body.publish_at,
@@ -766,16 +864,35 @@ def approve_publication(request: Request, body: PlanApproval, who: CurrentOwner)
     with request.app.state.engine.begin() as conn:
         _owned_artifact(conn, body.artifact_id, who.subject)
         overrides = body.overrides.model_dump(exclude_none=True) if body.overrides else {}
+        prepared_targets: dict[str, tiktok_export.Prepared] = {}
         plan = _plan(
             conn,
             request.app.state.store,
             body.artifact_id,
+            vault=getattr(request.app.state, "vault", None),
             choices=body.target_plans,
             overrides=overrides,
+            prepared_targets=prepared_targets,
             publish_at=body.publish_at,
         )
         if body.sha256 != plan.sha256:
             raise ConflictError("The file changed; look at it again", code="approval.stale")
+        by_dest = {t.destination_id: t for t in plan.targets if t.destination_id is not None}
+        for destination in sorted(set(body.destinations)):
+            target = by_dest.get(destination)
+            if (
+                target is not None
+                and target.platform == tiktok.PLATFORM
+                and target.reason_code == tiktok_accounts.NATIVE_DISABLED_CODE
+            ):
+                raise ConflictError(
+                    "Native TikTok publishing is disabled; use Zernio",
+                    code=tiktok_accounts.NATIVE_DISABLED_CODE,
+                    details={
+                        "destination": destination,
+                        "action": "Bind a Zernio profile and TikTok account to this destination",
+                    },
+                )
         if plan.mode == "planned" and sorted(set(body.destinations)) != sorted(plan.approve):
             raise ConflictError(
                 "The targets changed since you looked; check them again",
@@ -788,7 +905,6 @@ def approve_publication(request: Request, body: PlanApproval, who: CurrentOwner)
                     },
                 },
             )
-        by_dest = {t.destination_id: t for t in plan.targets if t.destination_id is not None}
         prepared_for: dict[str, tuple[tiktok_export.Prepared, Any]] = {}
         for destination in sorted(set(body.destinations)):
             target = by_dest.get(destination)
@@ -808,18 +924,18 @@ def approve_publication(request: Request, body: PlanApproval, who: CurrentOwner)
                     details={
                         "field": "target_plans",
                         "destination": destination,
-                        "action": "Preview the TikTok target and choose public or draft",
+                        "action": "Preview the TikTok target and choose public",
                     },
                 )
-            prepared = _tiktok_prepared(
-                conn,
-                request.app.state.store,
-                body.artifact_id,
-                destination,
-                choice,
-                overrides,
-                body.publish_at,
-            )
+            if (
+                not set(tiktok_export.INTERACTIONS).issubset(choice.model_fields_set)
+                or choice.ai_generated is None
+            ):
+                raise UnprocessableError(
+                    "Choose the interaction settings and AI disclosure shown in Review",
+                    code="tiktok.plan_required",
+                )
+            prepared = prepared_targets[destination]
             if not choice.snapshot_version:
                 raise UnprocessableError(
                     "Preview the TikTok target before approving it",
@@ -944,7 +1060,12 @@ def other_platforms(
             state = "failed" if run.state == "failed" else "running"
         elif protection.current_logo(conn) is None:
             state = "waiting_logo"
-        plan = _plan(conn, request.app.state.store, review or found.artifact_id)
+        plan = _plan(
+            conn,
+            request.app.state.store,
+            review or found.artifact_id,
+            vault=getattr(request.app.state, "vault", None),
+        )
     shown = [t for t in plan.targets if t.platform != video_finality.FINAL_PLATFORM]
     allowed = {t.destination_id for t in shown if t.destination_id is not None}
     return OtherPlatforms(

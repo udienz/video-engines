@@ -25,7 +25,12 @@ from ve_orchestrator.credentials import (
 )
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_persistence import audit
-from ve_persistence.schema import ACCOUNT_PLATFORMS, intake_record, publishing_account
+from ve_persistence.schema import (
+    ACCOUNT_PLATFORMS,
+    intake_record,
+    publishing_account,
+    zernio_binding,
+)
 from ve_persistence.schema import publishing_destination as table
 
 Readiness = Literal["ready", "disabled", "credential_missing", "credential_rejected"]
@@ -43,6 +48,27 @@ class Destination:
     credential_updated_at: str | None
     defaults: dict[str, Any]
     account_id: str | None
+    zernio_bound: bool = False
+
+
+def serves_brand(platform: str, destination_brand: str, brand: str, *, bound: bool) -> bool:
+    return destination_brand == brand or (
+        platform == "tiktok" and bound and {destination_brand, brand} == {"science", "storytelling"}
+    )
+
+
+def matches(destination: Destination, brand: str) -> bool:
+    return serves_brand(
+        destination.platform, destination.brand_id, brand, bound=destination.zernio_bound
+    )
+
+
+def for_brand(known: list[Destination], brand: str) -> dict[str, Destination]:
+    selected = {d.platform: d for d in known if d.brand_id == brand}
+    shared = [d for d in known if d.zernio_bound and matches(d, brand)]
+    if len(shared) == 1:
+        selected["tiktok"] = shared[0]
+    return selected
 
 
 def credential_name(platform: str, destination_id: str, account_id: str | None) -> str | None:
@@ -64,14 +90,21 @@ def _view(row: Any, credentials: dict[str, str], refused: set[str]) -> Destinati
     name = credential_name(row.platform, row.id, row.account_id)
     stored = credentials.get(name) if name else None
     usable = stored is not None and (row.account_id is None or row.account_remote_id is not None)
+    expired = row.account_expired
+    if row.platform == "tiktok":
+        name = row.binding_credential
+        stored = credentials.get(name) if name else None
+        usable = stored is not None
+        expired = False
     return Destination(
+        zernio_bound=row.platform == "tiktok" and row.binding_credential is not None,
         id=row.id,
         platform=row.platform,
         brand_id=row.brand_id,
         label=row.label,
         enabled=row.enabled,
         auto_private=row.auto_private,
-        readiness=_readiness(row.enabled, usable, name in refused or row.account_expired),
+        readiness=_readiness(row.enabled, usable, name in refused or expired),
         credential_updated_at=stored,
         defaults=dict(row.defaults or {}),
         account_id=row.account_id,
@@ -91,14 +124,23 @@ def _snapshot(row: Any) -> dict[str, Any]:
 
 
 # The account's ID at the platform says that the platform confirmed it.
-_ROWS = select(
-    table,
-    publishing_account.c.remote_id.label("account_remote_id"),
-    # A token past its end is as useless as a refused one.
-    func.coalesce(publishing_account.c.token_expires_at <= func.now(), False).label(
-        "account_expired"
-    ),
-).outerjoin(publishing_account, publishing_account.c.id == table.c.account_id)
+_ROWS = (
+    select(
+        table,
+        zernio_binding.c.credential_name.label("binding_credential"),
+        publishing_account.c.remote_id.label("account_remote_id"),
+        # A token past its end is as useless as a refused one.
+        func.coalesce(publishing_account.c.token_expires_at <= func.now(), False).label(
+            "account_expired"
+        ),
+    )
+    .outerjoin(publishing_account, publishing_account.c.id == table.c.account_id)
+    .outerjoin(
+        zernio_binding,
+        (zernio_binding.c.destination_id == table.c.id)
+        & (zernio_binding.c.brand_id == table.c.brand_id),
+    )
+)
 
 
 def list_all(conn: Connection) -> list[Destination]:
@@ -219,6 +261,10 @@ def change(
 
 def resolve(conn: Connection, platform: str, brand_id: str) -> Destination:
     """The destination for a platform and brand. No match is an error, never a default."""
+    if platform == "tiktok":
+        shared = for_brand(list_all(conn), brand_id).get(platform)
+        if shared:
+            return shared
     row = conn.execute(
         _ROWS.where(table.c.platform == platform, table.c.brand_id == brand_id)
     ).one_or_none()

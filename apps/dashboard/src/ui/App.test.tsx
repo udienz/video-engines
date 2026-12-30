@@ -269,6 +269,8 @@ const button = (name: string) => screen.getByRole("button", { name });
 /** Presses the confirming button of the open confirmation dialog. */
 const confirmDialog = (name: string) =>
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name }));
+const checkConfirmed = () =>
+  fireEvent.click(screen.getByLabelText(/Saya sudah memeriksa video final/));
 
 function detail(tasks: Schemas["Task"][]) {
   replies[`GET /api/v1/owner/instances/${JOB}`] = {
@@ -562,6 +564,7 @@ describe("dashboard", () => {
     fireEvent.change(destination, { target: { value: "tiktok" } });
     expect(button("Serahkan Judul contoh ke publikasi")).toHaveProperty("disabled", true);
     fireEvent.change(destination, { target: { value: "youtube" } });
+    checkConfirmed();
     fireEvent.click(button("Serahkan Judul contoh ke publikasi"));
     confirmDialog("Serahkan");
 
@@ -588,6 +591,7 @@ describe("dashboard", () => {
       target: { value: "youtube" },
     });
 
+    checkConfirmed();
     fireEvent.click(button("Setujui & serahkan Judul contoh"));
     confirmDialog("Setujui & serahkan");
     await waitFor(() => expect(writes()).toHaveLength(1));
@@ -719,6 +723,7 @@ describe("destination defaults and the handoff form", () => {
     fireEvent.change(screen.getByLabelText("Jadwal tayang (zona waktu browser ini)"), {
       target: { value: "2030-01-15T19:30" },
     });
+    checkConfirmed();
     fireEvent.click(button("Serahkan Judul contoh ke publikasi"));
     confirmDialog("Serahkan");
 
@@ -799,6 +804,7 @@ describe("destination defaults and the handoff form", () => {
     fireEvent.change(await screen.findByLabelText("Tujuan publikasi"), {
       target: { value: "youtube" },
     });
+    checkConfirmed();
     fireEvent.click(button("Serahkan Judul contoh ke publikasi"));
     confirmDialog("Serahkan");
 
@@ -1036,6 +1042,7 @@ describe("TikTok targets in a review", () => {
     label: "TikTok sains",
     readiness: "ready",
     state: "ready" as const,
+    provider: "zernio" as const,
   };
   const plan: Schemas["PublicationPlan"] = {
     ...manualPlan,
@@ -1065,6 +1072,7 @@ describe("TikTok targets in a review", () => {
     label: "TikTok sains",
     mode: null,
     platform: "tiktok",
+    provider: "zernio",
     publish_at: null,
     sha256: "a".repeat(64),
     snapshot_version: "v1",
@@ -1130,6 +1138,7 @@ describe("TikTok targets in a review", () => {
     );
     fireEvent.change(ai, { target: { value: "no" } });
     const ready = (await screen.findByRole("button", { name: "Setujui 3 tujuan · TikTok publik 19.00 WIB" })) as HTMLButtonElement;
+    checkConfirmed();
     await waitFor(() => expect(ready.disabled).toBe(false));
 
     fireEvent.click(ready);
@@ -1150,9 +1159,9 @@ describe("TikTok targets in a review", () => {
       brand_organic: false,
       branded_content: false,
       ai_generated: false,
-      allow_comment: true,
-      allow_duet: true,
-      allow_stitch: true,
+      allow_comment: false,
+      allow_duet: false,
+      allow_stitch: false,
       thumbnail_offset_ms: null,
       snapshot_version: "v2",
     });
@@ -1211,20 +1220,15 @@ describe("TikTok targets in a review", () => {
     window.location.hash = "#/pengaturan/publikasi";
     render(<App />);
 
-    expect(await screen.findByText("Publik belum ada")).toBeTruthy();
-    expect(screen.getByText("Draft diizinkan")).toBeTruthy();
-    expect(screen.getByText(/Durasi maksimum 180 detik\./)).toBeTruthy();
+    expect(await screen.findByText("TikTok native dinonaktifkan sementara")).toBeTruthy();
     expect(
-      screen.getByText(
-        "Otorisasi TikTok putus atau izin publik/draft belum lengkap. Periksa akun; bila perlu, minta izin di portal TikTok lalu sambungkan ulang.",
-      ),
+      screen.getByText(/Gunakan koneksi TikTok lewat Zernio; tidak ada aktivasi, tes, atau sambung ulang untuk akun native\./),
     ).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Sambungkan akun tiktok-main" }));
-    await waitFor(() => expect(writes()).toHaveLength(1));
-    expect(writes()[0]).toMatchObject({
-      method: "POST",
-      path: "/api/v1/owner/publishing-accounts/tiktok-main/connect",
-    });
+    expect(screen.queryByText("Publik belum ada")).toBeNull();
+    expect(screen.queryByText("Draft diizinkan")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sambungkan akun tiktok-main" })).toBeNull();
+    expect(writes()).toEqual([]);
+    expect(sent.some((call) => call.path.includes("/publishing-accounts/tiktok-main/connect"))).toBe(false);
     expect(sent.some((call) => call.path.includes("/business/video/publish"))).toBe(false);
   });
 });
@@ -2712,6 +2716,7 @@ describe("confirming a decision", () => {
     fireEvent.change(await screen.findByLabelText("Tujuan publikasi"), {
       target: { value: "youtube" },
     });
+    checkConfirmed();
   };
 
   it("names the destination and the title, says it is final, and sends nothing until confirmed", async () => {
@@ -2768,6 +2773,7 @@ describe("confirming a decision", () => {
 
     await screen.findByText("Kanal sains");
     expect(screen.queryByLabelText("Tujuan publikasi")).toBeNull();
+    checkConfirmed();
     fireEvent.click(button("Setujui & terbitkan Judul contoh"));
     confirmDialog("Setujui & terbitkan");
     await waitFor(() => expect(writes()).toHaveLength(1));

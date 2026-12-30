@@ -122,6 +122,7 @@ def disconnect_account(request: Request, account_id: Identifier, who: CurrentOwn
     with state.engine.connect() as conn:
         account = publishing_accounts.get(conn, account_id)
     if account.platform == tiktok.PLATFORM:
+        tiktok_accounts.reject_native()
         with http_client(request) as client:
             tiktok_accounts.disconnect(
                 state.engine, state.vault, account_id, client, actor=who.actor
@@ -152,6 +153,7 @@ def check_account(
     with engine.connect() as conn:
         platform = publishing_accounts.get(conn, account_id).platform
     if platform == tiktok.PLATFORM:
+        tiktok_accounts.reject_native()
         with http_client(request) as client:
             checked = tiktok_accounts.check_account(
                 engine, request.app.state.vault, account_id, client, actor=who.actor

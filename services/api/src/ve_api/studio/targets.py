@@ -49,7 +49,10 @@ def platforms(conn: Connection, ids: list[str], brand_id: str) -> list[str]:
     found = [known[i] for i in ids if i in known]
     if (
         len(found) != len(ids)
-        or any(d.brand_id != brand_id or d.platform not in UPLOAD_PLATFORMS for d in found)
+        or any(
+            not destinations.matches(d, brand_id) or d.platform not in UPLOAD_PLATFORMS
+            for d in found
+        )
         or (found and all(d.readiness != "ready" for d in found))
     ):
         raise UnprocessableError(

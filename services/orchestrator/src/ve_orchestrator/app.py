@@ -21,6 +21,7 @@ from ve_orchestrator.loop import (
     run_scheduler,
     run_staged_publisher,
     run_tiktok_publisher,
+    run_zernio_publisher,
 )
 from ve_orchestrator.metrics import REGISTRY, StateCollector
 from ve_orchestrator.notifications import (
@@ -98,6 +99,7 @@ def create_app(settings: OrchestratorSettings) -> FastAPI:
         tiktok = asyncio.create_task(
             run_tiktok_publisher(engine, vault, TikTokAdapter(http), store, stop)
         )
+        zernio = asyncio.create_task(run_zernio_publisher(engine, vault, store, stop))
         try:
             yield
         finally:
@@ -105,6 +107,7 @@ def create_app(settings: OrchestratorSettings) -> FastAPI:
             await uploads
             await reels
             await tiktok
+            await zernio
             if scheduler is not None:
                 await scheduler
             for close in (http.close, publisher.close, engine.dispose):

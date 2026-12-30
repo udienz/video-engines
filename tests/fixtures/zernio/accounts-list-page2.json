@@ -1,0 +1,16 @@
+{
+  "data": [
+    {
+      "displayName": "Example Similar",
+      "id": "acc_tiktok_example_two",
+      "platform": "tiktok",
+      "profileId": "prof_example_01",
+      "status": "connected",
+      "username": "example_similar_handle"
+    }
+  ],
+  "pagination": {
+    "hasMore": false,
+    "nextCursor": null
+  }
+}

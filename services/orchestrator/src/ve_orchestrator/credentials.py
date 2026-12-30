@@ -13,12 +13,13 @@ from typing import Literal
 from sqlalchemy import Connection, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from ve_orchestrator.errors import NotFoundError
+from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_orchestrator.vault import Vault, VaultUnavailableError
 from ve_persistence import audit
-from ve_persistence.schema import credential
+from ve_persistence.schema import credential, zernio_credential
 
 MAX_VALUE_BYTES = 8000
+ZERNIO_CREDENTIAL_NAME = "zernio.api_key"
 
 
 def destination_credential_name(destination_id: str) -> str:
@@ -232,3 +233,47 @@ def read(conn: Connection, vault: Vault | None, name: str) -> str | None:
     if row is None:
         return None
     return _require(vault).open(name, bytes(row.ciphertext))
+
+
+# --- Zernio write-only API key ---------------------------------------------------------------
+
+
+def store_zernio_key(
+    conn: Connection, vault: Vault | None, value: str, *, actor: audit.Actor
+) -> None:
+    """Save or replace the Zernio API key; the value is sealed and never recorded in audit."""
+    cleaned = value.strip()
+    if not cleaned or len(cleaned.encode()) > MAX_VALUE_BYTES:
+        raise ConflictError("Zernio API key is empty or too long", code="zernio.key_invalid")
+    store(conn, vault, ZERNIO_CREDENTIAL_NAME, cleaned, actor=actor)
+    conn.execute(
+        insert(zernio_credential)
+        .values(credential_name=ZERNIO_CREDENTIAL_NAME)
+        .on_conflict_do_update(index_elements=["credential_name"], set_={"updated_at": func.now()})
+    )
+
+
+def zernio_key_status(conn: Connection) -> dict[str, object]:
+    """Readback metadata only: whether a key is stored and when it last changed."""
+    row = conn.execute(
+        select(credential.c.updated_at).where(credential.c.name == ZERNIO_CREDENTIAL_NAME)
+    ).first()
+    if row is None:
+        return {"configured": False, "updated_at": None}
+    return {"configured": True, "updated_at": row.updated_at}
+
+
+def read_zernio_api_key(conn: Connection, vault: Vault | None) -> str | None:
+    """Server-side read for the adapter; never reads ZERNIO_API_KEY/LATE_API_KEY from env."""
+    return read(conn, vault, ZERNIO_CREDENTIAL_NAME)
+
+
+class VaultZernioCredentialProvider:
+    """Zernio credential provider backed by the database vault."""
+
+    def __init__(self, conn: Connection, vault: Vault | None) -> None:
+        self._conn = conn
+        self._vault = vault
+
+    def api_key(self) -> str | None:
+        return read_zernio_api_key(self._conn, self._vault)

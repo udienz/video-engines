@@ -1,0 +1,9 @@
+{
+  "accountIds": [
+    "acc_tiktok_example"
+  ],
+  "id": "conn_example_01",
+  "platform": "tiktok",
+  "profileId": "prof_example_01",
+  "status": "connected"
+}

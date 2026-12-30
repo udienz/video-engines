@@ -1,0 +1,12 @@
+{
+  "error": {
+    "code": "invalid_field_value",
+    "docUrl": "https://docs.zernio.com/errors/invalid_field_value",
+    "issues": [],
+    "message": "Example refusal placeholder",
+    "param": "platformOptions",
+    "requestId": "req_example_4xx",
+    "retryable": false,
+    "type": "invalid_request_error"
+  }
+}

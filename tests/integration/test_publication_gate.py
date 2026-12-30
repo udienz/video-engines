@@ -39,13 +39,13 @@ VIDEO = {"name": "video", "artifact_type": "media.video", "contract_version": 1}
 REPORT = {"name": "report", "artifact_type": "qc.report", "contract_version": 1}
 
 
-def definition() -> dict[str, Any]:
+def definition(name: str = "reviewed") -> dict[str, Any]:
     render, check = echo_task("render"), echo_task("check")
     render["outputs"] = [VIDEO]
     check["inputs"], check["outputs"] = [VIDEO], [REPORT]
     return {
         "schema_version": 1,
-        "name": "reviewed",
+        "name": name,
         "tasks": [render, check],
         "edges": [{"id": "e", "from": "render", "to": "check", "artifacts": [VIDEO]}],
     }
@@ -122,11 +122,11 @@ class Production:
             return list(conn.execute(text(sql), params))
 
 
-def running_check(engine: Engine) -> Production:
-    publish(engine, "reviewed", definition())
-    instance = start_instance(engine, "reviewed")
+def running_check(engine: Engine, key: str = "reviewed", worker_name: str = "w1") -> Production:
+    publish(engine, key, definition(key))
+    instance = start_instance(engine, key)
     ids = task_ids(engine, instance)
-    worker = FakeWorker.register(engine, CFG)
+    worker = FakeWorker.register(engine, CFG, worker_name)
     with engine.begin() as conn:
         dispatch_ready(conn, CFG, now=at(1))
     video = promoted_artifact(engine, "media.video")
@@ -318,15 +318,9 @@ def test_a_destination_without_an_uploader_is_refused_before_upload(
                 "VALUES ('tiktok', 'tiktok', 'tiktok', 'tiktok', true, 'tt-main')"
             )
         )
-    with engine.begin() as conn:
-        publication.decide(
-            conn,
-            artifact_id=production.video,
-            destination="tiktok",
-            decision="APPROVED",
-            actor=OWNER,
-        )
-    refused("destination.platform_unsupported", production.hand_off, "tiktok")
+    # Native TikTok is permanently disabled, so approval is refused before any handoff
+    # or uploader check can be reached.
+    refused("tiktok.native_disabled", production.decide, "APPROVED", "tiktok")
     assert not production.rows("SELECT 1 FROM publication")
 
 

@@ -1529,6 +1529,13 @@ tiktok_snapshot = Table(
     "tiktok_snapshot",
     metadata,
     Column("publication_id", UUID(as_uuid=True), ForeignKey("publication.id"), primary_key=True),
+    Column(
+        "provider",
+        Text,
+        nullable=False,
+        server_default=text("'native'"),
+        comment="Provider that produced this snapshot: native or zernio; old rows are native",
+    ),
     Column("account_id", Text, nullable=False),
     Column("account_remote_id", Text, nullable=False, comment="The open_id (business_id)"),
     Column("mode", Text, nullable=False, comment="public or draft"),
@@ -1552,6 +1559,7 @@ tiktok_snapshot = Table(
     ),
     _created_at(),
     CheckConstraint(_in("mode", ("public", "draft")), name="mode_valid"),
+    CheckConstraint(_in("provider", ("native", "zernio")), name="provider_valid"),
     CheckConstraint(f"sha256 {SHA256_CHECK}", name="sha256_format"),
     CheckConstraint(
         "thumbnail_offset_ms IS NULL OR thumbnail_offset_ms >= 0",
@@ -1567,6 +1575,21 @@ tiktok_attempt = Table(
     Column("id", BigInteger, Identity(always=True), primary_key=True),
     Column("publication_id", UUID(as_uuid=True), ForeignKey("publication.id"), nullable=False),
     Column("generation", Integer, nullable=False),
+    Column(
+        "provider",
+        Text,
+        nullable=False,
+        server_default=text("'native'"),
+        comment="Provider that produced this attempt: native or zernio; old rows are native",
+    ),
+    Column(
+        "idempotency_key", Text, comment="Persistent provider idempotency key for this generation"
+    ),
+    Column("payload_digest", Text, comment="SHA-256 of the exact create payload body"),
+    Column("zernio_upload_id", Text, comment="Zernio media upload ID; never a presigned URL"),
+    Column("status_uncertain", Boolean, nullable=False, server_default=text("false")),
+    Column("uncertainty_reason", Text, comment="Stable reason when the outcome is uncertain"),
+    Column("reconcile_required", Boolean, nullable=False, server_default=text("false")),
     Column("account_remote_id", Text, nullable=False),
     Column("state", Text, nullable=False),
     Column(
@@ -1589,15 +1612,47 @@ tiktok_attempt = Table(
     UniqueConstraint("publication_id", "generation"),
     CheckConstraint(_in("state", PUBLICATION_ATTEMPT_STATES), name="state_valid"),
     CheckConstraint(_in("mode", ("public", "draft")), name="mode_valid"),
+    CheckConstraint(_in("provider", ("native", "zernio")), name="provider_valid"),
     CheckConstraint("generation >= 1", name="generation_positive"),
     CheckConstraint("share_id IS NULL OR length(share_id) > 0", name="share_id_nonempty"),
     CheckConstraint("request_id IS NULL OR length(request_id) > 0", name="request_id_nonempty"),
+    CheckConstraint(
+        "idempotency_key IS NULL OR length(idempotency_key) > 0", name="idempotency_key_nonempty"
+    ),
+    CheckConstraint(
+        "payload_digest IS NULL OR payload_digest " + SHA256_CHECK, name="payload_digest_format"
+    ),
+    CheckConstraint(
+        "zernio_upload_id IS NULL OR length(zernio_upload_id) > 0",
+        name="zernio_upload_id_nonempty",
+    ),
+    CheckConstraint(
+        "provider = 'zernio' OR (idempotency_key IS NULL AND payload_digest IS NULL "
+        "AND zernio_upload_id IS NULL)",
+        name="native_has_no_zernio_state",
+    ),
+    CheckConstraint(
+        "provider = 'native' OR (idempotency_key IS NOT NULL AND payload_digest IS NOT NULL)",
+        name="zernio_requires_intent_state",
+    ),
     Index(
         None,
         "account_remote_id",
         "share_id",
         unique=True,
         postgresql_where=text("share_id IS NOT NULL"),
+    ),
+    Index(
+        "uq_tiktok_attempt_idempotency_key",
+        "idempotency_key",
+        unique=True,
+        postgresql_where=text("idempotency_key IS NOT NULL"),
+    ),
+    Index(
+        "uq_tiktok_attempt_zernio_upload_id",
+        "zernio_upload_id",
+        unique=True,
+        postgresql_where=text("zernio_upload_id IS NOT NULL"),
     ),
     Index(None, "publication_id", "generation"),
     comment="History of TikTok publish attempts per publication and generation",
@@ -1665,7 +1720,140 @@ tiktok_manual_export = Table(
         "(state = 'CONFIRMED') = (confirmed_at IS NOT NULL)", name="confirmed_has_time"
     ),
     Index(None, "destination_id", "artifact_id", "state"),
+    Index(
+        "uq_tiktok_manual_export_active_artifact_destination",
+        "artifact_id",
+        "destination_id",
+        unique=True,
+        postgresql_where=text("state IN ('AWAITING', 'CONFIRMED')"),
+    ),
     comment="Manual TikTok export evidence, apart from API results; never PUBLISHED",
+)
+
+zernio_credential = Table(
+    "zernio_credential",
+    metadata,
+    Column(
+        "credential_name",
+        Text,
+        ForeignKey("credential.name", ondelete="CASCADE"),
+        primary_key=True,
+        comment="Vault entry that holds the sealed Zernio API key",
+    ),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
+    CheckConstraint("credential_name = 'zernio.api_key'", name="singleton_key"),
+    comment="Write-only Zernio API key reference; no secret is stored in this table",
+)
+
+zernio_binding = Table(
+    "zernio_binding",
+    metadata,
+    Column(
+        "destination_id",
+        Text,
+        ForeignKey("publishing_destination.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("brand_id", Text, nullable=False),
+    Column("profile_id", Text, nullable=False),
+    Column("account_id", Text, nullable=False, comment="Zernio TikTok account ID, never remote_id"),
+    Column("connection_id", Text),
+    Column(
+        "credential_name",
+        Text,
+        nullable=False,
+        server_default=text("'zernio.api_key'"),
+    ),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("profile_id", "account_id"),
+    CheckConstraint(f"brand_id {IDENTIFIER_CHECK}", name="brand_id_format"),
+    CheckConstraint("length(profile_id) > 0", name="profile_id_nonempty"),
+    CheckConstraint("length(account_id) > 0", name="account_id_nonempty"),
+    CheckConstraint(
+        "connection_id IS NULL OR length(connection_id) > 0", name="connection_id_nonempty"
+    ),
+    CheckConstraint("credential_name = 'zernio.api_key'", name="credential_name_valid"),
+    Index(None, "brand_id"),
+    comment="Explicit profile and TikTok account binding per publishing destination",
+)
+
+zernio_oauth_flow = Table(
+    "zernio_oauth_flow",
+    metadata,
+    Column("state_sha256", Text, primary_key=True),
+    Column("owner_subject", Text, nullable=False),
+    Column("destination_id", Text, ForeignKey("publishing_destination.id", ondelete="CASCADE")),
+    Column("profile_id", Text, nullable=False),
+    Column("connection_id", Text),
+    Column("option_ids", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("redirect_url", Text, nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("consumed_at", DateTime(timezone=True)),
+    _created_at(),
+    CheckConstraint(f"state_sha256 {SHA256_CHECK}", name="state_sha256_format"),
+    CheckConstraint("length(profile_id) > 0", name="profile_id_nonempty"),
+    CheckConstraint("length(owner_subject) > 0", name="owner_subject_nonempty"),
+    CheckConstraint(
+        "connection_id IS NULL OR length(connection_id) > 0", name="connection_id_nonempty"
+    ),
+    CheckConstraint("jsonb_typeof(option_ids) = 'array'", name="option_ids_array"),
+    CheckConstraint("redirect_url ~ '^https://'", name="redirect_url_https"),
+    Index(None, "owner_subject", "expires_at"),
+    comment="Owner-bound, single-use Zernio connection transaction reference",
+)
+
+zernio_upload = Table(
+    "zernio_upload",
+    metadata,
+    Column("id", Text, primary_key=True, comment="Zernio media upload ID"),
+    Column("publication_id", UUID(as_uuid=True), ForeignKey("publication.id"), nullable=False),
+    Column("generation", Integer, nullable=False),
+    Column("artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id"), nullable=False),
+    Column("provider", Text, nullable=False, server_default=text("'zernio'")),
+    Column("state", Text, nullable=False),
+    Column("bytes_sent", BigInteger, nullable=False, server_default=text("0")),
+    Column("sha256", Text),
+    Column(
+        "media_url",
+        Text,
+        comment="HTTPS media URL from complete; never the presigned upload URL",
+    ),
+    Column("lease_until", DateTime(timezone=True)),
+    Column("next_check_at", DateTime(timezone=True)),
+    Column("reason", Text),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("publication_id", "generation"),
+    CheckConstraint("length(id) > 0", name="id_nonempty"),
+    CheckConstraint("generation >= 1", name="generation_positive"),
+    CheckConstraint("provider = 'zernio'", name="provider_valid"),
+    CheckConstraint(
+        _in(
+            "state",
+            (
+                "UPLOAD_REQUESTED",
+                "UPLOAD_URL_READY",
+                "UPLOAD_PUT_AMBIGUOUS",
+                "UPLOAD_COMPLETE_PENDING",
+                "UPLOAD_CONFIRMED",
+                "UPLOAD_FAILED",
+            ),
+        ),
+        name="state_valid",
+    ),
+    CheckConstraint("bytes_sent >= 0", name="bytes_sent_nonnegative"),
+    CheckConstraint("sha256 IS NULL OR sha256 " + SHA256_CHECK, name="sha256_format"),
+    CheckConstraint(
+        r"media_url IS NULL OR media_url ~ '^https://media\.zernio\.com/[A-Za-z0-9_./-]+$'",
+        name="media_url_format",
+    ),
+    CheckConstraint(
+        "state <> 'UPLOAD_CONFIRMED' OR (sha256 IS NOT NULL AND bytes_sent > 0)",
+        name="confirmed_has_hash",
+    ),
+    Index(None, "publication_id", "generation"),
+    comment="Zernio upload progress per publication generation; never stores presigned URLs",
 )
 
 oauth_flow = Table(

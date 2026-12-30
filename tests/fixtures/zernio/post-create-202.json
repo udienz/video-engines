@@ -1,0 +1,15 @@
+{
+  "content": "Final caption with credits and #hashtags",
+  "id": "post_example_01",
+  "platforms": [
+    {
+      "accountId": "acc_tiktok_example",
+      "platform": "tiktok",
+      "platformPostId": null,
+      "platformPostUrl": null,
+      "status": "pending"
+    }
+  ],
+  "status": "scheduled",
+  "warnings": []
+}
