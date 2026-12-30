@@ -146,7 +146,7 @@ _RESUME = text(
     JOIN zernio_binding zb ON zb.destination_id = p.destination
          AND zb.brand_id = d.brand_id AND zb.account_id = s.account_remote_id
     WHERE t.provider = 'zernio' AND t.state = 'UPLOADING' AND t.intent_at IS NULL
-      AND t.next_check_at IS NOT NULL AND t.next_check_at <= :now
+      AND (t.next_check_at IS NULL OR t.next_check_at <= :now)
       AND (t.lease_until IS NULL OR t.lease_until <= :now)
       AND t.generation = (
           SELECT max(g.generation) FROM tiktok_attempt g
@@ -392,6 +392,8 @@ def _static_problem(
         return "zernio.provider_changed", None, False
     if not _binding_matches(conn, row.destination, plan, row.snapshot_account_remote_id):
         return "zernio.binding_changed", None, False
+    if tiktok_export.manual_export_blocks(conn, str(row.destination), row.artifact_id) is not None:
+        return "tiktok.manual_export", None, False
     return None, None, False
 
 
@@ -586,7 +588,7 @@ def _static_check(
     with engine.connect() as conn:
         code, wait, _cancelled = _static_problem(conn, row, now)
     if code is not None:
-        _fail_generation(engine, claimed, code, now, retry=False)
+        _fail_generation(engine, claimed, code, now)
         return False, code
     if wait is not None:
         _wait_generation(engine, claimed, "zernio.schedule_wait", now, wait)
@@ -596,13 +598,73 @@ def _static_check(
     return True, None
 
 
+def _definite_adapter(exc: ZernioAdapterError) -> bool:
+    """True for permanent provider refusals that must never trigger a new generation/key."""
+    status = int(exc.status or 0)
+    if 300 <= status < 500:
+        return status not in (408, 425, 429)
+    return False
+
+
+def _definite_transfer(exc: zernio_transfer.ZernioTransferError) -> bool:
+    status = int(exc.status or 0)
+    if 300 <= status < 500:
+        return status not in (408, 425, 429)
+    return exc.code in (
+        "zernio.transfer_invalid_url",
+        "zernio.transfer_invalid_arguments",
+        "zernio.transfer_file_error",
+        "zernio.transfer_size_mismatch",
+        "zernio.transfer_hash_mismatch",
+        "zernio.transfer_redirect_blocked",
+    )
+
+
+def _error_code(prefix: str, exc: ZernioAdapterError) -> str:
+    status = int(exc.status or 0)
+    if status == 410:
+        return f"{prefix}_expired"
+    if status == 400:
+        return f"{prefix}_invalid_request"
+    if status == 401:
+        return f"{prefix}_unauthorized"
+    if status == 402:
+        return f"{prefix}_payment_required"
+    if status == 403:
+        return f"{prefix}_forbidden"
+    if status == 404:
+        return f"{prefix}_not_found"
+    if status == 422:
+        return f"{prefix}_unprocessable"
+    if status == 429:
+        return f"{prefix}_rate_limited"
+    if status >= 500:
+        return f"{prefix}_unavailable"
+    tail = exc.code.split(".", 1)[-1] if exc.code else "failed"
+    return f"{prefix}_{tail}"
+
+
+def _fail_upload(engine: Engine, upload_id: str, code: str, now: datetime) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            update(zernio_upload)
+            .where(zernio_upload.c.id == upload_id)
+            .values(
+                state="UPLOAD_FAILED",
+                reason=code,
+                lease_until=None,
+                next_check_at=None,
+                updated_at=now,
+            )
+        )
+
+
 def _fail_generation(
     engine: Engine,
     claimed: Claimed,
     code: str,
     now: datetime,
     *,
-    retry: bool,
     reasons: dict[str, Any] | None = None,
 ) -> None:
     with engine.begin() as conn:
@@ -624,45 +686,24 @@ def _fail_generation(
                 updated_at=now,
             )
         )
-        if retry:
-            attempts = max(int(claimed.attempts), 1)
-            conn.execute(
-                update(publication_attempt)
-                .where(publication_attempt.c.publication_id == claimed.publication_id)
-                .values(
-                    state="RETRY_WAIT",
-                    attempts=attempts + 1,
-                    error_code=code,
-                    next_attempt_at=now + _backoff(attempts),
-                    updated_at=now,
-                )
-            )
-            publishing.audit_step(
-                conn,
-                "publication.retry_wait",
-                claimed.publication_id,
+        conn.execute(
+            update(publication_attempt)
+            .where(publication_attempt.c.publication_id == claimed.publication_id)
+            .values(
+                state="FAILED",
                 error_code=code,
-                provider=PROVIDER,
+                next_attempt_at=None,
+                updated_at=now,
             )
-        else:
-            conn.execute(
-                update(publication_attempt)
-                .where(publication_attempt.c.publication_id == claimed.publication_id)
-                .values(
-                    state="FAILED",
-                    error_code=code,
-                    next_attempt_at=None,
-                    updated_at=now,
-                )
-            )
-            publishing.audit_step(
-                conn,
-                "publication.failed",
-                claimed.publication_id,
-                error_code=code,
-                provider=PROVIDER,
-                **(reasons or {}),
-            )
+        )
+        publishing.audit_step(
+            conn,
+            "publication.failed",
+            claimed.publication_id,
+            error_code=code,
+            provider=PROVIDER,
+            **(reasons or {}),
+        )
 
 
 def _wait_generation(
@@ -687,9 +728,15 @@ def _wait_generation(
 
 
 def _pre_create_retry(
-    engine: Engine, claimed: Claimed, code: str, now: datetime, *, reason: str | None = None
+    engine: Engine,
+    claimed: Claimed,
+    code: str,
+    now: datetime,
+    *,
+    reason: str | None = None,
+    retry_after: float | None = None,
 ) -> None:
-    """A pre-create failure keeps the same generation resumable with the same keys."""
+    """A transient pre-create failure keeps the same generation/upload, bounded; never a new key."""
     with engine.begin() as conn:
         gen = conn.execute(
             select(tiktok_attempt).where(tiktok_attempt.c.id == claimed.attempt_id).with_for_update()
@@ -710,27 +757,25 @@ def _pre_create_retry(
                     updated_at=now,
                 )
             )
-            attempts = max(int(claimed.attempts), 1)
             conn.execute(
                 update(publication_attempt)
                 .where(publication_attempt.c.publication_id == claimed.publication_id)
                 .values(
-                    state="RETRY_WAIT",
-                    attempts=attempts + 1,
+                    state="FAILED",
                     error_code=code,
-                    next_attempt_at=now + _backoff(attempts),
+                    next_attempt_at=None,
                     updated_at=now,
                 )
             )
             publishing.audit_step(
                 conn,
-                "publication.retry_wait",
+                "publication.failed",
                 claimed.publication_id,
                 error_code=code,
                 provider=PROVIDER,
             )
             return
-        delay = _backoff(retries)
+        delay = _retry_delay(retry_after, _backoff(retries))
         conn.execute(
             update(tiktok_attempt)
             .where(tiktok_attempt.c.id == claimed.attempt_id)
@@ -751,7 +796,6 @@ def _pre_create_retry(
                 )
                 .values(reason=reason, next_check_at=now + delay, updated_at=now)
             )
-
 
 def _mark_uncertain(
     engine: Engine, claimed: Claimed, reason: str, now: datetime
@@ -1034,7 +1078,7 @@ def _advance(
         try:
             size = int(path.stat().st_size)
         except OSError:
-            _fail_generation(engine, claimed, "tiktok.file_changed", now, retry=False)
+            _fail_generation(engine, claimed, "tiktok.file_changed", now)
             return
         filename = f"{claimed.artifact_id}.mp4"
         upload_key = _upload_key(claimed.publication_id, claimed.generation)
@@ -1048,7 +1092,16 @@ def _advance(
                     idempotency_key=upload_key,
                 )
             except ZernioAdapterError as exc:
-                _pre_create_retry(engine, claimed, f"zernio.upload_{exc.code}", now)
+                if _definite_adapter(exc):
+                    _fail_generation(engine, claimed, _error_code("zernio.upload", exc), now)
+                else:
+                    _pre_create_retry(
+                        engine,
+                        claimed,
+                        _error_code("zernio.upload", exc),
+                        now,
+                        retry_after=exc.retry_after,
+                    )
                 return
             upload_id = created.id
             put_url = created.upload_url
@@ -1070,15 +1123,24 @@ def _advance(
                     idempotency_key=upload_key,
                 )
             except ZernioAdapterError as exc:
-                _pre_create_retry(engine, claimed, f"zernio.upload_{exc.code}", now)
+                if _definite_adapter(exc):
+                    _fail_generation(engine, claimed, _error_code("zernio.upload", exc), now)
+                else:
+                    _pre_create_retry(
+                        engine,
+                        claimed,
+                        _error_code("zernio.upload", exc),
+                        now,
+                        retry_after=exc.retry_after,
+                    )
                 return
             if again.id != up.id:
-                _fail_generation(engine, claimed, "zernio.upload_id_conflict", now, retry=False)
+                _fail_generation(engine, claimed, "zernio.upload_id_conflict", now)
                 return
             upload_id = up.id
             put_url = again.upload_url
         if upload_id is None or put_url is None:
-            _fail_generation(engine, claimed, "zernio.upload_invalid", now, retry=False)
+            _fail_generation(engine, claimed, "zernio.upload_invalid", now)
             return
         if not _lease_ok(engine, claimed, now):
             return
@@ -1092,6 +1154,13 @@ def _advance(
                 transport=transfer_transport,
             )
         except zernio_transfer.ZernioTransferError as exc:
+            if _definite_transfer(exc):
+                code = exc.code
+                if exc.status:
+                    code = f"{exc.code}_{exc.status}"
+                _fail_upload(engine, upload_id, code, now)
+                _fail_generation(engine, claimed, code, now)
+                return
             with engine.begin() as conn:
                 conn.execute(
                     update(zernio_upload)
@@ -1132,10 +1201,16 @@ def _advance(
         try:
             problem = _limits_problem(adapter, snapshot, claimed.account_remote_id)
         except ZernioAdapterError as exc:
-            _pre_create_retry(engine, claimed, f"zernio.limits_{exc.code}", now)
+            code = _error_code("zernio.limits", exc)
+            if _definite_adapter(exc):
+                _fail_upload(engine, upload_id, code, now)
+                _fail_generation(engine, claimed, code, now)
+            else:
+                _pre_create_retry(engine, claimed, code, now, retry_after=exc.retry_after)
             return
         if problem is not None:
-            _fail_generation(engine, claimed, problem, now, retry=False)
+            _fail_upload(engine, upload_id, problem, now)
+            _fail_generation(engine, claimed, problem, now)
             return
         if not _lease_ok(engine, claimed, now):
             return
@@ -1143,20 +1218,27 @@ def _advance(
             completed = adapter.complete_media_upload(upload_id)
         except ZernioAdapterError as exc:
             is_not_found = exc.status == 404 or exc.code == "zernio.not_found"
-            reason = "zernio.upload_not_ready" if is_not_found else exc.code
-            with engine.begin() as conn:
-                conn.execute(
-                    update(zernio_upload)
-                    .where(zernio_upload.c.id == upload_id)
-                    .values(
-                        state="UPLOAD_COMPLETE_PENDING",
-                        reason=reason,
-                        lease_until=None,
-                        next_check_at=now + _delay(POLL_DELAYS, 1),
-                        updated_at=now,
+            if is_not_found:
+                with engine.begin() as conn:
+                    conn.execute(
+                        update(zernio_upload)
+                        .where(zernio_upload.c.id == upload_id)
+                        .values(
+                            state="UPLOAD_COMPLETE_PENDING",
+                            reason="zernio.upload_not_ready",
+                            lease_until=None,
+                            next_check_at=now + _delay(POLL_DELAYS, 1),
+                            updated_at=now,
+                        )
                     )
-                )
-            _pre_create_retry(engine, claimed, reason, now, reason=reason)
+                _pre_create_retry(engine, claimed, "zernio.upload_not_ready", now, reason="zernio.upload_not_ready")
+                return
+            code = _error_code("zernio.complete", exc)
+            if _definite_adapter(exc):
+                _fail_upload(engine, upload_id, code, now)
+                _fail_generation(engine, claimed, code, now)
+            else:
+                _pre_create_retry(engine, claimed, code, now, reason=code, retry_after=exc.retry_after)
             return
         if completed.status != "completed" or not completed.url:
             with engine.begin() as conn:
@@ -1295,10 +1377,14 @@ def _create_phase(
     try:
         problem = _limits_problem(adapter, snapshot, claimed.account_remote_id)
     except ZernioAdapterError as exc:
-        _pre_create_retry(engine, claimed, f"zernio.limits_{exc.code}", now)
+        code = _error_code("zernio.limits", exc)
+        if _definite_adapter(exc):
+            _fail_generation(engine, claimed, code, now)
+        else:
+            _pre_create_retry(engine, claimed, code, now, retry_after=exc.retry_after)
         return
     if problem is not None:
-        _fail_generation(engine, claimed, problem, now, retry=False)
+        _fail_generation(engine, claimed, problem, now)
         return
     key = _create_key(claimed.publication_id, claimed.generation)
     payload = _create_payload(snapshot, media_url=media_url, external_id=key)
@@ -1307,10 +1393,16 @@ def _create_phase(
     try:
         validation = adapter.validate_post(payload)
     except ZernioAdapterError as exc:
-        if exc.retryable or exc.status == 429 or exc.status >= 500:
-            _pre_create_retry(engine, claimed, f"zernio.validation_{exc.code}", now)
+        if _definite_adapter(exc):
+            _fail_generation(engine, claimed, _error_code("zernio.validation", exc), now)
         else:
-            _fail_generation(engine, claimed, "zernio.validation_failed", now, retry=False)
+            _pre_create_retry(
+                engine,
+                claimed,
+                _error_code("zernio.validation", exc),
+                now,
+                retry_after=exc.retry_after,
+            )
         return
     legs = [leg for leg in validation.destinations if leg.platform == "tiktok"]
     matching = [leg for leg in legs if leg.account_id == claimed.account_remote_id]
@@ -1320,7 +1412,7 @@ def _create_phase(
         or any(leg.account_id != claimed.account_remote_id for leg in legs)
         or any(not leg.can_publish for leg in matching)
     ):
-        _fail_generation(engine, claimed, "zernio.validation_failed", now, retry=False)
+        _fail_generation(engine, claimed, "zernio.validation_failed", now)
         return
     reserved = _reserve_create(engine, claimed, payload, upload_id, now)
     if reserved is None:
