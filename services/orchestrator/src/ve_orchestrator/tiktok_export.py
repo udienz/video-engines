@@ -687,7 +687,16 @@ def write_snapshot(
             code="tiktok.plan_incomplete",
             details={
                 "field": "target_plans",
-                "action": "Review the TikTok target and choose public or draft",
+                "action": "Review the TikTok target and choose public",
+            },
+        )
+    if prepared.provider == PROVIDER_ZERNIO and prepared.plan.mode != "public":
+        raise UnprocessableError(
+            "Zernio TikTok publishing accepts only public posts",
+            code="tiktok.plan_incomplete",
+            details={
+                "field": "mode",
+                "action": "Choose public for the TikTok target",
             },
         )
     if prepared.account_remote_id is None or prepared.account_id is None:
@@ -784,13 +793,28 @@ def _source_id(conn: Connection, artifact_id: UUID) -> UUID:
 
 
 def manual_export_blocks(conn: Connection, destination_id: str, artifact_id: UUID) -> str | None:
-    """The active manual export state blocking an API send, or ``None``."""
+    """The active manual export state blocking an API send, or ``None``.
+
+    A shared TikTok login can serve more than one brand destination, so an active manual
+    export for the same verified account on any TikTok destination blocks the API path too.
+    """
     source = _source_id(conn, artifact_id)
     rows = conn.execute(
         text(
             """
             SELECT e.state, e.artifact_id FROM tiktok_manual_export e
-            WHERE e.destination_id = :d AND e.state IN ('AWAITING', 'CONFIRMED')
+            JOIN publishing_destination d ON d.id = e.destination_id
+            WHERE d.platform = 'tiktok' AND e.state IN ('AWAITING', 'CONFIRMED')
+              AND (
+                e.destination_id = :d
+                OR EXISTS (
+                    SELECT 1 FROM zernio_binding b
+                    WHERE b.destination_id = :d AND b.account_id IN (
+                        SELECT b2.account_id FROM zernio_binding b2
+                        WHERE b2.destination_id = e.destination_id
+                    )
+                )
+              )
             """
         ),
         {"d": destination_id},

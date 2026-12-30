@@ -538,8 +538,6 @@ def test_a_credential_cannot_be_read_back_through_any_route(client: TestClient) 
         "meta.app_id": False,
         "meta.app_secret": False,
         "meta.login_config_id": False,
-        "tiktok.app_id": False,
-        "tiktok.app_secret": False,
         "footage.pexels_api_key": False,
         "footage.pixabay_api_key": False,
         "studio.image_api_key": False,

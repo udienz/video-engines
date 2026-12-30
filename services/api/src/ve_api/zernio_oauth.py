@@ -17,6 +17,7 @@ router = APIRouter(prefix="/v1/owner/zernio", tags=["owner-zernio-oauth"])
 
 class ConnectIn(BaseModel):
     action: Literal["connect", "reconnect"] = "connect"
+    profile_id: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class RecheckIn(BaseModel):
@@ -56,6 +57,7 @@ def start_zernio_oauth(
         environment=_environment(request),
         owner_public_origin=getattr(settings, "owner_public_origin", None),
         action=(body.action if body is not None else "connect"),
+        profile_id=(body.profile_id if body is not None else None),
         transport=_transport(request),
     )
 

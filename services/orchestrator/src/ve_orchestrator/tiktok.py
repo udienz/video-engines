@@ -591,9 +591,9 @@ def build_post_info(plan: TargetPlan) -> dict[str, Any]:
     if plan.mode != "public":
         raise _caption_error(
             MODE_MISSING,
-            "Choose whether this TikTok post is public or a draft",
+            "Choose public for this TikTok post",
             field="mode",
-            action="Select public or draft",
+            action="Select public",
         )
     info: dict[str, Any] = {
         "caption": plan.caption,
@@ -619,14 +619,14 @@ def build_payload(business_id: str, video_url: str, plan: TargetPlan) -> dict[st
 
 
 def validate_mode(mode: Any) -> Issue | None:
-    if mode not in ("public", "draft"):
+    if mode != "public":
         return Issue(
             MODE_MISSING,
             "mode",
-            "Choose public or draft for the TikTok publication",
+            "Choose public for the TikTok publication",
             actual=mode,
-            limit=["public", "draft"],
-            action="Select public or draft before approving",
+            limit=["public"],
+            action="Select public before approving",
         )
     return None
 

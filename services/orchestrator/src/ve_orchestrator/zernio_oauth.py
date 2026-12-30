@@ -36,7 +36,7 @@ from ve_shared.errors import VideoEnginesError
 
 FLOW_TTL = timedelta(minutes=10)
 META_PREFIX = "zernio.oauth."
-CALLBACK_PATH = "/v1/owner/zernio/oauth/callback"
+CALLBACK_PATH = "/api/v1/owner/zernio/oauth/callback"
 ACTIVE_STATUSES = frozenset(
     {"creating", "pending_authorization", "awaiting_authorization", "uncertain"}
 )
@@ -191,16 +191,6 @@ def _binding_for(conn: Connection, destination_id: str) -> Mapping[str, Any]:
             "The destination has no brand",
             code="destination.brand_missing",
             http_status=422,
-        )
-    if not row["profile_id"] or not row["account_id"]:
-        raise ZernioOAuthError(
-            "Bind a Zernio profile and TikTok account to this destination first",
-            code="zernio.binding_missing",
-            http_status=409,
-            details={
-                "destination": destination_id,
-                "action": "Verify profiles and save the explicit destination binding first",
-            },
         )
     if row["binding_brand_id"] and row["binding_brand_id"] != row["brand_id"]:
         raise ZernioOAuthError(
@@ -677,7 +667,28 @@ def _verify_connection(
         )
     expected = str(meta.get("expected_account_id") or "")
     reconnect = meta.get("action") == "reconnect"
-    if not expected or tuple(connection.account_ids) != (expected,):
+    returned = tuple(connection.account_ids)
+    if not expected and not reconnect:
+        if len(returned) != 1:
+            return _block(
+                engine,
+                state_hash,
+                meta,
+                owner_subject,
+                status="blocked",
+                code=(
+                    "zernio.oauth.account_ambiguous"
+                    if len(returned) > 1
+                    else "zernio.oauth.account_missing"
+                ),
+                message="The first connection must authorize exactly one TikTok account",
+                http_status=422,
+                consume=True,
+                now=now,
+            )
+        expected = returned[0]
+        meta["expected_account_id"] = expected
+    elif returned != (expected,):
         code = (
             "zernio.oauth.reconnect_account_mismatch"
             if reconnect
@@ -871,6 +882,7 @@ def start_connect(
     environment: str,
     owner_public_origin: str | None,
     action: str = "connect",
+    profile_id: str | None = None,
     transport: httpx.BaseTransport | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
@@ -889,6 +901,46 @@ def start_connect(
         try:
             with engine.connect() as conn:
                 binding = _binding_for(conn, destination_id)
+                if binding["profile_id"]:
+                    if profile_id is not None and profile_id != binding["profile_id"]:
+                        raise ZernioOAuthError(
+                            "The selected Zernio profile differs from the saved binding",
+                            code="zernio.profile_mismatch",
+                            http_status=409,
+                            details={
+                                "destination": destination_id,
+                                "action": "Use the bound profile or update the binding first",
+                            },
+                        )
+                    selected_profile = str(binding["profile_id"])
+                    expected_account = binding["account_id"]
+                    if action == "reconnect" and not expected_account:
+                        raise ZernioOAuthError(
+                            "Bind a Zernio TikTok account before reconnecting",
+                            code="zernio.binding_missing",
+                            http_status=409,
+                            details={"destination": destination_id},
+                        )
+                else:
+                    if action == "reconnect":
+                        raise ZernioOAuthError(
+                            "Finish the first connection before reconnecting",
+                            code="zernio.binding_missing",
+                            http_status=409,
+                            details={"destination": destination_id},
+                        )
+                    if not profile_id or not profile_id.strip():
+                        raise ZernioOAuthError(
+                            "Choose a Zernio profile before connecting TikTok",
+                            code="zernio.profile_selection_required",
+                            http_status=409,
+                            details={
+                                "destination": destination_id,
+                                "action": "Run the profile check and select a Zernio profile first",
+                            },
+                        )
+                    selected_profile = profile_id.strip()
+                    expected_account = None
                 key, credential_version = _key_and_version(conn, vault)
                 rows = (
                     conn.execute(
@@ -903,7 +955,7 @@ def start_connect(
                         {
                             "o": owner_subject,
                             "d": destination_id,
-                            "p": binding["profile_id"],
+                            "p": selected_profile,
                             "now": current,
                         },
                     )
@@ -925,14 +977,14 @@ def start_connect(
                 except ZernioAdapterError as exc:
                     _raise_adapter(exc, action="oauth.start")
                     raise AssertionError("unreachable") from None
-                if not any(profile.id == binding["profile_id"] for profile in profiles):
+                if not any(profile.id == selected_profile for profile in profiles):
                     raise ZernioOAuthError(
                         "The bound Zernio profile is not present in this workspace",
                         code="zernio.profile_not_found",
                         http_status=422,
                         details={
                             "destination": destination_id,
-                            "profile_id": binding["profile_id"],
+                            "profile_id": selected_profile,
                             "action": "Run the profile check and save an explicit binding first",
                         },
                     )
@@ -942,13 +994,13 @@ def start_connect(
                 meta: dict[str, Any] = {
                     "state_sha256": state_hash,
                     "action": action,
-                    "expected_account_id": binding["account_id"],
+                    "expected_account_id": expected_account,
                     "credential_updated_at": credential_version,
                     "environment": environment,
                     "session_ref": session_ref,
                     "owner_subject": owner_subject,
                     "destination_id": destination_id,
-                    "profile_id": binding["profile_id"],
+                    "profile_id": selected_profile,
                     "connection_id": None,
                     "status": "creating",
                     "studio_url": _studio_url(redirect_url),
@@ -973,7 +1025,7 @@ def start_connect(
                             "h": state_hash,
                             "o": owner_subject,
                             "d": destination_id,
-                            "p": binding["profile_id"],
+                            "p": selected_profile,
                             "r": redirect_url,
                             "e": expires_at,
                         },
@@ -986,19 +1038,17 @@ def start_connect(
                         destination_id,
                         after={
                             "action": action,
-                            "profile_id": binding["profile_id"],
+                            "profile_id": selected_profile,
                             "expires_at": expires_at.isoformat(),
                         },
                     )
                 provider_redirect_url = f"{redirect_url}?{urlencode({'state': nonce})}"
                 try:
                     created: ZernioConnection = adapter.create_connection(
-                        profile_id=binding["profile_id"],
+                        profile_id=selected_profile,
                         redirect_url=provider_redirect_url,
                         scopes=("posting",),
-                        reconnect_account_id=(
-                            binding["account_id"] if action == "reconnect" else None
-                        ),
+                        reconnect_account_id=(expected_account if action == "reconnect" else None),
                         idempotency_key=f"zernio-oauth-{state_hash[:32]}",
                     )
                 except ZernioAdapterError as exc:
@@ -1040,7 +1090,7 @@ def start_connect(
                         )
                     _raise_adapter(exc, action="oauth.start")
                     raise AssertionError("unreachable") from None
-                if created.platform != "tiktok" or created.profile_id != binding["profile_id"]:
+                if created.platform != "tiktok" or created.profile_id != selected_profile:
                     _block(
                         engine,
                         state_hash,
@@ -1070,7 +1120,7 @@ def start_connect(
                     "state_sha256": state_hash,
                     "owner_subject": owner_subject,
                     "destination_id": destination_id,
-                    "profile_id": binding["profile_id"],
+                    "profile_id": selected_profile,
                     "connection_id": created.id,
                     "redirect_url": redirect_url,
                     "expires_at": expires_at,
@@ -1428,8 +1478,6 @@ def recheck(
             )
         key, current_version = _key_and_version(conn, vault)
     if meta.get("status") in ("connected", "blocked", "expired", "failed"):
-        return _callback_outcome(flow, meta, replayed=False)
-    if meta.get("status") == "awaiting_selection":
         return _callback_outcome(flow, meta, replayed=False)
     if flow["expires_at"] <= current:
         result = _block(

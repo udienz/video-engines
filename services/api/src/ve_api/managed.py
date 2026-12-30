@@ -62,8 +62,6 @@ SERVICE_CREDENTIALS = {
     instagram.APP_ID: "Meta app ID (Instagram)",
     instagram.APP_SECRET: "Meta app secret (Instagram)",
     instagram.LOGIN_CONFIG_ID: "Facebook Login for Business configuration ID (Instagram)",
-    "tiktok.app_id": "TikTok app ID (TikTok)",
-    "tiktok.app_secret": "TikTok app secret (TikTok)",
     "footage.pexels_api_key": "Pexels API key (stock footage)",
     "footage.pixabay_api_key": "Pixabay API key (stock footage)",
     "visual.acquire_router_api_key": "Acquisition router API key (Visual: Akuisisi)",

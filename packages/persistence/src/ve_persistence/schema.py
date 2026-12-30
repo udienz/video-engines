@@ -1814,6 +1814,11 @@ zernio_upload = Table(
     Column("state", Text, nullable=False),
     Column("bytes_sent", BigInteger, nullable=False, server_default=text("0")),
     Column("sha256", Text),
+    Column(
+        "media_url",
+        Text,
+        comment="HTTPS media URL from complete; never the presigned upload URL",
+    ),
     Column("lease_until", DateTime(timezone=True)),
     Column("next_check_at", DateTime(timezone=True)),
     Column("reason", Text),
@@ -1839,6 +1844,10 @@ zernio_upload = Table(
     ),
     CheckConstraint("bytes_sent >= 0", name="bytes_sent_nonnegative"),
     CheckConstraint("sha256 IS NULL OR sha256 " + SHA256_CHECK, name="sha256_format"),
+    CheckConstraint(
+        r"media_url IS NULL OR media_url ~ '^https://media\.zernio\.com/[A-Za-z0-9_./-]+$'",
+        name="media_url_format",
+    ),
     CheckConstraint(
         "state <> 'UPLOAD_CONFIRMED' OR (sha256 IS NOT NULL AND bytes_sent > 0)",
         name="confirmed_has_hash",

@@ -338,12 +338,7 @@ export function Output({
       const view = readyTiktok
         .map((target) => targetPlans[target.destination_id as string])
         .find(Boolean);
-      const mode =
-        view?.mode === "public"
-          ? translate("TikTok publik")
-          : view?.mode === "draft"
-            ? translate("TikTok draft")
-            : "";
+      const mode = view?.mode === "public" ? translate("TikTok publik") : "";
       if (mode) {
         return translate("Setujui {count} tujuan · {mode}{time}", {
           count: approveDestinations.length,

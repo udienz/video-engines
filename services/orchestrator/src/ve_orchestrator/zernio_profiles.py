@@ -15,7 +15,7 @@ import httpx
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import IntegrityError
 
-from ve_orchestrator import credentials
+from ve_orchestrator import credentials, publication
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.vault import Vault
 from ve_orchestrator.zernio import (
@@ -32,6 +32,16 @@ from ve_shared.errors import VideoEnginesError
 PROFILE_CREATE_KEY = "zernio.profile_create"
 DEFAULT_PROFILE_NAME = "Video Engines"
 RETRY_DELAY = timedelta(minutes=5)
+
+
+def _global_required() -> None:
+    if not publication.publishing_enabled():
+        raise ZernioProfilesError(
+            "Publishing is disabled here; Zernio provider calls are blocked",
+            code="publication.disabled",
+            http_status=409,
+            details={"retry": False, "action": "Use an environment with publishing enabled"},
+        )
 
 
 class ZernioProfilesError(VideoEnginesError):
@@ -219,6 +229,7 @@ def check_profiles(
     destination_id: str | None = None,
 ) -> dict[str, Any]:
     """Read-only profile/account check. Never creates a profile or connection."""
+    _global_required()
     with engine.connect() as conn:
         secret = _key(conn, vault)
         binding = _binding_row(conn, destination_id) if destination_id else None
@@ -451,6 +462,7 @@ def create_profile(
     actor: audit.Actor | None = None,
 ) -> dict[str, Any]:
     """Explicit owner action: reuse a completed request or create at most one profile."""
+    _global_required()
     clean = name.strip() or DEFAULT_PROFILE_NAME
     with engine.connect() as lock_conn:
         _lock(lock_conn)
@@ -673,6 +685,7 @@ def save_binding(
     actor: audit.Actor | None = None,
 ) -> dict[str, Any]:
     """Verify the selected profile/account and only then upsert the destination binding."""
+    _global_required()
     with engine.connect() as conn:
         destination = conn.execute(
             text("SELECT id, platform, brand_id FROM publishing_destination WHERE id = :d"),

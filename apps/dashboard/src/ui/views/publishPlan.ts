@@ -15,7 +15,7 @@ export type Edits = {
 
 /** The owner's choices for one TikTok target. Empty values require an explicit decision. */
 export type TikTokChoice = {
-  mode: "" | "public" | "draft";
+  mode: "" | "public";
   brand_organic: boolean;
   branded_content: boolean;
   ai_generated: "" | "yes" | "no";

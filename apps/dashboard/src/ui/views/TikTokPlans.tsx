@@ -36,7 +36,6 @@ export function audienceLabel(audience: string | null | undefined): string {
   if (!audience) return translate("belum dipilih");
   if (audience === "PUBLIC_TO_EVERYONE") return translate("Publik (semua orang)");
   if (audience === "SELF_ONLY" || audience === "private") return translate("Hanya Anda");
-  if (audience === "draft") return translate("Draft");
   return audience;
 }
 
@@ -87,7 +86,7 @@ function TargetPlan({
   const capabilities = view?.capabilities;
   const restriction: string[] = [];
   if (capabilities?.supports_public === false) {
-    restriction.push(translate("Publik tidak didukung akun ini; hanya draft."));
+    restriction.push(translate("Publik tidak didukung akun ini."));
   }
   if (typeof capabilities?.max_video_duration_sec === "number") {
     restriction.push(
@@ -312,11 +311,7 @@ function TargetPlan({
         <div className="grid gap-1 text-sm">
           <p className="m-0">
             <strong>{translate("Nilai efektif:")}</strong>{" "}
-            {view.mode === "public"
-              ? translate("Publik")
-              : view.mode === "draft"
-                ? translate("Draft")
-                : translate("mode belum dipilih")}
+            {view.mode === "public" ? translate("Publik") : translate("mode belum dipilih")}
             {" · "}
             {translate("AI {value}", {
               value:

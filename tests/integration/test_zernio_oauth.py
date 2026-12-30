@@ -349,7 +349,7 @@ def test_normal_oauth_success_counts_replay_and_zero_canary_leak(
     assert create_body["scopes"] == ["posting"]
     assert "reconnectAccountId" not in create_body
     assert create_body.get("redirectUrl", "").startswith(
-        ORIGIN + "/v1/owner/zernio/oauth/callback?"
+        ORIGIN + "/api/v1/owner/zernio/oauth/callback?"
     )
     state = fake.callback_state()
     flow = _flow(engine)
@@ -1014,3 +1014,170 @@ def test_owner_router_enforces_auth_csrf_clean_redirect_and_local_status(
     assert CANARY_QUERY_CODE not in caplog.text
     assert SECRET not in caplog.text
     _assert_no_canary_in_db(engine)
+
+
+def _seed_unbound(engine: Engine) -> None:
+    with engine.begin() as conn:
+        credentials.store_zernio_key(conn, VAULT, SECRET, actor=OWNER)
+        conn.execute(
+            text(
+                "INSERT INTO publishing_destination (id, platform, brand_id, label) "
+                "VALUES ('tt', 'tiktok', 'science', 'tt')"
+            )
+        )
+
+
+def test_first_connection_requires_explicit_profile_and_uses_public_callback_path(
+    engine: Engine,
+) -> None:
+    _seed_unbound(engine)
+    fake = FakeTransport()
+    common = {
+        "owner_subject": "owner-sub",
+        "session_ref": "sess-ref-a",
+        "environment": "test",
+        "owner_public_origin": ORIGIN,
+        "transport": fake,
+    }
+    with pytest.raises(oauth.ZernioOAuthError) as caught:
+        oauth.start_connect(engine, VAULT, "tt", action="connect", **common)  # type: ignore[arg-type]
+    assert caught.value.code == "zernio.profile_selection_required"
+    with pytest.raises(oauth.ZernioOAuthError) as caught:
+        oauth.start_connect(
+            engine,
+            VAULT,
+            "tt",
+            action="reconnect",
+            profile_id="prof_example_01",
+            **common,  # type: ignore[arg-type]
+        )
+    assert caught.value.code == "zernio.binding_missing"
+    with pytest.raises(oauth.ZernioOAuthError) as caught:
+        oauth.start_connect(
+            engine,
+            VAULT,
+            "tt",
+            action="connect",
+            profile_id="prof_missing",
+            **common,  # type: ignore[arg-type]
+        )
+    assert caught.value.code == "zernio.profile_not_found"
+    assert fake.post_count() == 0
+
+    started = oauth.start_connect(
+        engine,
+        VAULT,
+        "tt",
+        action="connect",
+        profile_id="prof_example_01",
+        **common,  # type: ignore[arg-type]
+    )
+    assert started["status"] == "awaiting_authorization"
+    assert started["auth_url"].startswith("https://auth.zernio.invalid/")
+    body = fake.create_body()
+    assert body["profileId"] == "prof_example_01"
+    redirect = urlsplit(body["redirectUrl"])
+    assert (redirect.scheme, redirect.netloc) == ("https", "video.example")
+    assert redirect.path == "/api/v1/owner/zernio/oauth/callback"
+    state = parse_qs(redirect.query)["state"][0]
+
+    result = _callback(engine, fake, state)
+    assert result["status"] == "connected"
+    assert result["connection_valid"] is True
+    assert result["send_ready"] is True
+    assert result["usable"] is True
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM zernio_binding")).scalar_one() == 0
+
+    from ve_orchestrator import zernio_profiles as profiles
+
+    saved = profiles.save_binding(
+        engine,
+        VAULT,
+        "tt",
+        profile_id="prof_example_01",
+        account_id="acc_tiktok_example",
+        transport=FakeTransport(),
+        actor=OWNER,
+    )
+    assert saved["binding_changed"] is True
+    assert _binding(engine) == ("science", "prof_example_01", "acc_tiktok_example", None)
+
+
+def test_recheck_retrieves_connection_again_after_awaiting_selection(engine: Engine) -> None:
+    _seed(engine)
+    fake = FakeTransport()
+    _start(engine, fake)
+    state = fake.callback_state()
+    fake.get_outcomes = [
+        {**copy.deepcopy(CONNECTED), "status": "awaiting_selection", "accountIds": []}
+    ]
+    held = _callback(engine, fake, state)
+    assert held["status"] == "awaiting_selection"
+    assert fake.counts()["GET /v2/connections/conn_example_01"] == 1
+
+    still_fake = FakeTransport()
+    still_fake.get_outcomes = [
+        {**copy.deepcopy(CONNECTED), "status": "awaiting_selection", "accountIds": []}
+    ]
+    still = oauth.recheck(
+        engine, VAULT, owner_subject="owner-sub", destination_id="tt", transport=still_fake
+    )
+    assert still["status"] == "awaiting_selection"
+    assert still["code"] == "zernio.oauth.awaiting_selection"
+    assert still_fake.post_count() == 0
+    assert still_fake.counts() == {"GET /v2/connections/conn_example_01": 1}
+
+    recovered_fake = FakeTransport()
+    recovered = oauth.recheck(
+        engine, VAULT, owner_subject="owner-sub", destination_id="tt", transport=recovered_fake
+    )
+    assert recovered["status"] == "connected"
+    assert recovered["connection_valid"] is True
+    assert recovered["send_ready"] is True
+    assert recovered["usable"] is True
+    assert recovered_fake.post_count() == 0
+    assert recovered_fake.counts() == {
+        "GET /v2/connections/conn_example_01": 1,
+        "GET /v2/accounts": 1,
+        "GET /v2/accounts/acc_tiktok_example/publishing-limits": 1,
+    }
+    stored = oauth.status(
+        engine, owner_subject="owner-sub", destination_id="tt", environment="test"
+    )
+    assert stored["status"] == "connected"
+    assert stored["usable"] is True
+
+
+def test_oauth_status_is_scoped_to_the_selected_destination(engine: Engine) -> None:
+    _seed(engine)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO publishing_destination (id, platform, brand_id, label) "
+                "VALUES ('tt-other', 'tiktok', 'storytelling', 'tt-other')"
+            )
+        )
+    fake = FakeTransport()
+    assert (
+        oauth.status(engine, owner_subject="owner-sub", destination_id="tt", environment="test")[
+            "status"
+        ]
+        == "none"
+    )
+    _start(engine, fake)
+    assert (
+        oauth.status(engine, owner_subject="owner-sub", destination_id="tt", environment="test")[
+            "status"
+        ]
+        == "awaiting_authorization"
+    )
+    other = oauth.status(
+        engine, owner_subject="owner-sub", destination_id="tt-other", environment="test"
+    )
+    assert other["status"] == "none"
+    assert other["destination_id"] is None
+    by_environment = oauth.status(
+        engine, owner_subject="owner-sub", destination_id=None, environment="test"
+    )
+    assert by_environment["destination_id"] == "tt"

@@ -291,6 +291,15 @@ def decide(
                 code="destination.unknown",
                 details={"destination": destination},
             ) from None
+        if known.platform == "tiktok" and not known.zernio_bound:
+            raise ConflictError(
+                "Native TikTok publishing is disabled; connect TikTok through Zernio first",
+                code="tiktok.native_disabled",
+                details={
+                    "destination": destination,
+                    "action": "Connect and bind the destination to Zernio before approving TikTok",
+                },
+            )
         _require_brand(conn, target.instance_id, known)
     evidence: list[int] = []
     if decision == "APPROVED":
@@ -449,7 +458,7 @@ def hand_off(
                 code="tiktok.plan_required",
                 details={
                     "field": "target_plans",
-                    "action": "Review the TikTok target and choose public or draft",
+                    "action": "Review the TikTok target and choose public",
                 },
             )
         tiktok_export = _tiktok_export

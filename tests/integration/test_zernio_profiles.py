@@ -696,3 +696,42 @@ def test_connection_valid_is_separate_from_send_ready_unit() -> None:
     cost = profiles._connection_cost(False)
     assert cost["verified"] is False and cost["requires_owner_verification"] is True
     assert "dashboard" in cost["action"].lower()
+
+
+def test_global_publishing_switch_blocks_zernio_profile_calls_before_provider(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _store_key(engine)
+    _destination(engine)
+    monkeypatch.setenv("VE_PUBLISHING_ENABLED", "false")
+    fake = FakeTransport()
+    calls = (
+        lambda: profiles.check_profiles(engine, VAULT, transport=fake),
+        lambda: profiles.check_profiles(engine, VAULT, destination_id="tt", transport=fake),
+        lambda: profiles.create_profile(engine, VAULT, transport=fake, actor=OWNER),
+        lambda: profiles.save_binding(
+            engine,
+            VAULT,
+            "tt",
+            profile_id="prof_example_01",
+            account_id="acc_tiktok_example",
+            transport=fake,
+            actor=OWNER,
+        ),
+    )
+    for call in calls:
+        with pytest.raises(profiles.ZernioProfilesError) as caught:
+            call()
+        assert caught.value.code == "publication.disabled"
+        assert caught.value.http_status == 409
+    assert fake.requests == []
+    assert _binding(engine) is None
+    with engine.connect() as conn:
+        assert (
+            conn.execute(
+                text("SELECT count(*) FROM app_setting WHERE key LIKE 'zernio.%'")
+            ).scalar_one()
+            == 0
+        )
+    local = profiles.status(engine, VAULT, destination_id="tt")
+    assert local["bindings"] == []

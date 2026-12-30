@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -17,16 +19,41 @@ from test_publishing import VAULT, WRITE, api  # noqa: F401
 from test_tiktok_publishing import mp4_bytes, storage  # noqa: F401
 from test_tiktok_zernio_binding import bind_zernio, review_transport, zernio_setup  # noqa: F401
 
-from ve_orchestrator import app_settings, credentials, zernio_publishing
+from ve_orchestrator import (
+    app_settings,
+    credentials,
+    tiktok,
+    tiktok_export,
+    zernio_publishing,
+)
 
-pytestmark = [pytest.mark.integration, pytest.mark.ffmpeg]
+pytestmark = pytest.mark.integration
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "zernio"
 SECRET = "sk_test_canary_z5_secret"
 T0 = datetime(2026, 12, 30, 8, 0, tzinfo=UTC)
+REAL_PROBE = tiktok.probe_file
 
 
 def load(name: str) -> dict[str, Any]:
     return json.loads((FIX / name).read_text())
+
+
+PROBE = tiktok.MediaProbe(
+    width=1080,
+    height=1920,
+    fps=Fraction(30),
+    duration_ms=Decimal(4000),
+    size_bytes=47910,
+    has_audio=True,
+    format_name="mov,mp4,m4a,3gp,3g2,mj2",
+    audio_codec="aac",
+)
+
+
+@pytest.fixture(autouse=True)
+def fake_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Stub ffprobe for the orchestrator proofs; the static fixture is checked under ffmpeg."""
+    monkeypatch.setattr(tiktok_export.tiktok, "probe_file", lambda path: PROBE)
 
 
 class FakeZernio:
@@ -49,6 +76,8 @@ class FakeZernio:
         self.create_raise = False
         self.crash: dict[tuple[str, str], str] = {}
         self.on_get_post: Any = None
+        self.on_create: Any = None
+        self.create_headers: list[dict[str, str]] = []
         self.post_bodies: list[bytes] = []
 
     def counts(self, method: str, path: str) -> int:
@@ -109,11 +138,14 @@ class FakeZernio:
             return httpx.Response(200, json=body)
         if path == "/v2/posts" and request.method == "POST":
             self.post_bodies.append(request.content)
+            self.create_headers.append(dict(request.headers))
             if self.create_raise:
                 raise KeyboardInterrupt("crash after intent")
             if self.create_override is not None:
-                status, body = self.create_override
-                return httpx.Response(status, json=body)
+                status, body, *headers = self.create_override
+                return httpx.Response(status, json=body, headers=headers[0] if headers else None)
+            if self.on_create is not None:
+                self.on_create()
             return httpx.Response(202, json=load("post-create-202.json"))
         if path == "/v2/jobs/job_post_post_example_01":
             return httpx.Response(200, json=self.job)
@@ -282,7 +314,7 @@ def test_create_timeout_is_uncertain_and_never_creates_again(
     assert not many(engine, "SELECT id FROM audit_event WHERE action='publication.published'")
 
 
-def test_duplicate_content_with_existing_post_adopts_without_second_create(
+def test_duplicate_content_with_existing_post_requires_reconciliation_without_second_create(
     api: TestClient,
     engine: Engine,
     storage: Any,
@@ -302,14 +334,17 @@ def test_duplicate_content_with_existing_post_adopts_without_second_create(
     )
     run(engine, storage, fake, T0)
     gen = one(engine, "SELECT * FROM tiktok_attempt WHERE publication_id=:p", p=pub)
-    assert (gen.state, gen.share_id) == ("PROCESSING", "post_example_01")
+    assert (gen.state, gen.share_id) == ("UNCERTAIN", "post_example_01")
+    assert gen.reconcile_required is True
+    assert gen.uncertainty_reason == "zernio.duplicate_content"
     assert fake.counts("POST", "/v2/posts") == 1
-    run(engine, storage, fake, T0 + timedelta(seconds=20))
+    assert run(engine, storage, fake, T0 + timedelta(seconds=20)) == 0
     assert fake.counts("POST", "/v2/posts") == 1
     assert (
         one(engine, "SELECT state FROM publication_attempt WHERE publication_id=:p", p=pub).state
-        == "PUBLISHED"
+        == "UNCERTAIN"
     )
+    assert not many(engine, "SELECT id FROM audit_event WHERE action='publication.published'")
 
 
 def test_upload_complete_404_retries_without_create(
@@ -1005,3 +1040,11 @@ def test_revocation_during_put_blocks_complete(
             one(engine, "SELECT state FROM zernio_upload WHERE publication_id=:p", p=pub).state
             == "UPLOAD_PUT_AMBIGUOUS"
         )
+
+
+@pytest.mark.ffmpeg
+def test_static_tiktok_fixture_meets_pilot_probe() -> None:
+    source = Path(__file__).resolve().parents[1] / "fixtures" / "media"
+    probe = REAL_PROBE(source / "tiktok-1080x1920-30fps-4s.mp4")
+    assert (probe.width, probe.height, probe.fps, probe.audio_codec) == (1080, 1920, 30, "aac")
+    assert probe.size_bytes <= tiktok_export.PILOT_MAX_BYTES

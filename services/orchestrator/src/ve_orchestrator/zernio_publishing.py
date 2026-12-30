@@ -405,12 +405,12 @@ def _static_problem(
     plan = row.target_plan if isinstance(row.target_plan, dict) else None
     if plan is None or plan.get("review_contract") != "explicit-interactions-v1":
         return "approval.stale", None, False
+    if plan.get("provider") != PROVIDER:
+        return "zernio.provider_changed", None, False
     if plan.get("snapshot_version") != sha256_hex(tiktok_export._snapshot_fields(plan)) or any(
         plan.get(key) != value for key, value in _snapshot(row).items() if key != "reviewed"
     ):
         return "approval.plan_changed", None, False
-    if plan.get("provider") != PROVIDER:
-        return "zernio.provider_changed", None, False
     if not _binding_matches(conn, row.destination, plan, row.snapshot_account_remote_id):
         return "zernio.binding_changed", None, False
     if tiktok_export.manual_export_blocks(conn, str(row.destination), row.artifact_id) is not None:
@@ -1148,23 +1148,36 @@ def _adopt_existing(
             update(tiktok_attempt)
             .where(tiktok_attempt.c.id == claimed.attempt_id)
             .values(
-                state="PROCESSING",
+                state="UNCERTAIN",
                 share_id=post_id,
                 platform_status="duplicate_existing",
-                error_code=None,
+                error_code="zernio.duplicate_content",
+                status_uncertain=True,
+                uncertainty_reason="zernio.duplicate_content",
                 reconcile_required=True,
-                next_check_at=now + _delay(POLL_DELAYS, 1),
+                next_check_at=None,
                 lease_until=None,
+                updated_at=now,
+            )
+        )
+        conn.execute(
+            update(publication_attempt)
+            .where(publication_attempt.c.publication_id == claimed.publication_id)
+            .values(
+                state="UNCERTAIN",
+                error_code="zernio.duplicate_content",
+                next_attempt_at=None,
                 updated_at=now,
             )
         )
         publishing.audit_step(
             conn,
-            "publication.reconcile_existing",
+            "publication.uncertain",
             claimed.publication_id,
             post_id=post_id,
             reason=reason,
             provider=PROVIDER,
+            generation=claimed.generation,
         )
 
 
@@ -1580,6 +1593,18 @@ def _reserve_create(
         ).one_or_none()
         if up is None or up.id != upload_id or up.state != "UPLOAD_CONFIRMED":
             return None
+        quota = conn.execute(
+            text("""
+        SELECT 1 FROM tiktok_attempt t
+        WHERE t.account_remote_id = :account AND t.publication_id <> :pub
+          AND t.state = 'UPLOADING' AND t.intent_at IS NOT NULL
+          AND (t.lease_until IS NULL OR t.lease_until > :now)
+        LIMIT 1
+    """),
+            {"account": claimed.account_remote_id, "pub": claimed.publication_id, "now": now},
+        ).first()
+        if quota is not None:
+            return None
         previous = gen.payload_digest
         placeholder = _placeholder_digest(claimed.publication_id, claimed.generation)
         if previous is not None and previous != placeholder and previous != digest:
@@ -1804,6 +1829,41 @@ def _valid_post_id(value: str | None) -> bool:
     )
 
 
+def _remote_conflict(conn: Connection, row: Any, post_id: str, now: datetime) -> None:
+    conn.execute(
+        update(tiktok_attempt)
+        .where(tiktok_attempt.c.id == row.attempt_id)
+        .values(
+            state="UNCERTAIN",
+            status_uncertain=True,
+            uncertainty_reason=REMOTE_CONFLICT,
+            reconcile_required=True,
+            error_code=REMOTE_CONFLICT,
+            lease_until=None,
+            next_check_at=None,
+            updated_at=now,
+        )
+    )
+    conn.execute(
+        update(publication_attempt)
+        .where(publication_attempt.c.publication_id == row.publication_id)
+        .values(
+            state="UNCERTAIN",
+            error_code=REMOTE_CONFLICT,
+            next_attempt_at=None,
+            updated_at=now,
+        )
+    )
+    publishing.audit_step(
+        conn,
+        "publication.uncertain",
+        row.publication_id,
+        reason=REMOTE_CONFLICT,
+        post_id=post_id,
+        provider=PROVIDER,
+    )
+
+
 def _publish_once(engine: Engine, row: Any, leg: Any, now: datetime) -> None:
     post_id = leg.platform_post_id
     if not _valid_post_id(post_id):
@@ -1838,38 +1898,7 @@ def _publish_once(engine: Engine, row: Any, leg: Any, now: datetime) -> None:
             },
         ).scalar_one_or_none()
         if conflict is not None:
-            conn.execute(
-                update(tiktok_attempt)
-                .where(tiktok_attempt.c.id == row.attempt_id)
-                .values(
-                    state="UNCERTAIN",
-                    status_uncertain=True,
-                    uncertainty_reason=REMOTE_CONFLICT,
-                    reconcile_required=True,
-                    error_code=REMOTE_CONFLICT,
-                    lease_until=None,
-                    next_check_at=None,
-                    updated_at=now,
-                )
-            )
-            conn.execute(
-                update(publication_attempt)
-                .where(publication_attempt.c.publication_id == row.publication_id)
-                .values(
-                    state="UNCERTAIN",
-                    error_code=REMOTE_CONFLICT,
-                    next_attempt_at=None,
-                    updated_at=now,
-                )
-            )
-            publishing.audit_step(
-                conn,
-                "publication.uncertain",
-                row.publication_id,
-                reason=REMOTE_CONFLICT,
-                post_id=post_id,
-                provider=PROVIDER,
-            )
+            _remote_conflict(conn, row, post_id, now)
             return
         existing = conn.execute(
             text(
@@ -1879,41 +1908,10 @@ def _publish_once(engine: Engine, row: Any, leg: Any, now: datetime) -> None:
             {"p": row.publication_id},
         ).one_or_none()
         if existing is not None and existing.post_id != post_id:
-            conn.execute(
-                update(tiktok_attempt)
-                .where(tiktok_attempt.c.id == row.attempt_id)
-                .values(
-                    state="UNCERTAIN",
-                    status_uncertain=True,
-                    uncertainty_reason=REMOTE_CONFLICT,
-                    reconcile_required=True,
-                    error_code=REMOTE_CONFLICT,
-                    lease_until=None,
-                    next_check_at=None,
-                    updated_at=now,
-                )
-            )
-            conn.execute(
-                update(publication_attempt)
-                .where(publication_attempt.c.publication_id == row.publication_id)
-                .values(
-                    state="UNCERTAIN",
-                    error_code=REMOTE_CONFLICT,
-                    next_attempt_at=None,
-                    updated_at=now,
-                )
-            )
-            publishing.audit_step(
-                conn,
-                "publication.uncertain",
-                row.publication_id,
-                reason=REMOTE_CONFLICT,
-                post_id=post_id,
-                provider=PROVIDER,
-            )
+            _remote_conflict(conn, row, post_id, now)
             return
         if existing is None:
-            conn.execute(
+            inserted = conn.execute(
                 pg_insert(tiktok_post_id)
                 .values(
                     publication_id=row.publication_id,
@@ -1922,7 +1920,13 @@ def _publish_once(engine: Engine, row: Any, leg: Any, now: datetime) -> None:
                     is_primary=True,
                 )
                 .on_conflict_do_nothing()
-            )
+                .returning(tiktok_post_id.c.id)
+            ).scalar_one_or_none()
+            if inserted is None:
+                # A concurrent transaction claimed the same remote post id between the check
+                # above and this insert. That row is not ours, so reconciliation is required.
+                _remote_conflict(conn, row, post_id, now)
+                return
         conn.execute(
             update(tiktok_attempt)
             .where(tiktok_attempt.c.id == row.attempt_id)

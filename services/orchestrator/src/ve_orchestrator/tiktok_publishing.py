@@ -45,7 +45,7 @@ from ve_orchestrator import (
 from ve_orchestrator.credentials import account_credential_name
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_orchestrator.execution.transitions import utcnow
-from ve_orchestrator.publishing import MAX_ATTEMPTS, PASS_LIMIT, Remote, UploadError
+from ve_orchestrator.publishing import MAX_ATTEMPTS, Remote, UploadError
 from ve_orchestrator.tiktok import TargetPlan, TikTokAdapter
 from ve_orchestrator.vault import Vault, VaultOpenError, VaultUnavailableError
 from ve_persistence import audit
@@ -1588,25 +1588,9 @@ def run_pass(
     *,
     now: datetime | None = None,
 ) -> int:
-    """Move waiting TikTok publications one bounded step. Returns how many were touched."""
-    if not publication.publishing_enabled() or vault is None:
-        return 0
-    now = now or utcnow()
-    touched = _reap(engine, now)
-    for _ in range(PASS_LIMIT):
-        if not _poll_one(engine, vault, adapter, now):
-            break
-        touched += 1
-    with engine.connect() as conn:
-        sending = tiktok_accounts.sending_enabled(conn)
-    if not sending:
-        return touched
-    for _ in range(PASS_LIMIT):
-        outcome = _claim_one(engine, now)
-        if outcome is None:
-            break
-        touched += 1
-        if not isinstance(outcome, Claimed):
-            continue
-        _send_one(engine, vault, adapter, outcome, now)
-    return touched
+    """Native TikTok is permanently disabled: touch nothing, not even historical rows.
+
+    Legacy pending rows stay as they are for audit and explicit manual export; the Zernio pass
+    records their ``tiktok.native_disabled`` step without claiming, reaping or polling them here.
+    """
+    return 0

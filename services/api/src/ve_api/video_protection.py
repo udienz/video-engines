@@ -924,7 +924,7 @@ def approve_publication(request: Request, body: PlanApproval, who: CurrentOwner)
                     details={
                         "field": "target_plans",
                         "destination": destination,
-                        "action": "Preview the TikTok target and choose public or draft",
+                        "action": "Preview the TikTok target and choose public",
                     },
                 )
             if (
