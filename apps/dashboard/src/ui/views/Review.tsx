@@ -996,7 +996,7 @@ export function Output({
                         variant="outline"
                         aria-label={translate("Serahkan {title} ke publikasi", { title: item.title })}
                         aria-describedby={why}
-                        disabled={busy || unprotected || !valid || published || governing?.decision !== "APPROVED"}
+                        disabled={busy || unprotected || !valid || published || !confirmed || governing?.decision !== "APPROVED"}
                       >
                         {translate("Serahkan ke publikasi")}
                       </Button>
