@@ -6,7 +6,9 @@ import pytest
 from ve_orchestrator import destinations, publication
 
 
-@pytest.mark.parametrize("when", [None, "invalid", datetime.now(), datetime.now(UTC) + timedelta(days=1)])
+@pytest.mark.parametrize(
+    "when", [None, "invalid", datetime.now(), datetime.now(UTC) + timedelta(days=1)]
+)
 def test_invalid_approval_time_is_expired(when: object) -> None:
     assert publication.created_expired(SimpleNamespace(created_at=when))
 
