@@ -24,7 +24,6 @@ export type ZernioBinding = {
 export type ZernioStatus = {
   key?: { configured?: boolean; updated_at?: string | null };
   bindings?: ZernioBinding[];
-  send_enabled?: boolean;
   native_enabled?: boolean;
   connection_cost?: ZernioCost;
   delivery_controls?: Record<string, unknown>;
@@ -94,7 +93,6 @@ export type ZernioOAuthResult = {
   problems?: string[];
   auth_url?: string | null;
   binding_changed?: boolean;
-  send_enabled?: boolean;
   replayed?: boolean;
   studio_url?: string | null;
   connection_cost?: ZernioCost;

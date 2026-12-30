@@ -1,4 +1,4 @@
-import { useCallback, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,6 +23,18 @@ import { Badge, Code, Failure, Loaded } from "../parts";
 import { UnsavedNote, useUnsaved } from "../unsaved";
 import { SectionCard } from "./SectionCard";
 import { CATEGORIES, playlistId } from "./youtubeChoices";
+import {
+  ZernioApiError,
+  checkZernioProfiles,
+  getZernioStatus,
+  type ZernioCheck,
+  type ZernioStatus,
+} from "./zernioApi";
+import {
+  ZERNIO_BINDING_CHANGED,
+  ZERNIO_CONNECT_SECTION_ID,
+  ZERNIO_SELECT_DESTINATION,
+} from "./zernioConnect";
 
 type Destination = Schemas["DestinationOut"];
 
@@ -528,6 +540,169 @@ function AccountSelect({ item, reload }: { item: Destination; reload: () => void
   );
 }
 
+function zernioProblem(caught: unknown): string {
+  if (caught instanceof ZernioApiError) return `${caught.message} (${caught.code})`;
+  return caught instanceof Error ? caught.message : String(caught);
+}
+
+/**
+ * TikTok publishes through Zernio, so this card shows the stored binding and the live connection
+ * instead of a credential form. The status is local; the read-only check runs only when a binding
+ * can resolve the verified username, and every change in the Zernio section refreshes it here.
+ */
+function TikTokZernioSummary({ item, reload }: { item: Destination; reload: () => void }) {
+  const [status, setStatus] = useState<ZernioStatus | null>(null);
+  const [check, setCheck] = useState<ZernioCheck | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [failure, setFailure] = useState("");
+  const [turn, setTurn] = useState(0);
+
+  const binding = status?.bindings?.find((row) => row.destination_id === item.id) ?? null;
+  const keyConfigured = Boolean(status?.key?.configured);
+
+  useEffect(() => {
+    let alive = true;
+    getZernioStatus(item.id).then(
+      (state) => {
+        if (!alive) return;
+        setStatus(state);
+        const bound = (state.bindings ?? []).some((row) => row.destination_id === item.id);
+        if (!state.key?.configured || !bound) return;
+        checkZernioProfiles(item.id).then(
+          (data) => alive && setCheck(data),
+          (caught) => alive && setFailure(zernioProblem(caught)),
+        );
+      },
+      (caught) => alive && setFailure(zernioProblem(caught)),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [item.id, turn]);
+
+  // A binding saved in the Zernio section changes readiness here without a reload.
+  useEffect(() => {
+    const changed = (event: Event) => {
+      const destination = (event as CustomEvent<string>).detail;
+      if (destination && destination !== item.id) return;
+      setCheck(null);
+      setFailure("");
+      setTurn((value) => value + 1);
+      reload();
+    };
+    window.addEventListener(ZERNIO_BINDING_CHANGED, changed);
+    return () => window.removeEventListener(ZERNIO_BINDING_CHANGED, changed);
+  }, [item.id, reload]);
+
+  const account =
+    (check?.accounts ?? []).find(
+      (row) => row.id === binding?.account_id && row.profile_id === binding?.profile_id,
+    ) ?? null;
+  const username = account?.username ?? null;
+  const connected = Boolean(binding && check?.binding_valid && check.connection_valid);
+  const handle = username ? `@${username}` : binding ? binding.account_id : translate("Belum dipilih");
+
+  const checkNow = () => {
+    setChecking(true);
+    setFailure("");
+    checkZernioProfiles(item.id).then(
+      (data) => {
+        setCheck(data);
+        setChecking(false);
+      },
+      (caught) => {
+        setFailure(zernioProblem(caught));
+        setChecking(false);
+      },
+    );
+  };
+
+  const manageAccount = () => {
+    window.dispatchEvent(new CustomEvent(ZERNIO_SELECT_DESTINATION, { detail: item.id }));
+    const target = document.getElementById(ZERNIO_CONNECT_SECTION_ID);
+    target?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    target?.focus?.();
+  };
+
+  return (
+    <div className="basis-full grid gap-2">
+      <p className="m-0 font-bold">
+        {PLATFORMS[item.platform] ?? item.platform} — {handle}
+      </p>
+      {status !== null && !binding && (
+        <p className="m-0" role="status">
+          {translate("Pilih akun TikTok dari Zernio")}
+        </p>
+      )}
+      {status === null && !failure && (
+        <p className="muted m-0" role="status">
+          {translate("Memuat status Zernio…")}
+        </p>
+      )}
+      {status !== null && (
+        <dl className="facts m-0">
+        <dt>{translate("Penyedia")}</dt>
+        <dd>Zernio</dd>
+        <dt>{translate("Akun")}</dt>
+        <dd>
+          {username ? (
+            `@${username}`
+          ) : binding ? (
+            <code>{binding.account_id}</code>
+          ) : (
+            translate("Belum dipilih")
+          )}
+        </dd>
+        <dt>{translate("Koneksi")}</dt>
+        <dd>
+          {!check
+            ? translate("Belum diperiksa")
+            : connected
+              ? translate("Terhubung")
+              : translate("Belum terhubung")}
+        </dd>
+        <dt>{translate("Binding")}</dt>
+        <dd>{binding ? translate("Terkonfigurasi") : translate("Belum diatur")}</dd>
+        <dt>{translate("Tujuan")}</dt>
+        <dd>{item.enabled ? translate("Aktif") : translate("Nonaktif")}</dd>
+        <dt>{translate("Publikasi")}</dt>
+        <dd>
+          {item.readiness === "ready" ? translate("Siap publikasi") : translate("Belum siap publikasi")}
+        </dd>
+      </dl>
+      )}
+      {status !== null && !keyConfigured && (
+        <p className="muted m-0 text-sm">
+          {translate("API key Zernio belum tersimpan; simpan dulu di bagian Koneksi TikTok (Zernio).")}
+        </p>
+      )}
+      <div className="actions mt-0">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={checking || (status !== null && !keyConfigured)}
+          onClick={checkNow}
+        >
+          {translate("Periksa koneksi")}
+        </Button>
+        <Button type="button" variant="outline" onClick={manageAccount}>
+          {translate("Kelola akun")}
+        </Button>
+        <span className="muted text-sm">
+          {translate(
+            "Periksa koneksi hanya membaca profil dan akun terverifikasi; Kelola akun membuka pilihan akun TikTok di Zernio.",
+          )}
+        </span>
+      </div>
+      {failure && (
+        <p className="failure m-0" role="alert">
+          {failure}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function DestinationCard({ item, reload }: { item: Destination; reload: () => void }) {
   const { run, busy, error } = useAction(reload);
   const [open, setOpen] = useState(false);
@@ -537,7 +712,15 @@ function DestinationCard({ item, reload }: { item: Destination; reload: () => vo
       <ItemRow
         mark={item.platform === "youtube" ? <YouTubeMark /> : <Icon name="publish" />}
         title={item.label}
-        badge={<Badge value={item.readiness} />}
+        badge={
+          <Badge
+            value={
+              item.platform === "tiktok" && item.readiness === "credential_missing"
+                ? "zernio_binding_missing"
+                : item.readiness
+            }
+          />
+        }
         note={
           <>
             {PLATFORMS[item.platform] ?? item.platform}, {translate("brand")} <Code>{item.brand_id}</Code>,{" "}
@@ -562,88 +745,118 @@ function DestinationCard({ item, reload }: { item: Destination; reload: () => vo
       />
       {open && (
         <div id={panel} className="mt-3 rounded-lg bg-card p-3.5">
-          <div className="actions mt-0 mb-3">
-            <ConnectButton item={item} />
-            <Button
-              variant="outline"
-              aria-label={translate("{action} {id}", {
-                action: item.enabled ? translate("Nonaktifkan") : translate("Aktifkan"),
-                id: item.id,
-              })}
-              disabled={busy}
-              onClick={() =>
-                void run(() =>
-                  unwrap(
-                    api.PATCH("/v1/owner/destinations/{destination_id}", {
-                      params: { path: { destination_id: item.id } },
-                      body: { enabled: !item.enabled },
-                    }),
-                  ),
-                )
-              }
-            >
-              {item.enabled ? translate("Nonaktifkan") : translate("Aktifkan")}
-            </Button>
-            {item.platform === "youtube" && (
-              <Button
-                variant="outline"
-                aria-pressed={item.auto_private}
-                aria-label={translate("{action} unggah otomatis private {destination}", {
-                  action: item.auto_private ? translate("Matikan") : translate("Nyalakan"),
-                  destination: item.id,
-                })}
-                disabled={busy}
-                onClick={() =>
-                  void run(() =>
-                    unwrap(
-                      api.PATCH("/v1/owner/destinations/{destination_id}", {
-                        params: { path: { destination_id: item.id } },
-                        body: { auto_private: !item.auto_private },
-                      }),
-                    ),
-                  )
-                }
-              >
-                {item.auto_private ? translate("Matikan unggah otomatis") : translate("Nyalakan unggah otomatis")}
-              </Button>
-            )}
-            {item.auto_private && (
-              <p className="basis-full text-sm" role="note">
-                {translate(
-                  "Video yang lolos pemeriksaan diunggah otomatis sebagai private, tanpa persetujuan per video. Publik, tidak terdaftar, dan terjadwal tetap lewat persetujuan Anda.",
+          {item.platform === "tiktok" ? (
+            <>
+              <div className="actions mt-0 mb-3">
+                <Button
+                  variant="outline"
+                  aria-label={translate("{action} {id}", {
+                    action: item.enabled ? translate("Nonaktifkan") : translate("Aktifkan"),
+                    id: item.id,
+                  })}
+                  disabled={busy}
+                  onClick={() =>
+                    void run(() =>
+                      unwrap(
+                        api.PATCH("/v1/owner/destinations/{destination_id}", {
+                          params: { path: { destination_id: item.id } },
+                          body: { enabled: !item.enabled },
+                        }),
+                      ),
+                    )
+                  }
+                >
+                  {item.enabled ? translate("Nonaktifkan") : translate("Aktifkan")}
+                </Button>
+              </div>
+              <TikTokZernioSummary item={item} reload={reload} />
+            </>
+          ) : (
+            <>
+              <div className="actions mt-0 mb-3">
+                <ConnectButton item={item} />
+                <Button
+                  variant="outline"
+                  aria-label={translate("{action} {id}", {
+                    action: item.enabled ? translate("Nonaktifkan") : translate("Aktifkan"),
+                    id: item.id,
+                  })}
+                  disabled={busy}
+                  onClick={() =>
+                    void run(() =>
+                      unwrap(
+                        api.PATCH("/v1/owner/destinations/{destination_id}", {
+                          params: { path: { destination_id: item.id } },
+                          body: { enabled: !item.enabled },
+                        }),
+                      ),
+                    )
+                  }
+                >
+                  {item.enabled ? translate("Nonaktifkan") : translate("Aktifkan")}
+                </Button>
+                {item.platform === "youtube" && (
+                  <Button
+                    variant="outline"
+                    aria-pressed={item.auto_private}
+                    aria-label={translate("{action} unggah otomatis private {destination}", {
+                      action: item.auto_private ? translate("Matikan") : translate("Nyalakan"),
+                      destination: item.id,
+                    })}
+                    disabled={busy}
+                    onClick={() =>
+                      void run(() =>
+                        unwrap(
+                          api.PATCH("/v1/owner/destinations/{destination_id}", {
+                            params: { path: { destination_id: item.id } },
+                            body: { auto_private: !item.auto_private },
+                          }),
+                        ),
+                      )
+                    }
+                  >
+                    {item.auto_private ? translate("Matikan unggah otomatis") : translate("Nyalakan unggah otomatis")}
+                  </Button>
                 )}
-              </p>
-            )}
-            {item.platform === "instagram" ? (
-              <AccountSelect item={item} reload={reload} />
-            ) : (
-              <SecretForm
-                label={translate("kredensial {destination}", { destination: item.id })}
-                present={item.credential_updated_at != null}
-                consequence={translate(
-                  "Upload ke {destination} akan gagal sampai tujuan ini disambungkan lagi.",
-                  { destination: item.label },
+                {item.auto_private && (
+                  <p className="basis-full text-sm" role="note">
+                    {translate(
+                      "Video yang lolos pemeriksaan diunggah otomatis sebagai private, tanpa persetujuan per video. Publik, tidak terdaftar, dan terjadwal tetap lewat persetujuan Anda.",
+                    )}
+                  </p>
                 )}
-                save={(value) =>
-                  unwrap(
-                    api.PUT("/v1/owner/destinations/{destination_id}/credential", {
-                      params: { path: { destination_id: item.id } },
-                      body: { value },
-                    }),
-                  ).then(reload)
-                }
-                clear={() =>
-                  unwrap(
-                    api.DELETE("/v1/owner/destinations/{destination_id}/credential", {
-                      params: { path: { destination_id: item.id } },
-                    }),
-                  ).then(reload)
-                }
-              />
-            )}
-          </div>
+                {item.platform === "instagram" ? (
+                  <AccountSelect item={item} reload={reload} />
+                ) : (
+                  <SecretForm
+                    label={translate("kredensial {destination}", { destination: item.id })}
+                    present={item.credential_updated_at != null}
+                    consequence={translate(
+                      "Upload ke {destination} akan gagal sampai tujuan ini disambungkan lagi.",
+                      { destination: item.label },
+                    )}
+                    save={(value) =>
+                      unwrap(
+                        api.PUT("/v1/owner/destinations/{destination_id}/credential", {
+                          params: { path: { destination_id: item.id } },
+                          body: { value },
+                        }),
+                      ).then(reload)
+                    }
+                    clear={() =>
+                      unwrap(
+                        api.DELETE("/v1/owner/destinations/{destination_id}/credential", {
+                          params: { path: { destination_id: item.id } },
+                        }),
+                      ).then(reload)
+                    }
+                  />
+                )}
+              </div>
+              <DefaultsForm item={item} reload={reload} />
+            </>
+          )}
           {error && <Failure error={error} />}
-          <DefaultsForm item={item} reload={reload} />
         </div>
       )}
     </article>

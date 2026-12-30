@@ -187,13 +187,12 @@ export function ProtectionNotice({
 }
 
 function readinessReason(destination: Schemas["DestinationOut"]): string {
-  if (destination.platform === "tiktok" && !destination.account_id) {
-    return translate("Akun TikTok belum dipilih");
-  }
   if (destination.readiness === "disabled") return translate("Tujuan nonaktif");
   if (destination.readiness === "credential_rejected") {
     return translate("Token ditolak atau kedaluwarsa");
   }
+  // A TikTok destination has no native account; its Zernio binding supplies the account.
+  if (destination.platform === "tiktok") return translate("Binding Zernio belum diatur");
   return translate("Kredensial belum terhubung");
 }
 

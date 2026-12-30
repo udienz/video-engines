@@ -32,6 +32,11 @@ export type ConnectDestination = {
 
 export const ZERNIO_RETURN_HASH = "ve.zernio.returnHash";
 
+/** Where the connect flow lives on the Publikasi tab, and the events that keep cards in sync. */
+export const ZERNIO_CONNECT_SECTION_ID = "zernio-section";
+export const ZERNIO_SELECT_DESTINATION = "ve.zernio.select-destination";
+export const ZERNIO_BINDING_CHANGED = "ve.zernio.binding-changed";
+
 type FailureInfo = { code?: string; title: string; detail: string };
 type Action = { kind: string; seq: number; destinationId: string; profileId?: string; accountId?: string };
 
@@ -206,6 +211,25 @@ export function ZernioConnect({
     );
     return () => { alive = false; };
   }, [destinationId]);
+
+  const listRef = useRef(destinations);
+  useEffect(() => {
+    listRef.current = destinations;
+  });
+
+  // A TikTok destination card asks this section to take over its destination before scrolling here.
+  useEffect(() => {
+    const select = (event: Event) => {
+      const wanted = (event as CustomEvent<string>).detail;
+      if (!wanted || actionRef.current || creatingRef.current) return;
+      if (!listRef.current.some((item) => item.id === wanted)) return;
+      seqRef.current += 1;
+      destinationRef.current = wanted;
+      setDestinationId(wanted);
+    };
+    window.addEventListener(ZERNIO_SELECT_DESTINATION, select);
+    return () => window.removeEventListener(ZERNIO_SELECT_DESTINATION, select);
+  }, []);
 
   useEffect(() => {
     mounted.current = true;
@@ -434,6 +458,9 @@ export function ZernioConnect({
           destination: targetLabel,
         }),
       );
+      window.dispatchEvent(
+        new CustomEvent(ZERNIO_BINDING_CHANGED, { detail: action.destinationId }),
+      );
       await refreshConnection(action);
     } catch (caught) {
       if (isCurrent(action)) setFailure(failureOf(caught));
@@ -483,7 +510,6 @@ export function ZernioConnect({
   const bindingValid = Boolean(checkData?.binding_valid && selectedBinding);
   const connected = bindingValid && Boolean(checkData?.connection_valid);
   const sendReady = connected && Boolean(checkData?.send_ready);
-  const sendingActive = Boolean(statusData?.send_enabled);
   const needsReconnect = Boolean(checkData && selectedBinding) && (!bindingValid || Boolean(selectedAccount?.needs_reconnection));
   const usableAccounts = (checkData?.accounts ?? []).filter(
     (account) => account.connection_valid && !account.needs_reconnection,
@@ -503,6 +529,8 @@ export function ZernioConnect({
     <section
       className="grid gap-2 rounded-xl bg-muted p-3.5"
       aria-label={translate("Koneksi TikTok (Zernio)")}
+      id={ZERNIO_CONNECT_SECTION_ID}
+      tabIndex={-1}
     >
       <div className="flex flex-wrap items-center gap-2.5">
         <h3 className="m-0 text-lg font-bold">{translate("Koneksi TikTok (Zernio)")}</h3>
@@ -522,15 +550,14 @@ export function ZernioConnect({
             : connected ? translate("Terhubung") : translate("Belum terhubung")}
         </span>
         <span className={`badge ${sendReady ? "good" : "warn"}`}>
-          {sendReady ? translate("Siap publikasi") : translate("Belum siap publikasi")}
-        </span>
-        <span className={`badge ${sendingActive ? "warn" : "plain"}`}>
-          {sendingActive ? translate("Pengiriman aktif") : translate("Pengiriman nonaktif")}
+          {!checkData && credential.configured
+            ? translate("Belum diperiksa")
+            : sendReady ? translate("Siap publikasi") : translate("Belum siap publikasi")}
         </span>
       </div>
       <p className="muted m-0 text-sm">
         {translate(
-          "Terhubung berarti koneksi valid; Siap publikasi berarti send_ready; Pengiriman aktif mengikuti publish.tiktok.zernio.enabled di backend dan tidak dinyalakan dari halaman ini.",
+          "Terhubung berarti koneksi valid; Siap publikasi berarti send_ready dan siap mengirim saat publikasi dijalankan.",
         )}
       </p>
       {!connected && (!credential.configured || Boolean(checkData)) && (
@@ -877,7 +904,7 @@ export function ZernioConnect({
             <ul className="m-0 text-sm">
               <li>{translate("Membaca profil dan akun TikTok di Zernio")}</li>
               <li>{translate("Menyiapkan koneksi atau binding TikTok untuk destinasi brand ini")}</li>
-              <li>{translate("Tidak menyalakan pengiriman dan tidak membuat post atau unggahan")}</li>
+              <li>{translate("Tidak membuat post atau unggahan")}</li>
             </ul>
           </div>
           <div className="actions">
@@ -945,7 +972,7 @@ export function ZernioConnect({
         </fieldset>
       )}
       <p className="muted m-0 text-sm">
-        {translate("UI ini tidak menyalakan pengiriman dan tidak membuat post.")}
+        {translate("UI ini tidak membuat post.")}
       </p>
     </section>
   );

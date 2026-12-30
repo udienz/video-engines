@@ -237,17 +237,19 @@ beforeEach(() => {
     },
   };
   detail([]);
-  vi.stubGlobal("fetch", async (request: Request) => {
-    const path = new URL(request.url).pathname;
-    urls.push(request.url);
-    const text = await request.text();
+  vi.stubGlobal("fetch", async (request: Request | string, init?: RequestInit) => {
+    // The typed client sends Request objects; the Zernio helper sends a relative URL string.
+    const call = typeof request === "string" ? new Request(new URL(request, "https://ui.test"), init) : request;
+    const path = new URL(call.url).pathname;
+    urls.push(call.url);
+    const text = await call.text();
     sent.push({
-      method: request.method,
+      method: call.method,
       path,
       body: text ? JSON.parse(text) : null,
-      csrf: request.headers.get("x-csrf-token"),
+      csrf: call.headers.get("x-csrf-token"),
     });
-    const reply = replies[`${request.method} ${path}`];
+    const reply = replies[`${call.method} ${path}`];
     if (reply === undefined) {
       return json({ error: { code: "auth.unauthorized", message: "Sign in" } }, 401);
     }
@@ -2952,6 +2954,138 @@ describe("forms", () => {
       path: "/api/v1/owner/destinations/youtube-science",
       body: { auto_private: false },
     });
+  });
+
+  it("shows a TikTok destination with the Zernio binding instead of a credential or defaults form", async () => {
+    replies["GET /api/v1/owner/destinations"] = [
+      {
+        ...knownDestination("tiktok-science", "science"),
+        platform: "tiktok",
+        label: "TikTok Sains",
+      },
+    ];
+    replies["GET /api/v1/owner/zernio/status"] = {
+      key: { configured: true, updated_at: NOW },
+      bindings: [
+        {
+          destination_id: "tiktok-science",
+          brand_id: "science",
+          profile_id: "prof-1",
+          account_id: "acc-1",
+          connection_id: "conn-1",
+        },
+      ],
+      native_enabled: false,
+      connection_cost: {},
+      delivery_controls: {},
+    };
+    replies["GET /api/v1/owner/zernio/profiles/check"] = {
+      key_configured: true,
+      connection_valid: true,
+      send_ready: true,
+      profiles: [{ id: "prof-1", name: "Sains" }],
+      accounts: [
+        {
+          id: "acc-1",
+          profile_id: "prof-1",
+          username: "sains.id",
+          display_name: "Sains",
+          connection_valid: true,
+          send_ready: true,
+          needs_reconnection: false,
+          problems: [],
+        },
+      ],
+      binding: { destination_id: "tiktok-science", profile_id: "prof-1", account_id: "acc-1" },
+      binding_valid: true,
+      binding_problems: [],
+      problems: [],
+      selection_required: false,
+      connection_cost: {},
+    };
+    window.location.hash = "#/pengaturan/publikasi";
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Kelola tiktok-science" }));
+    expect(await screen.findByText("TikTok — @sains.id")).toBeTruthy();
+    const summary = screen.getByText("TikTok — @sains.id").closest(".basis-full") as HTMLElement;
+    expect(within(summary).getByText("Terhubung")).toBeTruthy();
+    expect(within(summary).getByText("Terkonfigurasi")).toBeTruthy();
+    expect(within(summary).getByText("Siap publikasi")).toBeTruthy();
+    expect(within(summary).getByText("Aktif")).toBeTruthy();
+    expect(within(summary).getByRole("button", { name: "Periksa koneksi" })).toBeTruthy();
+    expect(within(summary).getByRole("button", { name: "Kelola akun" })).toBeTruthy();
+    // The card keeps the header toggle and offers no credential form or YouTube defaults.
+    expect(screen.getByRole("button", { name: "Nonaktifkan tiktok-science" })).toBeTruthy();
+    expect(screen.queryByLabelText("kredensial tiktok-science")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Simpan default tiktok-science" })).toBeNull();
+    expect(screen.queryByLabelText("Kategori tiktok-science")).toBeNull();
+    // A stored binding never asks for the API key again.
+    expect(screen.queryByText(/API key Zernio belum tersimpan/)).toBeNull();
+  });
+
+  it("asks to choose the TikTok account and sends no provider check when no binding is stored", async () => {
+    replies["GET /api/v1/owner/destinations"] = [
+      {
+        ...knownDestination("tiktok-science", "science", "credential_missing"),
+        platform: "tiktok",
+        label: "TikTok Sains",
+      },
+    ];
+    replies["GET /api/v1/owner/zernio/status"] = {
+      key: { configured: true, updated_at: NOW },
+      bindings: [],
+      native_enabled: false,
+      connection_cost: {},
+      delivery_controls: {},
+    };
+    window.location.hash = "#/pengaturan/publikasi";
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Kelola tiktok-science" }));
+    expect(await screen.findByText("Pilih akun TikTok dari Zernio")).toBeTruthy();
+    const summary = screen.getByText("Pilih akun TikTok dari Zernio").closest(".basis-full") as HTMLElement;
+    expect(within(summary).getByText("Belum diatur")).toBeTruthy();
+    expect(within(summary).getByText("Belum dipilih")).toBeTruthy();
+    expect(within(summary).getByText("Belum siap publikasi")).toBeTruthy();
+    expect(within(summary).getByRole("button", { name: "Kelola akun" })).toBeTruthy();
+    expect(sent.some((call) => call.path.endsWith("/zernio/profiles/check"))).toBe(false);
+    // The shortcut lands on the select that stores the binding, without a reload.
+    fireEvent.click(within(summary).getByRole("button", { name: "Kelola akun" }));
+    expect(document.activeElement?.id).toBe("zernio-section");
+  });
+
+  it("switches the Zernio section to the TikTok destination whose card asked for it", async () => {
+    replies["GET /api/v1/owner/destinations"] = [
+      {
+        ...knownDestination("tiktok-science", "science", "credential_missing"),
+        platform: "tiktok",
+        label: "TikTok Sains",
+      },
+      {
+        ...knownDestination("tiktok-story", "storytelling", "credential_missing"),
+        platform: "tiktok",
+        label: "TikTok Cerita",
+      },
+    ];
+    replies["GET /api/v1/owner/zernio/status"] = {
+      key: { configured: true, updated_at: NOW },
+      bindings: [],
+      native_enabled: false,
+      connection_cost: {},
+      delivery_controls: {},
+    };
+    window.location.hash = "#/pengaturan/publikasi";
+    render(<App />);
+
+    const button = await screen.findByRole("button", { name: "Kelola tiktok-story" });
+    const card = button.closest("article") as HTMLElement;
+    fireEvent.click(button);
+    fireEvent.click(within(card).getByRole("button", { name: "Kelola akun" }));
+
+    const select = screen.getByLabelText("Destinasi brand TikTok") as HTMLSelectElement;
+    expect(select.value).toBe("tiktok-story");
+    expect(document.activeElement?.id).toBe("zernio-section");
   });
 
   it("says that the defaults are saved, and that a destination was added", async () => {
