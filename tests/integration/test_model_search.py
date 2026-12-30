@@ -434,7 +434,13 @@ def test_the_wait_for_a_model_ends(world: World, monkeypatch: pytest.MonkeyPatch
         assert visuals.models_pending(conn, VIDEO, 1, late + timedelta(minutes=21)) == []
 
 
-def test_a_model_no_catalog_has_is_generated_and_then_reused(world: World) -> None:
+@pytest.mark.parametrize(
+    ("writer", "vendor"), [("gpt-5.6-luna", "OpenAI"), ("qwen/qwen3.8-max", None)]
+)
+def test_a_model_no_catalog_has_is_generated_and_then_reused(
+    world: World, writer: str, vendor: str | None
+) -> None:
+    world.writer = writer  # terms nobody read are recorded as such and stop nothing
     world.catalog = CATALOG
     demand = world.need("Angklung")
     world.run(6)
@@ -448,6 +454,7 @@ def test_a_model_no_catalog_has_is_generated_and_then_reused(world: World) -> No
         "not_asserted",
         1,
     )
+    assert (made["terms"] or {}).get("vendor") == vendor
     with world.lab.engine.connect() as conn:
         roles = set(conn.execute(text("SELECT role FROM visual_asset_file")).scalars())
     assert "source" in roles  # the recipe stays with the model
@@ -487,7 +494,6 @@ def test_a_generated_model_that_renders_wrong_is_never_approved(world: World) ->
 @pytest.mark.parametrize(
     ("change", "factuality", "reason", "calls"),
     [
-        ({"writer": "unknown/llama-9"}, "any", "generation_rights_unreviewed", 1),
         ({"recipe": {"suitable": False, "parts": [], "recipe": "", "motion": "",
                      "moments": []}}, "any",
          "not_a_single_object", 1),
