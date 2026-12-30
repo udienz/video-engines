@@ -11,6 +11,7 @@ import { Badge, Code, Confirm, Failure, Loaded } from "../parts";
 import { useAct } from "../useAct";
 import { PLATFORMS } from "./PublicationTargets";
 import { SectionCard } from "./SectionCard";
+import { ZernioConnect } from "./zernioConnect";
 
 type Account = Schemas["AccountOut"];
 
@@ -761,7 +762,7 @@ export function PublishingAccounts() {
           </>
         )}
       </Loaded>
-      <ZernioTikTokPanel destinations={destinations.data ?? []} />
+      <ZernioConnect destinations={destinations.data ?? []} />
     </SectionCard>
   );
 }
