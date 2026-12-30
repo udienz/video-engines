@@ -26,6 +26,25 @@ export interface DataRow {
   also?: string;
 }
 
+function naturalCompare(a: string, b: string): number {
+  const left = a.toLowerCase().match(/\d+|\D+/g) ?? [];
+  const right = b.toLowerCase().match(/\d+|\D+/g) ?? [];
+  for (let index = 0; index < Math.min(left.length, right.length); index += 1) {
+    const aPart = left[index];
+    const bPart = right[index];
+    if (/^\d+$/.test(aPart) && /^\d+$/.test(bPart)) {
+      const aNumber = aPart.replace(/^0+(?=\d)/, "");
+      const bNumber = bPart.replace(/^0+(?=\d)/, "");
+      if (aNumber.length !== bNumber.length) return aNumber.length - bNumber.length;
+      if (aNumber !== bNumber) return aNumber < bNumber ? -1 : 1;
+    } else {
+      const compared = aPart.localeCompare(bPart);
+      if (compared !== 0) return compared;
+    }
+  }
+  return left.length - right.length;
+}
+
 /**
  * A table whose rows the page already holds, so search, order and paging happen here; order,
  * columns and rows per page are kept on the account like every other list.
@@ -59,7 +78,7 @@ export function DataTable({
   const needle = search.trim().toLowerCase();
   const found = rows
     .filter((row) => !needle || `${row.values.join(" ")} ${row.also ?? ""}`.toLowerCase().includes(needle))
-    .sort((a, b) => a.values[at].localeCompare(b.values[at], undefined, { numeric: true }) * (order === "asc" ? 1 : -1));
+    .sort((a, b) => naturalCompare(a.values[at], b.values[at]) * (order === "asc" ? 1 : -1));
   const visible = columns.flatMap((column, index) => (view.hidden.has(column.key) ? [] : [index]));
   const headers = { ...view, sort, order };
   return (
