@@ -242,17 +242,17 @@ def test_a_deliverable_without_an_id_takes_the_one_its_handoff_names(flow: Flow)
     )
 
 
-def test_a_family_id_that_is_not_a_family_id_is_refused_at_develop(flow: Flow) -> None:
+@pytest.mark.parametrize("bad", ["fam_short", FAMILY_ID[:-2]])
+def test_a_family_id_that_is_not_a_family_id_is_refused_at_develop(flow: Flow, bad: str) -> None:
     """A session writes FAMILY.md freely, so the engine checks the family id it will store."""
     flow.request()
-    files = [
-        _doc(file["path"], file["body"].replace(FAMILY_ID, "fam_short")) for file in develop_files()
-    ]
+    files = [_doc(file["path"], file["body"].replace(FAMILY_ID, bad)) for file in develop_files()]
     r = flow.complete(flow.claim("develop"), files)
     assert r.status_code == 422, r.text
     error = r.json()["error"]
     assert error["code"] == "studio.identity_invalid"
-    assert "fam_short" in error["message"] and "26" in error["message"]
+    assert bad in error["message"] and "26" in error["message"]
+    assert flow.one("SELECT count(*) FROM studio_video") == 0
     assert flow.one("SELECT count(*) FROM studio_family") == 0
 
 
@@ -307,18 +307,6 @@ def test_a_narration_that_differs_from_the_deliverable_is_refused(flow: Flow) ->
     r = flow.complete(flow.claim("develop"), files)
     assert r.status_code == 422 and r.json()["error"]["code"] == "studio.narration_mismatch"
     assert flow.one("SELECT count(*) FROM studio_video") == 0
-
-
-def test_a_family_id_that_is_not_a_ulid_is_refused_at_develop(flow: Flow) -> None:
-    flow.request()
-    files = develop_files()
-    bad = FAMILY_ID[:-2]
-    for index in (0, 1):
-        files[index] = _doc(files[index]["path"], files[index]["body"].replace(FAMILY_ID, bad))
-    r = flow.complete(flow.claim("develop"), files)
-    assert r.status_code == 422 and r.json()["error"]["code"] == "studio.identity_invalid"
-    assert flow.one("SELECT count(*) FROM studio_video") == 0
-    assert flow.one("SELECT count(*) FROM studio_family") == 0
 
 
 def test_a_passing_package_is_sent_to_intake_and_a_hold_is_not(flow: Flow) -> None:
