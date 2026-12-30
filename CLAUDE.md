@@ -173,6 +173,60 @@ The Studio module (`ve_api.studio`) is the single editorial catalog for Videos w
 6. Run relevant checks and report exact commands/results. Locally run `make lint typecheck` and only the test files related to your change. Never run the full suite locally except between 01:00 and 05:00 WIB; CI runs the full suite for each pull request, so do not run it twice (we decided this on 2026-12-12). More cores are fine for tests: `make test*` uses `PYTEST_WORKERS` pytest-xdist workers (default: cores minus one; CI sets 4; `0` runs serially). Run `make test-integration` (it includes the FFmpeg tests, which CI does not run) before a deploy or when you change code that FFmpeg tests cover: `test_media_transcode.py`, `test_media_qc.py`, `test_end_to_end.py`, `test_media_pipeline.py`.
 7. Update docs and examples in the same change, and run `make docs-check` (see Documentation rules).
 
+## Test governance (mandatory, 2026-12-30)
+
+Tests protect behavior and risk, not the number of functions or a coverage target. This section
+strengthens the working method and applies to all agents, including coordinators and reviewers.
+
+**Implementer**
+- Before coding, identify the affected behavior, regression risks and existing tests by path.
+  Extend an existing test/fixture first; use parameterization for equivalent cases and reuse
+  domain-specific fixtures instead of copying their setup. A test per function, feature, helper,
+  getter or wrapper is not required. Do not add tests just to reach a coverage percentage.
+- Add a new test function or file only for an uncovered behavior/risk or a demonstrated safety
+  guard mutation. Prefer externally observable results over internal call counts, private names
+  or source-text assertions unless the implementation constraint is an explicit safety contract.
+- Preserve meaningful regression coverage, especially authorization, integrity, idempotency,
+  concurrency, recovery, QC, publication, and complete Studio/Scheduler production journeys.
+  Remove, merge or rewrite a test only with evidence that its behavior is obsolete or covered
+  elsewhere; name the replacement test or accepted decision. Do not weaken assertions, skip
+  failures, change markers or shrink cases merely to make CI pass.
+- Do not write tests for tests, test-count checks, fixture setup, or advisory CI reports just to
+  satisfy a testing convention. Verify those tools directly with small representative inputs and
+  record the result. Only add a regression check where the tool itself controls a meaningful
+  independent safety or release risk (for example, incorrect CI job selection could skip required
+  checks). Existing meta-tests need a concrete risk or replacement evidence; do not perpetuate
+  them automatically.
+- Put tests at the cheapest layer that proves the behavior. Pure logic belongs in unit tests;
+  real PostgreSQL/Redis/service interactions belong in integration tests. Mark FFmpeg only
+  where it is genuinely required (not a mixed module); maintenance markers need a documented
+  legacy reason. Never hide ordinary PR coverage behind a maintenance or FFmpeg marker.
+- Batch related changes into one coherent commit/PR. Run relevant targeted checks locally;
+  do not duplicate the full CI run or benchmark unnecessarily.
+
+**PR evidence and review**
+- Every PR affecting behavior or tests includes a concise `Test impact` section: existing tests
+  extended/reused; new or removed functions/files and the uncovered risk or replacement evidence;
+  marker changes and their reason; exact commands/results and remaining gaps. Use "none" with a
+  reason when a category does not apply. No separate report is required.
+- Any addition/removal of a test function/file, weakened assertion, or change in test selection
+  needs review by a reviewer other than the implementing agent before merge. The reviewer checks
+  the actual diff against existing tests, the accepted behavior, CI's advisory report and the
+  required evidence. A coordinator may delegate that review to an independent agent. Record
+  reviewer identity and explicit PASS or unresolved findings in the PR. Self-merge permission
+  above does not waive this review; if independent review is unavailable, obtain owner approval.
+- A coordinator must not mark the work done or authorize merge with unexplained test growth,
+  obsolete assumptions, lost coverage, unresolved review findings or unverified results. A green
+  CI is necessary, not sufficient. Resolve legitimate findings rather than manipulating counts.
+
+**CI oversight**
+- The existing CI change-classification job reports Python test files/functions added or removed,
+  possible structurally identical tests, and module-level FFmpeg/maintenance markers in changed
+  modules. Review these signals, and explain any legitimate growth or exceptions in the PR.
+  These are advisory signals, not proof of semantic duplication; there is no numeric test-count
+  cap or automatic deletion. This report does not replace existing required checks or review.
+  If the report is unavailable, the reviewer checks the diff manually and records the limitation.
+
 ## Documentation rules
 1. A feature, contract, configuration variable, or operational change is not done until its documentation ships in the same pull request: folder README, `docs/`, decision record, or runbook, whichever applies.
 2. Documentation must match the code at every merge. When behavior changes, find every document that describes it and update it.
