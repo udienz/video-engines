@@ -50,7 +50,6 @@ GENERATION_FAILED = "model_generation_failed"
 GENERATION_ENDS = {
     "generate.not_suitable": NOT_AN_OBJECT,
     "generate.engine_unavailable": "generation_engine_unavailable",
-    "generate.rights_unreviewed": "generation_rights_unreviewed",
     "acquire.router_unconfigured": "generation_router_unconfigured",
     "acquire.router_http": "generation_router_unconfigured",
 }

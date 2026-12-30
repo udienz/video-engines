@@ -183,7 +183,7 @@ const REASON_LABEL: Record<string, string> = {
   model_generation_failed: "Tiga percobaan membuat model ditolak; scene memakai gambar",
   generation_router_unconfigured: "Router teks belum bisa dipakai; periksa alamat, model, dan kuncinya di Pengaturan",
   generation_engine_unavailable: "Sculta tidak terpasang di server API",
-  generation_rights_unreviewed: "Ketentuan pemakaian hasil model teks ini belum diperiksa; pilih model lain di Pengaturan",
+  generation_rights_unreviewed: "Berhenti di pemeriksaan lama yang sudah dihapus; tekan Cari atau buat lagi",
   needs_documentary_source: "Scene dokumenter butuh sumber asli, jadi model buatan tidak dipakai",
   movement_not_possible: "Gerakan tanaman, batu, atau bentang alam belum bisa dibuat; scene memakai gambar",
   "models.size_unsupported": "Ukuran atau fps video ini tidak mendukung 3D",

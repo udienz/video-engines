@@ -1801,7 +1801,7 @@ RETRY_REASONS = (
     "model_generation_failed",
     "generation_router_unconfigured",
     "generation_engine_unavailable",
-    "generation_rights_unreviewed",
+    "generation_rights_unreviewed",  # no longer given; demands that ended with it may retry
 )
 
 

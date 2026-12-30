@@ -74,8 +74,9 @@ REVIEWED: dict[str, tuple[str, ...]] = {
 }
 
 LICENSE_ID = "LicenseRef-VideoEngines-Generated"
-# Who may have written a recipe: model families whose output terms we have read. A model not
-# listed here gives no asset. The key is the start of the model name without its router prefix.
+# The model families whose output terms we have read. Any model may write a recipe; the asset of
+# one not listed here records no terms. The key is the start of the model name without its router
+# prefix.
 TERMS: dict[str, tuple[str, str, str]] = {
     "gpt-": ("OpenAI", "https://openai.com/policies/services-agreement/", "2026-12-27"),
 }
@@ -599,8 +600,6 @@ def _author(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine:
                 checkpoint, exc.code, "the answer was cut off or did not match the schema; shorten"
             )
         return Step(code=exc.code, checkpoint=checkpoint)
-    if terms_of(model) is None:
-        return Step(code="generate.rights_unreviewed", checkpoint={**checkpoint, "model": model})
     if not answer.suitable:
         return Step(code="generate.not_suitable", checkpoint=checkpoint)
     if isinstance(answer, MovingDrawing):

@@ -139,8 +139,9 @@ before each run. A version upgrade also changes `SCULTA_VERSION` and `SCULTA_SHA
 ## Rights of generated models
 
 Sculta is GPL-3.0-or-later; that licence covers the program, not the models it builds. A recipe
-written by a chat model is used only when the output terms of that model family were read
-(`generation.TERMS`). Reviewed: `gpt-*`, under the
+may be written by any chat model the owner configures (decided 2026-12-31; until then a model
+family without reviewed output terms was refused). The asset records the terms we have read
+(`generation.TERMS`) and `null` for any other model. Reviewed: `gpt-*`, under the
 [OpenAI Services Agreement](https://openai.com/policies/services-agreement/) (section 4.1: the
 customer owns the output, read 2026-12-27). The terms of the router in front of the model were not
 reviewed as a grant of rights. No exclusive copyright is asserted: output of a model may not be
