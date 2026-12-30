@@ -165,6 +165,51 @@ def test_0046_downgrade_refuses_when_zernio_binding_exists(empty_database_url: s
         engine.dispose()
 
 
+def test_0048_deletes_stored_zernio_flag_without_enabling_destinations(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    alembic_command.upgrade(config, "0047")
+    engine = make_engine(empty_database_url)
+    try:
+        _insert_destination(engine, "tt")
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO app_setting (key, value, updated_by) "
+                    "VALUES ('publish.tiktok.zernio.enabled', 'true'::jsonb, 'owner')"
+                )
+            )
+        alembic_command.upgrade(config, "head")
+        with engine.connect() as conn:
+            assert (
+                conn.execute(
+                    text(
+                        "SELECT count(*) FROM app_setting "
+                        "WHERE key = 'publish.tiktok.zernio.enabled'"
+                    )
+                ).scalar_one()
+                == 0
+            )
+            enabled = conn.execute(
+                text("SELECT enabled FROM publishing_destination WHERE id = 'tt'")
+            ).scalar_one()
+            assert enabled is False
+        alembic_command.downgrade(config, "0047")
+        with engine.connect() as conn:
+            assert (
+                conn.execute(
+                    text(
+                        "SELECT count(*) FROM app_setting "
+                        "WHERE key = 'publish.tiktok.zernio.enabled'"
+                    )
+                ).scalar_one()
+                == 0
+            )
+    finally:
+        engine.dispose()
+
+
 # --- schema constraints, uniqueness, trigger, manual-export race ----------------------------
 
 
@@ -346,31 +391,14 @@ def test_manual_export_active_race_is_serialized(engine: Engine) -> None:
 # --- RCV-01 managed setting ------------------------------------------------------------------
 
 
-def test_zernio_setting_definition_default_update_validate_and_reset(
+def test_zernio_setting_is_removed(
     engine: Engine,
 ) -> None:
-    definition = app_settings.DEFINITIONS[app_settings.TIKTOK_ZERNIO_ENABLED_KEY]
-    assert definition.kind == "boolean"
-    assert definition.default is False
-    assert definition.allowed_values == ("true", "false")
-    assert definition.nullable is True and definition.required is False
-    assert definition.scope == ("read", "write", "reset")
-    assert definition.recovery
-    with engine.connect() as conn:
-        assert app_settings.tiktok_zernio_enabled(conn) is False
-    with engine.begin() as conn:
-        app_settings.put(conn, app_settings.TIKTOK_ZERNIO_ENABLED_KEY, "true", actor=OWNER)
-    with engine.connect() as conn:
-        assert app_settings.tiktok_zernio_enabled(conn) is True
+    assert "publish.tiktok.zernio.enabled" not in app_settings.DEFINITIONS
     with engine.begin() as conn:
         with pytest.raises(UnprocessableError) as caught:
-            app_settings.put(conn, app_settings.TIKTOK_ZERNIO_ENABLED_KEY, "1", actor=OWNER)
-        assert caught.value.code == "setting.invalid"
-        assert caught.value.details["key"] == app_settings.TIKTOK_ZERNIO_ENABLED_KEY
-    with engine.begin() as conn:
-        app_settings.put(conn, app_settings.TIKTOK_ZERNIO_ENABLED_KEY, None, actor=OWNER)
-    with engine.connect() as conn:
-        assert app_settings.tiktok_zernio_enabled(conn) is False
+            app_settings.put(conn, "publish.tiktok.zernio.enabled", "true", actor=OWNER)
+        assert caught.value.code == "setting.unknown"
 
 
 def test_native_setting_cannot_enable_native_or_zernio(engine: Engine) -> None:
@@ -379,7 +407,6 @@ def test_native_setting_cannot_enable_native_or_zernio(engine: Engine) -> None:
     with engine.connect() as conn:
         assert app_settings.stored(conn)[app_settings.TIKTOK_ENABLED_KEY] is True
         assert tiktok_accounts.sending_enabled(conn) is False
-        assert app_settings.tiktok_zernio_enabled(conn) is False
         raises_code("tiktok.native_disabled", tiktok_accounts.reject_native)
 
 
@@ -444,42 +471,15 @@ def client(fresh_database_url: str, engine: Engine, tmp_path: Path) -> Iterator[
         yield api
 
 
-def test_owner_setting_api_exposes_rcv01_metadata_and_reset(
+def test_owner_setting_api_does_not_expose_removed_zernio_flag(
     client: TestClient,
 ) -> None:
-    path = f"/v1/owner/managed-settings/{app_settings.TIKTOK_ZERNIO_ENABLED_KEY}"
-    rows = {
-        row["key"]: row
-        for row in client.get("/v1/owner/managed-settings").json()
-        if row["key"] == app_settings.TIKTOK_ZERNIO_ENABLED_KEY
-    }
-    row = rows[app_settings.TIKTOK_ZERNIO_ENABLED_KEY]
-    assert row["stored"] is None and row["effective"] == "false"
-    assert row["default"] == "false"
-    assert row["kind"] == "boolean"
-    assert row["allowed_values"] == ["true", "false"]
-    assert row["scope"] == ["read", "write", "reset"]
-    assert row["recovery"]
-    assert client.put(path, json={"value": "true"}, headers=WRITE).status_code == 204
-    assert (
-        next(
-            r
-            for r in client.get("/v1/owner/managed-settings").json()
-            if r["key"] == app_settings.TIKTOK_ZERNIO_ENABLED_KEY
-        )["effective"]
-        == "true"
-    )
-    bad = client.put(path, json={"value": "1"}, headers=WRITE)
-    assert bad.status_code == 422 and bad.json()["error"]["code"] == "setting.invalid"
-    assert client.put(path, json={"value": None}, headers=WRITE).status_code == 204
-    assert (
-        next(
-            r
-            for r in client.get("/v1/owner/managed-settings").json()
-            if r["key"] == app_settings.TIKTOK_ZERNIO_ENABLED_KEY
-        )["effective"]
-        == "false"
-    )
+    path = "/v1/owner/managed-settings/publish.tiktok.zernio.enabled"
+    keys = {row["key"] for row in client.get("/v1/owner/managed-settings").json()}
+    assert "publish.tiktok.zernio.enabled" not in keys
+    response = client.put(path, json={"value": "true"}, headers=WRITE)
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "setting.unknown"
 
 
 def test_owner_zernio_key_is_write_only_replaced_audited_and_env_ignored(

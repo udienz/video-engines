@@ -383,9 +383,6 @@ def environment_values(request: Request) -> dict[str, str | None]:
         app_settings.TIKTOK_ENABLED_KEY: "false",
         app_settings.TIKTOK_MEDIA_ORIGIN_KEY: None,
         app_settings.TIKTOK_MEDIA_TTL_KEY: str(app_settings.TIKTOK_MEDIA_TTL_DEFAULT),
-        app_settings.TIKTOK_ZERNIO_ENABLED_KEY: app_settings.text_of(
-            app_settings.TIKTOK_ZERNIO_ENABLED_DEFAULT
-        ),
         "protection.logo.width_percent": app_settings.text_of(
             protection_contract.WIDTH_PERCENT_DEFAULT
         ),

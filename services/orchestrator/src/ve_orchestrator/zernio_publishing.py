@@ -28,7 +28,6 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from ve_artifacts import ArtifactStore
 from ve_contracts.canonical import sha256_hex
 from ve_orchestrator import (
-    app_settings,
     credentials,
     publication,
     publishing,
@@ -680,7 +679,6 @@ def _duplicate(conn: Connection, claimed: Claimed) -> bool:
 def _authorized(conn: Connection, claimed: Claimed, row: Any) -> bool:
     return (
         publication.publishing_enabled()
-        and app_settings.tiktok_zernio_enabled(conn)
         and credentials.zernio_key_status(conn)["updated_at"] == claimed.key_version
         and _snapshot(row) == claimed.snapshot
         and row.target_plan == claimed.target_plan
@@ -2314,7 +2312,7 @@ def run_pass(
     if adapter is None:
         return touched
     try:
-        # Polling already-sent posts is read-only and continues while the send flag is off.
+        # Polling already-created posts is read-only and continues while publishing is off.
         for _ in range(PASS_LIMIT):
             now = clock()
             with engine.connect() as conn:
@@ -2333,7 +2331,6 @@ def run_pass(
             with engine.connect() as conn:
                 if not (
                     publication.publishing_enabled()
-                    and app_settings.tiktok_zernio_enabled(conn)
                     and credentials.zernio_key_status(conn)["updated_at"] == key_version
                 ):
                     return touched
@@ -2363,7 +2360,7 @@ async def run_zernio_publisher(
     store: ArtifactStore,
     stop: Any,
 ) -> None:
-    """Dedicated Zernio pass; never sends unless ``publish.tiktok.zernio.enabled`` is true."""
+    """Dedicated Zernio pass; sends only while global publishing is enabled."""
     import asyncio
 
     while not stop.is_set():
