@@ -1052,6 +1052,38 @@ def _schedule(engine: Engine, pub: Any, when: datetime) -> None:
         )
 
 
+@pytest.mark.parametrize(
+    ("scheduled", "problem"),
+    [
+        (None, "approval.stale"),
+        (T0 - timedelta(minutes=1), None),
+        (T0 - timedelta(hours=25), "publish.schedule_passed"),
+    ],
+    ids=["unscheduled", "on-time", "too-late"],
+)
+def test_old_approval_is_judged_by_the_scheduled_time(
+    api: TestClient,
+    engine: Engine,
+    storage: Any,
+    mp4_bytes: bytes,
+    monkeypatch: pytest.MonkeyPatch,
+    scheduled: datetime | None,
+    problem: str | None,
+) -> None:
+    pub = setup(api, engine, storage, mp4_bytes)
+    if scheduled is not None:
+        _schedule(engine, pub, scheduled)
+    monkeypatch.setattr(zernio_publishing.publication, "APPROVAL_TTL", timedelta(0))
+    fake = FakeZernio()
+    run(engine, storage, fake, T0)
+    attempt = one(engine, "SELECT * FROM publication_attempt WHERE publication_id=:p", p=pub)
+    assert attempt.error_code == problem
+    assert attempt.state == ("FAILED" if problem else "UPLOADING")
+    assert fake.counts("POST", "/v2/posts") == (0 if problem else 1)
+    if problem:
+        assert fake.calls == []
+
+
 def _change_binding(engine: Engine, change: str) -> None:
     if change == "swap":
         bind_zernio(
