@@ -7,19 +7,12 @@ import { api, unwrap, type Schemas } from "../../api/client";
 import { useResource } from "../hooks";
 import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
-import { INPUT_TYPES, languageLabel, MODES, MODE_KEYS, styleAllowedFor, styleLabel } from "../studioLabels";
+import { INPUT_TYPES, languageLabel, MODES, MODE_KEYS, startingPreset, styleAllowedFor, styleLabel } from "../studioLabels";
 import { VisualStyles } from "./VisualStyles";
 
 type Preset = Schemas["PresetView"];
 type ProductionSkill = Schemas["ProductionSkillView"];
 type Profile = Schemas["StudioProfileView"];
-
-/** What a format may run for, the same bounds the preflight checks. */
-function durationBounds(format: string | undefined): [number, number] {
-  if (format === "short") return [15, 180];
-  if (format === "long") return [60, 3600];
-  return [5, 3600];
-}
 
 /** One key per form until the request is accepted, so a double click never makes two Videos. */
 const newKey = () => `ui-${crypto.randomUUID()}`;
@@ -28,7 +21,7 @@ function Form({ presets }: { presets: Preset[] }) {
   const ids = [useId(), useId(), useId(), useId(), useId(), useId()];
   const [inputType, setInputType] = useState<"brief" | "raw_script">("brief");
   const [inputText, setInputText] = useState("");
-  const [presetKey, setPresetKey] = useState(presets[0]?.preset_key ?? "");
+  const [presetKey, setPresetKey] = useState(startingPreset(presets));
   const [profileKey, setProfileKey] = useState("");
   const [mode, setMode] = useState<string | null>(null);
   const [category, setCategory] = useState("");
@@ -43,7 +36,6 @@ function Form({ presets }: { presets: Preset[] }) {
   const [skill, setSkill] = useState("auto");
   const preset = presets.find((item) => item.preset_key === presetKey);
   const styles = preset?.visual_styles ?? {};
-  const [minSeconds, maxSeconds] = durationBounds(preset?.format);
   const key = useRef(newKey());
   const [label, help, placeholder] = INPUT_TYPES[inputType];
   const skills = useResource(
@@ -166,6 +158,7 @@ function Form({ presets }: { presets: Preset[] }) {
           {translate("Studio menulis naskah pertama. Progresnya terlihat di halaman Studio dan Ringkasan; Video bisa dibuka setelah naskahnya selesai")}
           {accepted.video_id ? translate(", dan sudah bisa dibuka.") : "."}
         </p>
+        {accepted.notes?.map((message, i) => <p key={i}>{message}</p>)}
         <div className="actions">
           <Button asChild>
             <a href={accepted.video_id ? `#/studio/${encodeURIComponent(accepted.video_id)}` : "#/studio"}>
@@ -326,8 +319,8 @@ function Form({ presets }: { presets: Preset[] }) {
               <Input
                 id={`${ids[0]}-duration`}
                 type="number"
-                min={minSeconds}
-                max={maxSeconds}
+                min={preset?.min_seconds}
+                max={preset?.max_seconds}
                 value={duration}
                 onChange={(e) => setDuration(e.target.value)}
               />
@@ -355,6 +348,7 @@ function Form({ presets }: { presets: Preset[] }) {
               {plan.blockers.map((message, i) => <p key={i}>{message}</p>)}
             </div>
           )}
+          {plan.notes?.map((message, i) => <p key={i}>{message}</p>)}
         </section>
       )}
       {error && <Failure error={error} />}

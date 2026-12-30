@@ -7914,6 +7914,21 @@ export interface components {
             };
             /** Format */
             format: string;
+            /**
+             * Max Seconds
+             * @description Longest target length this preset accepts now.
+             */
+            max_seconds: number;
+            /**
+             * Min Seconds
+             * @description Shortest target length this preset accepts.
+             */
+            min_seconds: number;
+            /**
+             * Preselected
+             * @description The preset a new form opens on: the owner's last one, else a short format.
+             */
+            preselected: boolean;
             /** Preset Key */
             preset_key: string;
             /** Title */
@@ -8717,6 +8732,11 @@ export interface components {
         };
         /** RequestView */
         RequestView: {
+            /**
+             * Notes
+             * @default []
+             */
+            notes: string[];
             /** Replayed */
             replayed: boolean;
             /**
@@ -10853,6 +10873,11 @@ export interface components {
             height: number;
             /** Language */
             language: string;
+            /**
+             * Notes
+             * @default []
+             */
+            notes: string[];
             /** Seconds */
             seconds: number;
             /** Skill */

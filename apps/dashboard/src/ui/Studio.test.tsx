@@ -13,6 +13,9 @@ const PRESET = {
   brand_id: "sains",
   format: "short",
   defaults: { gate_policy: "assisted" },
+  min_seconds: 15,
+  max_seconds: 180,
+  preselected: true,
   visual_styles: {
     auto: "Otomatis",
     "cartoon-2d": "Kartun 2D (tersedia)",
@@ -80,8 +83,8 @@ beforeEach(() => {
       publishing_platforms: ["youtube"],
       languages: ["id", "en"],
     },
-    "POST /api/v1/owner/studio/preflight": { style: "auto", width: 1080, height: 1920, seconds: 60, language: "id", blockers: [] },
-    "POST /api/v1/owner/studio/requests": { request_id: "r1", status: "accepted", video_id: null, replayed: false },
+    "POST /api/v1/owner/studio/preflight": { style: "auto", width: 1080, height: 1920, seconds: 60, language: "id", blockers: [], notes: ["Durasi diatur dari ide Anda: 60 detik."] },
+    "POST /api/v1/owner/studio/requests": { request_id: "r1", status: "accepted", video_id: null, replayed: false, notes: ["Durasi diatur dari ide Anda: 60 detik."] },
     [`GET /api/v1/owner/studio/videos/${VIDEO}`]: detail(),
     [`GET /api/v1/owner/studio/videos/${VIDEO}/document`]: {
       path: `videos/${VIDEO}/deliverable.md`,
@@ -163,6 +166,26 @@ describe("Koreksi gaya dan tujuan", () => {
 });
 
 describe("Buat Video", () => {
+  it("opens on the preset and the length limits the server names", async () => {
+    replies["GET /api/v1/owner/studio/presets"] = [
+      { ...PRESET, preset_key: "science-long", title: "Science Long", format: "long", min_seconds: 60, max_seconds: 720, preselected: false },
+      PRESET,
+    ];
+    window.location.hash = "#/studio/baru";
+    render(<App />);
+    const preset = (await screen.findByLabelText("Preset")) as HTMLSelectElement;
+    expect(preset.value).toBe("science-short");
+    const length = screen.getByLabelText("Durasi target (detik)") as HTMLInputElement;
+    expect([length.min, length.max]).toEqual(["15", "180"]);
+    fireEvent.change(preset, { target: { value: "science-long" } });
+    expect([length.min, length.max]).toEqual(["60", "720"]);
+    // What the server took from the brief is still readable after the one click that creates it.
+    fireEvent.change(screen.getByLabelText("Brief video"), { target: { value: "Durasi 60 detik" } });
+    fireEvent.click(screen.getByRole("button", { name: "Buat Video" }));
+    expect(await screen.findByText("Permintaan diterima")).toBeTruthy();
+    expect(screen.getByText("Durasi diatur dari ide Anda: 60 detik.")).toBeTruthy();
+  });
+
   it("checks a plan on request without creating a Video", async () => {
     window.location.hash = "#/studio/baru";
     render(<App />);
@@ -170,6 +193,7 @@ describe("Buat Video", () => {
     fireEvent.change(box, { target: { value: "Kenapa langit biru?" } });
     fireEvent.click(screen.getByRole("button", { name: "Periksa rencana" }));
     expect(await screen.findByText("Rencana produksi")).toBeTruthy();
+    expect(screen.getByText("Durasi diatur dari ide Anda: 60 detik.")).toBeTruthy();
     expect(posts.filter((post) => post.path.endsWith("/requests"))).toHaveLength(0);
   });
 

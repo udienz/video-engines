@@ -16,3 +16,4 @@ class RequestOutcome:
     status: str
     video_id: str | None
     replayed: bool
+    notes: tuple[str, ...] = ()

@@ -87,7 +87,11 @@ def create_request(
     if plan.blockers:
         raise UnprocessableError(" ".join(plan.blockers), code="studio.visual_conflict")
     mode = forced_mode or body.mode or defaults["gate_policy"]
-    language = body.language or defaults["language"]
+    language = plan.language
+    overrides = body.overrides or {}
+    if "target_duration_seconds" not in overrides and plan.seconds != defaults["target_seconds"]:
+        # The brief named the length; the session reads it from here.
+        overrides = {**overrides, "target_duration_seconds": plan.seconds}
 
     row = conn.execute(
         text(
@@ -106,7 +110,7 @@ def create_request(
             "p": body.preset_key,
             "m": mode,
             "l": language,
-            "o": json.dumps(body.overrides or {}),
+            "o": json.dumps(overrides),
             "h": digest,
             "sk": schedule_key,
             "pf": profile_key,
@@ -150,7 +154,9 @@ def create_request(
                         if "_target_platforms" in defaults
                         else {}
                     ),
-                    "visual_plan": plan.model_dump(exclude={"blockers"}, exclude_none=True),
+                    "visual_plan": plan.model_dump(
+                        exclude={"blockers", "notes"}, exclude_none=True
+                    ),
                     **({} if external is None else {"external": external}),
                 }
             ),
@@ -171,7 +177,7 @@ def create_request(
             "production_skill": plan.skill if plan.skill_digest else None,
         },
     )
-    return RequestOutcome(request_id, "accepted", None, replayed=False)
+    return RequestOutcome(request_id, "accepted", None, replayed=False, notes=tuple(plan.notes))
 
 
 def replayed(conn: Connection, actor: audit.Actor, key: str, digest: str) -> RequestOutcome | None:

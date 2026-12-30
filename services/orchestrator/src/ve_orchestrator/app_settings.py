@@ -24,6 +24,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from ve_contracts import humanoid, protection
 from ve_contracts.narration import ENGINES, LIBRA_VOICES, VOICE_MODELS
+from ve_contracts.render_limits import DEFAULT_SECONDS
 from ve_orchestrator.errors import UnprocessableError
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_persistence import audit
@@ -774,6 +775,11 @@ def token_price_idr(conn: Connection) -> float:
 def long_limit_seconds(conn: Connection) -> int:
     """The longest narration of a long video, for the request checks and the render workflow."""
     return int(stored(conn).get(LONG_LIMIT_KEY) or LONG_LIMIT_DEFAULT) * 60
+
+
+def render_limit_seconds(conn: Connection, video_format: str) -> int:
+    """The longest narration the render accepts, whatever length was asked."""
+    return long_limit_seconds(conn) if video_format == "long" else DEFAULT_SECONDS
 
 
 def submission_limit_bytes(conn: Connection) -> int:

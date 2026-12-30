@@ -32,6 +32,7 @@ from ve_api.studio.credentials import CurrentStudioAgent
 from ve_api.studio.models import RequestOutcome, StudioRequestV1
 from ve_api.studio.preflight import (
     VisualPlan,
+    duration_bounds,
     inspect_request,
     preset_defaults,
     studio_availability,
@@ -54,6 +55,8 @@ class RequestView(BaseModel):
     status: str
     video_id: str | None
     replayed: bool
+    # What the plan took from the brief, or decided against it; empty on a replay or a read.
+    notes: list[str] = []
 
 
 class PresetView(BaseModel):
@@ -62,6 +65,11 @@ class PresetView(BaseModel):
     brand_id: str
     format: str
     defaults: dict[str, object]
+    min_seconds: int = Field(description="Shortest target length this preset accepts.")
+    max_seconds: int = Field(description="Longest target length this preset accepts now.")
+    preselected: bool = Field(
+        description="The preset a new form opens on: the owner's last one, else a short format."
+    )
     visual_styles: dict[str, str] = Field(
         description="Visual style labels with availability from live render worker capabilities."
     )
@@ -317,6 +325,7 @@ def _view(outcome: RequestOutcome) -> RequestView:
         status=outcome.status,
         video_id=outcome.video_id,
         replayed=outcome.replayed,
+        notes=list(outcome.notes),
     )
 
 
@@ -329,10 +338,23 @@ def list_presets(request: Request, who: CurrentOwner) -> list[PresetView]:
                 "WHERE active ORDER BY preset_key"
             )
         ).all()
+        first = conn.scalar(
+            text(
+                "SELECT p.preset_key FROM studio_preset p LEFT JOIN studio_request r "
+                "ON r.preset_key = p.preset_key AND r.actor = :a WHERE p.active "
+                "GROUP BY p.preset_key, p.format ORDER BY max(r.created_at) DESC NULLS LAST, "
+                "p.format = 'short' DESC, p.preset_key LIMIT 1"
+            ),
+            {"a": f"{who.actor.type}:{who.actor.id}"},
+        )
+        bounds = {row.format: duration_bounds(conn, row.format) for row in rows}
         availability = _availability(conn, request)
     return [
         PresetView(
             **row._mapping,
+            min_seconds=bounds[row.format][0],
+            max_seconds=bounds[row.format][1],
+            preselected=row.preset_key == first,
             visual_styles=visual_styles(
                 availability["animation_2d_available"],
                 availability["animation_2_5d_available"],

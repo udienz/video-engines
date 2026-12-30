@@ -9087,6 +9087,21 @@
             "title": "Format",
             "type": "string"
           },
+          "max_seconds": {
+            "description": "Longest target length this preset accepts now.",
+            "title": "Max Seconds",
+            "type": "integer"
+          },
+          "min_seconds": {
+            "description": "Shortest target length this preset accepts.",
+            "title": "Min Seconds",
+            "type": "integer"
+          },
+          "preselected": {
+            "description": "The preset a new form opens on: the owner's last one, else a short format.",
+            "title": "Preselected",
+            "type": "boolean"
+          },
           "preset_key": {
             "title": "Preset Key",
             "type": "string"
@@ -9110,6 +9125,9 @@
           "brand_id",
           "format",
           "defaults",
+          "min_seconds",
+          "max_seconds",
+          "preselected",
           "visual_styles"
         ],
         "title": "PresetView",
@@ -11516,6 +11534,14 @@
       },
       "RequestView": {
         "properties": {
+          "notes": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
           "replayed": {
             "title": "Replayed",
             "type": "boolean"
@@ -18073,6 +18099,14 @@
           "language": {
             "title": "Language",
             "type": "string"
+          },
+          "notes": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
           },
           "seconds": {
             "title": "Seconds",

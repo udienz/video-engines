@@ -202,10 +202,22 @@ Change the preset for orientation, language for narration, or
 separate from `overrides.visual_style`. The deterministic checks cover known aliases,
 common explicit format, duration and language phrases, and editorial direction.
 Raw script text is content. Use explicit controls for ambiguous prose.
+A duration or language in the brief fills a field the request left out, clamped to the preset's
+bounds, and is stored as the request's language and `overrides.target_duration_seconds`. A field
+the request does set wins. Both are reported in `notes` of the plan and of the created request,
+and never block. A brief that asks for another orientation or visual style is still a blocker.
 Creation repeats the checks after replay detection. A 422 `studio.visual_conflict`
 creates no task, so callers can correct the request and retry the same key.
 New develop tasks store `input.visual_plan` and `input.input_type` in the runner
 manifest to preserve the selected settings.
+
+Every `.studio/task.json` carries `limit_seconds`, the longest narration the render accepts now
+(600 seconds for a short format, the owner's long limit for a long one). `studio_check.py` refuses
+a narration estimated more than 10% past it, so the session shortens it before the voice is made.
+Missing the asked length stays advice.
+
+`GET /v1/owner/studio/presets` gives each preset's `min_seconds` and `max_seconds`, and marks as
+`preselected` the one a new form opens on: the owner's last used preset, else a short one.
 
 For creation, `Idempotency-Key` is required (1 to 128 characters of `A-Za-z0-9._:-`). The same key and body again is a 200 replay with `replayed: true` and creates nothing. The same key with another body is 409 `studio.idempotency_conflict`. A new request answers 201, stores one `studio_task(kind=develop, status=queued)`, and writes the audit event `studio.request.created`. Nothing processes the task yet; the queue and runner protocol arrive in S2.
 

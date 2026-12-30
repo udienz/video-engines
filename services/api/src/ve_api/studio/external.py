@@ -43,7 +43,7 @@ from ve_api.visual_assets.skills import SkillMeta
 from ve_artifacts import ArtifactStore, StorageError
 from ve_contracts.models import EditorialSubmissionV1, StudioCompleteFile, StudioRequestV1
 from ve_contracts.visual_requirements import VisualRequirementsV1
-from ve_orchestrator import artifacts
+from ve_orchestrator import app_settings, artifacts
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.errors import ConflictError, UnavailableError, UnprocessableError
 from ve_orchestrator.execution.transitions import utcnow
@@ -397,6 +397,7 @@ class Planned:
     brand_id: str
     body: StudioRequestV1  # with the profile's settings merged in
     video_format: str  # "short" or "long", from the preset
+    limit_seconds: int  # the longest narration the render accepts
 
 
 def plan(conn: Connection, ctx: Context, submission: EditorialSubmissionV1) -> Planned:
@@ -418,7 +419,9 @@ def plan(conn: Connection, ctx: Context, submission: EditorialSubmissionV1) -> P
     brand = conn.execute(
         text("SELECT brand_id FROM studio_preset WHERE preset_key = :p"), {"p": body.preset_key}
     ).scalar_one()
-    return Planned(found, brand, body, defaults["_format"])
+    video_format = defaults["_format"]
+    limit = app_settings.render_limit_seconds(conn, video_format)
+    return Planned(found, brand, body, video_format, limit)
 
 
 def _same_language(wanted: str, written: str) -> bool:
@@ -566,8 +569,11 @@ def _materialize(ctx: Context, root: Path, package: Package, planned: Planned) -
         json.dumps(
             {
                 "brand_id": planned.brand_id,
-                "input": {"visual_plan": planned.plan.model_dump(exclude_none=True)},
+                "input": {
+                    "visual_plan": planned.plan.model_dump(exclude={"notes"}, exclude_none=True)
+                },
                 "overrides": planned.body.overrides or {},
+                "limit_seconds": planned.limit_seconds,
             }
         )
     )
