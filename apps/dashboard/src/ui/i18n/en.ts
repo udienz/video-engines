@@ -2772,7 +2772,7 @@ export const en: Record<string, string> = {
   "Profil {name}": "Profile {name}",
   "Provider tujuan": "Target providers",
   "Publik (semua orang)": "Public (everyone)",
-  "Publik tidak didukung akun ini; hanya draft.": "This account does not support public posts; draft only.",
+  "Akun ini tidak mendukung posting publik. Pengiriman Zernio hanya mendukung posting publik dan diblokir sampai akun mendukungnya.": "This account does not support public posts. Zernio sending supports public posts only and is blocked until the account supports them.",
   "Sambungkan TikTok (Z6.1)": "Connect TikTok (Z6.1)",
   "Sambungkan ulang akun TikTok di Zernio lalu periksa koneksi lagi.": "Reconnect the TikTok account in Zernio and check the connection again.",
   "Sampul: {cover}": "Cover: {cover}",

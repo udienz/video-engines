@@ -330,6 +330,7 @@ export function Output({
   const tiktokBlocking = readyTiktok.some((target) => {
     const view = targetPlans[target.destination_id as string];
     if (!previewPlan || !view?.snapshot_version) return true;
+    if (view.capabilities?.supports_public === false) return true;
     return view.issues.some((issue) => !(issue as { warning?: boolean }).warning);
   });
   const approveDestinations = previewPlan?.approve ?? planned?.approve ?? [];

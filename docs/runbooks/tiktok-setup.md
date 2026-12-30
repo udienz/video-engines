@@ -12,9 +12,9 @@ Never put the Zernio API key, a token, or a TikTok secret in chat, an issue, or 
 2. In Zernio, create an API key. The key is write-only in Studio: after saving, Studio reports only whether a key is configured and when it was stored. It is encrypted in the vault and never returned, logged, or read from an environment variable.
 3. Use one enabled TikTok destination for science and storytelling. Bind its verified Zernio account once. Review routes both brands to that destination while preserving each video's original brand. Other platforms keep separate brand destinations.
 
-## 2. Turn on the automatic sender
+## 2. Prepare the sender and keep it off during setup
 
-In Studio settings the managed setting `publish.tiktok.zernio.enabled` is a server-validated boolean and defaults to `false`. Create or update it through the settings UI or owner API; no environment variable (`ZERNIO_API_KEY`, `LATE_API_KEY`, or any other) is a fallback for the key or this flag. New automatic TikTok sends are blocked until the flag is explicitly `true`. Turning it off stops new sends and read-only status checks continue. `VE_PUBLISHING_ENABLED=false` blocks all external publishing calls.
+Prepare one enabled TikTok destination for both brands (science and storytelling) and leave the send flag off while you connect the account. In Studio settings the managed setting `publish.tiktok.zernio.enabled` is a server-validated boolean and defaults to `false`. Create or update it through the settings UI or owner API; no environment variable (`ZERNIO_API_KEY`, `LATE_API_KEY`, or any other) is a fallback for the key or this flag. New automatic TikTok sends are blocked until the flag is explicitly `true`. Turning it off stops new sends and read-only status checks continue. `VE_PUBLISHING_ENABLED=false` blocks all external publishing calls. Turn `publish.tiktok.zernio.enabled` on only after the owner approves sending.
 
 ## 3. Connect TikTok in Studio
 
@@ -22,17 +22,17 @@ Settings → Publishing → TikTok (Zernio):
 
 1. Save the Zernio API key. Studio never shows it again; replace or delete it from the same page.
 2. Press **Periksa** (check). This is a read-only call to Zernio: it lists profiles, accounts, and publishing limits, and never creates a profile or post. Pick an existing profile or, as an explicit action, create one. Pressing create again reuses the same idempotency key and does not create a duplicate profile.
-3. Pick the TikTok account for the destination and save the binding. Studio rechecks the profile, account, and platform through read-only calls before saving; an account already bound to another destination or brand is refused.
-4. Press **Sambungkan** (connect). Studio asks Zernio for an authorization URL, accepts only an HTTPS redirect, opens it, and waits. After you finish TikTok authorization in Zernio, Zernio returns to the Studio callback. The server verifies the transaction, session, owner, state, and connection, stores the connection against the destination, and redirects to a clean Studio URL with no query parameters.
-5. If the callback was interrupted or Zernio asks you to choose an account explicitly, press **Periksa lagi** (recheck) on the same page. Recheck only refreshes stored state; it never creates a new connection. Reconnect from the same page when a connection is disconnected or a binding changed.
+3. If the chosen profile has no connected TikTok account yet, press **Sambungkan TikTok** (connect) with that `profile_id`. Studio asks Zernio for an authorization URL, accepts only an HTTPS redirect, opens it, and waits. After you finish TikTok authorization in Zernio, Zernio returns to the public Studio callback `/api/v1/owner/zernio/oauth/callback`. The server verifies the transaction, session, owner, state, and connection, then redirects to a clean Studio URL with no query parameters. The callback itself does not save the destination binding.
+4. Press **Periksa lagi** (recheck) on the same page to refresh the stored connection state. Recheck only refreshes stored state; it never creates a new connection. When the account is shown as connected and valid, press **Gunakan akun ini** (use this account) to save the binding. Studio rechecks the profile, account, and platform through read-only calls before saving; an account already bound to another destination or brand is refused.
+5. If the chosen profile already has a connected, valid TikTok account, choose that account and save the binding directly without starting OAuth. Reconnect from the same page when a connection is disconnected or a binding changed.
 
-The OAuth flow stores no TikTok token in the browser. The Zernio API key and connection are used server-side only. Login never publishes a video.
+The OAuth flow stores no TikTok token in the browser. The Zernio API key and connection are used server-side only. Login never publishes a video. Enable `publish.tiktok.zernio.enabled` only after the owner approves sending.
 
 ## 4. Approve and publish
 
-TikTok appears as a target in the normal review plan (`GET /v1/owner/publication-plan`, `POST /v1/owner/publication-approvals`) with a target plan (mode `public` or `draft`, artifact hash, caption, disclosure flags, cover offset, schedule, snapshot version). The server recomputes the plan and snapshot version; a changed file, account, binding, or target returns `409` (`approval.stale` or `approval.plan_changed`). Bad input returns `422` with the field and action.
+TikTok appears as a target in the normal review plan (`GET /v1/owner/publication-plan`, `POST /v1/owner/publication-approvals`) with a target plan (mode `public`, artifact hash, caption, disclosure flags, cover offset, schedule, snapshot version). Zernio TikTok publishing supports only `public`; `draft` is refused by the server (`tiktok.plan_incomplete`). If the connected TikTok account does not support public posts, Studio shows the reason and blocks sending; it never offers a draft and never converts a draft to public. The server recomputes the plan and snapshot version; a changed file, account, binding, or target returns `409` (`approval.stale` or `approval.plan_changed`). Bad input returns `422` with the field and action.
 
-Only ready targets are created, all or nothing. After the approval commits, a TikTok failure never undoes YouTube or Instagram; each destination advances on its own. Publishing `draft` mode sends a TikTok draft and is not a public post. Public mode must read as public on the approval screen.
+Only ready targets are created, all or nothing. After the approval commits, a TikTok failure never undoes YouTube or Instagram; each destination advances on its own. Public mode must read as public on the approval screen.
 
 A send pass rechecks the snapshot, artifact hash, destination, account, binding, provider, manual-export block, and disclosure before using a stored Zernio key. It uploads the MP4 directly to Zernio with hash verification, then creates one post with an idempotency key and polls the job and post until published. Zernio is the only TikTok path: the worker never uses the native TikTok API, MCP, or a REST fallback.
 

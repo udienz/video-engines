@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from fractions import Fraction
@@ -15,6 +18,7 @@ import pytest
 from execsupport import OWNER
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
+from test_managed_configuration import KEY
 from test_publishing import VAULT, WRITE, api  # noqa: F401
 from test_tiktok_publishing import mp4_bytes, storage  # noqa: F401
 from test_tiktok_zernio_binding import bind_zernio, review_transport, zernio_setup  # noqa: F401
@@ -32,6 +36,8 @@ FIX = Path(__file__).resolve().parents[1] / "fixtures" / "zernio"
 SECRET = "sk_test_canary_z5_secret"
 T0 = datetime(2026, 12, 30, 8, 0, tzinfo=UTC)
 REAL_PROBE = tiktok.probe_file
+ROOT = Path(__file__).resolve().parents[2]
+CHILD = Path(__file__).resolve().parent / "zernio_standalone_child.py"
 
 
 def load(name: str) -> dict[str, Any]:
@@ -1040,6 +1046,278 @@ def test_revocation_during_put_blocks_complete(
             one(engine, "SELECT state FROM zernio_upload WHERE publication_id=:p", p=pub).state
             == "UPLOAD_PUT_AMBIGUOUS"
         )
+
+
+def _schedule(engine: Engine, pub: Any, when: datetime) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE publication_plan SET publish_at = :t WHERE publication_id = :p"),
+            {"t": when, "p": pub},
+        )
+
+
+def _change_binding(engine: Engine, change: str) -> None:
+    if change == "swap":
+        bind_zernio(
+            engine,
+            profile="prof_branch_b",
+            account="acc_tiktok_branch_b",
+            connection="conn_branch_b",
+        )
+    else:
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM zernio_binding WHERE destination_id = 'tiktok'"))
+
+
+def _reach_stage(
+    engine: Engine,
+    storage: Any,
+    pub: Any,
+    stage: str,
+) -> tuple[FakeZernio, datetime]:
+    """Drive a publication to the stage and return the fake and the next due time.
+
+    Stages: ``scheduled`` (waiting for publish_at), ``retry`` (pre-intent upload retry),
+    ``processing`` (remote post accepted, polling due).
+    """
+    fake = FakeZernio()
+    if stage == "scheduled":
+        due = T0 + timedelta(seconds=90)
+        _schedule(engine, pub, due)
+        assert run(engine, storage, fake, T0) == 0
+        assert fake.calls == []
+        assert not many(engine, "SELECT id FROM tiktok_attempt WHERE publication_id=:p", p=pub)
+        assert not many(engine, "SELECT id FROM publication_attempt WHERE publication_id=:p", p=pub)
+        return fake, due + timedelta(seconds=5)
+    if stage == "retry":
+        fake.put_failure = True
+    assert run(engine, storage, fake, T0) == 1
+    gen = one(engine, "SELECT * FROM tiktok_attempt WHERE publication_id=:p", p=pub)
+    if stage == "retry":
+        assert gen.state == "UPLOADING" and gen.intent_at is None
+        assert fake.counts("POST", "/v2/posts") == 0
+    else:
+        assert gen.state == "PROCESSING" and gen.share_id == "post_example_01"
+        assert gen.intent_at is not None
+        assert fake.counts("POST", "/v2/posts") == 1
+        assert fake.counts("GET", "/v2/jobs/job_post_post_example_01") == 0
+    assert gen.next_check_at is not None
+    return fake, gen.next_check_at + timedelta(seconds=5)
+
+
+def _assert_binding_stopped(engine: Engine, pub: Any, stage: str) -> None:
+    gen = one(engine, "SELECT * FROM tiktok_attempt WHERE publication_id=:p", p=pub)
+    agg = one(engine, "SELECT * FROM publication_attempt WHERE publication_id=:p", p=pub)
+    failed = many(
+        engine,
+        "SELECT * FROM audit_event WHERE action='publication.failed' AND entity_id=:e ORDER BY id",
+        e=str(pub),
+    )
+    uncertain = many(
+        engine,
+        "SELECT * FROM audit_event WHERE action='publication.uncertain' "
+        "AND entity_id=:e ORDER BY id",
+        e=str(pub),
+    )
+    if stage == "processing":
+        assert (gen.state, gen.status_uncertain, gen.reconcile_required) == (
+            "UNCERTAIN",
+            True,
+            True,
+        )
+        assert gen.uncertainty_reason == "zernio.binding_changed"
+        assert gen.share_id == "post_example_01" and gen.generation == 1
+        assert gen.idempotency_key and gen.intent_at is not None
+        assert gen.lease_until is None and gen.next_check_at is None
+        assert gen.account_remote_id == "acc_tiktok_example"
+        assert agg.state == "UNCERTAIN"
+        assert failed == []
+        assert len(uncertain) == 1
+        assert uncertain[0].after["reason"] == "zernio.binding_changed"
+        assert uncertain[0].after["post_id"] == "post_example_01"
+    else:
+        assert (gen.state, gen.error_code) == ("FAILED", "zernio.binding_changed")
+        assert gen.lease_until is None and gen.next_check_at is None and gen.intent_at is None
+        assert gen.account_remote_id == "acc_tiktok_example"
+        assert (agg.state, agg.error_code) == ("FAILED", "zernio.binding_changed")
+        assert agg.next_attempt_at is None
+        assert len(failed) == 1
+        assert failed[0].after["error_code"] == "zernio.binding_changed"
+        assert uncertain == []
+
+
+@pytest.mark.parametrize("change", ["swap", "delete"])
+@pytest.mark.parametrize("stage", ["scheduled", "retry", "processing"])
+def test_binding_change_stops_claimed_work_before_any_io(
+    api: TestClient,
+    engine: Engine,
+    storage: Any,
+    mp4_bytes: bytes,
+    change: str,
+    stage: str,
+) -> None:
+    pub = setup(api, engine, storage, mp4_bytes)
+    fake, wake = _reach_stage(engine, storage, pub, stage)
+    before = len(fake.calls)
+    puts = len(fake.puts)
+    _change_binding(engine, change)
+
+    # Two passes: the claimed row is stopped locally and later passes do no work or I/O.
+    assert run(engine, storage, fake, wake) == 1
+    assert run(engine, storage, fake, wake + timedelta(seconds=70)) == 0
+    assert fake.calls[before:] == []
+    assert len(fake.puts) == puts
+    assert fake.counts("POST", "/v2/posts") == (1 if stage == "processing" else 0)
+    _assert_binding_stopped(engine, pub, stage)
+
+
+@pytest.mark.parametrize("change", ["swap", "delete"])
+@pytest.mark.parametrize("stage", ["scheduled", "retry", "processing"])
+def test_binding_change_after_restart_does_no_io(
+    api: TestClient,
+    engine: Engine,
+    storage: Any,
+    mp4_bytes: bytes,
+    fresh_database_url: str,
+    tmp_path: Path,
+    change: str,
+    stage: str,
+) -> None:
+    pub = setup(api, engine, storage, mp4_bytes)
+    fake, wake = _reach_stage(engine, storage, pub, stage)
+    before = len(fake.calls)
+    puts = len(fake.puts)
+    _change_binding(engine, change)
+    env = os.environ.copy()
+    env["VE_PUBLISHING_ENABLED"] = "true"
+    env["PYTHONPATH"] = os.pathsep.join(
+        [str(ROOT / "services" / name / "src") for name in ("api", "orchestrator")]
+        + [str(ROOT / "packages" / name / "src") for name in ("contracts", "persistence", "shared")]
+        + [env.get("PYTHONPATH", "")]
+    )
+    for index, offset in enumerate((timedelta(0), timedelta(seconds=70))):
+        log = tmp_path / f"pass{index}.jsonl"
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(CHILD),
+                "--database-url",
+                fresh_database_url,
+                "--storage-dir",
+                str(storage.dir),
+                "--vault-key",
+                KEY.get_secret_value(),
+                "--log",
+                str(log),
+                "--now",
+                (wake + offset).isoformat(),
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=90,
+        )
+        assert result.returncode == 0, result.stderr
+        assert log.read_text() == "", log.read_text()
+    assert fake.calls[before:] == []
+    assert len(fake.puts) == puts
+    assert fake.counts("POST", "/v2/posts") == (1 if stage == "processing" else 0)
+    _assert_binding_stopped(engine, pub, stage)
+
+
+@pytest.mark.parametrize(
+    ("mutation", "reason"),
+    [
+        ("binding", "zernio.binding_changed"),
+        ("credential", "zernio.authorization_changed"),
+    ],
+)
+def test_poll_stops_before_second_get_when_identity_or_key_changes(
+    api: TestClient,
+    engine: Engine,
+    storage: Any,
+    mp4_bytes: bytes,
+    mutation: str,
+    reason: str,
+) -> None:
+    pub = setup(api, engine, storage, mp4_bytes)
+    sender = FakeZernio()
+    assert run(engine, storage, sender, T0) == 1
+    assert sender.counts("POST", "/v2/posts") == 1
+
+    class Mutator(FakeZernio):
+        def _dispatch(self, request: httpx.Request, key: tuple[str, str]) -> httpx.Response:
+            response = super()._dispatch(request, key)
+            if request.url.path == "/v2/jobs/job_post_post_example_01":
+                if mutation == "binding":
+                    _change_binding(engine, "swap")
+                else:
+                    with engine.begin() as conn:
+                        credentials.store_zernio_key(conn, VAULT, SECRET + "_rotated", actor=OWNER)
+            return response
+
+    fake = Mutator()
+    assert run(engine, storage, fake, T0 + timedelta(seconds=20)) == 1
+    assert fake.counts("GET", "/v2/jobs/job_post_post_example_01") == 1
+    assert fake.counts("GET", "/v2/posts/post_example_01") == 0
+    assert fake.counts("POST", "/v2/posts") == 0
+    gen = one(engine, "SELECT * FROM tiktok_attempt WHERE publication_id=:p", p=pub)
+    assert (gen.state, gen.status_uncertain, gen.reconcile_required) == ("UNCERTAIN", True, True)
+    assert gen.uncertainty_reason == reason
+    assert gen.share_id == "post_example_01" and gen.generation == 1 and gen.idempotency_key
+    assert gen.lease_until is None and gen.next_check_at is None
+    agg = one(engine, "SELECT * FROM publication_attempt WHERE publication_id=:p", p=pub)
+    assert agg.state == "UNCERTAIN"
+
+
+def test_send_flag_off_after_create_still_polls_read_only(
+    api: TestClient,
+    engine: Engine,
+    storage: Any,
+    mp4_bytes: bytes,
+) -> None:
+    pub = setup(api, engine, storage, mp4_bytes)
+    fake = FakeZernio()
+    assert run(engine, storage, fake, T0) == 1
+    assert fake.counts("POST", "/v2/posts") == 1
+    with engine.begin() as conn:
+        app_settings.put(conn, app_settings.TIKTOK_ZERNIO_ENABLED_KEY, "false", actor=OWNER)
+    before = len(fake.calls)
+    assert run(engine, storage, fake, T0 + timedelta(seconds=20)) == 1
+    extra = fake.calls[before:]
+    assert extra and all(method == "GET" for method, _ in extra), extra
+    assert ("GET", "/v2/jobs/job_post_post_example_01") in extra
+    assert ("GET", "/v2/posts/post_example_01") in extra
+    assert fake.counts("POST", "/v2/posts") == 1
+    assert len(fake.puts) == 1
+    assert (
+        one(engine, "SELECT state FROM tiktok_attempt WHERE publication_id=:p", p=pub).state
+        == "PUBLISHED"
+    )
+    assert (
+        one(engine, "SELECT state FROM publication_attempt WHERE publication_id=:p", p=pub).state
+        == "PUBLISHED"
+    )
+
+
+@pytest.mark.parametrize("stage", ["before_send", "due_poll"])
+def test_global_publishing_off_blocks_all_io(
+    api: TestClient,
+    engine: Engine,
+    storage: Any,
+    mp4_bytes: bytes,
+    monkeypatch: pytest.MonkeyPatch,
+    stage: str,
+) -> None:
+    setup(api, engine, storage, mp4_bytes)
+    fake = FakeZernio()
+    if stage == "due_poll":
+        assert run(engine, storage, fake, T0) == 1
+        assert fake.counts("POST", "/v2/posts") == 1
+    before = len(fake.calls)
+    monkeypatch.setenv("VE_PUBLISHING_ENABLED", "false")
+    assert run(engine, storage, fake, T0 + timedelta(seconds=20)) == 0
+    assert len(fake.calls) == before
 
 
 @pytest.mark.ffmpeg

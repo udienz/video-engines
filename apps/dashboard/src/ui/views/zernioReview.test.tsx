@@ -339,6 +339,125 @@ describe("Review output (Z6)", () => {
     expect((approve as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("blocks sending with a public-only reason when the TikTok account lacks public posting", async () => {
+    const issue = {
+      code: "tiktok.permission_missing",
+      field: "mode",
+      message: "Akun TikTok tidak diizinkan mengirim posting publik",
+      actual: "public",
+      limit: [],
+      action: "Periksa izin akun TikTok di Zernio.",
+    };
+    const targetPlans = {
+      "dest-zernio": {
+        account_id: "acc-1",
+        account_remote_id: "remote-1",
+        ai_generated: true,
+        artifact_id: "art-1",
+        brand_organic: true,
+        branded_content: false,
+        caption: "Halo TikTok",
+        destination_id: "dest-zernio",
+        disable_comment: false,
+        disable_duet: true,
+        disable_stitch: false,
+        document: {},
+        issues: [issue],
+        label: "Zernio Brand",
+        mode: "public",
+        platform: "tiktok",
+        publish_at: null,
+        snapshot_version: "snap-1",
+        provider: "zernio",
+        contract_version: "v1",
+        audience: "PUBLIC_TO_EVERYONE",
+        zernio_binding: {
+          profile_id: "prof-1",
+          account_id: "acc-1",
+          connection_id: "conn-1",
+          credential_name: "zernio.api_key",
+        },
+        identity: {
+          platform: "tiktok",
+          profile_id: "prof-1",
+          profile_name: "Brand Satu",
+          timezone: "Asia/Jakarta",
+          account_id: "acc-1",
+          username: "brand_satu",
+          display_name: "Brand Satu",
+          connection_id: "conn-1",
+          connection_status: "connected",
+          account_status: "active",
+        },
+        capabilities: {
+          supports_public: false,
+          max_video_duration_sec: 180,
+          privacy_levels: [],
+          interaction_settings: {},
+        },
+        interactions: {
+          allow_comment: true,
+          allow_duet: false,
+          allow_stitch: true,
+          disable_comment: false,
+          disable_duet: true,
+          disable_stitch: false,
+        },
+        disclosure: { ai_generated: true, brand_organic: true, branded_content: false },
+        cover: { thumbnail_offset_ms: 1500 },
+      },
+    };
+    const planned = {
+      ...manualPlan,
+      mode: "planned",
+      approve: ["dest-zernio"],
+      targets: [
+        {
+          destination_id: "dest-zernio",
+          platform: "tiktok",
+          label: "Zernio Brand",
+          state: "ready",
+          readiness: "ready",
+          provider: "zernio",
+        },
+      ],
+      target_plans: targetPlans,
+    };
+    replies["GET /api/v1/owner/publication-plan"] = planned;
+    replies["POST /api/v1/owner/publication-plan/preview"] = planned;
+
+    render(
+      <Output item={makeItem()} destinations={destinations} chosen={false} done={() => {}} />,
+    );
+
+    const zernio = await screen.findByRole("group", { name: "TikTok · Zernio Brand" });
+    const restriction = within(zernio).getByText(/Pembatasan akun:/);
+    expect(restriction.getAttribute("role")).toBe("alert");
+    expect(restriction.textContent).toContain("Akun ini tidak mendukung posting publik");
+    expect(restriction.textContent).toContain(
+      "Pengiriman Zernio hanya mendukung posting publik dan diblokir sampai akun mendukungnya",
+    );
+    expect(within(zernio).getByText(/tidak diizinkan mengirim posting publik/)).toBeTruthy();
+    expect(within(zernio).queryByText(/hanya draft/i)).toBeNull();
+    expect(within(zernio).queryByRole("option", { name: /draft/i })).toBeNull();
+
+    fireEvent.click(screen.getByLabelText(/Saya sudah memeriksa video final/));
+    const approve = await screen.findByRole("button", { name: /TikTok publik/ });
+    expect((approve as HTMLButtonElement).disabled).toBe(true);
+
+    cleanup();
+    setLocale("en");
+    render(
+      <Output item={makeItem()} destinations={destinations} chosen={false} done={() => {}} />,
+    );
+    const english = await screen.findByRole("group", { name: "TikTok · Zernio Brand" });
+    const englishRestriction = within(english).getByText(/Account restrictions:/);
+    expect(englishRestriction.textContent).toContain(
+      "This account does not support public posts. Zernio sending supports public posts only and is blocked until the account supports them.",
+    );
+    expect(within(english).queryByText(/draft only/i)).toBeNull();
+  });
+
   it("offers EN copy for the confirmation and uncertain status", async () => {
     setLocale("en");
     replies["GET /api/v1/owner/publication-plan"] = manualPlan;

@@ -32,6 +32,7 @@ from ve_orchestrator import (
     credentials,
     publication,
     publishing,
+    tiktok,
     tiktok_export,
     zernio_transfer,
 )
@@ -96,8 +97,6 @@ _CANDIDATE = text(
     LEFT JOIN publication_plan pl ON pl.publication_id = p.id AND pl.publication_id = p.id
     LEFT JOIN publication_attempt a ON a.publication_id = p.id
     JOIN tiktok_snapshot s ON s.publication_id = p.id AND s.provider = 'zernio'
-    JOIN zernio_binding zb ON zb.destination_id = p.destination
-         AND zb.brand_id = d.brand_id AND zb.account_id = s.account_remote_id
     WHERE d.platform = 'tiktok'
       AND ap.decision = 'APPROVED'
       AND (a.id IS NULL OR (a.state = 'RETRY_WAIT' AND a.next_attempt_at <= :now))
@@ -145,8 +144,6 @@ _RESUME = text(
     LEFT JOIN publication_plan pl ON pl.publication_id = p.id
     LEFT JOIN publication_attempt a ON a.publication_id = p.id
     JOIN tiktok_snapshot s ON s.publication_id = p.id AND s.provider = 'zernio'
-    JOIN zernio_binding zb ON zb.destination_id = p.destination
-         AND zb.brand_id = d.brand_id AND zb.account_id = s.account_remote_id
     WHERE t.provider = 'zernio' AND t.state = 'UPLOADING' AND t.intent_at IS NULL
       AND (t.next_check_at IS NULL OR t.next_check_at <= :now)
       AND (t.lease_until IS NULL OR t.lease_until <= :now)
@@ -166,15 +163,18 @@ _DUE_POLL = text(
            t.checks, t.retries, t.platform_status, t.error_code,
            t.account_remote_id AS gen_account_remote_id, t.intent_at,
            t.idempotency_key, t.payload_digest, t.zernio_upload_id,
-           p.destination, p.artifact_id, d.platform, s.account_remote_id AS account_id,
+           p.destination, p.artifact_id, d.platform, d.brand_id, s.account_remote_id AS account_id,
            s.account_remote_id AS account_label, x.object_key, x.sha256 AS artifact_sha256,
            x.state AS artifact_state,
            coalesce(r.package ->> 'title', w.display_name) AS title,
            s.sha256 AS snapshot_sha256, s.artifact_id AS snapshot_artifact_id,
-           s.account_remote_id AS snapshot_account_remote_id, s.caption, s.mode AS snapshot_mode,
+           s.account_id AS snapshot_account_id,
+           s.account_remote_id AS snapshot_account_remote_id, s.caption,
+           s.mode AS snapshot_mode, s.provider,
            s.brand_organic, s.branded_content, s.ai_generated, s.disable_comment,
            s.disable_duet, s.disable_stitch, s.thumbnail_offset_ms, s.payload_version,
            pl.publish_at, pl.target_plan, a.id AS aggregate_id,
+           ap.id AS approval_id,
            ap.decision AS approval_decision, ap.artifact_sha256 AS approval_sha256,
            d.enabled AS dest_enabled
     FROM tiktok_attempt t
@@ -188,8 +188,6 @@ _DUE_POLL = text(
     LEFT JOIN publication_attempt a ON a.publication_id = t.publication_id
     LEFT JOIN publication_plan pl ON pl.publication_id = t.publication_id
     JOIN tiktok_snapshot s ON s.publication_id = t.publication_id AND s.provider = 'zernio'
-    JOIN zernio_binding zb ON zb.destination_id = p.destination
-         AND zb.brand_id = d.brand_id AND zb.account_id = s.account_remote_id
     WHERE t.provider = 'zernio' AND t.state = 'PROCESSING' AND t.share_id IS NOT NULL
       AND t.next_check_at IS NOT NULL AND t.next_check_at <= :now
       AND (t.lease_until IS NULL OR t.lease_until <= :now)
@@ -353,19 +351,32 @@ def _create_payload(
     }
 
 
-def _binding_matches(conn: Connection, destination: str, target_plan: Any, account: str) -> bool:
+def _binding_matches(
+    conn: Connection, destination: str, brand: str, target_plan: Any, account: str
+) -> bool:
+    """Compare the active binding with the reviewed snapshot; never adopt a new account."""
     binding = tiktok_export.zernio_binding(conn, destination)
-    if binding is None or binding.account_id != account:
+    plan = target_plan if isinstance(target_plan, dict) else None
+    if binding is None or plan is None:
         return False
-    expected = target_plan.get("zernio_binding") if isinstance(target_plan, dict) else None
-    if isinstance(expected, dict):
-        if expected.get("profile_id") not in (None, binding.profile_id):
-            return False
-        if expected.get("account_id") not in (None, binding.account_id):
-            return False
-        if expected.get("connection_id") != binding.connection_id:
-            return False
-    return True
+    if binding.brand_id != brand or plan.get("brand_id") != brand:
+        return False
+    if plan.get("destination_id") != destination or plan.get("platform") != tiktok.PLATFORM:
+        return False
+    if binding.account_id != account:
+        return False
+    expected = plan.get("zernio_binding")
+    if not isinstance(expected, dict) or expected != tiktok_export._binding_dict(binding):
+        return False
+    identity = plan.get("identity")
+    if not isinstance(identity, dict):
+        return False
+    return (
+        identity.get("platform") == tiktok.PLATFORM
+        and identity.get("profile_id") == binding.profile_id
+        and identity.get("account_id") == binding.account_id
+        and identity.get("connection_id") == binding.connection_id
+    )
 
 
 def _static_problem(
@@ -400,8 +411,6 @@ def _static_problem(
     ).one_or_none()
     if schedule is None:
         return "zernio.schedule_cancelled", None, True
-    if schedule.publish_at is not None and schedule.publish_at > now:
-        return None, schedule.publish_at - now, False
     plan = row.target_plan if isinstance(row.target_plan, dict) else None
     if plan is None or plan.get("review_contract") != "explicit-interactions-v1":
         return "approval.stale", None, False
@@ -411,8 +420,12 @@ def _static_problem(
         plan.get(key) != value for key, value in _snapshot(row).items() if key != "reviewed"
     ):
         return "approval.plan_changed", None, False
-    if not _binding_matches(conn, row.destination, plan, row.snapshot_account_remote_id):
+    if not _binding_matches(
+        conn, row.destination, row.brand_id, plan, row.snapshot_account_remote_id
+    ):
         return "zernio.binding_changed", None, False
+    if schedule.publish_at is not None and schedule.publish_at > now:
+        return None, schedule.publish_at - now, False
     if tiktok_export.manual_export_blocks(conn, str(row.destination), row.artifact_id) is not None:
         return "tiktok.manual_export", None, False
     return None, None, False
@@ -1261,6 +1274,8 @@ def _advance(
     transfer_transport: Any,
 ) -> None:
     snapshot = claimed.snapshot
+    if not _static_check(engine, claimed, now)[0]:
+        return
     up = _upload_row(engine, claimed)
     upload_id: str | None = up.id if up is not None else None
     media_url: str | None = None
@@ -1710,7 +1725,7 @@ def _create_phase(
             revoke_code is not None or wait is not None or not _authorized(conn, claimed, approved)
         )
     if revoked:
-        _fail_after_intent(
+        _mark_uncertain(
             engine, claimed, revoke_code or "zernio.authorization_changed", claimed.clock()
         )
         return
@@ -1953,33 +1968,103 @@ def _publish_once(engine: Engine, row: Any, leg: Any, now: datetime) -> None:
         )
 
 
+def _poll_identity(conn: Connection, row: Any, gen: Any) -> bool:
+    state = conn.execute(_STATE_BY_PUB, {"p": row.publication_id}).one_or_none()
+    if state is None:
+        return False
+    if (
+        state.destination != row.destination
+        or state.brand_id != row.brand_id
+        or state.approval_id != row.approval_id
+        or state.approval_decision != row.approval_decision
+        or state.target_plan != row.target_plan
+        or _snapshot(state) != _snapshot(row)
+    ):
+        return False
+    plan = state.target_plan if isinstance(state.target_plan, dict) else None
+    if (
+        plan is None
+        or plan.get("review_contract") != "explicit-interactions-v1"
+        or plan.get("provider") != PROVIDER
+        or plan.get("snapshot_version") != sha256_hex(tiktok_export._snapshot_fields(plan))
+        or plan.get("destination_id") != state.destination
+        or plan.get("brand_id") != state.brand_id
+        or plan.get("platform") != tiktok.PLATFORM
+    ):
+        return False
+    if (
+        state.snapshot_account_id != state.account_id
+        or state.account_id != state.snapshot_account_remote_id
+        or state.account_id != row.gen_account_remote_id
+        or state.account_id != row.account_id
+        or gen.account_remote_id != row.gen_account_remote_id
+    ):
+        return False
+    binding = tiktok_export.zernio_binding(conn, state.destination)
+    if binding is None or not _binding_matches(
+        conn, state.destination, state.brand_id, plan, state.snapshot_account_remote_id
+    ):
+        return False
+    account_id = binding.account_id
+    return bool(
+        plan.get("account_id") == account_id and plan.get("account_remote_id") == account_id
+    )
+
+
+def _poll_guard(
+    engine: Engine,
+    row: Any,
+    now: datetime,
+    key_version: object,
+) -> bool:
+    """Guard every read-only poll request by global flag, lease, key version and identity."""
+    reason: str | None = None
+    with engine.connect() as conn:
+        current = conn.execute(
+            select(tiktok_attempt).where(tiktok_attempt.c.id == row.attempt_id)
+        ).one_or_none()
+        if (
+            current is None
+            or not _owns(current, row)
+            or current.state != "PROCESSING"
+            or current.share_id != row.share_id
+        ):
+            return False
+        if not publication.publishing_enabled():
+            return False
+        if credentials.zernio_key_status(conn)["updated_at"] != key_version:
+            reason = "zernio.authorization_changed"
+        elif not _poll_identity(conn, row, current):
+            reason = "zernio.binding_changed"
+    if reason is not None:
+        _escalate_poll(engine, row, reason, now)
+        return False
+    return True
+
+
 def _poll_one(
     engine: Engine,
     adapter: ZernioAdapter,
     row: Any,
     now: datetime,
+    *,
+    key_version: object,
 ) -> bool:
+    if not _poll_guard(engine, row, now, key_version):
+        return True
     post_id = row.share_id
     job_id = f"job_post_{post_id}"
     try:
         job = adapter.get_job(job_id)
     except ZernioAdapterError as exc:
         return _poll_failure(engine, row, exc, now)
-    with engine.connect() as conn:
-        current = conn.execute(
-            select(tiktok_attempt).where(tiktok_attempt.c.id == row.attempt_id)
-        ).one_or_none()
-        if (
-            not _owns(current, row)
-            or not publication.publishing_enabled()
-            or not app_settings.tiktok_zernio_enabled(conn)
-        ):
-            return True
     if job.id != job_id or (job.post_id is not None and job.post_id != post_id):
         _escalate_poll(engine, row, REMOTE_CONFLICT, now)
         return True
     if job.status in ("failed", "error", "cancelled"):
         _poll_permanent_failure(engine, row, job.error_code or "zernio.job_failed", now)
+        return True
+    if not _poll_guard(engine, row, now, key_version):
         return True
     try:
         result = adapter.get_post(post_id)
@@ -2221,10 +2306,7 @@ def run_pass(
     touched = _recover(engine, now)
     _note_native(engine, now)
     with engine.connect() as conn:
-        enabled = app_settings.tiktok_zernio_enabled(conn)
         key_version = credentials.zernio_key_status(conn)["updated_at"]
-    if not enabled:
-        return touched
     created_adapter = False
     if adapter is None:
         adapter = _adapter_for(engine, vault, transport)
@@ -2232,6 +2314,20 @@ def run_pass(
     if adapter is None:
         return touched
     try:
+        # Polling already-sent posts is read-only and continues while the send flag is off.
+        for _ in range(PASS_LIMIT):
+            now = clock()
+            with engine.connect() as conn:
+                if not (
+                    publication.publishing_enabled()
+                    and credentials.zernio_key_status(conn)["updated_at"] == key_version
+                ):
+                    return touched
+            row = _poll_claim_one(engine, now, clock)
+            if row is None:
+                break
+            touched += 1
+            _poll_one(engine, adapter, row, now, key_version=key_version)
         for _ in range(PASS_LIMIT):
             now = clock()
             with engine.connect() as conn:
@@ -2241,13 +2337,6 @@ def run_pass(
                     and credentials.zernio_key_status(conn)["updated_at"] == key_version
                 ):
                     return touched
-            row = _poll_claim_one(engine, now, clock)
-            if row is None:
-                break
-            touched += 1
-            _poll_one(engine, adapter, row, now)
-        for _ in range(PASS_LIMIT):
-            now = clock()
             claimed = _claim_one(engine, now, allow_new=True, clock=clock, key_version=key_version)
             if claimed is None:
                 break

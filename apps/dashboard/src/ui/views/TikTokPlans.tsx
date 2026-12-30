@@ -85,8 +85,13 @@ function TargetPlan({
   const cover = view?.cover;
   const capabilities = view?.capabilities;
   const restriction: string[] = [];
-  if (capabilities?.supports_public === false) {
-    restriction.push(translate("Publik tidak didukung akun ini; hanya draft."));
+  const publicUnsupported = capabilities?.supports_public === false;
+  if (publicUnsupported) {
+    restriction.push(
+      translate(
+        "Akun ini tidak mendukung posting publik. Pengiriman Zernio hanya mendukung posting publik dan diblokir sampai akun mendukungnya.",
+      ),
+    );
   }
   if (typeof capabilities?.max_video_duration_sec === "number") {
     restriction.push(
@@ -189,7 +194,12 @@ function TargetPlan({
         </p>
       )}
       {restriction.length > 0 && (
-        <p className="muted m-0 text-sm">{translate("Pembatasan akun: {list}", { list: restriction.join(" ") })}</p>
+        <p
+          className={publicUnsupported ? "failure m-0 text-sm" : "muted m-0 text-sm"}
+          role={publicUnsupported ? "alert" : undefined}
+        >
+          {translate("Pembatasan akun: {list}", { list: restriction.join(" ") })}
+        </p>
       )}
       {view && (
         <p className="muted m-0 break-words text-sm">
