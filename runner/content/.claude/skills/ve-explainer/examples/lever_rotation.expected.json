@@ -1,0 +1,157 @@
+{
+  "config": {
+    "coordinate_system": "x_right_y_up",
+    "frame_range": [
+      0,
+      60
+    ],
+    "frame_rate": 30,
+    "seed": 0,
+    "units": {
+      "angle": "degree",
+      "length": "m",
+      "time": "second"
+    }
+  },
+  "diagnostics": [],
+  "fixed_parts": {
+    "post": {
+      "anchor": [
+        0.0,
+        0.0
+      ],
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "rotation_deg": 0.0
+    }
+  },
+  "motions": [
+    {
+      "checks": [
+        {
+          "code": "pivot_invariant",
+          "max_deviation": 0.0,
+          "status": "PASS"
+        },
+        {
+          "code": "fixed_part_invariant",
+          "fixed_part_ids": [
+            "post"
+          ],
+          "max_deviation": 0.0,
+          "status": "PASS"
+        },
+        {
+          "code": "monotonic_direction",
+          "expected": "increasing",
+          "field": "rotation_deg",
+          "observed_sign": "positive",
+          "status": "PASS"
+        }
+      ],
+      "duration_s": 1.0,
+      "end_endpoint": {
+        "frame": 30,
+        "pose": {
+          "anchor": [
+            6.123233995736766e-17,
+            1.0
+          ],
+          "pivot": [
+            0.0,
+            0.0
+          ],
+          "rotation_deg": 90.0
+        },
+        "state": {
+          "rotation_deg": 90.0,
+          "translation": [
+            0.0,
+            0.0
+          ]
+        },
+        "t": 1.0
+      },
+      "end_exclusive": true,
+      "end_frame": 30,
+      "interpolation": "linear",
+      "motion_id": "swing_up",
+      "part_id": "lever",
+      "samples": [
+        {
+          "frame": 0,
+          "pose": {
+            "anchor": [
+              1.0,
+              0.0
+            ],
+            "pivot": [
+              0.0,
+              0.0
+            ],
+            "rotation_deg": 0.0
+          },
+          "state": {
+            "rotation_deg": 0.0,
+            "translation": [
+              0.0,
+              0.0
+            ]
+          },
+          "t": 0.0
+        },
+        {
+          "frame": 15,
+          "pose": {
+            "anchor": [
+              0.7071067811865476,
+              0.7071067811865475
+            ],
+            "pivot": [
+              0.0,
+              0.0
+            ],
+            "rotation_deg": 45.0
+          },
+          "state": {
+            "rotation_deg": 45.0,
+            "translation": [
+              0.0,
+              0.0
+            ]
+          },
+          "t": 0.5
+        },
+        {
+          "frame": 29,
+          "pose": {
+            "anchor": [
+              0.052335956242943966,
+              0.9986295347545738
+            ],
+            "pivot": [
+              0.0,
+              0.0
+            ],
+            "rotation_deg": 87.0
+          },
+          "state": {
+            "rotation_deg": 87.0,
+            "translation": [
+              0.0,
+              0.0
+            ]
+          },
+          "t": 0.966666666667
+        }
+      ],
+      "shortest_arc": false,
+      "start_frame": 0
+    }
+  ],
+  "note": "Numeric 2D rigid interpolation only; not a physics solver or renderer result.",
+  "schema_version": 1,
+  "status": "ok"
+}

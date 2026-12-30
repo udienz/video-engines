@@ -107,7 +107,9 @@ A chosen skill is pinned by its `SKILL.md` digest in
 stored on `studio_video.production_skill`, `production_skill_digest` and
 `production_skill_version` so revision, packaging and retry keep it. `.studio/task.json`
 carries the pin to the editor session, which follows the named skill instead of
-`video-write`. For a custom skill the materialize manifest also carries every file of
+`video-write`. A system skill's supporting files (references, scripts) travel beside
+`SKILL.md` in the runner bundle's content tree, with every file pinned in
+`runner/provenance.json`. For a custom skill the materialize manifest also carries every file of
 the pinned version into `.claude/skills/<name>/`, addressed by version and digest, so
 a later edit, disable or removal never changes what a queued or historical task sees.
 

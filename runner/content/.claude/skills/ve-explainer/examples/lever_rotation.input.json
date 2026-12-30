@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "units": {
+    "length": "m",
+    "angle": "degree",
+    "time": "second"
+  },
+  "coordinate_system": "x_right_y_up",
+  "seed": 0,
+  "frame_rate": 30,
+  "frame_range": [0, 60],
+  "bounds": {
+    "translation": [0, 0.01],
+    "rotation_deg": [-360, 360]
+  },
+  "parts": [
+    {
+      "id": "lever",
+      "role": "moving",
+      "pivot": [0, 0],
+      "anchor_offset": [1, 0]
+    },
+    {
+      "id": "post",
+      "role": "fixed",
+      "pivot": [0, 0],
+      "anchor_offset": [0, 0]
+    }
+  ],
+  "motions": [
+    {
+      "motion_id": "swing_up",
+      "part_id": "lever",
+      "start_frame": 0,
+      "end_frame": 30,
+      "interpolation": "linear",
+      "shortest_arc": false,
+      "from": {
+        "translation": [0, 0],
+        "rotation_deg": 0
+      },
+      "to": {
+        "translation": [0, 0],
+        "rotation_deg": 90
+      },
+      "constraints": {
+        "pivot_invariant": true,
+        "monotonic": {
+          "field": "rotation_deg",
+          "direction": "increasing"
+        }
+      }
+    }
+  ]
+}

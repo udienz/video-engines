@@ -42,6 +42,12 @@ def test_bundle_matches_provenance_and_is_reproducible(tmp_path: Path) -> None:
         assert {
             "content/.claude/skills/video/SKILL.md",
             "content/.claude/skills/ve-explainer/SKILL.md",
+            "content/.claude/skills/ve-explainer/references/2d.md",
+            "content/.claude/skills/ve-explainer/references/3d.md",
+            "content/.claude/skills/ve-explainer/references/lighting-3d-optics.md",
+            "content/.claude/skills/ve-explainer/scripts/plan_validator.py",
+            "content/.claude/skills/ve-explainer/scripts/motion_math.py",
+            "content/.claude/skills/ve-explainer/tests/plan_checks.py",
             "content/.claude/skills/video-package/SKILL.md",
             "content/.claude/agents/video-footage-judge.md",
             "templates/compose/README.md",
