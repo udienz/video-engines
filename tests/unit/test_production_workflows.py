@@ -89,15 +89,26 @@ def test_a_bundle_size_must_fit_the_orientation_of_the_video_format(
     assert production.size_fits_format(size, video_format) is fits
 
 
-def test_a_protection_workflow_tells_qc_an_instagram_delivery_may_be_scaled() -> None:
+def test_a_protection_workflow_keeps_the_master_dimensions_for_instagram() -> None:
     from ve_orchestrator import protection
+    from ve_worker_media.qc import QcParameters, evaluate
 
     payload = json.loads((WORKFLOWS / "production-master.json").read_text())
-    key, definition = protection.definition(
-        protection._qc_parameters(payload, delivery="instagram")
-    )
+    key, definition = protection.definition(protection._qc_parameters(payload))
     assert validate_definition(definition) == []
-    check = next(task for task in definition["tasks"] if task["id"] == "check")
-    assert check["parameters"]["delivery"] == "instagram"
-    assert (check["parameters"]["width"], check["parameters"]["height"]) == (1080, 1920)
     assert key.startswith(protection.WORKFLOW_PREFIX)
+    params = next(task for task in definition["tasks"] if task["id"] == "check")["parameters"]
+    assert "delivery" not in params
+    assert (params["width"], params["height"]) == (1080, 1920)
+
+    # A queued workflow may still carry the old delivery hint. Neither may accept a resize.
+    probe = {
+        "format": {"duration": "90"},
+        "streams": [
+            {"codec_type": "video", "codec_name": "h264", "width": 720, "height": 1280},
+            {"codec_type": "audio", "codec_name": "aac"},
+        ],
+    }
+    for limits in (params, {**params, "delivery": "instagram"}):
+        findings = evaluate(probe, QcParameters.model_validate(limits))
+        assert {f["rule"] for f in findings if not f["passed"]} == {"media.width", "media.height"}
