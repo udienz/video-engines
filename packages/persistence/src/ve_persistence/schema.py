@@ -1567,6 +1567,13 @@ tiktok_attempt = Table(
     Column("id", BigInteger, Identity(always=True), primary_key=True),
     Column("publication_id", UUID(as_uuid=True), ForeignKey("publication.id"), nullable=False),
     Column("generation", Integer, nullable=False),
+    Column("provider",
+           Text,
+           nullable=False,
+           server_default=text("'native'"),
+           comment="Provider that produced this attempt: 'native' or 'zernio'",
+    ),
+    CheckConstraint(_in("provider", ("native", "zernio")), name="provider_attempt_valid"),
     Column("account_remote_id", Text, nullable=False),
     Column("state", Text, nullable=False),
     Column(

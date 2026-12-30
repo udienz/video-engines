@@ -161,7 +161,10 @@ CATEGORY_DEFAULT = "27"  # Education on YouTube
 TIKTOK_ENABLED_KEY = "publish.tiktok.enabled"
 TIKTOK_MEDIA_ORIGIN_KEY = "publish.tiktok.media_origin"
 TIKTOK_MEDIA_TTL_KEY = "publish.tiktok.media_ttl_minutes"
+TIKTOK_ZERNIO_ENABLED_KEY = "publish.tiktok.zernio.enabled"
+TIKTOK_ZERNIO_ENABLED_KEY = "publish.tiktok.zernio.enabled"
 TIKTOK_MEDIA_TTL_DEFAULT = 90
+TIKTOK_ZERNIO_ENABLED_DEFAULT = False  # always false: native disabled first
 TIKTOK_MEDIA_TTL_MIN = 30
 TIKTOK_MEDIA_TTL_MAX = 1440
 # Studio production defaults (docs/architecture/studio.md, "Production settings"): an AI picture
@@ -725,7 +728,6 @@ def _definitions() -> dict[str, Definition]:
             )
         )
     return {d.key: d for d in found}
-
 
 DEFINITIONS: dict[str, Definition] = _definitions()
 
