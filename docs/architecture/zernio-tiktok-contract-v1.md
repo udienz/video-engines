@@ -14,7 +14,7 @@ These are binding and are not reopened in Z2/Z3:
 2. MP4 transfer uses a separate HTTPX client with streaming `PUT` to the presigned upload URL; no SDK upload helper, no full-file read.
 3. Scheduling, retries, backoff, lease and recovery belong to the orchestrator. SDK retries are disabled (`v2={"max_retries": 0}`).
 4. Native TikTok is `DISABLED_BY_OWNER`: no native app check, no native credentials, no native token refresh, no native fallback.
-5. Automatic Zernio sending starts disabled: proposed managed key `publish.tiktok.zernio.enabled=false`; no old native values are copied. (Proposed key name is fixed by this contract; Z2 implements it with RCV-01 metadata.)
+5. Automatic Zernio sending has no separate flag: it is enabled whenever the global publishing gate (`VE_PUBLISHING_ENABLED`) allows publishing, the Zernio API key is stored, and the destination has a valid Zernio binding and connection. The proposed managed key `publish.tiktok.zernio.enabled` was removed on 2026-12-31; no old native values are copied. Native TikTok stays `DISABLED_BY_OWNER`.
 6. No MCP, no alternative REST client, no fallback credential from environment (`ZERNIO_API_KEY`/`LATE_API_KEY` are never read by engine code).
 7. Sending a real post or transferring real media is not authorized by this contract; that needs a later pilot mandate.
 
@@ -211,3 +211,7 @@ Z1 writer (this stage) owns only: `docs/architecture/zernio-tiktok-contract-v1.m
 | `docs/architecture/zernio-z0-audit.md` | nobody | frozen |
 
 A=Z2, B=Z3. Neither edits the other's files, and neither edits Z4/Z5/Z6 frozen paths.
+
+## 11. Addendum (2026-12-31)
+
+Fixed decision 5 proposed a managed key `publish.tiktok.zernio.enabled=false` for automatic sending. On 2026-12-31 the owner removed that option: the key is not a managed setting and does not exist in the server. Automatic Zernio sending is enabled whenever the global publishing gate (`VE_PUBLISHING_ENABLED`) allows publishing, the Zernio API key is stored, and the destination has a valid Zernio binding and connection. Native TikTok stays `DISABLED_BY_OWNER`. Everything else in this contract remains unchanged.
