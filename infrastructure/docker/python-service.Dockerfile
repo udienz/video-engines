@@ -110,6 +110,8 @@ COPY runner/provenance.json /opt/video-engines/runner/provenance.json
 COPY runner/scripts /opt/video-engines/runner/scripts
 COPY runner/schemas /opt/video-engines/runner/schemas
 COPY runner/config /opt/video-engines/runner/config
+# The definitions a new installation publishes (ve_api.seed).
+COPY config/workflows /opt/video-engines/config/workflows
 COPY runner/templates /opt/video-engines/runner/templates
 
 USER ve

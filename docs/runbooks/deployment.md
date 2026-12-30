@@ -26,7 +26,7 @@ Run from the repository root. Replace the example node name, artifact path, ingr
    make env-production
    ```
 
-   Set `VE_HOST_ARTIFACTS_DIR`, `VE_PRODUCTION_NODE_NAME`, `VE_IMAGE_TAG` (the checked-out 12-character commit SHA), `VE_INGRESS_BIND`, `VE_INGRESS_ADDRESS`, and `VE_INTAKE_WORKFLOW_KEY=production`. If a development `.env` exists, back it up and replace it deliberately; `make env-production` does not overwrite it.
+   Set `VE_HOST_ARTIFACTS_DIR`, `VE_PRODUCTION_NODE_NAME`, `VE_IMAGE_TAG` (the checked-out 12-character commit SHA), `VE_INGRESS_BIND`, and `VE_INGRESS_ADDRESS`. Leave `VE_INTAKE_WORKFLOW_KEY` empty to use the shipped workflows. If a development `.env` exists, back it up and replace it deliberately; `make env-production` does not overwrite it.
 
 2. Mount the dedicated disk, then create the directories as the container UID:
 
@@ -73,15 +73,14 @@ Run from the repository root. Replace the example node name, artifact path, ingr
 
    `production-master` uses the FFmpeg media worker. Start `make up-production-render SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=` only if using the `production-render` render-bundle workflow.
 
-7. Export the ingress CA, issue the editorial submitter token, and publish the current master workflow:
+7. Export the ingress CA and issue the editorial submitter token. The API has already published the shipped workflows ([First start](../architecture/studio.md#first-start)):
 
    ```bash
    make ingress-ca-production SECRETS_DIR=/etc/video-engines/secrets
    make submitter-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=
-   make publish-workflow-production WORKFLOW=production-master SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=
    ```
 
-   Transfer the CA certificate and submitter token to the editorial runtime through a secure channel. Do not commit either file. The current editorial scheduler sends a master MP4; publish `production-render` only when editorial is configured to send a render bundle.
+   Transfer the CA certificate and submitter token to the editorial runtime through a secure channel. Do not commit either file.
 
 8. Configure credentials in the dashboard, connect the test YouTube destination, enter the provider keys, and set up the off-host backup remote. Export the Restic password after it has been entered in the dashboard:
 

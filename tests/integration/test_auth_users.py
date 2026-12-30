@@ -7,19 +7,24 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 
-from ve_api import auth_state
+from ve_api import auth_state, seed
 from ve_api.app import create_app
 from ve_api.bootstrap import BootstrapError, bootstrap_owner, recover_owner
+from ve_api.bootstrap import main as bootstrap_main
 from ve_api.config import ApiSettings
 from ve_api.owner_auth import OwnerAuthError, resolve_oidc_membership
+from ve_api.studio import production
+from ve_orchestrator import app_settings
 from ve_orchestrator.artifacts import StorageSettings
+from ve_persistence import audit
 from ve_persistence.schema import app_invitation, app_user, owner_session
 
 pytestmark = pytest.mark.integration
 
 BASE = "https://lan.internal:8443"
+OWNER_ACTOR = audit.Actor("user", "local:owner")
 GOOD_PASSWORD = "bronze-willow-cobalt-91"
 
 
@@ -257,3 +262,54 @@ def test_test_role_exists_only_on_preprod() -> None:
         with pytest.raises(UnprocessableError) as refused:
             _validate_role("test", settings, expires)
         assert refused.value.code == "user.test_not_allowed"
+
+
+def test_a_new_installation_is_ready_after_the_owner_bootstrap(
+    fresh_database_url: str, engine: Engine, tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Presets, credentials and workflows arrive without a loading step and are never redone."""
+    app_settings_on = ApiSettings(
+        database_url=fresh_database_url, environment="preprod", seed_defaults=True
+    )
+    app = create_app(app_settings_on, StorageSettings(dir=tmp_path))
+    with TestClient(app, base_url=BASE) as client, engine.connect() as conn:
+        shipped = conn.execute(text("SELECT count(*) FROM studio_preset WHERE active")).scalar_one()
+        assert shipped > 0
+        # Nobody could see a workflow before an owner exists.
+        assert conn.execute(text("SELECT count(*) FROM workflow_definition")).scalar_one() == 0
+
+        secret = tmp_path / "passphrase"
+        secret.write_text(GOOD_PASSWORD)
+        secret.chmod(0o600)
+        monkeypatch.setenv("VE_DATABASE_URL", fresh_database_url)
+        monkeypatch.setenv("VE_SEED_DEFAULTS", "1")
+        assert bootstrap_main(["init", "--secret-file", str(secret)]) == 0
+
+        assert _login(client, "owner").status_code == 204
+        listed = client.get("/v1/owner/studio/presets").json()
+        assert len(listed["items"] if isinstance(listed, dict) else listed) == shipped
+        owners = conn.execute(text("SELECT key, owner_subject FROM workflow_definition")).all()
+        assert {o.key for o in owners} == set(seed.WORKFLOWS)
+        assert {o.owner_subject for o in owners} == {"local:owner"}
+        stored = app_settings.stored(conn)
+        assert stored["intake.workflow_key"] == "production-master"
+        assert stored["intake.render_workflow_key"] == "production-render"
+        # A long Video gets its own length limit without an OIDC owner in the environment.
+        owner = auth_state.workflow_owner(conn, app_settings_on)
+        key = production.render_workflow(engine, "production-render", owner, long_form=True)
+        assert key is not None and key.endswith("-long")
+
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE studio_preset SET active = false, title = 'mine'"))
+        conn.execute(text("UPDATE submitter_credential SET revoked_at = now()"))
+        app_settings.put(conn, "intake.workflow_key", "own-flow", actor=OWNER_ACTOR)
+        app_settings.put(conn, "intake.render_workflow_key", None, actor=OWNER_ACTOR)
+    assert not any(seed.run(engine, app_settings_on).values())
+    with engine.connect() as conn:
+        assert app_settings.stored(conn).get("intake.render_workflow_key") is None
+        assert (
+            conn.execute(
+                text("SELECT count(*) FROM studio_preset WHERE active OR title <> 'mine'")
+            ).scalar_one()
+            == 0
+        )

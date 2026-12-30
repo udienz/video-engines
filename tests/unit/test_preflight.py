@@ -112,12 +112,6 @@ def test_low_disk_fails_and_low_memory_warns(tmp_path: Path) -> None:
     assert result["memory"] == "WARN"
 
 
-def test_unset_intake_workflow_warns_not_fails(tmp_path: Path) -> None:
-    make_secrets(tmp_path / "secrets")
-    result = statuses(run(tmp_path, env_text="VE_ENVIRONMENT=dev\n"))
-    assert result["intake workflow"] == "WARN"
-
-
 @pytest.mark.parametrize(
     ("text", "expected"),
     [("Docker version 27.3.1, build x", (27, 3, 1)), ("v2.29", (2, 29)), ("none", None)],

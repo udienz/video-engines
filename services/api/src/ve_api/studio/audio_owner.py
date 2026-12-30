@@ -18,6 +18,7 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
+from ve_api import auth_state
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import voice_preview, workflow
 from ve_api.studio.owner import _refuse, _studio_owned
@@ -225,6 +226,7 @@ def _start_preview(request: Request, video_id: str, body: PreviewBody, who: Any)
     )
     with engine.connect() as conn:
         voice, language, entries = _voice_and_lexicon(conn, video_id)
+        owner = auth_state.workflow_owner(conn, request.app.state.settings) or who.subject
         busy = conn.execute(
             text(
                 "SELECT 1 FROM workflow_instance WHERE request->>'studio_voice_preview' = :v "
@@ -236,7 +238,7 @@ def _start_preview(request: Request, video_id: str, body: PreviewBody, who: Any)
         raise _refuse("A preview of this Video is still running", "studio.preview_running")
     script = voice_preview.script_bytes(language, voice_preview.spoken(body.text.strip(), entries))
     sha = hashlib.sha256(script).hexdigest()
-    key = voice_preview.ensure_published(engine, voice, request.app.state.settings.owner_subject)
+    key = voice_preview.ensure_published(engine, voice, owner)
     upload = store.upload(settings.max_artifact_bytes)
     try:
         upload.write(script)

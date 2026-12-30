@@ -6,6 +6,8 @@ Needs: [owner access](owner-access.md) configured, the production control plane 
 
 ## 1. Publish the production workflow
 
+A new installation needs none of the steps on this page: with no workflow named, the API publishes the shipped definitions when the first owner exists and points intake at them ([First start](../architecture/studio.md#first-start)). Use this page to choose another definition or to take a newer version of a file.
+
 Intake starts `intake.workflow_key` for a package, and `intake.render_workflow_key` instead when the package carries an asset with the role `render-bundle` and that key is set. So one engine can take finished videos and render bundles at the same time: publish both definitions, put `production-master` in the first and `production-render` in the second. Without the second key, every package starts the first one, and a package of the other kind is refused. Pick the definition that matches what packages carry:
 
 | Definition | Package asset | Steps |
@@ -19,7 +21,7 @@ Deploy compatible render and media workers before publishing both updated defini
 make publish-workflow-production WORKFLOW=production-master SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=
 ```
 
-It publishes the file as the active version of the key `production`, owned by `VE_OWNER_SUBJECT`. Switching to the other definition later publishes a new version; running productions keep theirs.
+It publishes the file as the active version of the key `production`, owned by `VE_OWNER_SUBJECT`, or by the local owner when OIDC is not configured. Switching to the other definition later publishes a new version; running productions keep theirs.
 
 ## 2. Point intake at it
 

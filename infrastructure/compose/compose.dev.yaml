@@ -142,7 +142,9 @@ services:
       VE_VISUAL_ACQUIRE_ENABLED: ${VE_VISUAL_ACQUIRE_ENABLED:-1}
       VE_STUDIO_3D_SELECTION: ${VE_STUDIO_3D_SELECTION:-1}
       VE_STUDIO_ANIMATION_2D_ENABLED: ${VE_STUDIO_ANIMATION_2D_ENABLED:-1}
-      # The published workflow that an accepted editorial package starts; empty disables intake.
+      # Presets, workflows and Studio credentials a new installation lacks are added at start.
+      VE_SEED_DEFAULTS: ${VE_SEED_DEFAULTS:-1}
+      # The published workflow that an accepted editorial package starts; empty uses the shipped one.
       VE_INTAKE_WORKFLOW_KEY: ${VE_INTAKE_WORKFLOW_KEY:-}
       # The workflow a package carrying a render bundle starts; empty keeps the key above. The
       # API reads it to route a 3D or animation bundle to its sibling definition, so dropping it

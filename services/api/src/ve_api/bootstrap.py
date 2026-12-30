@@ -22,7 +22,8 @@ from pathlib import Path
 
 from sqlalchemy import Connection, Engine, func, select, text, update
 
-from ve_api import auth_state
+from ve_api import auth_state, seed
+from ve_api.config import ApiSettings
 from ve_api.passwords import hash_password, validate_password
 from ve_persistence import audit
 from ve_persistence.db import make_engine
@@ -167,6 +168,16 @@ def _read_secret(secret_file: str | None) -> str:
     return first
 
 
+def _seed(engine: Engine) -> None:
+    """Publish the workflows this owner now owns; the next API start does it if this fails."""
+    try:
+        settings = load_settings(ApiSettings)
+        if settings.seed_defaults:
+            seed.run(engine, settings)
+    except Exception as exc:
+        print(f"defaults not added yet, restart the API to add them: {exc}", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m ve_api.bootstrap")
     parser.add_argument("command", choices=("init", "recover"))
@@ -193,6 +204,7 @@ def main(argv: list[str] | None = None) -> int:
                 engine, login=args.login, display_name=display_name, password=password
             )
             print(f"Local owner access recovered for {subject}")
+        _seed(engine)
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

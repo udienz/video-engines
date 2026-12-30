@@ -18,7 +18,7 @@ from typing import Any, get_args
 
 from sqlalchemy import Engine, text
 
-from ve_api import intake
+from ve_api import auth_state, intake
 from ve_api.studio import animation, inventory, preflight, production, workflow
 from ve_artifacts import ArtifactStore, Measured, StorageError
 from ve_contracts import render_bundle
@@ -356,6 +356,7 @@ def send(
     # The owner's voice profile (managed settings studio.tts.*) as a copy of the render workflow.
     base_key = render_key or workflow_key
     with engine.connect() as conn:
+        workflow_owner = auth_state.workflow_owner(conn, defaults)
         override, video_format = conn.execute(
             text("SELECT tts_override, format FROM studio_video WHERE video_id=:v"),
             {"v": plan.video_id},
@@ -499,7 +500,7 @@ def send(
     voiced = production.render_workflow(
         engine,
         base_key,
-        getattr(defaults, "owner_subject", None),
+        workflow_owner,
         override,
         long_form=video_format == "long",
         render_capability=required_render_capability,

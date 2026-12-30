@@ -23,13 +23,15 @@ How Video Studio was put on the production control plane on the Dell (2026-12-12
 
 ## 2. Presets
 
+A new installation gets the shipped presets by itself ([First start](../architecture/studio.md#first-start)). Run this only to take a newer version of the files.
+
 Run this in the `api` image with a video-engines checkout mounted read-only (`-v <checkout>:/ve:ro`), from the `origin/main` commit:
 
 - `python -m ve_api.studio.presets sync --from /ve/runner/config/presets --sha <sha>`
 
 ## 3. Credentials Studio needs
 
-- `make studio-credentials-production` registers the submitter `studio` and the inventory producer `studio`. Studio submits intake in its own process and only reads the `submitter_credential` row, so the tokens written to the secrets directory are not used: delete them. Without the row a finished package is held with `studio.credential_missing`.
+- The API registers both credentials at its first start; nothing is needed on a new installation. `make studio-credentials-production` makes new ones after they were revoked. It registers the submitter `studio` and the inventory producer `studio`. Studio submits intake in its own process and only reads the `submitter_credential` row, so the tokens written to the secrets directory are not used: delete them. Without the row a finished package is held with `studio.credential_missing`.
 - The runner needs its own token (next section).
 
 ## 4. The runner with two users

@@ -25,6 +25,8 @@ class ApiSettings(ServiceSettings, DatabaseSettings, CredentialSettings):
     # Unset: such a package starts intake_workflow_key like any other.
     intake_render_workflow_key: str | None = None
     intake_max_body_bytes: int = Field(default=1024**2, gt=0)
+    # Add the presets, workflows and Studio credentials a new installation lacks (ve_api.seed).
+    seed_defaults: bool = True
     owner_subject: str | None = None
     # What the dashboard calls the owner when authentik gave no name at sign-in.
     owner_display_name: str = Field(default="Pemilik", min_length=1, max_length=64)

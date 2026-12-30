@@ -113,13 +113,6 @@ def check_env_file(path: Path, *, production: bool) -> list[Check]:
     bind = values.get("VE_INGRESS_BIND", "127.0.0.1")
     if bind in {"0.0.0.0", "::"}:  # noqa: S104 - a check for it, not a bind
         checks.append(fail("VE_INGRESS_BIND", "binds every interface; use the LAN address"))
-    if not values.get("VE_INTAKE_WORKFLOW_KEY"):
-        checks.append(
-            warn(
-                "intake workflow",
-                "VE_INTAKE_WORKFLOW_KEY is empty; intake answers 503 until set in the dashboard",
-            )
-        )
     if not (values.get("VE_NOTIFY_TELEGRAM_CHAT_ID") or values.get("VE_NOTIFY_WEBHOOK_URL")):
         checks.append(
             warn("HOLD notifications", "no channel in the env file (the dashboard can set one)")

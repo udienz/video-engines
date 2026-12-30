@@ -171,14 +171,15 @@ TIKTOK_MEDIA_TTL_DEFAULT = 90
 TIKTOK_MEDIA_TTL_MIN = 30
 TIKTOK_MEDIA_TTL_MAX = 1440
 # Studio production defaults (docs/architecture/studio.md, "Production settings"): an AI picture
-# first, stock footage as the fallback, and HyperFrames for bundles it can draw.
+# first, stock footage as the fallback, and the first renderer the worker carries that can draw
+# the bundle: a named one fails on a worker without it.
 IMAGE_STRATEGIES = ("ai_first", "stock_first")
 IMAGE_STRATEGY_DEFAULT = "ai_first"
 # The optional second image provider (docs/runbooks/image-generation-local.md); empty is off.
 FALLBACK_URL_KEY = "studio.image.fallback_base_url"
 FALLBACK_MODEL_KEY = "studio.image.fallback_model"
 RENDERERS = ("hyperframes", "remotion", "auto")
-RENDERER_DEFAULT = "hyperframes"
+RENDERER_DEFAULT = "auto"
 ANIMATION_2D_KEY = "studio.animation.2d_enabled"
 BOOLEAN_VALUES = ("true", "false")
 ZONES = tuple(sorted(available_timezones()))

@@ -475,7 +475,7 @@ const SETTING_TEXT: Record<string, [string, string]> = {
   "studio.image.price_usd": ["Harga satu gambar AI (USD)", "angka 0 sampai 100"],
   "studio.token.price_idr": ["Harga per 1 juta token AI (Rp)", "angka 0 sampai 10000000"],
   "studio.image.strategy": ["Sumber gambar adegan", "AI dulu atau stok dulu"],
-  "studio.render.renderer": ["Renderer video", "HyperFrames atau Remotion"],
+  "studio.render.renderer": ["Renderer video", "Otomatis, HyperFrames, atau Remotion"],
   "studio.animation.2d_enabled": ["Animasi 2D", "Aktif atau nonaktif; reset memakai nilai server."],
   "studio.tts.engine": ["Mesin suara (TTS)", "Libra TTS"],
   "studio.tts.model": ["Model suara", "model milik mesin yang dipilih"],
@@ -499,7 +499,7 @@ const SETTING_HELP: Record<string, string> = {
   "studio.image.strategy":
     "Dari mana gambar adegan dicari lebih dulu. Dikirim ke runner untuk task gambar berikutnya.",
   "studio.render.renderer":
-    "Bundel berklip atau berukuran selain 1080x1920 tetap memakai Remotion. Berlaku untuk paket yang dikirim berikutnya; video yang sudah dirender tidak berubah.",
+    "Otomatis memakai mesin yang terpasang dan mampu menggambar video itu. Mesin yang dipilih sendiri tidak diganti: bila tidak terpasang, render gagal dengan alasannya. Berlaku untuk paket yang dikirim berikutnya; video yang sudah dirender tidak berubah.",
   "studio.tts.engine":
     "Mesin yang membacakan narasi. Kosong: suara alur produksi. Libra adalah satu-satunya mesin yang didukung.",
   "studio.tts.model":
@@ -521,7 +521,8 @@ const CHOICE_LABELS: Record<string, Record<string, string>> = {
   "notify.weekday": {"Monday": "Senin", "Tuesday": "Selasa", "Wednesday": "Rabu", "Thursday": "Kamis", "Friday": "Jumat", "Saturday": "Sabtu", "Sunday": "Minggu"},
   "studio.animation.2d_enabled": { true: "Aktif", false: "Nonaktif" },
   "studio.render.renderer": {
-    hyperframes: "HyperFrames (utama)",
+    auto: "Otomatis (yang tersedia dan mampu)",
+    hyperframes: "HyperFrames",
     remotion: "Remotion (untuk klip dan ukuran selain 1080x1920)",
   },
   "studio.image.strategy": {
