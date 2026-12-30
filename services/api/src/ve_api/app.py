@@ -53,6 +53,8 @@ from ve_api.visual_assets.jobs import run_coordinator, run_optimizer, storage_di
 from ve_api.visual_assets.routes import router as visual_assets_router
 from ve_api.visual_assets.settings import VisualAssetSettings
 from ve_api.visual_assets.work_routes import router as visual_work_router
+from ve_api.zernio_oauth import router as zernio_oauth_router
+from ve_api.zernio_profiles import router as zernio_profiles_router
 from ve_orchestrator.app_settings import ExecutionView
 from ve_orchestrator.artifacts import StorageSettings, storage_check
 from ve_orchestrator.execution.settings import ExecutionSettings
@@ -152,6 +154,8 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.include_router(operations_router)
     app.include_router(managed_router)
     app.include_router(zernio_router)
+    app.include_router(zernio_profiles_router)
+    app.include_router(zernio_oauth_router)
     app.include_router(preferences_router)
     app.include_router(public_media_router)
     app.include_router(oauth_router)

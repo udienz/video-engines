@@ -4257,6 +4257,192 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/zernio/credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Zernio Credential State
+         * @description Readback status only: never the API key, never a provider call.
+         */
+        get: operations["zernio_credential_state_v1_owner_zernio_credential_get"];
+        /**
+         * Set Zernio Credential
+         * @description Save or replace the Zernio API key write-only; zero external calls.
+         */
+        put: operations["set_zernio_credential_v1_owner_zernio_credential_put"];
+        post?: never;
+        /** Clear Zernio Credential */
+        delete: operations["clear_zernio_credential_v1_owner_zernio_credential_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/zernio/destinations/{destination_id}/binding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bind Zernio Destination
+         * @description Verify profile+account via read-only calls, then save the destination binding.
+         */
+        post: operations["bind_zernio_destination_v1_owner_zernio_destinations__destination_id__binding_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/zernio/destinations/{destination_id}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Zernio Oauth
+         * @description Start an explicit connect/reconnect; returns a validated HTTPS authUrl when needed.
+         */
+        post: operations["start_zernio_oauth_v1_owner_zernio_destinations__destination_id__connect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/zernio/oauth/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Zernio Oauth Callback
+         * @description Verify the callback server-side and redirect to a clean Studio URL with no query.
+         */
+        get: operations["zernio_oauth_callback_v1_owner_zernio_oauth_callback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/zernio/oauth/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recheck Zernio Oauth
+         * @description Read-only refresh of a stored transaction; never creates a new connection.
+         */
+        post: operations["recheck_zernio_oauth_v1_owner_zernio_oauth_recheck_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/zernio/oauth/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Zernio Oauth Status
+         * @description Local stored transaction status only; zero provider calls.
+         */
+        get: operations["zernio_oauth_status_v1_owner_zernio_oauth_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/zernio/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Zernio Profile
+         * @description Explicit owner action. Reuses the persisted idempotency key on retries/double clicks.
+         */
+        post: operations["create_zernio_profile_v1_owner_zernio_profiles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/zernio/profiles/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check Zernio Profiles Get
+         * @description Read-only connection check: list profiles/accounts/limits; never POSTs.
+         */
+        get: operations["check_zernio_profiles_get_v1_owner_zernio_profiles_check_get"];
+        put?: never;
+        /** Check Zernio Profiles Post */
+        post: operations["check_zernio_profiles_post_v1_owner_zernio_profiles_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/zernio/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Zernio Status
+         * @description Local configuration status only; no provider call and no secret.
+         */
+        get: operations["zernio_status_v1_owner_zernio_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/studio/editorial/capabilities": {
         parameters: {
             query?: never;
@@ -5294,6 +5480,13 @@ export interface components {
             /** Id */
             id: string;
         };
+        /** BindingIn */
+        BindingIn: {
+            /** Account Id */
+            account_id: string;
+            /** Profile Id */
+            profile_id: string;
+        };
         /**
          * BlockedVisual
          * @description One required visual of the current revision that no approved asset satisfies yet.
@@ -5646,6 +5839,11 @@ export interface components {
             /** Url Limit */
             url_limit: number;
         };
+        /** CheckIn */
+        CheckIn: {
+            /** Destination Id */
+            destination_id?: string | null;
+        };
         /** ChecksumResult */
         ChecksumResult: {
             /** Bytes */
@@ -5702,6 +5900,15 @@ export interface components {
              * Format: uuid
              */
             version_id: string;
+        };
+        /** ConnectIn */
+        ConnectIn: {
+            /**
+             * Action
+             * @default connect
+             * @enum {string}
+             */
+            action: "connect" | "reconnect";
         };
         /** ConnectReply */
         ConnectReply: {
@@ -7174,6 +7381,8 @@ export interface components {
         ManagedSetting: {
             /** Allowed Values */
             allowed_values?: string[] | null;
+            /** Default */
+            default?: string | null;
             /** Description */
             description: string;
             /** Effective */
@@ -7186,6 +7395,29 @@ export interface components {
             hint: string;
             /** Key */
             key: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Nullable
+             * @default true
+             */
+            nullable: boolean;
+            /** Recovery */
+            recovery?: string | null;
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
+            /**
+             * Scope
+             * @default [
+             *       "read",
+             *       "write",
+             *       "reset"
+             *     ]
+             */
+            scope: string[];
             /** Stored */
             stored: string | null;
         };
@@ -8099,6 +8331,14 @@ export interface components {
             /** Unknown Attempts */
             unknown_attempts: number;
         };
+        /** ProfileCreateIn */
+        ProfileCreateIn: {
+            /**
+             * Name
+             * @default Video Engines
+             */
+            name: string;
+        };
         /** Progress */
         Progress: {
             /** Elapsed Seconds */
@@ -8335,6 +8575,11 @@ export interface components {
         ReasonRequired: {
             /** Reason */
             reason: string;
+        };
+        /** RecheckIn */
+        RecheckIn: {
+            /** Destination Id */
+            destination_id?: string | null;
         };
         /** RecoveryView */
         RecoveryView: {
@@ -9708,14 +9953,22 @@ export interface components {
         Target: {
             /** Caption */
             caption?: string | null;
+            /** Consequence */
+            consequence?: string | null;
             /** Destination Id */
             destination_id: string | null;
             /** Label */
             label: string | null;
             /** Platform */
             platform: string;
+            /** Provider */
+            provider?: string | null;
             /** Readiness */
             readiness: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Reason Code */
+            reason_code?: string | null;
             /**
              * State
              * @enum {string}
@@ -9759,12 +10012,24 @@ export interface components {
              * Format: uuid
              */
             artifact_id: string;
+            /** Audience */
+            audience?: string | null;
             /** Brand Organic */
             brand_organic: boolean;
             /** Branded Content */
             branded_content: boolean;
+            /** Capabilities */
+            capabilities?: {
+                [key: string]: unknown;
+            } | null;
             /** Caption */
             caption: string | null;
+            /** Contract Version */
+            contract_version?: string | null;
+            /** Cover */
+            cover?: {
+                [key: string]: unknown;
+            } | null;
             /** Destination Id */
             destination_id: string;
             /** Disable Comment */
@@ -9773,10 +10038,22 @@ export interface components {
             disable_duet: boolean;
             /** Disable Stitch */
             disable_stitch: boolean;
+            /** Disclosure */
+            disclosure?: {
+                [key: string]: unknown;
+            } | null;
             /** Document */
             document: {
                 [key: string]: unknown;
             };
+            /** Identity */
+            identity?: {
+                [key: string]: unknown;
+            } | null;
+            /** Interactions */
+            interactions?: {
+                [key: string]: unknown;
+            } | null;
             /** Issues */
             issues: {
                 [key: string]: unknown;
@@ -9787,6 +10064,11 @@ export interface components {
             mode: string | null;
             /** Platform */
             platform: string;
+            /**
+             * Provider
+             * @default native
+             */
+            provider: string;
             /** Publish At */
             publish_at: string | null;
             /** Sha256 */
@@ -9795,6 +10077,10 @@ export interface components {
             snapshot_version: string;
             /** Thumbnail Offset Ms */
             thumbnail_offset_ms: number | null;
+            /** Zernio Binding */
+            zernio_binding?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** Task */
         Task: {
@@ -10825,6 +11111,13 @@ export interface components {
              * Format: uuid
              */
             workflow_id: string;
+        };
+        /** ZernioCredentialState */
+        ZernioCredentialState: {
+            /** Configured */
+            configured: boolean;
+            /** Updated At */
+            updated_at?: string | null;
         };
         /** RequirementView */
         ve_api__skill_routes__RequirementView: {
@@ -20365,6 +20658,451 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Version"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    zernio_credential_state_v1_owner_zernio_credential_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZernioCredentialState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_zernio_credential_v1_owner_zernio_credential_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_zernio_credential_v1_owner_zernio_credential_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bind_zernio_destination_v1_owner_zernio_destinations__destination_id__binding_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                destination_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BindingIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_zernio_oauth_v1_owner_zernio_destinations__destination_id__connect_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                destination_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ConnectIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    zernio_oauth_callback_v1_owner_zernio_oauth_callback_get: {
+        parameters: {
+            query?: {
+                state?: string | null;
+                connectionId?: string | null;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recheck_zernio_oauth_v1_owner_zernio_oauth_recheck_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RecheckIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    zernio_oauth_status_v1_owner_zernio_oauth_status_get: {
+        parameters: {
+            query?: {
+                destination_id?: string | null;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_zernio_profile_v1_owner_zernio_profiles_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_zernio_profiles_get_v1_owner_zernio_profiles_check_get: {
+        parameters: {
+            query?: {
+                destination_id?: string | null;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_zernio_profiles_post_v1_owner_zernio_profiles_check_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    zernio_status_v1_owner_zernio_status_get: {
+        parameters: {
+            query?: {
+                destination_id?: string | null;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

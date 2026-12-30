@@ -1065,6 +1065,7 @@ describe("TikTok targets in a review", () => {
     label: "TikTok sains",
     mode: null,
     platform: "tiktok",
+    provider: "zernio",
     publish_at: null,
     sha256: "a".repeat(64),
     snapshot_version: "v1",
