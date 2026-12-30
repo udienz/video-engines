@@ -75,7 +75,7 @@ export function TargetSummary({ plan }: { plan: Plan }) {
               {needsAccount && (
                 <small className="block">
                   <a href="#/pengaturan/publikasi">
-                    {translate("Perbaiki akun, izin, atau origin media TikTok di Pengaturan → Publikasi")}
+                    {translate("Perbaiki akun atau izin TikTok di Pengaturan → Publikasi")}
                   </a>
                 </small>
               )}
@@ -191,8 +191,8 @@ function readinessReason(destination: Schemas["DestinationOut"]): string {
   if (destination.readiness === "credential_rejected") {
     return translate("Token ditolak atau kedaluwarsa");
   }
-  // A TikTok destination has no native account; its Zernio binding supplies the account.
-  if (destination.platform === "tiktok") return translate("Binding Zernio belum diatur");
+  // Either the Zernio key or the chosen account is missing; both are fixed in the same place.
+  if (destination.platform === "tiktok") return translate("Zernio belum tersambung");
   return translate("Kredensial belum terhubung");
 }
 

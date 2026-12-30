@@ -270,11 +270,6 @@ export function PublishFields({
             {reel && ` ${translate("Instagram tidak punya jadwal sendiri: sistem ini menahan unggahan lalu menerbitkannya pada waktu itu.")}`}
             {tiktok && ` ${translate("TikTok tidak menerima jadwal dari API: sistem ini menahan unggahan lalu mengirimkannya pada waktu itu.")}`}
           </span>
-          {tiktok && (
-            <span className="muted">
-              {translate("TikTok memakai koneksi Zernio; tidak ada formulir secret native di sini.")}
-            </span>
-          )}
           {publishAt && (
             <span className="muted" role="status">
               {translate("Setara {time}; dikirim ke API sebagai waktu UTC.", {

@@ -306,6 +306,17 @@ function voiceProblem(get: (key: string) => string, options: Options | undefined
   return undefined;
 }
 
+/** One destination list for both sections, so the Zernio section always knows the card's target. */
+function PublishingDestinations() {
+  const list = useResource(useCallback(() => unwrap(api.GET("/v1/owner/destinations")), []), false);
+  return (
+    <>
+      <PublishingAccounts destinations={list} />
+      <Destinations list={list} />
+    </>
+  );
+}
+
 export function Settings() {
   const t = useT();
   const part = useRoute()[1] ?? "";
@@ -364,7 +375,10 @@ export function Settings() {
 
   // The old router is offered only to an owner who has not set the shared one.
   const oldRouter = chat.data?.routes.length === 0;
-  const visible = (name: string) => !IMAGE_CONNECTION.has(name) && (oldRouter || !OLD_ROUTER.has(name));
+  // TikTok is published through Zernio only, so the settings of the direct API are not offered.
+  const directTikTok = (name: string) => /^(publish\.)?tiktok\./.test(name);
+  const visible = (name: string) =>
+    !IMAGE_CONNECTION.has(name) && !directTikTok(name) && (oldRouter || !OLD_ROUTER.has(name));
   const items = (managed.data ?? []).filter((item) => visible(item.key));
   const tabOf = (item: Item) => GROUP_TAB[item.group] ?? "lanjutan";
   const dirty = items.filter(
@@ -589,8 +603,7 @@ export function Settings() {
       {tab === "publikasi" && (
         <>
           {cards}
-          <PublishingAccounts />
-          <Destinations />
+          <PublishingDestinations />
           <DescriptionFooter />
           <StudioSchedules />
         </>

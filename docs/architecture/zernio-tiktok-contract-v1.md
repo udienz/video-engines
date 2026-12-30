@@ -214,4 +214,4 @@ A=Z2, B=Z3. Neither edits the other's files, and neither edits Z4/Z5/Z6 frozen p
 
 ## 11. Addendum (2026-12-31)
 
-Fixed decision 5 proposed a managed key `publish.tiktok.zernio.enabled=false` for automatic sending. On 2026-12-31 the owner removed that option: the key is not a managed setting and does not exist in the server. Automatic Zernio sending is enabled whenever the global publishing gate (`VE_PUBLISHING_ENABLED`) allows publishing, the Zernio API key is stored, and the destination has a valid Zernio binding and connection. Native TikTok stays `DISABLED_BY_OWNER`. Everything else in this contract remains unchanged.
+Fixed decision 5 proposed a managed key `publish.tiktok.zernio.enabled=false` for automatic sending. On 2026-12-31 we removed that option: the key is not a managed setting and does not exist in the server. Automatic Zernio sending is enabled whenever the global publishing gate (`VE_PUBLISHING_ENABLED`) allows publishing, the Zernio API key is stored, and the destination has a valid Zernio binding and connection. Native TikTok stays `DISABLED_BY_OWNER`. Everything else in this contract remains unchanged.

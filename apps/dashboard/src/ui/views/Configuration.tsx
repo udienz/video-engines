@@ -31,10 +31,11 @@ import {
   type ZernioStatus,
 } from "./zernioApi";
 import {
-  ZERNIO_BINDING_CHANGED,
+  ZERNIO_CHANGED,
   ZERNIO_CONNECT_SECTION_ID,
   ZERNIO_SELECT_DESTINATION,
 } from "./zernioConnect";
+import { tiktokReadiness } from "./zernioReadiness";
 
 type Destination = Schemas["DestinationOut"];
 
@@ -546,54 +547,85 @@ function zernioProblem(caught: unknown): string {
 }
 
 /**
- * TikTok publishes through Zernio, so this card shows the stored binding and the live connection
- * instead of a credential form. The status is local; the read-only check runs only when a binding
- * can resolve the verified username, and every change in the Zernio section refreshes it here.
+ * The Zernio state of one TikTok destination. An open card reads the stored binding and then runs
+ * the read-only check by itself; a change in the Zernio section drops what is shown here, also
+ * while the card is closed, so an old success never outlives the key or binding it was about.
  */
-function TikTokZernioSummary({ item, reload }: { item: Destination; reload: () => void }) {
+function useTikTokZernio(item: Destination, open: boolean) {
   const [status, setStatus] = useState<ZernioStatus | null>(null);
   const [check, setCheck] = useState<ZernioCheck | null>(null);
-  const [checking, setChecking] = useState(false);
   const [failure, setFailure] = useState("");
   const [turn, setTurn] = useState(0);
+  const active = item.platform === "tiktok";
 
-  const binding = status?.bindings?.find((row) => row.destination_id === item.id) ?? null;
-  const keyConfigured = Boolean(status?.key?.configured);
+  const refresh = useCallback(() => {
+    setStatus(null);
+    setCheck(null);
+    setFailure("");
+    setTurn((value) => value + 1);
+  }, []);
 
   useEffect(() => {
+    if (!active || !open) return;
     let alive = true;
-    getZernioStatus(item.id).then(
-      (state) => {
+    const failed = (caught: unknown) => {
+      if (!alive) return;
+      setCheck(null);
+      setFailure(zernioProblem(caught));
+    };
+    getZernioStatus(item.id).then((state) => {
+      if (!alive) return;
+      setStatus(state);
+      const bound = (state.bindings ?? []).some((row) => row.destination_id === item.id);
+      if (!state.key?.configured || !bound) {
+        setCheck(null);
+        return;
+      }
+      checkZernioProfiles(item.id).then((data) => {
         if (!alive) return;
-        setStatus(state);
-        const bound = (state.bindings ?? []).some((row) => row.destination_id === item.id);
-        if (!state.key?.configured || !bound) return;
-        checkZernioProfiles(item.id).then(
-          (data) => alive && setCheck(data),
-          (caught) => alive && setFailure(zernioProblem(caught)),
-        );
-      },
-      (caught) => alive && setFailure(zernioProblem(caught)),
-    );
+        setCheck(data);
+        setFailure("");
+      }, failed);
+    }, failed);
     return () => {
       alive = false;
     };
-  }, [item.id, turn]);
+  }, [active, item.id, open, turn]);
 
-  // A binding saved in the Zernio section changes readiness here without a reload.
   useEffect(() => {
+    if (!active) return;
     const changed = (event: Event) => {
-      const destination = (event as CustomEvent<string>).detail;
-      if (destination && destination !== item.id) return;
-      setCheck(null);
-      setFailure("");
-      setTurn((value) => value + 1);
-      reload();
+      const destination = (event as CustomEvent<string | null>).detail;
+      if (!destination || destination === item.id) refresh();
     };
-    window.addEventListener(ZERNIO_BINDING_CHANGED, changed);
-    return () => window.removeEventListener(ZERNIO_BINDING_CHANGED, changed);
-  }, [item.id, reload]);
+    window.addEventListener(ZERNIO_CHANGED, changed);
+    return () => window.removeEventListener(ZERNIO_CHANGED, changed);
+  }, [active, item.id, refresh]);
 
+  const binding = status?.bindings?.find((row) => row.destination_id === item.id) ?? null;
+  const keyConfigured = Boolean(status?.key?.configured);
+  const checking = open && !failure && !check && (status === null || (keyConfigured && binding !== null));
+  const readiness = tiktokReadiness({
+    enabled: item.enabled,
+    // Until the status is read, the destination list says whether both key and account are there.
+    keyConfigured: status ? keyConfigured : true,
+    bound: status ? binding !== null : true,
+    check,
+    failed: failure !== "",
+    checking,
+  });
+  return { status, binding, keyConfigured, check, checking, failure, readiness, refresh };
+}
+
+/** The TikTok card body: the Zernio account and its live state instead of a credential form. */
+function TikTokZernioSummary({
+  item,
+  zernio,
+}: {
+  item: Destination;
+  zernio: ReturnType<typeof useTikTokZernio>;
+}) {
+  const { status, binding, keyConfigured, check, checking, failure, readiness, refresh } = zernio;
   const account =
     (check?.accounts ?? []).find(
       (row) => row.id === binding?.account_id && row.profile_id === binding?.profile_id,
@@ -601,21 +633,6 @@ function TikTokZernioSummary({ item, reload }: { item: Destination; reload: () =
   const username = account?.username ?? null;
   const connected = Boolean(binding && check?.binding_valid && check.connection_valid);
   const handle = username ? `@${username}` : binding ? binding.account_id : translate("Belum dipilih");
-
-  const checkNow = () => {
-    setChecking(true);
-    setFailure("");
-    checkZernioProfiles(item.id).then(
-      (data) => {
-        setCheck(data);
-        setChecking(false);
-      },
-      (caught) => {
-        setFailure(zernioProblem(caught));
-        setChecking(false);
-      },
-    );
-  };
 
   const manageAccount = () => {
     window.dispatchEvent(new CustomEvent(ZERNIO_SELECT_DESTINATION, { detail: item.id }));
@@ -655,11 +672,15 @@ function TikTokZernioSummary({ item, reload }: { item: Destination; reload: () =
         </dd>
         <dt>{translate("Koneksi")}</dt>
         <dd>
-          {!check
-            ? translate("Belum diperiksa")
-            : connected
-              ? translate("Terhubung")
-              : translate("Belum terhubung")}
+          {connected
+            ? translate("Terhubung")
+            : check
+              ? translate("Belum terhubung")
+              : failure
+                ? translate("Pemeriksaan gagal")
+                : checking
+                  ? translate("Memeriksa koneksi…")
+                  : translate("Belum diperiksa")}
         </dd>
         <dt>{translate("Binding")}</dt>
         <dd>{binding ? translate("Terkonfigurasi") : translate("Belum diatur")}</dd>
@@ -667,7 +688,8 @@ function TikTokZernioSummary({ item, reload }: { item: Destination; reload: () =
         <dd>{item.enabled ? translate("Aktif") : translate("Nonaktif")}</dd>
         <dt>{translate("Publikasi")}</dt>
         <dd>
-          {item.readiness === "ready" ? translate("Siap publikasi") : translate("Belum siap publikasi")}
+          {readiness.label}
+          {readiness.reason && ` · ${readiness.reason}`}
         </dd>
       </dl>
       )}
@@ -680,8 +702,8 @@ function TikTokZernioSummary({ item, reload }: { item: Destination; reload: () =
         <Button
           type="button"
           variant="outline"
-          disabled={checking || (status !== null && !keyConfigured)}
-          onClick={checkNow}
+          disabled={checking || (status !== null && (!keyConfigured || !binding))}
+          onClick={refresh}
         >
           {translate("Periksa koneksi")}
         </Button>
@@ -706,6 +728,7 @@ function TikTokZernioSummary({ item, reload }: { item: Destination; reload: () =
 function DestinationCard({ item, reload }: { item: Destination; reload: () => void }) {
   const { run, busy, error } = useAction(reload);
   const [open, setOpen] = useState(false);
+  const zernio = useTikTokZernio(item, open);
   const panel = useId();
   return (
     <article className="rounded-xl bg-muted p-3.5" aria-label={translate("Tujuan {id}", { id: item.id })}>
@@ -713,13 +736,15 @@ function DestinationCard({ item, reload }: { item: Destination; reload: () => vo
         mark={item.platform === "youtube" ? <YouTubeMark /> : <Icon name="publish" />}
         title={item.label}
         badge={
-          <Badge
-            value={
-              item.platform === "tiktok" && item.readiness === "credential_missing"
-                ? "zernio_binding_missing"
-                : item.readiness
-            }
-          />
+          item.platform !== "tiktok" || item.readiness === "disabled" || item.readiness === "credential_rejected" ? (
+            <Badge value={item.readiness} />
+          ) : item.readiness === "credential_missing" ? (
+            <Badge value="zernio_not_connected" />
+          ) : (
+            <span className={`badge ${zernio.readiness.ready ? "good" : "warn"}`}>
+              {zernio.readiness.label}
+            </span>
+          )
         }
         note={
           <>
@@ -769,7 +794,7 @@ function DestinationCard({ item, reload }: { item: Destination; reload: () => vo
                   {item.enabled ? translate("Nonaktifkan") : translate("Aktifkan")}
                 </Button>
               </div>
-              <TikTokZernioSummary item={item} reload={reload} />
+              <TikTokZernioSummary item={item} zernio={zernio} />
             </>
           ) : (
             <>
@@ -869,9 +894,8 @@ const CONNECT_RESULT: Record<string, [string, "good" | "bad"]> = {
   "oauth-ditolak": ["Izin di platform tidak diberikan, jadi tidak ada yang disimpan.", "bad"],
 };
 
-export function Destinations() {
+export function Destinations({ list }: { list: Resource<Destination[]> }) {
   const outcome = CONNECT_RESULT[useRoute()[1] ?? ""];
-  const list = useResource(useCallback(() => unwrap(api.GET("/v1/owner/destinations")), []), false);
   const vault = useResource(useCallback(() => unwrap(api.GET("/v1/owner/vault")), []), false);
   return (
     <SectionCard

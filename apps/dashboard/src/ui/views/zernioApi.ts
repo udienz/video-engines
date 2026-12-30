@@ -24,7 +24,6 @@ export type ZernioBinding = {
 export type ZernioStatus = {
   key?: { configured?: boolean; updated_at?: string | null };
   bindings?: ZernioBinding[];
-  native_enabled?: boolean;
   connection_cost?: ZernioCost;
   delivery_controls?: Record<string, unknown>;
 };

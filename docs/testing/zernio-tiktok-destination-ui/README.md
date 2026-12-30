@@ -35,6 +35,17 @@ English, desktop:
 
 ![Bound TikTok card, English, desktop](en-bound-desktop-tiktok-science.png)
 
+Connected, but the account has used up its TikTok posting quota: the badge and the Publishing row say
+that it is not ready, and why.
+
+![TikTok card with the quota used up](id-quota-desktop-tiktok-science.png)
+
+## Review: one click
+
+With QC passed, the text above the button lists every destination, and one click approves them all.
+
+![Review with one approval button, Indonesian, desktop](id-review-desktop.png)
+
 ## Unbound state
 
 With the Zernio key stored but no binding, the card shows **Pilih akun TikTok dari Zernio** /
@@ -51,6 +62,10 @@ section. It never says that no credential exists, and it sends no profiles/check
 - `*-{desktop,tablet,mobile}-youtube-science.png`, `*-ig-science.png`: the unchanged YouTube and
   Instagram cards at the same viewports for comparison.
 - `*-{desktop,tablet,mobile}-tiktok-science.png`: the TikTok card.
+
+The TikTok card, quota and Review images were recorded again after the review fixes, with the same
+method. The full-page, YouTube and Instagram images are from the first run and still show the earlier
+TikTok badge wording.
 
 ## Limits
 

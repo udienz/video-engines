@@ -700,7 +700,7 @@ def _plan(
             state = "not_ready"
             readiness = "native_disabled"
             reason_code = tiktok_accounts.NATIVE_DISABLED_CODE
-            reason = "Native TikTok publishing is disabled; use Zernio"
+            reason = "TikTok is not connected through Zernio yet"
             consequence = (
                 "This TikTok target will not be published until a Zernio account is bound; "
                 "other ready targets can still be approved."
@@ -886,7 +886,7 @@ def approve_publication(request: Request, body: PlanApproval, who: CurrentOwner)
                 and target.reason_code == tiktok_accounts.NATIVE_DISABLED_CODE
             ):
                 raise ConflictError(
-                    "Native TikTok publishing is disabled; use Zernio",
+                    "TikTok is not connected through Zernio yet",
                     code=tiktok_accounts.NATIVE_DISABLED_CODE,
                     details={
                         "destination": destination,

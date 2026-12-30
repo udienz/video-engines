@@ -263,14 +263,15 @@ def test_one_approval_three_targets_isolated_results(
         )
     connect_account(engine)
     link(engine)
-    _update_metadata(engine, description="A story", tags=["space"])
+    _update_metadata(engine, description="A story", tags=["space"], contains_synthetic_media=False)
     _add_metadata(engine, target_platforms=[BRAND, "tiktok", "instagram"])
 
     preview = api.post(
         "/v1/owner/publication-plan/preview",
         json={
             "artifact_id": str(production.video),
-            "target_plans": {"tiktok": {"mode": "public", "ai_generated": False}},
+            # No AI label: the preview takes it from the package, and the approval repeats it.
+            "target_plans": {"tiktok": {"mode": "public"}},
         },
         headers=WRITE,
     )
@@ -283,6 +284,7 @@ def test_one_approval_three_targets_isolated_results(
     }
     assert sorted(plan["approve"]) == ["ig", "tiktok", "youtube"]
     view = plan["target_plans"]["tiktok"]
+    assert view["ai_generated"] is False and view["issues"] == []
     approved = api.post(
         "/v1/owner/publication-approvals",
         json={
@@ -292,7 +294,7 @@ def test_one_approval_three_targets_isolated_results(
             "target_plans": {
                 "tiktok": {
                     "mode": "public",
-                    "ai_generated": False,
+                    "ai_generated": view["ai_generated"],
                     "allow_comment": False,
                     "allow_duet": False,
                     "allow_stitch": False,

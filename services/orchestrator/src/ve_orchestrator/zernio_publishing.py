@@ -2312,7 +2312,8 @@ def run_pass(
     if adapter is None:
         return touched
     try:
-        # Polling already-created posts is read-only and continues while publishing is off.
+        # Polling already-created posts is read-only. It stops with everything else when global
+        # publishing is off, and resumes from the database once it is on again.
         for _ in range(PASS_LIMIT):
             now = clock()
             with engine.connect() as conn:

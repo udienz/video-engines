@@ -14,9 +14,11 @@ Never put the Zernio API key, a token, or a TikTok secret in chat, an issue, or 
 
 ## 2. Prepare the sender during setup
 
-Prepare one enabled TikTok destination for both brands (science and storytelling). There is no separate TikTok sending flag: once the Zernio API key is stored and the destination has a valid Zernio binding and connection, a public TikTok target can be approved and sent like any other destination. The Zernio API key is still write-only and there is no environment variable (`ZERNIO_API_KEY`, `LATE_API_KEY`, or any other) fallback. `VE_PUBLISHING_ENABLED=false` blocks all external publishing calls. Only approve and publish a TikTok target when you are ready to send it.
+Prepare one TikTok destination for both brands (science and storytelling). A new TikTok destination is enabled when it is created; one that was turned off stays off, also after another account is bound to it. There is no separate TikTok sending flag: once the Zernio API key is stored and the destination has a valid Zernio binding and connection, a public TikTok target can be approved and sent like any other destination. The Zernio API key is still write-only and there is no environment variable (`ZERNIO_API_KEY`, `LATE_API_KEY`, or any other) fallback. `VE_PUBLISHING_ENABLED=false` blocks all external publishing calls. Only approve and publish a TikTok target when you are ready to send it.
 
 ## 3. Connect TikTok in Studio
+
+Studio shows no direct (native) TikTok login, setting or credential; Zernio is the only TikTok connection it offers.
 
 Settings → Publishing → TikTok (Zernio):
 
@@ -34,6 +36,8 @@ TikTok appears as a target in the normal review plan (`GET /v1/owner/publication
 
 Only ready targets are created, all or nothing. After the approval commits, a TikTok failure never undoes YouTube or Instagram; each destination advances on its own. Public mode must read as public on the approval screen.
 
+When QC passed, one click on the approve button decides for every target in the plan. The text above the button lists the destinations, accounts, audience and schedule. The AI label is filled in from the package metadata when it is known. There is no separate audience step: Zernio sending is public only, and approving is the choice to post publicly. The approval text and the button both say so. [TikTok's content sharing guidelines](https://developers.tiktok.com/docs/en/content-sharing-guidelines) ask for a privacy dropdown without a default; we decided that the explicit approval click covers that choice.
+
 A send pass rechecks the snapshot, artifact hash, destination, account, binding, provider, manual-export block, and disclosure before using a stored Zernio key. It uploads the MP4 directly to Zernio with hash verification, then creates one post with an idempotency key and polls the job and post until published. Zernio is the only TikTok path: the worker never uses the native TikTok API, MCP, or a REST fallback.
 
 ## 5. Recovery
@@ -48,7 +52,7 @@ A send pass rechecks the snapshot, artifact hash, destination, account, binding,
 | Provider, profile, account, or binding changed (`zernio.provider_changed`, `zernio.binding_changed`, `publish.account_changed`) | Old approval is refused before upload or create | Review the destination again in Studio and create a new approval. Old approvals are not silently reused. |
 | Engine crashes or restarts mid-upload or mid-post | Work resumes from the database on the next pass; a completed upload or created post is reused | Restart normally. Do not delete rows or start a second approval; the next pass continues the existing publication. |
 | You exported manually from Studio (`tiktok.manual_export`) | Automatic sending is blocked while manual export awaits confirmation, and after confirmation blocks API resend for that account and video | Confirm or discard the manual export in the normal Studio flow. Do not approve a duplicate API send. |
-| Global publishing is off (`VE_PUBLISHING_ENABLED=false`) | All external publishing calls are refused; read-only reconciliation continues | Turn global publishing on only when the deployment is ready to send. |
+| Global publishing is off (`VE_PUBLISHING_ENABLED=false`) | All external publishing calls stop, including the read-only status polling of posts that were already created | Turn global publishing on when the deployment is ready to send; polling resumes from the database on the next pass. |
 | Connection disconnects or requires account selection | Studio shows the stored status and asks for reconnect or recheck | Reconnect or recheck from the destination. Do not paste tokens anywhere else. |
 
 ## 6. Upgrade and rollback

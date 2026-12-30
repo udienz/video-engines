@@ -93,18 +93,14 @@ afterEach(() => {
 });
 
 describe("PublishingAccounts (Z6)", () => {
-  it("shows legacy native TikTok as disabled without connect/check buttons and keeps Zernio as the only automatic option", async () => {
-    render(<PublishingAccounts />);
+  it("shows no direct TikTok login at all, only the Zernio connection", async () => {
+    render(<PublishingAccounts destinations={{ data: [], error: undefined, reload: () => {} }} />);
 
-    const nativeCard = await screen.findByRole("article", { name: "Akun tiktok_lama" });
-    expect(
-      within(nativeCard).getByText("TikTok native dinonaktifkan sementara"),
-    ).toBeTruthy();
-    expect(within(nativeCard).queryByRole("button", { name: /Sambungkan/ })).toBeNull();
-    expect(within(nativeCard).queryByRole("button", { name: /Periksa/ })).toBeNull();
-
-    const igCard = screen.getByRole("article", { name: "Akun ig_1" });
+    const igCard = await screen.findByRole("article", { name: "Akun ig_1" });
     expect(within(igCard).getByRole("button", { name: "Sambungkan akun ig_1" })).toBeTruthy();
+    // An old direct TikTok login in the data is not shown, not even as disabled.
+    expect(screen.queryByRole("article", { name: "Akun tiktok_lama" })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/native/i);
     expect(within(igCard).getByRole("button", { name: "Periksa akun ig_1" })).toBeTruthy();
 
     const platform = screen.getByLabelText("Platform") as HTMLSelectElement;
@@ -113,15 +109,15 @@ describe("PublishingAccounts (Z6)", () => {
     expect(choices).not.toContain("TikTok");
 
     const panel = screen.getByRole("region", { name: "Koneksi TikTok (Zernio)" });
-    expect(within(panel).getByText(/Zernio adalah satu-satunya opsi koneksi otomatis TikTok/)).toBeTruthy();
+    expect(within(panel).getByText(/Video dikirim ke TikTok lewat Zernio/)).toBeTruthy();
     expect(sent.every((call) => call.method === "GET")).toBe(true);
   });
 
-  it("offers EN copy for the native block and the Zernio panel", async () => {
+  it("offers EN copy for the Zernio panel", async () => {
     setLocale("en");
-    render(<PublishingAccounts />);
-    const nativeCard = await screen.findByRole("article", { name: "Account tiktok_lama" });
-    expect(within(nativeCard).getByText("Native TikTok is temporarily disabled")).toBeTruthy();
+    render(<PublishingAccounts destinations={{ data: [], error: undefined, reload: () => {} }} />);
+    await screen.findByRole("article", { name: "Account ig_1" });
+    expect(document.body.textContent).not.toMatch(/native/i);
     const panel = screen.getByRole("region", { name: "TikTok connection (Zernio)" });
     expect(within(panel).getByText("Provider: Zernio")).toBeTruthy();
     expect(within(panel).getByText("Not connected to Zernio yet.")).toBeTruthy();

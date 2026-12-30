@@ -1086,13 +1086,12 @@ describe("TikTok targets in a review", () => {
     target_plans: { "tiktok-science": target },
   });
 
-  it("previews TikTok, requires mode and label, and sends the previewed snapshot version", async () => {
+  it("previews TikTok, requires the label, and sends the previewed snapshot version", async () => {
     replies["GET /api/v1/owner/reviews"] = { items: [review], next: null };
     replies["GET /api/v1/owner/publication-plan"] = plan;
     replies["POST /api/v1/owner/publication-plan/preview"] = preview(
       view({
         issues: [
-          { code: "tiktok.mode_missing", field: "mode", message: "Choose public or draft", warning: false },
           { code: "tiktok.disclosure_missing", field: "ai_generated", message: "Say if AI-generated", warning: false },
         ],
       }),
@@ -1101,14 +1100,25 @@ describe("TikTok targets in a review", () => {
     window.location.hash = "#/qc";
     render(<App />);
 
-    const mode = (await screen.findByLabelText("Mode TikTok TikTok sains")) as HTMLSelectElement;
-    const ai = screen.getByLabelText("Label konten AI TikTok sains") as HTMLSelectElement;
+    const ai = (await screen.findByLabelText("Label konten AI TikTok sains")) as HTMLSelectElement;
+    // YouTube and Instagram have no TikTok plan, so only TikTok gets one.
+    expect(screen.getAllByRole("group", { name: /^TikTok ·/ })).toHaveLength(1);
+    // Approving is what makes it public: there is no separate audience step.
+    expect(screen.queryByLabelText(/Mode TikTok/)).toBeNull();
     const publish = button("Setujui & terbitkan");
     await waitFor(() => expect((publish as HTMLButtonElement).disabled).toBe(true));
     expect(screen.getByText(/Akun tiktok-main/)).toBeTruthy();
     expect(screen.getByText(/ID bisnis/)).toBeTruthy();
     expect(screen.getByText("A TikTok story")).toBeTruthy();
 
+    // Not enough yet: the AI label is still missing.
+    replies["POST /api/v1/owner/publication-plan/preview"] = preview(
+      view({
+        mode: "public",
+        publish_at: "2027-01-09T12:00:00Z",
+        issues: [{ code: "tiktok.disclosure_missing", field: "ai_generated", message: "Say if AI-generated", warning: false }],
+      }),
+    );
     fireEvent.change(screen.getByLabelText("Jadwal tayang (zona waktu browser ini)"), {
       target: { value: "2027-01-09T19:00" },
     });
@@ -1118,15 +1128,6 @@ describe("TikTok targets in a review", () => {
       ),
     ).toBeTruthy();
 
-    // The mode alone is not enough: the AI label is still missing.
-    replies["POST /api/v1/owner/publication-plan/preview"] = preview(
-      view({
-        mode: "public",
-        publish_at: "2027-01-09T12:00:00Z",
-        issues: [{ code: "tiktok.disclosure_missing", field: "ai_generated", message: "Say if AI-generated", warning: false }],
-      }),
-    );
-    fireEvent.change(mode, { target: { value: "public" } });
     const partly = (await screen.findByRole("button", { name: "Setujui 3 tujuan · TikTok publik 19.00 WIB" })) as HTMLButtonElement;
     await waitFor(() => expect(partly.disabled).toBe(true));
 
@@ -1140,14 +1141,17 @@ describe("TikTok targets in a review", () => {
     );
     fireEvent.change(ai, { target: { value: "no" } });
     const ready = (await screen.findByRole("button", { name: "Setujui 3 tujuan · TikTok publik 19.00 WIB" })) as HTMLButtonElement;
-    checkConfirmed();
     await waitFor(() => expect(ready.disabled).toBe(false));
 
+    // One explicit click decides for all three targets: no checkbox and no second dialog.
+    expect(screen.queryByLabelText(/Saya sudah memeriksa video final/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Konfirmasi Penggunaan Musik" })).toBeTruthy();
     fireEvent.click(ready);
-    confirmDialog("Setujui & terbitkan");
+    fireEvent.click(ready);
     await waitFor(() =>
       expect(sent.some((call) => call.path === "/api/v1/owner/publication-approvals")).toBe(true),
     );
+    expect(sent.filter((call) => call.path === "/api/v1/owner/publication-approvals")).toHaveLength(1);
     const approval = sent.find((call) => call.path === "/api/v1/owner/publication-approvals")!;
     const body = approval.body as {
       destinations: string[];
@@ -1166,6 +1170,28 @@ describe("TikTok targets in a review", () => {
       allow_stitch: false,
       thumbnail_offset_ms: null,
       snapshot_version: "v2",
+    });
+  });
+
+  it("shows the AI label the package already has and sends that same value", async () => {
+    replies["GET /api/v1/owner/reviews"] = { items: [review], next: null };
+    replies["GET /api/v1/owner/publication-plan"] = plan;
+    replies["POST /api/v1/owner/publication-plan/preview"] = preview(view({ mode: "public", ai_generated: false }));
+    replies["POST /api/v1/owner/publication-approvals"] = { publication_ids: [] };
+    window.location.hash = "#/qc";
+    render(<App />);
+
+    const ai = (await screen.findByLabelText("Label konten AI TikTok sains")) as HTMLSelectElement;
+    await waitFor(() => expect(ai.value).toBe("no"));
+    const publish = (await screen.findByRole("button", { name: /Setujui 3 tujuan/ })) as HTMLButtonElement;
+    await waitFor(() => expect(publish.disabled).toBe(false));
+    fireEvent.click(publish);
+    await waitFor(() =>
+      expect(sent.some((call) => call.path === "/api/v1/owner/publication-approvals")).toBe(true),
+    );
+    const approval = sent.find((call) => call.path === "/api/v1/owner/publication-approvals")!;
+    expect(approval.body).toMatchObject({
+      target_plans: { "tiktok-science": { mode: "public", ai_generated: false } },
     });
   });
 
@@ -1188,8 +1214,7 @@ describe("TikTok targets in a review", () => {
     window.location.hash = "#/qc";
     render(<App />);
 
-    expect(await screen.findByText("TikTok targets: mode and labels")).toBeTruthy();
-    expect(screen.getByLabelText("TikTok mode TikTok sains")).toBeTruthy();
+    expect(await screen.findByText("TikTok targets: labels and interactions")).toBeTruthy();
     expect(screen.getByLabelText("AI content label TikTok sains")).toBeTruthy();
     expect(
       await screen.findByText("TikTok takes no schedule from the API: the system holds the upload and sends it at that time.", { exact: false }),
@@ -1197,7 +1222,7 @@ describe("TikTok targets in a review", () => {
     expect(await screen.findByRole("button", { name: "Approve 3 targets · TikTok public 19.00 WIB" })).toBeTruthy();
   });
 
-  it("shows TikTok send permissions and recovery in Publishing settings without publishing on connect", async () => {
+  it("offers no direct TikTok login, setting or credential in Publishing settings", async () => {
     const account: Schemas["AccountOut"] = {
       id: "tiktok-main",
       platform: "tiktok",
@@ -1219,15 +1244,16 @@ describe("TikTok targets in a review", () => {
     replies["POST /api/v1/owner/publishing-accounts/tiktok-main/connect"] = {
       authorization_url: "about:blank#tiktok",
     };
+    replies["GET /api/v1/owner/managed-settings"] = ["publish.tiktok.enabled", "publish.other"].map((key) => ({
+      key, group: "Publikasi", description: key, hint: "a value", stored: null, environment: "x", effective: "x",
+    }));
     window.location.hash = "#/pengaturan/publikasi";
     render(<App />);
 
-    expect(await screen.findByText("TikTok native dinonaktifkan sementara")).toBeTruthy();
-    expect(
-      screen.getByText(/Gunakan koneksi TikTok lewat Zernio; tidak ada aktivasi, tes, atau sambung ulang untuk akun native\./),
-    ).toBeTruthy();
-    expect(screen.queryByText("Publik belum ada")).toBeNull();
-    expect(screen.queryByText("Draft diizinkan")).toBeNull();
+    expect(await screen.findByRole("region", { name: "Koneksi TikTok (Zernio)" })).toBeTruthy();
+    expect(screen.queryByRole("article", { name: "Akun tiktok-main" })).toBeNull();
+    expect(document.body.innerHTML).toContain("publish.other");
+    expect(document.body.innerHTML).not.toMatch(/TikTok native|publish\.tiktok/i);
     expect(screen.queryByRole("button", { name: "Sambungkan akun tiktok-main" })).toBeNull();
     expect(writes()).toEqual([]);
     expect(sent.some((call) => call.path.includes("/publishing-accounts/tiktok-main/connect"))).toBe(false);
@@ -2775,9 +2801,7 @@ describe("confirming a decision", () => {
 
     await screen.findByText("Kanal sains");
     expect(screen.queryByLabelText("Tujuan publikasi")).toBeNull();
-    checkConfirmed();
     fireEvent.click(button("Setujui & terbitkan Judul contoh"));
-    confirmDialog("Setujui & terbitkan");
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]).toMatchObject({
       path: "/api/v1/owner/publication-approvals",
@@ -2964,6 +2988,7 @@ describe("forms", () => {
         label: "TikTok Sains",
       },
     ];
+    replies["GET /api/v1/owner/zernio/credential"] = { configured: true, updated_at: NOW };
     replies["GET /api/v1/owner/zernio/status"] = {
       key: { configured: true, updated_at: NOW },
       bindings: [
@@ -2975,7 +3000,6 @@ describe("forms", () => {
           connection_id: "conn-1",
         },
       ],
-      native_enabled: false,
       connection_cost: {},
       delivery_controls: {},
     };
@@ -3015,6 +3039,23 @@ describe("forms", () => {
     expect(within(summary).getByText("Aktif")).toBeTruthy();
     expect(within(summary).getByRole("button", { name: "Periksa koneksi" })).toBeTruthy();
     expect(within(summary).getByRole("button", { name: "Kelola akun" })).toBeTruthy();
+    // Connected is not the same as able to send: a used-up quota is never shown as ready.
+    const check = replies["GET /api/v1/owner/zernio/profiles/check"] as Record<string, unknown>;
+    replies["GET /api/v1/owner/zernio/profiles/check"] = {
+      ...check,
+      send_ready: false,
+      problems: ["zernio.posting_limit_reached"],
+    };
+    fireEvent.click(within(summary).getByRole("button", { name: "Periksa koneksi" }));
+    expect(await within(summary).findByText(/Kuota posting TikTok akun ini sedang habis/)).toBeTruthy();
+    expect(within(summary).getByText("Terhubung")).toBeTruthy();
+    expect(screen.queryByText("Siap publikasi")).toBeNull();
+    // A failed recheck drops the earlier success.
+    delete replies["GET /api/v1/owner/zernio/profiles/check"];
+    fireEvent.click(within(summary).getByRole("button", { name: "Periksa koneksi" }));
+    expect(await within(summary).findByRole("alert")).toBeTruthy();
+    expect(within(summary).queryByText("Terhubung")).toBeNull();
+    expect(within(summary).getAllByText("Pemeriksaan gagal")).toHaveLength(2);
     // The card keeps the header toggle and offers no credential form or YouTube defaults.
     expect(screen.getByRole("button", { name: "Nonaktifkan tiktok-science" })).toBeTruthy();
     expect(screen.queryByLabelText("kredensial tiktok-science")).toBeNull();
@@ -3035,7 +3076,6 @@ describe("forms", () => {
     replies["GET /api/v1/owner/zernio/status"] = {
       key: { configured: true, updated_at: NOW },
       bindings: [],
-      native_enabled: false,
       connection_cost: {},
       delivery_controls: {},
     };
@@ -3047,7 +3087,7 @@ describe("forms", () => {
     const summary = screen.getByText("Pilih akun TikTok dari Zernio").closest(".basis-full") as HTMLElement;
     expect(within(summary).getByText("Belum diatur")).toBeTruthy();
     expect(within(summary).getByText("Belum dipilih")).toBeTruthy();
-    expect(within(summary).getByText("Belum siap publikasi")).toBeTruthy();
+    expect(within(summary).getByText("Akun TikTok belum dipilih")).toBeTruthy();
     expect(within(summary).getByRole("button", { name: "Kelola akun" })).toBeTruthy();
     expect(sent.some((call) => call.path.endsWith("/zernio/profiles/check"))).toBe(false);
     // The shortcut lands on the select that stores the binding, without a reload.
@@ -3062,21 +3102,32 @@ describe("forms", () => {
         platform: "tiktok",
         label: "TikTok Sains",
       },
-      {
-        ...knownDestination("tiktok-story", "storytelling", "credential_missing"),
-        platform: "tiktok",
-        label: "TikTok Cerita",
-      },
     ];
     replies["GET /api/v1/owner/zernio/status"] = {
       key: { configured: true, updated_at: NOW },
       bindings: [],
-      native_enabled: false,
       connection_cost: {},
       delivery_controls: {},
     };
     window.location.hash = "#/pengaturan/publikasi";
     render(<App />);
+
+    // The second destination is added after the page loaded; both sections read the same list.
+    await screen.findByRole("button", { name: "Kelola tiktok-science" });
+    const added = {
+      ...knownDestination("tiktok-story", "storytelling", "credential_missing"),
+      platform: "tiktok",
+      label: "TikTok Cerita",
+    };
+    replies["POST /api/v1/owner/destinations"] = added;
+    replies["GET /api/v1/owner/destinations"] = [
+      ...(replies["GET /api/v1/owner/destinations"] as unknown[]),
+      added,
+    ];
+    // The form ignores a submit until its platform list has loaded.
+    const form = screen.getByRole("form", { name: "Tambah tujuan", hidden: true });
+    await waitFor(() => expect((within(form).getByLabelText("Platform") as HTMLSelectElement).disabled).toBe(false));
+    fireEvent.submit(form);
 
     const button = await screen.findByRole("button", { name: "Kelola tiktok-story" });
     const card = button.closest("article") as HTMLElement;

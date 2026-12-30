@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { when } from "../format";
-import { useResource } from "../hooks";
+import { useResource, type Resource } from "../hooks";
 import { translate } from "../i18n";
 import { Badge, Code, Confirm, Failure, Loaded } from "../parts";
 import { useAct } from "../useAct";
@@ -35,16 +35,6 @@ function AccountCard({ account, reload }: { account: Account; reload: () => void
       setChoices(found.choices);
     });
   const connected = account.state !== "disconnected";
-  const legacyNative = account.platform === "tiktok";
-  const permissions = (account.permissions ?? {}) as {
-    public?: boolean;
-    draft?: boolean;
-    max_video_post_duration_sec?: number | null;
-  };
-  const needsRecovery =
-    account.state === "rejected" ||
-    account.state === "expired" ||
-    (account.state === "ready" && (!permissions.public || !permissions.draft));
   return (
     <article className="rounded-xl bg-muted p-3.5" aria-label={translate("Akun {id}", { id: account.id })}>
       <div className="flex flex-wrap items-center gap-2.5">
@@ -60,42 +50,7 @@ function AccountCard({ account, reload }: { account: Account; reload: () => void
           ? translate("Dipakai tujuan: {list}", { list: account.destinations.join(", ") })
           : translate("Belum dipakai tujuan mana pun.")}
       </p>
-      {legacyNative && (
-        <p className="failure m-0" role="status">
-          <strong>{translate("TikTok native dinonaktifkan sementara")}</strong>{" "}
-          {translate(
-            "Gunakan koneksi TikTok lewat Zernio; tidak ada aktivasi, tes, atau sambung ulang untuk akun native.",
-          )}
-        </p>
-      )}
-      {account.platform === "tiktok" && !legacyNative && (
-        <p className="muted m-0">
-          {translate("Izin kirim:")}{" "}
-          <span className={`badge ${permissions.public ? "good" : "warn"}`}>
-            {permissions.public ? translate("Publik diizinkan") : translate("Publik belum ada")}
-          </span>{" "}
-          <span className={`badge ${permissions.draft ? "good" : "warn"}`}>
-            {permissions.draft ? translate("Draft diizinkan") : translate("Draft belum ada")}
-          </span>
-          {typeof permissions.max_video_post_duration_sec === "number" && (
-            <>
-              {" "}
-              {translate("Durasi maksimum {seconds} detik.", {
-                seconds: permissions.max_video_post_duration_sec,
-              })}
-            </>
-          )}
-        </p>
-      )}
-      {account.platform === "tiktok" && !legacyNative && needsRecovery && (
-        <p className="failure m-0" role="status">
-          {translate(
-            "Otorisasi TikTok putus atau izin publik/draft belum lengkap. Periksa akun; bila perlu, minta izin di portal TikTok lalu sambungkan ulang.",
-          )}{" "}
-          <a href="#/pengaturan/publikasi">{translate("Pengaturan → Publikasi")}</a>
-        </p>
-      )}
-      {account.token_expires_at && !legacyNative && (
+      {account.token_expires_at && (
         <p className="muted m-0">
           {account.state === "expired"
             ? translate("Token sudah berakhir pada {time}. Sambungkan ulang agar bisa terbit lagi.", { time: when(account.token_expires_at) })
@@ -103,17 +58,15 @@ function AccountCard({ account, reload }: { account: Account; reload: () => void
         </p>
       )}
       <div className="actions">
-        {!legacyNative && (
-          <Button
-            variant="outline"
-            disabled={busy}
-            aria-label={translate("Sambungkan akun {id}", { id: account.id })}
-            onClick={() => void connect()}
-          >
-            {connected ? translate("Sambungkan ulang") : translate("Sambungkan")}
-          </Button>
-        )}
-        {!legacyNative && connected && (
+        <Button
+          variant="outline"
+          disabled={busy}
+          aria-label={translate("Sambungkan akun {id}", { id: account.id })}
+          onClick={() => void connect()}
+        >
+          {connected ? translate("Sambungkan ulang") : translate("Sambungkan")}
+        </Button>
+        {connected && (
           <>
             <Button
               variant="outline"
@@ -136,13 +89,9 @@ function AccountCard({ account, reload }: { account: Account; reload: () => void
                 </Button>
               }
             >
-              {account.platform === "tiktok"
-                ? translate(
-                    "Token dihapus dari sini dan tujuan yang memakainya berhenti siap. Izin dicabut terpisah di TikTok.",
-                  )
-                : translate(
-                    "Token dihapus dari sini dan tujuan yang memakainya berhenti siap. Izin di Facebook dicabut terpisah.",
-                  )}
+              {translate(
+                "Token dihapus dari sini dan tujuan yang memakainya berhenti siap. Izin di Facebook dicabut terpisah.",
+              )}
             </Confirm>
           </>
         )}
@@ -238,9 +187,6 @@ function NewAccount({ platforms, done }: { platforms: string[]; done: () => void
                 </option>
               ))}
             </NativeSelect>
-            <span className="muted">
-              {translate("TikTok tidak ditambahkan sebagai akun native; gunakan koneksi Zernio di bawah.")}
-            </span>
           </div>
           <div className="field">
             <label htmlFor={ids.label}>{translate("Nama tampilan")}</label>
@@ -263,18 +209,24 @@ function NewAccount({ platforms, done }: { platforms: string[]; done: () => void
   );
 }
 
-export function PublishingAccounts() {
+export function PublishingAccounts({
+  destinations,
+}: {
+  destinations: Resource<Schemas["DestinationOut"][]>;
+}) {
   const list = useResource(useCallback(() => unwrap(api.GET("/v1/owner/publishing-accounts")), []), false);
   const options = useResource(useCallback(() => unwrap(api.GET("/v1/owner/production-options")), []), false);
-  const destinations = useResource(useCallback(() => unwrap(api.GET("/v1/owner/destinations")), []), false);
   return (
     <SectionCard
       icon="link"
       title={translate("Akun publikasi bersama")}
-      note={translate("Satu login Instagram atau TikTok bisa dipakai beberapa brand.")}
+      note={translate("Satu login Instagram bisa dipakai beberapa brand. TikTok tersambung lewat Zernio.")}
     >
       <Loaded resource={list} what={translate("akun publikasi")}>
-        {(items) => (
+        {(all) => {
+          // TikTok connects only through Zernio below; an old direct login has nothing to offer here.
+          const items = all.filter((account) => account.platform !== "tiktok");
+          return (
           <>
             {items.length === 0 ? (
               <p className="empty">{translate("Belum ada akun.")}</p>
@@ -287,9 +239,10 @@ export function PublishingAccounts() {
             )}
             <NewAccount platforms={options.data?.account_platforms ?? []} done={list.reload} />
           </>
-        )}
+          );
+        }}
       </Loaded>
-      <ZernioConnect destinations={destinations.data ?? []} />
+      <ZernioConnect destinations={destinations.data ?? []} onChanged={destinations.reload} />
     </SectionCard>
   );
 }

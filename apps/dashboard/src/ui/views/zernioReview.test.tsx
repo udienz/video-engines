@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "../../api/client";
 import { setLocale } from "../preferences";
@@ -217,7 +217,7 @@ describe("Review output (Z6)", () => {
     await screen.findByLabelText("Tujuan publikasi");
   });
 
-  it("shows native TikTok as blocked without activation controls and renders Zernio provider data", async () => {
+  it("says when Zernio is not connected, without naming a direct path, and renders Zernio provider data", async () => {
     const targetPlans = {
       "dest-zernio": {
         account_id: "acc-1",
@@ -290,7 +290,7 @@ describe("Review output (Z6)", () => {
           readiness: "blocked",
           provider: "native",
           reason_code: "tiktok.native_disabled",
-          reason: "TikTok native dinonaktifkan pemilik.",
+          reason: "TikTok is not connected through Zernio yet",
           consequence: "Gunakan koneksi Zernio.",
         },
         {
@@ -311,12 +311,9 @@ describe("Review output (Z6)", () => {
       <Output item={makeItem()} destinations={destinations} chosen={false} done={() => {}} />,
     );
 
-    const native = await screen.findByRole("group", { name: "TikTok · Asli" });
-    expect(within(native).getByRole("alert").textContent).toContain(
-      "TikTok native dinonaktifkan sementara",
-    );
-    expect(within(native).getByText(/Tidak ada tombol aktivasi, tes, atau sambungkan ulang/)).toBeTruthy();
-    expect(within(native).queryByRole("button")).toBeNull();
+    expect(await screen.findByText(/Zernio belum tersambung/)).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "TikTok · Asli" })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/native/i);
 
     const zernio = screen.getByRole("group", { name: "TikTok · Zernio Brand" });
     expect(within(zernio).getByText(/Penyedia: Zernio/)).toBeTruthy();
@@ -332,11 +329,9 @@ describe("Review output (Z6)", () => {
     expect(within(zernio).queryByRole("button")).toBeNull();
 
     const approve = await screen.findByRole("button", { name: /Setujui 1 tujuan · TikTok publik/ });
-    expect((approve as HTMLButtonElement).disabled).toBe(true);
     expect(sent.some((call) => call.method === "POST" && call.path.endsWith("/preview"))).toBe(true);
-
-    fireEvent.click(screen.getByLabelText(/Saya sudah memeriksa video final/));
-    expect((approve as HTMLButtonElement).disabled).toBe(false);
+    await waitFor(() => expect((approve as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByLabelText(/Saya sudah memeriksa video final/)).toBeNull();
   });
 
   it("blocks sending with a public-only reason when the TikTok account lacks public posting", async () => {
@@ -441,7 +436,6 @@ describe("Review output (Z6)", () => {
     expect(within(zernio).queryByText(/hanya draft/i)).toBeNull();
     expect(within(zernio).queryByRole("option", { name: /draft/i })).toBeNull();
 
-    fireEvent.click(screen.getByLabelText(/Saya sudah memeriksa video final/));
     const approve = await screen.findByRole("button", { name: /TikTok publik/ });
     expect((approve as HTMLButtonElement).disabled).toBe(true);
 
@@ -470,7 +464,7 @@ describe("Review output (Z6)", () => {
       />,
     );
     expect(
-      screen.getByText("This confirmation is off by default and is cleared whenever the material changes."),
+      await screen.findByText("This confirmation is off by default and is cleared whenever the material changes."),
     ).toBeTruthy();
     expect(
       screen.getByText("The result is uncertain; resend is disabled until it is confirmed."),
