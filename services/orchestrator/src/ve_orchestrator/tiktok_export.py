@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from fractions import Fraction
 from typing import Any
 from uuid import UUID
 
@@ -478,7 +479,8 @@ def prepare(
     if probe is not None:
         if binding is not None and (
             probe.size_bytes > PILOT_MAX_BYTES
-            or (probe.width, probe.height, probe.fps, probe.audio_codec) != (1080, 1920, 30, "aac")
+            or (probe.width, probe.height, probe.fps, probe.audio_codec)
+            != (1080, 1920, Fraction(30), "aac")
             or "mp4" not in probe.format_name.split(",")
         ):
             issues.append(

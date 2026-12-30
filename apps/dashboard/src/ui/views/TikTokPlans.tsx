@@ -86,7 +86,7 @@ function TargetPlan({
   const capabilities = view?.capabilities;
   const restriction: string[] = [];
   if (capabilities?.supports_public === false) {
-    restriction.push(translate("Publik tidak didukung akun ini."));
+    restriction.push(translate("Publik tidak didukung akun ini; hanya draft."));
   }
   if (typeof capabilities?.max_video_duration_sec === "number") {
     restriction.push(
