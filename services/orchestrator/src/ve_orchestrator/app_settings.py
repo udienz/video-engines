@@ -751,6 +751,7 @@ def _definitions() -> dict[str, Definition]:
         )
     return {d.key: d for d in found}
 
+
 DEFINITIONS: dict[str, Definition] = _definitions()
 
 

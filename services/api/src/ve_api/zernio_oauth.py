@@ -65,7 +65,7 @@ def zernio_oauth_callback(
     request: Request,
     who: CurrentOwner,
     state: str | None = None,
-    connectionId: str | None = None,
+    connectionId: str | None = None,  # noqa: N803
 ) -> RedirectResponse:
     """Verify the callback server-side and redirect to a clean Studio URL with no query."""
     owner = who.require_owner()
@@ -78,9 +78,10 @@ def zernio_oauth_callback(
         connection_id=connectionId,
         transport=_transport(request),
     )
-    studio_url = result.get("studio_url") or str(
-        getattr(request.app.state.settings, "owner_public_origin", "")
-    ).rstrip("/") + "/"
+    studio_url = (
+        result.get("studio_url")
+        or str(getattr(request.app.state.settings, "owner_public_origin", "")).rstrip("/") + "/"
+    )
     return RedirectResponse(
         url=studio_url,
         status_code=303,

@@ -249,9 +249,7 @@ def store_zernio_key(
     conn.execute(
         insert(zernio_credential)
         .values(credential_name=ZERNIO_CREDENTIAL_NAME)
-        .on_conflict_do_update(
-            index_elements=["credential_name"], set_={"updated_at": func.now()}
-        )
+        .on_conflict_do_update(index_elements=["credential_name"], set_={"updated_at": func.now()})
     )
 
 

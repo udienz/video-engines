@@ -150,9 +150,7 @@ def upload_file_streaming(
                 yield block
 
         try:
-            with build_transfer_client(
-                lease_seconds=lease_seconds, transport=transport
-            ) as client:
+            with build_transfer_client(lease_seconds=lease_seconds, transport=transport) as client:
                 headers = {
                     "Content-Type": CONTENT_TYPE,
                     "Content-Length": str(expected_size),
@@ -160,13 +158,9 @@ def upload_file_streaming(
                 with client.stream("PUT", url, headers=headers, content=chunks()) as response:
                     status = response.status_code
                     if 300 <= status < 400:
-                        raise ZernioTransferError(
-                            "zernio.transfer_redirect_blocked", status=status
-                        )
+                        raise ZernioTransferError("zernio.transfer_redirect_blocked", status=status)
                     if not 200 <= status < 300:
-                        raise ZernioTransferError(
-                            "zernio.transfer_http_error", status=status
-                        )
+                        raise ZernioTransferError("zernio.transfer_http_error", status=status)
                     for _ in response.iter_bytes(chunk_size=64 * 1024):
                         pass
             if time.monotonic() >= deadline:

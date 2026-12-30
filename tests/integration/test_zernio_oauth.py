@@ -21,7 +21,6 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import Engine, text
-
 from test_owner_api import _settings
 
 from ve_api import auth_state
@@ -117,15 +116,19 @@ class FakeTransport(httpx.BaseTransport):
         self.requests.append(request)
         method, path = request.method, request.url.path
         if method == "GET" and path == "/v2/profiles":
-            return _outcome(
-                self._next(self.profile_outcomes, None),
-                200,
-            ) if self.profile_outcomes else httpx.Response(
-                200,
-                json={
-                    "data": self.profiles,
-                    "pagination": {"hasMore": False, "nextCursor": None},
-                },
+            return (
+                _outcome(
+                    self._next(self.profile_outcomes, None),
+                    200,
+                )
+                if self.profile_outcomes
+                else httpx.Response(
+                    200,
+                    json={
+                        "data": self.profiles,
+                        "pagination": {"hasMore": False, "nextCursor": None},
+                    },
+                )
             )
         if method == "POST" and path == "/v2/connections":
             return _outcome(self._next(self.create_outcomes, AWAITING), 201)
@@ -226,10 +229,7 @@ def _flow(engine: Engine) -> Any:
 def _meta(engine: Engine, state_hash: str) -> dict[str, Any]:
     with engine.connect() as conn:
         row = conn.execute(
-            text(
-                "SELECT key, value FROM app_setting "
-                "WHERE key = :k"
-            ),
+            text("SELECT key, value FROM app_setting WHERE key = :k"),
             {"k": f"zernio.oauth.{state_hash[:40]}"},
         ).one()
     assert len(row.key) <= 63
@@ -278,9 +278,7 @@ def _callback(
     )
 
 
-def _register_session(
-    engine: Engine, token: str, csrf: str, subject: str
-) -> None:
+def _register_session(engine: Engine, token: str, csrf: str, subject: str) -> None:
     with engine.begin() as conn:
         conn.execute(
             owner_session.insert().values(
@@ -302,16 +300,11 @@ def _assert_no_canary_in_db(engine: Engine) -> None:
     ]
     with engine.connect() as conn:
         settings_text = " ".join(
-            str(row[0])
-            for row in conn.execute(
-                text("SELECT value::text FROM app_setting")
-            ).all()
+            str(row[0]) for row in conn.execute(text("SELECT value::text FROM app_setting")).all()
         )
         audit_text = " ".join(
             str(row[0])
-            for row in conn.execute(
-                text("SELECT coalesce(after::text, '') FROM audit_event")
-            ).all()
+            for row in conn.execute(text("SELECT coalesce(after::text, '') FROM audit_event")).all()
         )
         flow_text = " ".join(
             str(row[0])
@@ -320,10 +313,7 @@ def _assert_no_canary_in_db(engine: Engine) -> None:
             ).all()
         )
         ciphertexts = [
-            bytes(row[0])
-            for row in conn.execute(
-                text("SELECT ciphertext FROM credential")
-            ).all()
+            bytes(row[0]) for row in conn.execute(text("SELECT ciphertext FROM credential")).all()
         ]
     for canary in canaries:
         assert canary not in settings_text
@@ -397,8 +387,7 @@ def test_normal_oauth_success_counts_replay_and_zero_canary_leak(
     }
     assert all("/complete" not in path for path in fake.counts())
     assert not any(
-        any(part in path for part in ("/media", "/posts", "/jobs"))
-        for path in fake.counts()
+        any(part in path for part in ("/media", "/posts", "/jobs")) for path in fake.counts()
     )
     assert _binding(engine) == binding_before
     with engine.connect() as conn:
@@ -526,10 +515,7 @@ def test_expired_nonce_and_invalid_provider_statuses_block_without_binding(engin
     state = fake.callback_state()
     with engine.begin() as conn:
         conn.execute(
-            text(
-                "UPDATE zernio_oauth_flow SET expires_at = :e "
-                "WHERE state_sha256 = :h"
-            ),
+            text("UPDATE zernio_oauth_flow SET expires_at = :e WHERE state_sha256 = :h"),
             {
                 "e": datetime.now(UTC) - timedelta(seconds=1),
                 "h": hashlib.sha256(state.encode()).hexdigest(),
@@ -562,9 +548,7 @@ def test_expired_nonce_and_invalid_provider_statuses_block_without_binding(engin
         fake = FakeTransport()
         _start(engine, fake)
         state = fake.callback_state()
-        fake.get_outcomes = [
-            {**copy.deepcopy(CONNECTED), "status": provider_status}
-        ]
+        fake.get_outcomes = [{**copy.deepcopy(CONNECTED), "status": provider_status}]
         blocked = _callback(engine, fake, state)
         assert blocked["status"] == "blocked"
         assert blocked["code"] == expected_code
@@ -588,9 +572,7 @@ def test_credential_version_change_blocks_callback_without_provider_call(
     _start(engine, fake)
     state = fake.callback_state()
     with engine.begin() as conn:
-        credentials.store_zernio_key(
-            conn, VAULT, "sk_test_replacement_key_never_leak", actor=OWNER
-        )
+        credentials.store_zernio_key(conn, VAULT, "sk_test_replacement_key_never_leak", actor=OWNER)
     requests_before = len(fake.requests)
     blocked = _callback(engine, fake, state)
     assert blocked["status"] == "blocked"
@@ -816,9 +798,7 @@ def test_global_publishing_breaker_blocks_provider_and_callback_activation(
         409,
     )
     assert fake.requests == []
-    assert oauth.status(engine, owner_subject="owner-sub", destination_id="tt")[
-        "status"
-    ] == "none"
+    assert oauth.status(engine, owner_subject="owner-sub", destination_id="tt")["status"] == "none"
     assert fake.requests == []
 
     monkeypatch.setenv("VE_PUBLISHING_ENABLED", "true")

@@ -13,8 +13,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 import httpx
-from zernio import Zernio
-from zernio.v2 import ZernioV2Error
+from zernio import Zernio  # type: ignore[import-untyped]
+from zernio.v2 import ZernioV2Error  # type: ignore[import-untyped]
 
 PLATFORM = "tiktok"
 API_BASE_URL = "https://api.zernio.com/v2"
@@ -394,9 +394,7 @@ class ZernioAdapter:
         except ZernioAdapterError:
             raise
         except Exception:
-            raise ZernioAdapterError(
-                "zernio.invalid_response", uncertain=mutating
-            ) from None
+            raise ZernioAdapterError("zernio.invalid_response", uncertain=mutating) from None
         return data, responses[-1] if responses else None
 
     def _pages(
@@ -423,11 +421,7 @@ class ZernioAdapter:
             if pagination.get("hasMore") is not True:
                 return items
             next_cursor = pagination.get("nextCursor")
-            if (
-                not isinstance(next_cursor, str)
-                or not next_cursor
-                or next_cursor in seen
-            ):
+            if not isinstance(next_cursor, str) or not next_cursor or next_cursor in seen:
                 raise ZernioAdapterError("zernio.invalid_response", uncertain=mutating)
             seen.add(next_cursor)
             cursor = next_cursor
@@ -501,9 +495,7 @@ class ZernioAdapter:
         )
         return _connection(_mapping(data))
 
-    def complete_connection(
-        self, connection_id: str, *, option_ids: Sequence[str]
-    ) -> Connection:
+    def complete_connection(self, connection_id: str, *, option_ids: Sequence[str]) -> Connection:
         if not option_ids:
             raise ValueError("zernio.option_ids_missing")
         data, _ = self._call(
@@ -614,9 +606,7 @@ class ZernioAdapter:
         )
 
     def validate_post(self, payload: Mapping[str, Any]) -> PostValidation:
-        data, _ = self._call(
-            self._client.v2.posts.validate_post, body=dict(payload)
-        )
+        data, _ = self._call(self._client.v2.posts.validate_post, body=dict(payload))
         body = _mapping(data)
         issues_raw = body.get("issues", [])
         if not isinstance(issues_raw, list):
@@ -658,9 +648,7 @@ class ZernioAdapter:
             destinations=tuple(destinations),
         )
 
-    def create_post(
-        self, payload: Mapping[str, Any], *, idempotency_key: str
-    ) -> CreatedPost:
+    def create_post(self, payload: Mapping[str, Any], *, idempotency_key: str) -> CreatedPost:
         key = _require_key(idempotency_key)
         data, info = self._call(
             self._client.v2.posts.create_post,

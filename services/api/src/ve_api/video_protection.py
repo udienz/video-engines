@@ -680,7 +680,7 @@ def _plan(
             if binding is not None
             else ("native" if platform == tiktok.PLATFORM and found is not None else None)
         )
-        readiness = None if found is None else found.readiness
+        readiness: str | None = None if found is None else found.readiness
         reason_code: str | None = None
         reason: str | None = None
         consequence: str | None = None
@@ -710,7 +710,11 @@ def _plan(
             reason_code = "destination.disabled"
             reason = "This destination is disabled"
             consequence = "Enable this destination in Settings before approving it."
-        elif platform == tiktok.PLATFORM and binding is not None and binding.brand_id != found.brand_id:
+        elif (
+            platform == tiktok.PLATFORM
+            and binding is not None
+            and binding.brand_id != found.brand_id
+        ):
             state = "not_ready"
             reason_code = "zernio.binding_brand_mismatch"
             reason = "The Zernio binding serves another brand than this destination"

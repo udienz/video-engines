@@ -24,7 +24,6 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import IntegrityError
-
 from test_owner_api import _settings
 
 from ve_api.app import create_app
@@ -55,9 +54,8 @@ def raises_code(code: str, call: Any, *args: Any, **kwargs: Any) -> None:
 
 
 def _integrity(engine: Engine, sql: str, params: dict[str, Any] | None = None) -> None:
-    with pytest.raises(IntegrityError):
-        with engine.begin() as conn:
-            conn.execute(text(sql), params or {})
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        conn.execute(text(sql), params or {})
 
 
 def _insert_destination(
@@ -138,7 +136,9 @@ def test_0046_upgrade_keeps_old_native_rows_native_and_downgrade_is_symmetric(
             assert "provider" not in columns and "idempotency_key" not in columns
         alembic_command.upgrade(config, "head")
         with engine.connect() as conn:
-            assert conn.execute(text("SELECT provider FROM tiktok_attempt")).scalar_one() == "native"
+            assert (
+                conn.execute(text("SELECT provider FROM tiktok_attempt")).scalar_one() == "native"
+            )
     finally:
         engine.dispose()
 
@@ -201,10 +201,7 @@ def test_attempt_provider_constraints_and_immutability(engine: Engine) -> None:
     with engine.begin() as conn:
         conn.execute(text("SET LOCAL session_replication_role = replica"))
         conn.execute(
-            text(
-                base
-                + "(:p, 1, 'zernio', 'idem-1', :d, 'remote', 'RETRY_WAIT', 'public', 1)"
-            ),
+            text(base + "(:p, 1, 'zernio', 'idem-1', :d, 'remote', 'RETRY_WAIT', 'public', 1)"),
             {"p": pub, "d": "b" * 64},
         )
     _integrity(
@@ -233,16 +230,14 @@ def test_attempt_provider_constraints_and_immutability(engine: Engine) -> None:
             text(base + "(:p, 1, 'native', NULL, NULL, 'remote', 'RETRY_WAIT', 'public', 1)"),
             {"p": str(uuid.uuid4())},
         )
-    with pytest.raises(IntegrityError):
-        with engine.begin() as conn:
-            conn.execute(
-                text("UPDATE tiktok_attempt SET provider = 'zernio' WHERE provider = 'native'")
-            )
-    with pytest.raises(IntegrityError):
-        with engine.begin() as conn:
-            conn.execute(
-                text("UPDATE tiktok_attempt SET idempotency_key = 'late' WHERE provider = 'native'")
-            )
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        conn.execute(
+            text("UPDATE tiktok_attempt SET provider = 'zernio' WHERE provider = 'native'")
+        )
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        conn.execute(
+            text("UPDATE tiktok_attempt SET idempotency_key = 'late' WHERE provider = 'native'")
+        )
     shared = str(uuid.uuid4())
     with engine.begin() as conn:
         conn.execute(text("SET LOCAL session_replication_role = replica"))
@@ -256,15 +251,11 @@ def test_attempt_provider_constraints_and_immutability(engine: Engine) -> None:
             {"p": shared, "a": str(uuid.uuid4()), "h": "a" * 64},
         )
     # A legacy binary inserts a native attempt without a provider value; the snapshot guard stops it.
-    with pytest.raises(IntegrityError):
-        with engine.begin() as conn:
-            conn.execute(
-                text(
-                    base
-                    + "(:p, 1, 'native', NULL, NULL, 'remote', 'UPLOADING', 'public', 1)"
-                ),
-                {"p": shared},
-            )
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        conn.execute(
+            text(base + "(:p, 1, 'native', NULL, NULL, 'remote', 'UPLOADING', 'public', 1)"),
+            {"p": shared},
+        )
 
 
 def test_upload_and_oauth_checks(engine: Engine) -> None:
@@ -415,12 +406,8 @@ def test_native_entry_points_reject_before_credentials_or_http(
     try:
         calls = (
             lambda: tiktok_accounts.ensure_access(engine, None, "tt-main", http),
-            lambda: tiktok_accounts.check_account(
-                engine, None, "tt-main", http, actor=OWNER
-            ),
-            lambda: tiktok_accounts.disconnect(
-                engine, None, "tt-main", http, actor=OWNER
-            ),
+            lambda: tiktok_accounts.check_account(engine, None, "tt-main", http, actor=OWNER),
+            lambda: tiktok_accounts.disconnect(engine, None, "tt-main", http, actor=OWNER),
             lambda: tiktok_accounts.store_new_token(
                 None,
                 None,
@@ -474,17 +461,25 @@ def test_owner_setting_api_exposes_rcv01_metadata_and_reset(
     assert row["scope"] == ["read", "write", "reset"]
     assert row["recovery"]
     assert client.put(path, json={"value": "true"}, headers=WRITE).status_code == 204
-    assert next(
-        r for r in client.get("/v1/owner/managed-settings").json()
-        if r["key"] == app_settings.TIKTOK_ZERNIO_ENABLED_KEY
-    )["effective"] == "true"
+    assert (
+        next(
+            r
+            for r in client.get("/v1/owner/managed-settings").json()
+            if r["key"] == app_settings.TIKTOK_ZERNIO_ENABLED_KEY
+        )["effective"]
+        == "true"
+    )
     bad = client.put(path, json={"value": "1"}, headers=WRITE)
     assert bad.status_code == 422 and bad.json()["error"]["code"] == "setting.invalid"
     assert client.put(path, json={"value": None}, headers=WRITE).status_code == 204
-    assert next(
-        r for r in client.get("/v1/owner/managed-settings").json()
-        if r["key"] == app_settings.TIKTOK_ZERNIO_ENABLED_KEY
-    )["effective"] == "false"
+    assert (
+        next(
+            r
+            for r in client.get("/v1/owner/managed-settings").json()
+            if r["key"] == app_settings.TIKTOK_ZERNIO_ENABLED_KEY
+        )["effective"]
+        == "false"
+    )
 
 
 def test_owner_zernio_key_is_write_only_replaced_audited_and_env_ignored(
@@ -525,9 +520,14 @@ def test_owner_zernio_key_is_write_only_replaced_audited_and_env_ignored(
         )
         assert credentials.read_zernio_api_key(conn, Vault(KEY)) == SECRET
         assert SECRET.encode() not in ciphertext
-        assert conn.execute(
-            text("SELECT count(*) FROM zernio_credential WHERE credential_name = 'zernio.api_key'")
-        ).scalar_one() == 1
+        assert (
+            conn.execute(
+                text(
+                    "SELECT count(*) FROM zernio_credential WHERE credential_name = 'zernio.api_key'"
+                )
+            ).scalar_one()
+            == 1
+        )
     assert SECRET not in dump
     replacement = "sk_test_replacement-canary"
     assert client.put(path, json={"value": replacement}, headers=WRITE).status_code == 204

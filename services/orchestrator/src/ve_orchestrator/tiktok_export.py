@@ -193,8 +193,7 @@ def _zernio_capabilities() -> dict[str, Any]:
         **_Z1_CAPABILITIES,
         "privacy_levels": [dict(item) for item in _Z1_CAPABILITIES["privacy_levels"]],
         "interaction_settings": {
-            key: dict(value)
-            for key, value in _Z1_CAPABILITIES["interaction_settings"].items()
+            key: dict(value) for key, value in _Z1_CAPABILITIES["interaction_settings"].items()
         },
         "commercial_content_types": [
             {"value": item["value"], "requires": list(item["requires"])}

@@ -56,9 +56,7 @@ def test_real_sdk_trace_endpoint_counts_headers_and_payload() -> None:
         if path == "/v2/profiles":
             return httpx.Response(200, json=load("profiles-list.json"))
         if path == "/v2/accounts":
-            return httpx.Response(
-                200, json=page1 if "cursor" not in request.url.params else page2
-            )
+            return httpx.Response(200, json=page1 if "cursor" not in request.url.params else page2)
         if path == "/v2/accounts/acc_tiktok_example/publishing-limits":
             return httpx.Response(200, json=load("publishing-limits.json"))
         if path == "/v2/media/uploads" and request.method == "POST":
@@ -121,9 +119,7 @@ def test_real_sdk_trace_endpoint_counts_headers_and_payload() -> None:
     accounts_queries = [entry["query"] for entry in captured if entry["path"] == "/v2/accounts"]
     assert accounts_queries[0]["platform"] == "tiktok"
     assert accounts_queries[1]["cursor"] == "cursor-page-2"
-    post_create = next(
-        e for e in captured if e["path"] == "/v2/posts" and e["method"] == "POST"
-    )
+    post_create = next(e for e in captured if e["path"] == "/v2/posts" and e["method"] == "POST")
     assert json.loads(post_create["body"]) == payload
     assert post_create["headers"]["idempotency-key"] == "persistent-post-key"
     upload_create = next(e for e in captured if e["path"] == "/v2/media/uploads")
@@ -140,13 +136,12 @@ def test_real_sdk_trace_endpoint_counts_headers_and_payload() -> None:
     assert payload["platforms"][0]["platformOptions"]["draft"] is False
 
 
-@pytest.mark.parametrize(
-    "case", ["timeout", "rate_limited", "unavailable"]
-)
+@pytest.mark.parametrize("case", ["timeout", "rate_limited", "unavailable"])
 def test_create_post_one_http_attempt_on_timeout_429_503(case: str) -> None:
     calls: list[httpx.Request] = []
     canary = "canary-token-in-raw-message https://signed.invalid/?sig=canary"
     if case == "timeout":
+
         def handler(request: httpx.Request) -> httpx.Response:
             calls.append(request)
             raise httpx.ReadTimeout(canary)

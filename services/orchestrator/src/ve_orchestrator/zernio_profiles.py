@@ -55,7 +55,7 @@ def _raise_adapter(exc: ZernioAdapterError, *, action: str) -> None:
             code=exc.code,
             http_status=402,
             details={
-                "action": "Verify plan, active connection count, and billing in the Zernio dashboard",
+                "action": "Verify plan, active connection count, and billing in the Zernio dashboard",  # noqa: E501
                 "retry": False,
             },
         ) from None
@@ -65,11 +65,16 @@ def _raise_adapter(exc: ZernioAdapterError, *, action: str) -> None:
             code=exc.code,
             http_status=403,
             details={
-                "action": "Replace the Zernio API key in Settings with one allowed to read profiles and accounts",
+                "action": "Replace the Zernio API key in Settings with one allowed to read profiles and accounts",  # noqa: E501
                 "action_name": action,
             },
         ) from None
-    if exc.code in ("zernio.rate_limited", "zernio.timeout", "zernio.unavailable", "zernio.network_error"):
+    if exc.code in (
+        "zernio.rate_limited",
+        "zernio.timeout",
+        "zernio.unavailable",
+        "zernio.network_error",
+    ):
         status = 429 if exc.code == "zernio.rate_limited" else 503
         raise ZernioProfilesError(
             "Zernio is temporarily unavailable; try again later",
@@ -160,7 +165,10 @@ def _limit_state(
 
 
 def _account_payload(
-    account: Account, limits: PublishingLimits | None, check: ConnectionCheck, limit_error: str | None
+    account: Account,
+    limits: PublishingLimits | None,
+    check: ConnectionCheck,
+    limit_error: str | None,
 ) -> dict[str, Any]:
     return {
         "id": account.id,
@@ -197,7 +205,7 @@ def _list_with_key(
         accounts = adapter.list_accounts()
     except ZernioAdapterError as exc:
         _raise_adapter(exc, action="check")
-        raise AssertionError("unreachable")
+        raise AssertionError("unreachable") from None
     finally:
         adapter.close()
     return profiles, accounts
@@ -243,7 +251,7 @@ def check_profiles(
             accounts = adapter.list_accounts()
         except ZernioAdapterError as exc:
             _raise_adapter(exc, action="check")
-            raise AssertionError("unreachable")
+            raise AssertionError("unreachable") from None
         account_payloads: list[dict[str, Any]] = []
         for account in accounts:
             if account.platform != "tiktok":
@@ -324,10 +332,10 @@ def check_profiles(
         if len(matching) != 1:
             binding_problems.append("zernio.account_not_found")
         else:
-            account = matching[0]
-            if not account["connection_valid"]:
+            matched_account = matching[0]
+            if not matched_account["connection_valid"]:
                 binding_problems.extend(
-                    p for p in account["problems"] if p not in binding_problems
+                    p for p in matched_account["problems"] if p not in binding_problems
                 )
             binding_valid = not binding_problems
     selected = None
@@ -343,15 +351,17 @@ def check_profiles(
         ready = [a for a in account_payloads if a["connection_valid"]]
         if not ambiguous and len(ready) == 1:
             selected = ready[0]
-    selection_required = bool(
-        ambiguous and not (binding_payload is not None and binding_valid)
+    selection_required = bool(ambiguous and not (binding_payload is not None and binding_valid))
+    payment_required = any(
+        a.get("limit_error") == "zernio.payment_required" for a in account_payloads
     )
-    payment_required = any(a.get("limit_error") == "zernio.payment_required" for a in account_payloads)
     return {
         "key_configured": True,
         "connection_valid": bool(selected and selected["connection_valid"]),
         "send_ready": bool(selected and selected["send_ready"]),
-        "problems": list(selected["problems"]) if selected else (
+        "problems": list(selected["problems"])
+        if selected
+        else (
             ["zernio.selection_required"] if selection_required else ["zernio.account_not_found"]
         ),
         "profiles": profile_payloads,
@@ -458,10 +468,14 @@ def create_profile(
                 state = _state(conn)
             adapter = ZernioAdapter(secret, transport=transport)
             try:
-                if state is not None and state.get("status") == "completed" and state.get("profile_id"):
+                if (
+                    state is not None
+                    and state.get("status") == "completed"
+                    and state.get("profile_id")
+                ):
                     if state.get("name") != clean:
                         raise ConflictError(
-                            "A Zernio profile was already created for another name; select it instead",
+                            "A Zernio profile was already created for another name; select it instead",  # noqa: E501
                             code="zernio.profile_already_created",
                             details={
                                 "profile_id": state["profile_id"],
@@ -473,16 +487,19 @@ def create_profile(
                         profiles = adapter.list_profiles()
                     except ZernioAdapterError as exc:
                         _raise_adapter(exc, action="profiles.create")
-                        raise AssertionError("unreachable")
+                        raise AssertionError("unreachable") from None
                     found = next(
                         (profile for profile in profiles if profile.id == state["profile_id"]), None
                     )
                     if found is None:
                         raise ConflictError(
-                            "The previously created Zernio profile is not visible in this workspace; "
+                            "The previously created Zernio profile is not visible in this workspace; "  # noqa: E501
                             "check the API key and workspace before creating another profile",
                             code="zernio.profile_not_in_workspace",
-                            details={"profile_id": state["profile_id"], "idempotency_key": state.get("key")},
+                            details={
+                                "profile_id": state["profile_id"],
+                                "idempotency_key": state.get("key"),
+                            },
                         )
                     return {
                         "created": False,
@@ -496,7 +513,10 @@ def create_profile(
                         raise ConflictError(
                             "A profile creation request is already pending for another name",
                             code="zernio.profile_create_pending",
-                            details={"pending_name": state.get("name"), "idempotency_key": state.get("key")},
+                            details={
+                                "pending_name": state.get("name"),
+                                "idempotency_key": state.get("key"),
+                            },
                         )
                     key = str(state.get("key"))
                     pending_profile_id = state.get("profile_id")
@@ -507,10 +527,8 @@ def create_profile(
                             profiles = adapter.list_profiles()
                         except ZernioAdapterError as exc:
                             _raise_adapter(exc, action="profiles.create")
-                            raise AssertionError("unreachable")
-                        reconciled = next(
-                            (p for p in profiles if p.id == pending_profile_id), None
-                        )
+                            raise AssertionError("unreachable") from None
+                        reconciled = next((p for p in profiles if p.id == pending_profile_id), None)
                         if reconciled is not None:
                             with engine.begin() as conn:
                                 _write_state(
@@ -546,7 +564,7 @@ def create_profile(
                         adapter.list_profiles()
                     except ZernioAdapterError as exc:
                         _raise_adapter(exc, action="profiles.create")
-                        raise AssertionError("unreachable")
+                        raise AssertionError("unreachable") from None
                     key = str(uuid.uuid4())
                     pending = {
                         "key": key,
@@ -575,12 +593,10 @@ def create_profile(
                             profiles = adapter.list_profiles()
                         except ZernioAdapterError as listing:
                             _raise_adapter(listing, action="profiles.create")
-                            raise AssertionError("unreachable")
+                            raise AssertionError("unreachable") from None
                         found = None
                         if state and state.get("profile_id"):
-                            found = next(
-                                (p for p in profiles if p.id == state["profile_id"]), None
-                            )
+                            found = next((p for p in profiles if p.id == state["profile_id"]), None)
                         if found is not None:
                             created = found
                         else:
@@ -592,7 +608,7 @@ def create_profile(
                     profiles = adapter.list_profiles()
                 except ZernioAdapterError as exc:
                     _raise_adapter(exc, action="profiles.create")
-                    raise AssertionError("unreachable")
+                    raise AssertionError("unreachable") from None
                 verified = next((p for p in profiles if p.id == created.id), None)
                 if verified is None:
                     # Keep the key pending so another explicit click retries/reconciles the same ID.
@@ -659,9 +675,7 @@ def save_binding(
     """Verify the selected profile/account and only then upsert the destination binding."""
     with engine.connect() as conn:
         destination = conn.execute(
-            text(
-                "SELECT id, platform, brand_id FROM publishing_destination WHERE id = :d"
-            ),
+            text("SELECT id, platform, brand_id FROM publishing_destination WHERE id = :d"),
             {"d": destination_id},
         ).one_or_none()
         old = _binding_row(conn, destination_id)
@@ -780,7 +794,9 @@ def _binding_payload(row: Any) -> dict[str, Any] | None:
     }
 
 
-def status(engine: Engine, vault: Vault | None, *, destination_id: str | None = None) -> dict[str, Any]:
+def status(
+    engine: Engine, vault: Vault | None, *, destination_id: str | None = None
+) -> dict[str, Any]:
     """Local status only: no provider call, never exposes the API key, never enables sending."""
     with engine.connect() as conn:
         key_state = credentials.zernio_key_status(conn)

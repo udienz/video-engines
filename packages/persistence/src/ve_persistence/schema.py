@@ -1582,7 +1582,9 @@ tiktok_attempt = Table(
         server_default=text("'native'"),
         comment="Provider that produced this attempt: native or zernio; old rows are native",
     ),
-    Column("idempotency_key", Text, comment="Persistent provider idempotency key for this generation"),
+    Column(
+        "idempotency_key", Text, comment="Persistent provider idempotency key for this generation"
+    ),
     Column("payload_digest", Text, comment="SHA-256 of the exact create payload body"),
     Column("zernio_upload_id", Text, comment="Zernio media upload ID; never a presigned URL"),
     Column("status_uncertain", Boolean, nullable=False, server_default=text("false")),
@@ -1792,7 +1794,9 @@ zernio_oauth_flow = Table(
     CheckConstraint(f"state_sha256 {SHA256_CHECK}", name="state_sha256_format"),
     CheckConstraint("length(profile_id) > 0", name="profile_id_nonempty"),
     CheckConstraint("length(owner_subject) > 0", name="owner_subject_nonempty"),
-    CheckConstraint("connection_id IS NULL OR length(connection_id) > 0", name="connection_id_nonempty"),
+    CheckConstraint(
+        "connection_id IS NULL OR length(connection_id) > 0", name="connection_id_nonempty"
+    ),
     CheckConstraint("jsonb_typeof(option_ids) = 'array'", name="option_ids_array"),
     CheckConstraint("redirect_url ~ '^https://'", name="redirect_url_https"),
     Index(None, "owner_subject", "expires_at"),

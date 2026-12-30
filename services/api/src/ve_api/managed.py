@@ -499,14 +499,13 @@ def zernio_credential_state(request: Request, who: CurrentOwner) -> ZernioCreden
     with request.app.state.engine.connect() as conn:
         state = credentials.zernio_key_status(conn)
     return ZernioCredentialState(
-        configured=bool(state["configured"]), updated_at=state["updated_at"]  # type: ignore[arg-type]
+        configured=bool(state["configured"]),
+        updated_at=state["updated_at"],  # type: ignore[arg-type]
     )
 
 
 @zernio_router.put("/credential", status_code=204)
-def set_zernio_credential(
-    request: Request, body: CredentialIn, who: CurrentOwner
-) -> None:
+def set_zernio_credential(request: Request, body: CredentialIn, who: CurrentOwner) -> None:
     """Save or replace the Zernio API key write-only; zero external calls."""
     who.require_owner()
     with request.app.state.engine.begin() as conn:

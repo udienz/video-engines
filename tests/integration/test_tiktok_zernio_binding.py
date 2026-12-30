@@ -1,9 +1,10 @@
 """Z4: preview, snapshot, and approval are bound to the verified Zernio binding."""
+# ruff: noqa: F811
 
 from __future__ import annotations
 
 import hashlib
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -11,7 +12,6 @@ from execsupport import OWNER, ready_destination
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 from test_publishing import WRITE, owned
-
 from test_tiktok_publishing import (  # noqa: F401
     _preview_tiktok,
     api,
@@ -134,7 +134,9 @@ def test_zernio_preview_binds_identity_capabilities_without_media_origin(
     (publication_id,) = approved.json()["publication_ids"]
     with engine.connect() as conn:
         snapshot = conn.execute(
-            text("SELECT provider, account_remote_id FROM tiktok_snapshot WHERE publication_id = :p"),
+            text(
+                "SELECT provider, account_remote_id FROM tiktok_snapshot WHERE publication_id = :p"
+            ),
             {"p": publication_id},
         ).one()
         assert (snapshot.provider, snapshot.account_remote_id) == (
@@ -266,13 +268,12 @@ def test_expired_tiktok_approval_is_refused_at_handoff(
             actor=OWNER,
         )
     monkeypatch.setattr(publication, "APPROVAL_TTL", timedelta(seconds=-1))
-    with engine.begin() as conn:
-        with pytest.raises(ConflictError) as found:
-            publication.hand_off(
-                conn,
-                artifact_id=production.video,
-                destination="tiktok",
-                actor=OWNER,
-                target_plan=prepared,
-            )
+    with engine.begin() as conn, pytest.raises(ConflictError) as found:
+        publication.hand_off(
+            conn,
+            artifact_id=production.video,
+            destination="tiktok",
+            actor=OWNER,
+            target_plan=prepared,
+        )
     assert found.value.code == "approval.expired"

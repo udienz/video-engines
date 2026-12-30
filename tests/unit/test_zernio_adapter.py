@@ -219,9 +219,7 @@ def test_profile_connection_calls_use_sdk_and_idempotency_header() -> None:
             idempotency_key="key-conn-1",
         )
         fetched = adapter.get_connection("conn_example_01")
-        completed = adapter.complete_connection(
-            "conn_example_01", option_ids=["option-page-1"]
-        )
+        completed = adapter.complete_connection("conn_example_01", option_ids=["option-page-1"])
         with pytest.raises(ValueError, match=r"zernio\.idempotency_key_missing"):
             adapter.create_profile("Again", idempotency_key=" ")
         with pytest.raises(ValueError, match=r"zernio\.option_ids_missing"):

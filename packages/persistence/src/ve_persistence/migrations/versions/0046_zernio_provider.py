@@ -76,7 +76,9 @@ def upgrade() -> None:
     )
     op.add_column(
         "tiktok_attempt",
-        sa.Column("status_uncertain", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+        sa.Column(
+            "status_uncertain", sa.Boolean(), server_default=sa.text("false"), nullable=False
+        ),
     )
     op.add_column(
         "tiktok_attempt",
@@ -96,7 +98,9 @@ def upgrade() -> None:
         ),
     )
     op.create_check_constraint(
-        op.f("ck_tiktok_attempt_provider_valid"), "tiktok_attempt", "provider IN ('native', 'zernio')"
+        op.f("ck_tiktok_attempt_provider_valid"),
+        "tiktok_attempt",
+        "provider IN ('native', 'zernio')",
     )
     op.create_check_constraint(
         op.f("ck_tiktok_attempt_idempotency_key_nonempty"),
@@ -212,12 +216,18 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.PrimaryKeyConstraint("destination_id", name=op.f("pk_zernio_binding")),
-        sa.UniqueConstraint("profile_id", "account_id", name=op.f("uq_zernio_binding_profile_id_account_id")),
+        sa.UniqueConstraint(
+            "profile_id", "account_id", name=op.f("uq_zernio_binding_profile_id_account_id")
+        ),
         sa.CheckConstraint(
             "brand_id ~ '^[a-z][a-z0-9_-]{0,62}$'", name=op.f("ck_zernio_binding_brand_id_format")
         ),
-        sa.CheckConstraint("length(profile_id) > 0", name=op.f("ck_zernio_binding_profile_id_nonempty")),
-        sa.CheckConstraint("length(account_id) > 0", name=op.f("ck_zernio_binding_account_id_nonempty")),
+        sa.CheckConstraint(
+            "length(profile_id) > 0", name=op.f("ck_zernio_binding_profile_id_nonempty")
+        ),
+        sa.CheckConstraint(
+            "length(account_id) > 0", name=op.f("ck_zernio_binding_account_id_nonempty")
+        ),
         sa.CheckConstraint(
             "connection_id IS NULL OR length(connection_id) > 0",
             name=op.f("ck_zernio_binding_connection_id_nonempty"),
@@ -305,9 +315,7 @@ def upgrade() -> None:
         ),
         sa.Column("provider", sa.Text(), server_default=sa.text("'zernio'"), nullable=False),
         sa.Column("state", sa.Text(), nullable=False),
-        sa.Column(
-            "bytes_sent", sa.BigInteger(), server_default=sa.text("0"), nullable=False
-        ),
+        sa.Column("bytes_sent", sa.BigInteger(), server_default=sa.text("0"), nullable=False),
         sa.Column("sha256", sa.Text()),
         sa.Column("lease_until", sa.DateTime(timezone=True)),
         sa.Column("next_check_at", sa.DateTime(timezone=True)),
@@ -336,9 +344,7 @@ def upgrade() -> None:
             "'UPLOAD_COMPLETE_PENDING', 'UPLOAD_CONFIRMED', 'UPLOAD_FAILED')",
             name=op.f("ck_zernio_upload_state_valid"),
         ),
-        sa.CheckConstraint(
-            "bytes_sent >= 0", name=op.f("ck_zernio_upload_bytes_sent_nonnegative")
-        ),
+        sa.CheckConstraint("bytes_sent >= 0", name=op.f("ck_zernio_upload_bytes_sent_nonnegative")),
         sa.CheckConstraint(
             "sha256 IS NULL OR sha256 ~ '^[0-9a-f]{64}$'",
             name=op.f("ck_zernio_upload_sha256_format"),
@@ -447,13 +453,9 @@ def downgrade() -> None:
         raise RuntimeError(
             "Zernio TikTok data exists; downgrade 0046 would lose bindings, uploads, or state"
         )
-    op.execute(
-        "DROP TRIGGER ve_check_tiktok_attempt_snapshot_provider ON tiktok_attempt"
-    )
+    op.execute("DROP TRIGGER ve_check_tiktok_attempt_snapshot_provider ON tiktok_attempt")
     op.execute("DROP FUNCTION ve_check_tiktok_attempt_snapshot_provider()")
-    op.execute(
-        "DROP TRIGGER ve_reject_tiktok_attempt_provider_change ON tiktok_attempt"
-    )
+    op.execute("DROP TRIGGER ve_reject_tiktok_attempt_provider_change ON tiktok_attempt")
     op.execute("DROP FUNCTION ve_reject_tiktok_attempt_provider_change()")
     op.execute("DROP TRIGGER ve_check_zernio_binding_platform ON zernio_binding")
     op.execute("DROP FUNCTION ve_check_zernio_binding_platform()")

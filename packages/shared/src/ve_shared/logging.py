@@ -54,7 +54,9 @@ _SECRET_KEY_PARTS = (
 
 _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
 _URL_QUERY = re.compile(r"(?i)(https?://[^\s?#)]+)\?[^\s)\]\"']*")
-_HEADER = re.compile(r"(?i)\b(authorization|cookie|set-cookie|x-api-key|x-auth-token)\s*[:=]\s*[^\s,;]+")
+_HEADER = re.compile(
+    r"(?i)\b(authorization|cookie|set-cookie|x-api-key|x-auth-token)\s*[:=]\s*[^\s,;]+"
+)
 _QUERY_PARAM = re.compile(
     r"(?i)([?&](?:token|sig|signature|key|api_key|access_token|refresh_token|id_token|"
     r"code|state|client_secret|x-amz-[a-z-]+)=)[^&\s]+"
@@ -75,6 +77,7 @@ def scrub_text(text: str) -> str:
     value = _QUERY_PARAM.sub(lambda m: m.group(1) + REDACTED, value)
     value = _KEY_VALUE.sub(lambda m: m.group(1) + m.group(2) + REDACTED, value)
     return _ZERNIO_KEY.sub(REDACTED, value)
+
 
 _correlation: ContextVar[Mapping[str, str] | None] = ContextVar("ve_correlation", default=None)
 
@@ -154,9 +157,7 @@ class ConsoleFormatter(logging.Formatter):
         if isinstance(fields, Mapping):
             extras.update({str(k): str(v) for k, v in redact(fields).items()})
         if extras:
-            line += " " + " ".join(
-                f"{k}={scrub_text(str(v))}" for k, v in sorted(extras.items())
-            )
+            line += " " + " ".join(f"{k}={scrub_text(str(v))}" for k, v in sorted(extras.items()))
         return scrub_text(line)
 
 

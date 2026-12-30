@@ -13,8 +13,9 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
-from typing import Any, Mapping
+from typing import Any
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
 import httpx
@@ -24,9 +25,11 @@ from ve_orchestrator import credentials, publication
 from ve_orchestrator.vault import Vault
 from ve_orchestrator.zernio import (
     Account,
-    Connection as ZernioConnection,
     ZernioAdapter,
     ZernioAdapterError,
+)
+from ve_orchestrator.zernio import (
+    Connection as ZernioConnection,
 )
 from ve_persistence import audit
 from ve_shared.errors import VideoEnginesError
@@ -80,7 +83,7 @@ def _raise_adapter(exc: ZernioAdapterError, *, action: str) -> None:
             code=exc.code,
             http_status=402,
             details={
-                "action": "Verify plan, active connection count, and billing in the Zernio dashboard",
+                "action": "Verify plan, active connection count, and billing in the Zernio dashboard",  # noqa: E501
                 "action_name": action,
                 "retry": False,
             },
@@ -91,7 +94,7 @@ def _raise_adapter(exc: ZernioAdapterError, *, action: str) -> None:
             code=exc.code,
             http_status=403,
             details={
-                "action": "Replace the Zernio API key with one allowed to manage TikTok connections",
+                "action": "Replace the Zernio API key with one allowed to manage TikTok connections",  # noqa: E501
                 "action_name": action,
             },
         ) from None
@@ -129,9 +132,7 @@ def _error_status(code: str) -> int:
     return 422
 
 
-def _key_and_version(
-    conn: Connection, vault: Vault | None
-) -> tuple[str, str | None]:
+def _key_and_version(conn: Connection, vault: Vault | None) -> tuple[str, str | None]:
     state = credentials.zernio_key_status(conn)
     if not state["configured"]:
         raise ZernioOAuthError(
@@ -149,23 +150,29 @@ def _key_and_version(
             details={"action": "Replace the Zernio API key in Settings"},
         )
     updated = state["updated_at"]
-    version = updated.isoformat() if hasattr(updated, "isoformat") else (
-        str(updated) if updated is not None else None
+    version = (
+        updated.isoformat()
+        if hasattr(updated, "isoformat")
+        else (str(updated) if updated is not None else None)
     )
     return value.strip(), version
 
 
 def _binding_for(conn: Connection, destination_id: str) -> Mapping[str, Any]:
-    row = conn.execute(
-        text(
-            "SELECT d.id, d.platform, d.brand_id, b.brand_id AS binding_brand_id, "
-            "b.profile_id, b.account_id, b.connection_id "
-            "FROM publishing_destination d "
-            "LEFT JOIN zernio_binding b ON b.destination_id = d.id "
-            "WHERE d.id = :d"
-        ),
-        {"d": destination_id},
-    ).mappings().one_or_none()
+    row = (
+        conn.execute(
+            text(
+                "SELECT d.id, d.platform, d.brand_id, b.brand_id AS binding_brand_id, "
+                "b.profile_id, b.account_id, b.connection_id "
+                "FROM publishing_destination d "
+                "LEFT JOIN zernio_binding b ON b.destination_id = d.id "
+                "WHERE d.id = :d"
+            ),
+            {"d": destination_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
     if row is None:
         raise ZernioOAuthError(
             "No publishing destination with this ID",
@@ -201,7 +208,7 @@ def _binding_for(conn: Connection, destination_id: str) -> Mapping[str, Any]:
             code="zernio.binding_brand_mismatch",
             http_status=409,
         )
-    return row
+    return dict(row)
 
 
 def _callback_url(owner_public_origin: str | None) -> str:
@@ -318,38 +325,50 @@ def _audit(
 
 
 def _flow_row(conn: Connection, state_hash: str) -> Mapping[str, Any] | None:
-    return conn.execute(
-        text(
-            "SELECT state_sha256, owner_subject, destination_id, profile_id, connection_id, "
-            "option_ids, redirect_url, expires_at, consumed_at, created_at "
-            "FROM zernio_oauth_flow WHERE state_sha256 = :h"
-        ),
-        {"h": state_hash},
-    ).mappings().one_or_none()
+    return (
+        conn.execute(  # type: ignore[return-value]
+            text(
+                "SELECT state_sha256, owner_subject, destination_id, profile_id, connection_id, "
+                "option_ids, redirect_url, expires_at, consumed_at, created_at "
+                "FROM zernio_oauth_flow WHERE state_sha256 = :h"
+            ),
+            {"h": state_hash},
+        )
+        .mappings()
+        .one_or_none()
+    )
 
 
 def _latest_flow(
     conn: Connection, owner_subject: str, destination_id: str | None
 ) -> Mapping[str, Any] | None:
     if destination_id is not None:
-        return conn.execute(
+        return (
+            conn.execute(  # type: ignore[return-value]
+                text(
+                    "SELECT state_sha256, owner_subject, destination_id, profile_id, connection_id, "  # noqa: E501
+                    "option_ids, redirect_url, expires_at, consumed_at, created_at "
+                    "FROM zernio_oauth_flow WHERE owner_subject = :o AND destination_id = :d "
+                    "ORDER BY created_at DESC LIMIT 1"
+                ),
+                {"o": owner_subject, "d": destination_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
+    return (
+        conn.execute(  # type: ignore[return-value]
             text(
                 "SELECT state_sha256, owner_subject, destination_id, profile_id, connection_id, "
                 "option_ids, redirect_url, expires_at, consumed_at, created_at "
-                "FROM zernio_oauth_flow WHERE owner_subject = :o AND destination_id = :d "
+                "FROM zernio_oauth_flow WHERE owner_subject = :o "
                 "ORDER BY created_at DESC LIMIT 1"
             ),
-            {"o": owner_subject, "d": destination_id},
-        ).mappings().one_or_none()
-    return conn.execute(
-        text(
-            "SELECT state_sha256, owner_subject, destination_id, profile_id, connection_id, "
-            "option_ids, redirect_url, expires_at, consumed_at, created_at "
-            "FROM zernio_oauth_flow WHERE owner_subject = :o "
-            "ORDER BY created_at DESC LIMIT 1"
-        ),
-        {"o": owner_subject},
-    ).mappings().one_or_none()
+            {"o": owner_subject},
+        )
+        .mappings()
+        .one_or_none()
+    )
 
 
 def _connection_cost() -> dict[str, Any]:
@@ -358,7 +377,7 @@ def _connection_cost() -> dict[str, Any]:
         "requires_owner_verification": True,
         "action": (
             "Verify active connection count, plan, and billing in the Zernio dashboard "
-            "before connecting another TikTok account; this API does not expose team billing totals."
+            "before connecting another TikTok account; this API does not expose team billing totals."  # noqa: E501
         ),
     }
 
@@ -502,12 +521,12 @@ def _adapter_error_result(
         consume = True
     code = exc.code
     message = {
-        "zernio.payment_required": "Zernio requires a plan or billing change before this connection can be used",
+        "zernio.payment_required": "Zernio requires a plan or billing change before this connection can be used",  # noqa: E501
         "zernio.unauthorized": "The stored Zernio API key cannot read this connection",
         "zernio.forbidden": "The stored Zernio API key lacks permission for this connection",
         "zernio.rate_limited": "Zernio rate-limited the connection check; retry later",
         "zernio.timeout": "The Zernio connection check timed out; retry a read-only recheck later",
-        "zernio.network_error": "The Zernio connection check could not reach the provider; recheck later",
+        "zernio.network_error": "The Zernio connection check could not reach the provider; recheck later",  # noqa: E501
         "zernio.unavailable": "Zernio is temporarily unavailable; recheck later",
     }.get(code, "Zernio rejected the connection check")
     result = _block(
@@ -555,7 +574,7 @@ def _verify_connection(
             owner_subject,
             status="uncertain",
             code="zernio.oauth.connection_missing",
-            message="The OAuth transaction has no connection ID; start a new explicit flow after it expires",
+            message="The OAuth transaction has no connection ID; start a new explicit flow after it expires",  # noqa: E501
             http_status=409,
             consume=False,
             now=now,
@@ -617,7 +636,7 @@ def _verify_connection(
                 owner_subject,
                 status="blocked",
                 code=code,
-                message="Zernio did not complete a valid TikTok connection; permission is not active",
+                message="Zernio did not complete a valid TikTok connection; permission is not active",  # noqa: E501
                 http_status=422,
                 consume=True,
                 now=now,
@@ -694,9 +713,7 @@ def _verify_connection(
             now=now,
         )
     matches = [
-        account
-        for account in accounts
-        if account.id == expected and account.platform == "tiktok"
+        account for account in accounts if account.id == expected and account.platform == "tiktok"
     ]
     if len(matches) != 1:
         return _block(
@@ -873,37 +890,41 @@ def start_connect(
             with engine.connect() as conn:
                 binding = _binding_for(conn, destination_id)
                 key, credential_version = _key_and_version(conn, vault)
-                rows = conn.execute(
-                    text(
-                        "SELECT state_sha256, owner_subject, destination_id, profile_id, "
-                        "connection_id, option_ids, redirect_url, expires_at, consumed_at, created_at "
-                        "FROM zernio_oauth_flow "
-                        "WHERE owner_subject = :o AND destination_id = :d AND profile_id = :p "
-                        "AND consumed_at IS NULL AND expires_at > :now "
-                        "ORDER BY created_at DESC"
-                    ),
-                    {
-                        "o": owner_subject,
-                        "d": destination_id,
-                        "p": binding["profile_id"],
-                        "now": current,
-                    },
-                ).mappings().all()
+                rows = (
+                    conn.execute(
+                        text(
+                            "SELECT state_sha256, owner_subject, destination_id, profile_id, "
+                            "connection_id, option_ids, redirect_url, expires_at, consumed_at, created_at "  # noqa: E501
+                            "FROM zernio_oauth_flow "
+                            "WHERE owner_subject = :o AND destination_id = :d AND profile_id = :p "
+                            "AND consumed_at IS NULL AND expires_at > :now "
+                            "ORDER BY created_at DESC"
+                        ),
+                        {
+                            "o": owner_subject,
+                            "d": destination_id,
+                            "p": binding["profile_id"],
+                            "now": current,
+                        },
+                    )
+                    .mappings()
+                    .all()
+                )
                 for row in rows:
-                    meta = _read_meta(conn, row["state_sha256"])
+                    existing_meta = _read_meta(conn, row["state_sha256"])
                     if (
-                        meta is not None
-                        and meta.get("environment") == environment
-                        and meta.get("status") in ACTIVE_STATUSES
+                        existing_meta is not None
+                        and existing_meta.get("environment") == environment
+                        and existing_meta.get("status") in ACTIVE_STATUSES
                     ):
-                        return _public_existing(row, meta)
+                        return _public_existing(dict(row), existing_meta)
             adapter = ZernioAdapter(key, transport=transport)
             try:
                 try:
                     profiles = adapter.list_profiles()
                 except ZernioAdapterError as exc:
                     _raise_adapter(exc, action="oauth.start")
-                    raise AssertionError("unreachable")
+                    raise AssertionError("unreachable") from None
                 if not any(profile.id == binding["profile_id"] for profile in profiles):
                     raise ZernioOAuthError(
                         "The bound Zernio profile is not present in this workspace",
@@ -1018,7 +1039,7 @@ def start_connect(
                             now=current,
                         )
                     _raise_adapter(exc, action="oauth.start")
-                    raise AssertionError("unreachable")
+                    raise AssertionError("unreachable") from None
                 if created.platform != "tiktok" or created.profile_id != binding["profile_id"]:
                     _block(
                         engine,
@@ -1077,7 +1098,7 @@ def start_connect(
                         {
                             "status": "awaiting_authorization",
                             "code": None,
-                            "message": "Continue TikTok authorization using the HTTPS URL from Zernio",
+                            "message": "Continue TikTok authorization using the HTTPS URL from Zernio",  # noqa: E501
                             "http_status": None,
                             "usable": False,
                         }
@@ -1103,7 +1124,7 @@ def start_connect(
                     with engine.begin() as conn:
                         conn.execute(
                             text(
-                                "UPDATE zernio_oauth_flow SET consumed_at = COALESCE(consumed_at, :now) "
+                                "UPDATE zernio_oauth_flow SET consumed_at = COALESCE(consumed_at, :now) "  # noqa: E501
                                 "WHERE state_sha256 = :h"
                             ),
                             {"now": current, "h": state_hash},
@@ -1136,9 +1157,7 @@ def start_connect(
                         now=current,
                     )
                     return result
-                code = TERMINAL_CONNECTION_STATUSES.get(
-                    created.status, "zernio.oauth.failed"
-                )
+                code = TERMINAL_CONNECTION_STATUSES.get(created.status, "zernio.oauth.failed")
                 return _block(
                     engine,
                     state_hash,
@@ -1146,7 +1165,7 @@ def start_connect(
                     owner_subject,
                     status="blocked",
                     code=code,
-                    message="Zernio did not complete a valid TikTok connection; permission is not active",
+                    message="Zernio did not complete a valid TikTok connection; permission is not active",  # noqa: E501
                     http_status=422,
                     consume=True,
                     now=current,
@@ -1231,10 +1250,14 @@ def handle_callback(
             ).first()
             latest = _flow_row(conn, state_hash)
             latest_meta = _read_meta(conn, state_hash) or dict(meta)
-            if consumed is None and latest is not None and latest["consumed_at"] is not None:
+            if (
+                consumed is None
+                and latest is not None
+                and latest["consumed_at"] is not None
+                and latest_meta.get("status") not in (None, "creating", "awaiting_authorization")
+            ):
                 # Another callback won the single-use race; return what it stored.
-                if latest_meta.get("status") not in (None, "creating", "awaiting_authorization"):
-                    return _callback_outcome(latest, latest_meta, replayed=True)
+                return _callback_outcome(latest, latest_meta, replayed=True)
             latest_meta.update(
                 {
                     "status": "blocked",
@@ -1274,7 +1297,7 @@ def handle_callback(
                 {
                     "status": "blocked",
                     "code": "publication.disabled",
-                    "message": "Publishing is disabled here; the callback cannot verify or activate the account",
+                    "message": "Publishing is disabled here; the callback cannot verify or activate the account",  # noqa: E501
                     "http_status": 409,
                     "usable": False,
                     "binding_changed": False,
@@ -1295,22 +1318,16 @@ def handle_callback(
             key, current_version = _key_and_version(conn, vault)
         except ZernioOAuthError as exc:
             key, current_version = None, None
-            key_error = exc
+            key_error: ZernioOAuthError | None = exc
         else:
             key_error = None
-    if (
-        key_error is not None
-        or current_version != meta.get("credential_updated_at")
-        or not key
-    ):
+    if key_error is not None or current_version != meta.get("credential_updated_at") or not key:
         code = (
             "zernio.credential_missing"
             if key_error is not None
             else "zernio.oauth.credential_changed"
         )
-        message = (
-            "The Zernio API key changed or is unavailable; permission from the earlier flow is blocked"
-        )
+        message = "The Zernio API key changed or is unavailable; permission from the earlier flow is blocked"  # noqa: E501
         with engine.begin() as conn:
             consumed = conn.execute(
                 text(
@@ -1475,21 +1492,25 @@ def status(
             flow = _latest_flow(conn, owner_subject, destination_id)
             meta = _read_meta(conn, flow["state_sha256"]) if flow is not None else None
         else:
-            rows = conn.execute(
-                text(
-                    "SELECT state_sha256, owner_subject, destination_id, profile_id, "
-                    "connection_id, option_ids, redirect_url, expires_at, consumed_at, created_at "
-                    "FROM zernio_oauth_flow WHERE owner_subject = :o "
-                    "ORDER BY created_at DESC"
-                ),
-                {"o": owner_subject},
-            ).mappings().all()
+            rows = (
+                conn.execute(
+                    text(
+                        "SELECT state_sha256, owner_subject, destination_id, profile_id, "
+                        "connection_id, option_ids, redirect_url, expires_at, consumed_at, created_at "  # noqa: E501
+                        "FROM zernio_oauth_flow WHERE owner_subject = :o "
+                        "ORDER BY created_at DESC"
+                    ),
+                    {"o": owner_subject},
+                )
+                .mappings()
+                .all()
+            )
             flow = None
             meta = None
             for row in rows:
                 candidate = _read_meta(conn, row["state_sha256"])
                 if candidate is not None and candidate.get("environment") == environment:
-                    flow, meta = row, candidate
+                    flow, meta = dict(row), candidate
                     break
         if flow is None or meta is None:
             result = _result({})

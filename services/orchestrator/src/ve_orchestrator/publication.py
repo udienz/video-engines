@@ -343,7 +343,6 @@ def decide(
     return approval_id
 
 
-
 def _platform_of(conn: Connection, destination: str) -> str | None:
     row = conn.execute(
         text("SELECT platform FROM publishing_destination WHERE id = :d"), {"d": destination}
@@ -354,7 +353,7 @@ def _platform_of(conn: Connection, destination: str) -> str | None:
 def created_expired(governing: Any) -> bool:
     """A TikTok approval is valid only for a bounded time after it was recorded."""
     created = getattr(governing, "created_at", None)
-    if created is None:
+    if not isinstance(created, datetime):
         return False
     if created.tzinfo is None:
         created = created.replace(tzinfo=UTC)
@@ -406,7 +405,7 @@ def hand_off(
         ready = destinations.get(conn, destination)
         if ready.platform != "tiktok":
             raise UnprocessableError(
-                f"Nothing can upload to {ready.platform} yet; choose a destination with an uploader",
+                f"Nothing can upload to {ready.platform} yet; choose a destination with an uploader",  # noqa: E501
                 code="destination.platform_unsupported",
                 details={"destination": destination, "platform": ready.platform},
             )
