@@ -1,0 +1,15 @@
+{
+  "id": "post_example_01",
+  "platforms": [
+    {
+      "accountId": "acc_tiktok_example",
+      "deferral": null,
+      "platform": "tiktok",
+      "platformPostId": "tiktok_platform_post_placeholder",
+      "platformPostUrl": "https://www.tiktok.invalid/@example/video/0000000000000000000",
+      "publicPostUnconfirmed": false,
+      "status": "published"
+    }
+  ],
+  "status": "published"
+}

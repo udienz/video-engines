@@ -1,0 +1,29 @@
+{
+  "content": "Final caption with credits and #hashtags",
+  "externalId": "intent-placeholder-0001",
+  "mediaItems": [
+    {
+      "type": "video",
+      "url": "https://media.zernio.com/temp/example-upload-id.mp4"
+    }
+  ],
+  "platforms": [
+    {
+      "accountId": "acc_tiktok_example",
+      "platform": "tiktok",
+      "platformOptions": {
+        "allowComment": true,
+        "allowDuet": true,
+        "allowStitch": false,
+        "commercialContentType": "none",
+        "contentPreviewConfirmed": true,
+        "draft": true,
+        "expressConsentGiven": true,
+        "privacyLevel": "PUBLIC_TO_EVERYONE",
+        "videoCoverTimestampMs": 1000,
+        "videoMadeWithAi": false
+      }
+    }
+  ],
+  "publishNow": true
+}

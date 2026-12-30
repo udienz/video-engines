@@ -1,0 +1,6 @@
+{
+  "expiresIn": 3600,
+  "id": "upload_example_01",
+  "uploadUrl": "https://storage.invalid/put/placeholder?sig=REDACTED",
+  "url": "https://media.zernio.com/temp/example-upload-id.mp4"
+}

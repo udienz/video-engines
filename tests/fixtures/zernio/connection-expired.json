@@ -1,0 +1,8 @@
+{
+  "accountIds": [],
+  "error": "oauth_denied",
+  "id": "conn_example_01",
+  "platform": "tiktok",
+  "profileId": "prof_example_01",
+  "status": "expired"
+}

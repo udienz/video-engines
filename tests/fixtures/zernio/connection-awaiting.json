@@ -1,0 +1,8 @@
+{
+  "accountIds": [],
+  "authUrl": "https://auth.zernio.invalid/connect/placeholder",
+  "id": "conn_example_01",
+  "platform": "tiktok",
+  "profileId": "prof_example_01",
+  "status": "awaiting_authorization"
+}

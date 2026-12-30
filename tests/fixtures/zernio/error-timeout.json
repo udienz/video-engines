@@ -1,0 +1,12 @@
+{
+  "error": {
+    "code": "temporarily_unavailable",
+    "docUrl": "https://docs.zernio.com/errors/temporarily_unavailable",
+    "issues": [],
+    "message": "Example timeout placeholder",
+    "param": null,
+    "requestId": "req_example_timeout",
+    "retryable": true,
+    "type": "server_error"
+  }
+}

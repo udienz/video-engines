@@ -1,0 +1,58 @@
+{
+  "canPostMore": true,
+  "commercialContentTypes": [
+    {
+      "label": "No Commercial Content",
+      "value": "none"
+    },
+    {
+      "label": "Your Brand",
+      "requires": [
+        "is_brand_organic_post"
+      ],
+      "value": "brand_organic"
+    },
+    {
+      "label": "Branded Content",
+      "requires": [
+        "brand_partner_promote"
+      ],
+      "value": "brand_content"
+    }
+  ],
+  "creator": {
+    "avatarUrl": null,
+    "isVerified": false,
+    "nickname": "example"
+  },
+  "platform": "tiktok",
+  "postingLimits": {
+    "interactionSettings": {
+      "allow_comment": {
+        "default": false,
+        "enabled": true,
+        "label": "Allow Comment",
+        "required": true
+      },
+      "allow_duet": {
+        "default": false,
+        "enabled": true,
+        "label": "Allow Duet",
+        "required": true
+      },
+      "allow_stitch": {
+        "default": false,
+        "enabled": false,
+        "label": "Allow Stitch",
+        "required": true
+      }
+    },
+    "maxVideoDurationSec": 600
+  },
+  "privacyLevels": [
+    {
+      "label": "Public To Everyone",
+      "value": "PUBLIC_TO_EVERYONE"
+    }
+  ]
+}

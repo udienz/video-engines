@@ -1,0 +1,8 @@
+{
+  "id": "job_post_post_example_01",
+  "result": {
+    "postId": "post_example_01"
+  },
+  "status": "completed",
+  "type": "post"
+}
