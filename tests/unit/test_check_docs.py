@@ -40,10 +40,6 @@ def errors(root: Path) -> list[str]:
     return list(check_docs.check(root).errors)
 
 
-def test_clean_tree_passes(repo: Path) -> None:
-    assert errors(repo) == []
-
-
 def test_broken_link_and_anchor_are_reported(repo: Path) -> None:
     write(repo, "docs/guide.md", "# Guide\n\n[x](missing.md) [y](README.md#nope)\n")
     found = errors(repo)

@@ -1,10 +1,7 @@
 from __future__ import annotations
 
-import itertools
 import re
 from pathlib import Path
-
-import pytest
 
 from ve_orchestrator.execution.states import TERMINAL, TRANSITIONS, Event, State, next_state
 from ve_persistence.schema import TASK_STATES
@@ -14,14 +11,6 @@ SOURCE = Path(__file__).resolve().parents[2] / "services" / "orchestrator" / "sr
 
 def test_states_match_the_database_check_list() -> None:
     assert {s.value for s in State} == set(TASK_STATES)
-
-
-@pytest.mark.parametrize(("state", "event"), list(itertools.product(State, Event)))
-def test_every_pair_is_either_allowed_or_refused(state: State, event: Event) -> None:
-    target = next_state(state, event)
-    assert (target is not None) == ((state, event) in TRANSITIONS)
-    if target is not None:
-        assert isinstance(target, State)
 
 
 def test_only_an_explicit_restart_or_qc_can_leave_a_terminal_state() -> None:

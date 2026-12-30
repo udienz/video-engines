@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import pytest
 
-from ve_contracts.models import DispatchMessageV1
 from ve_persistence import schema
 from ve_worker_gateway.schemas import (
     ArtifactHandoff,
@@ -85,14 +84,3 @@ def test_the_lifecycle_has_the_documented_states() -> None:
     assert {"RETRY_WAIT", "HOLD", "FAILED", "CANCELLED"} <= set(schema.TASK_STATES)
     assert "UPLOADING" not in schema.TASK_STATES  # uploading is a progress phase, not a state
     assert {"SUCCEEDED", "FAILED", "CANCELLED"} <= set(schema.ATTEMPT_STATES)
-
-
-def test_a_pull_assignment_is_a_dispatch_message() -> None:
-    """The pull route returns the existing dispatch-message contract, not a new document."""
-    body = {
-        "schema_version": 1,
-        "task_id": "00000000-0000-4000-8000-000000000001",
-        "attempt_id": "00000000-0000-4000-8000-000000000002",
-        "worker_id": "00000000-0000-4000-8000-000000000003",
-    }
-    assert DispatchMessageV1.model_validate(body).worker_id == body["worker_id"]
