@@ -62,8 +62,6 @@ SERVICE_CREDENTIALS = {
     instagram.APP_ID: "Meta app ID (Instagram)",
     instagram.APP_SECRET: "Meta app secret (Instagram)",
     instagram.LOGIN_CONFIG_ID: "Facebook Login for Business configuration ID (Instagram)",
-    "tiktok.app_id": "TikTok app ID (TikTok)",
-    "tiktok.app_secret": "TikTok app secret (TikTok)",
     "footage.pexels_api_key": "Pexels API key (stock footage)",
     "footage.pixabay_api_key": "Pixabay API key (stock footage)",
     "visual.acquire_router_api_key": "Acquisition router API key (Visual: Akuisisi)",
@@ -159,6 +157,12 @@ class ManagedSetting(BaseModel):
     environment: str | None
     effective: str | None
     allowed_values: list[str] | None = None
+    kind: str
+    default: str | None = None
+    nullable: bool = True
+    required: bool = False
+    scope: list[str] = ["read", "write", "reset"]
+    recovery: str | None = None
 
 
 class ManagedSettingIn(BaseModel):
@@ -379,6 +383,9 @@ def environment_values(request: Request) -> dict[str, str | None]:
         app_settings.TIKTOK_ENABLED_KEY: "false",
         app_settings.TIKTOK_MEDIA_ORIGIN_KEY: None,
         app_settings.TIKTOK_MEDIA_TTL_KEY: str(app_settings.TIKTOK_MEDIA_TTL_DEFAULT),
+        app_settings.TIKTOK_ZERNIO_ENABLED_KEY: app_settings.text_of(
+            app_settings.TIKTOK_ZERNIO_ENABLED_DEFAULT
+        ),
         "protection.logo.width_percent": app_settings.text_of(
             protection_contract.WIDTH_PERCENT_DEFAULT
         ),
@@ -421,6 +428,12 @@ def list_managed_settings(request: Request, who: CurrentOwner) -> list[ManagedSe
             environment=env.get(key),
             effective=app_settings.text_of(stored.get(key, env.get(key))),
             allowed_values=list(d.allowed_values) if d.allowed_values is not None else None,
+            kind=d.kind,
+            default=app_settings.text_of(d.default),
+            nullable=d.nullable,
+            required=d.required,
+            scope=list(d.scope),
+            recovery=d.recovery,
         )
         for key, d in DEFINITIONS.items()
         if d.group != app_settings.HUMANOID_GROUP  # /visual-assets/humanoids reads and writes these
@@ -467,6 +480,43 @@ def set_managed_setting(
     value = body.value.strip() if body.value is not None else None
     with request.app.state.engine.begin() as conn:
         app_settings.put(conn, key, value or None, actor=who.actor)
+
+
+class ZernioCredentialState(BaseModel):
+    configured: bool
+    updated_at: datetime | None = None
+
+
+zernio_router = APIRouter(prefix="/v1/owner/zernio", tags=["owner-configuration"])
+
+
+@zernio_router.get("/credential")
+def zernio_credential_state(request: Request, who: CurrentOwner) -> ZernioCredentialState:
+    """Readback status only: never the API key, never a provider call."""
+    who.require_owner()
+    with request.app.state.engine.connect() as conn:
+        state = credentials.zernio_key_status(conn)
+    return ZernioCredentialState(
+        configured=bool(state["configured"]),
+        updated_at=state["updated_at"],  # type: ignore[arg-type]
+    )
+
+
+@zernio_router.put("/credential", status_code=204)
+def set_zernio_credential(request: Request, body: CredentialIn, who: CurrentOwner) -> None:
+    """Save or replace the Zernio API key write-only; zero external calls."""
+    who.require_owner()
+    with request.app.state.engine.begin() as conn:
+        credentials.store_zernio_key(
+            conn, request.app.state.vault, body.value.get_secret_value(), actor=who.actor
+        )
+
+
+@zernio_router.delete("/credential", status_code=204)
+def clear_zernio_credential(request: Request, who: CurrentOwner) -> None:
+    who.require_owner()
+    with request.app.state.engine.begin() as conn:
+        credentials.clear(conn, credentials.ZERNIO_CREDENTIAL_NAME, actor=who.actor)
 
 
 class NotificationTestResult(BaseModel):

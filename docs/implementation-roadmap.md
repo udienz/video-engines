@@ -4,6 +4,12 @@
 **Last reviewed:** 2026-12-23
 **Branch reviewed:** `main`
 
+## TikTok via Zernio (Z0-Z7, 2026-12-30)
+
+Z0 audit, Z1 contract and fixtures, Z2 persistence and native shutdown, Z3 adapter and streaming upload, Z3.1 profile and binding routes, Z3.2 OAuth connect/callback, Z4 publication preview/snapshot/approval, Z4.1/Z5 orchestrator pass and failure coverage, Z5.1/Z6 Studio settings and review, Z6.1 connect UI, and Z7 integration were accepted on separate branches. Z7 joins the accepted commits on `ve-zernio/z7-a1`, registers the profile and OAuth routers in `services/api/src/ve_api/app.py`, regenerates the dashboard OpenAPI schema, and adds rerunnable integration proofs.
+
+Evidence is development-only: tests run against local fake Zernio HTTP transports, an isolated PostgreSQL database, and fake YouTube/Instagram adapters, with no live Zernio, TikTok, or media upload. `publish.tiktok.zernio.enabled` defaults to `false`; native TikTok stays `DISABLED_BY_OWNER`. Migration `0046_zernio_provider` adds the Zernio tables and provider triggers. Frozen contract v1 and fixtures are unchanged. Issue and draft PR for Z7 hold the test matrix and exact commands.
+
 ## Studio I03 dan I04 (di PROD sejak 23 Desember 2026)
 
 Kalender [#544](https://github.com/udienz/video-engines/pull/544) dan

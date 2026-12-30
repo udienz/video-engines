@@ -60,10 +60,8 @@ export function TargetSummary({ plan }: { plan: Plan }) {
                     {translate("Akun {account}", { account: view.account_id })}
                   </span>
                 )}
-                {view?.mode && (
-                  <span className="text-sm">
-                    {view.mode === "public" ? translate("Publik") : translate("Draft")}
-                  </span>
+                {view?.mode === "public" && (
+                  <span className="text-sm">{translate("Publik")}</span>
                 )}
               </div>
               {issues

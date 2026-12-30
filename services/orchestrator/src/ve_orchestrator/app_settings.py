@@ -123,6 +123,12 @@ class Definition:
     # hide why (``studio.publish.privacy`` refuses anything but private on purpose).
     invalid_code: str = "setting.invalid"
     allowed_values: tuple[str, ...] | None = None
+    # RCV-01 metadata: safe default, nullability/requirement, owner capabilities and recovery.
+    default: Any = None
+    nullable: bool = True
+    required: bool = False
+    scope: tuple[str, ...] = ("read", "write", "reset")
+    recovery: str | None = None
 
 
 # The scalar execution values the owner may change. The bounds come from ExecutionSettings
@@ -161,7 +167,9 @@ CATEGORY_DEFAULT = "27"  # Education on YouTube
 TIKTOK_ENABLED_KEY = "publish.tiktok.enabled"
 TIKTOK_MEDIA_ORIGIN_KEY = "publish.tiktok.media_origin"
 TIKTOK_MEDIA_TTL_KEY = "publish.tiktok.media_ttl_minutes"
+TIKTOK_ZERNIO_ENABLED_KEY = "publish.tiktok.zernio.enabled"
 TIKTOK_MEDIA_TTL_DEFAULT = 90
+TIKTOK_ZERNIO_ENABLED_DEFAULT = False  # always false: native disabled first
 TIKTOK_MEDIA_TTL_MIN = 30
 TIKTOK_MEDIA_TTL_MAX = 1440
 # Studio production defaults (docs/architecture/studio.md, "Production settings"): an AI picture
@@ -684,6 +692,23 @@ def _definitions() -> dict[str, Definition]:
             "Publikasi",
             "integer",
         ),
+        Definition(
+            TIKTOK_ZERNIO_ENABLED_KEY,
+            "Allow publishing TikTok through Zernio; off by default and independent of native",
+            lambda value: type(value) is bool,
+            "true or false; false is the safe default. Reset clears the stored value to false",
+            "Publikasi",
+            "boolean",
+            allowed_values=BOOLEAN_VALUES,
+            default=TIKTOK_ZERNIO_ENABLED_DEFAULT,
+            nullable=True,
+            required=False,
+            scope=("read", "write", "reset"),
+            recovery=(
+                "Save true to use Zernio after entering the owner API key; reset or save false "
+                "to return to the safe default. Native TikTok stays disabled."
+            ),
+        ),
     ]
     for name, key in HUMANOID_KEYS.items():
         found += [
@@ -767,6 +792,12 @@ def token_price_idr(conn: Connection) -> float:
 def long_limit_seconds(conn: Connection) -> int:
     """The longest narration of a long video, for the request checks and the render workflow."""
     return int(stored(conn).get(LONG_LIMIT_KEY) or LONG_LIMIT_DEFAULT) * 60
+
+
+def tiktok_zernio_enabled(conn: Connection) -> bool:
+    """Whether Zernio TikTok publishing is enabled; default false, never copied from native."""
+    value = stored(conn).get(TIKTOK_ZERNIO_ENABLED_KEY)
+    return value if isinstance(value, bool) else TIKTOK_ZERNIO_ENABLED_DEFAULT
 
 
 def submission_limit_bytes(conn: Connection) -> int:

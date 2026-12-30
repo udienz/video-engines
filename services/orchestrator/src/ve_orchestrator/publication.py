@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
 
@@ -40,6 +41,7 @@ from ve_persistence.schema import (
 )
 
 Decision = Literal["APPROVED", "REJECTED"]
+APPROVAL_TTL = timedelta(hours=24)
 
 
 @dataclass(frozen=True)
@@ -215,7 +217,7 @@ def _require_brand(
             code="destination.brand_unknown",
             details={"destination": destination.id},
         )
-    if brand != destination.brand_id:
+    if not destinations.matches(destination, brand):
         raise ConflictError(
             "The destination serves another brand than the package",
             code="destination.brand_mismatch",
@@ -289,6 +291,15 @@ def decide(
                 code="destination.unknown",
                 details={"destination": destination},
             ) from None
+        if known.platform == "tiktok" and not known.zernio_bound:
+            raise ConflictError(
+                "Native TikTok publishing is disabled; connect TikTok through Zernio first",
+                code="tiktok.native_disabled",
+                details={
+                    "destination": destination,
+                    "action": "Connect and bind the destination to Zernio before approving TikTok",
+                },
+            )
         _require_brand(conn, target.instance_id, known)
     evidence: list[int] = []
     if decision == "APPROVED":
@@ -341,6 +352,27 @@ def decide(
     return approval_id
 
 
+def _platform_of(conn: Connection, destination: str) -> str | None:
+    row = conn.execute(
+        text("SELECT platform FROM publishing_destination WHERE id = :d"), {"d": destination}
+    ).one_or_none()
+    return None if row is None else str(row.platform)
+
+
+def created_expired(governing: Any) -> bool:
+    """A TikTok approval is valid only for a bounded time after it was recorded."""
+    created = getattr(governing, "created_at", None)
+    if not isinstance(created, datetime) or created.tzinfo is None:
+        return True
+    return not timedelta(0) <= datetime.now(UTC) - created < APPROVAL_TTL
+
+
+def tiktok_accounts_reject_native() -> None:
+    from ve_orchestrator import tiktok_accounts
+
+    tiktok_accounts.reject_native()
+
+
 def hand_off(
     conn: Connection,
     *,
@@ -367,8 +399,41 @@ def hand_off(
             "The artifact is not approved for this destination", code="publication.not_approved"
         )
     # An approval may be recorded while the destination is still disabled or has no credential;
-    # the handoff is where readiness is required.
-    ready = destinations.require_ready(conn, destination)
+    # the handoff is where readiness is required. Zernio TikTok destinations are ready through
+    # their explicit profile/account binding, without native credentials or a media origin.
+    from ve_orchestrator import tiktok_export as _tiktok_export
+
+    binding = (
+        _tiktok_export.zernio_binding(conn, destination)
+        if _platform_of(conn, destination) == "tiktok"
+        else None
+    )
+    if binding is not None:
+        ready = destinations.get(conn, destination)
+        if ready.platform != "tiktok":
+            raise UnprocessableError(
+                f"Nothing can upload to {ready.platform} yet; choose a destination with an uploader",  # noqa: E501
+                code="destination.platform_unsupported",
+                details={"destination": destination, "platform": ready.platform},
+            )
+        if not ready.enabled:
+            raise ConflictError(
+                "This destination is not ready",
+                code="destination.disabled",
+                details={"destination": destination, "readiness": "disabled"},
+            )
+        if binding.brand_id != ready.brand_id:
+            raise ConflictError(
+                "The Zernio binding serves another brand than the destination",
+                code="zernio.binding_brand_mismatch",
+                details={
+                    "destination": destination,
+                    "binding_brand": binding.brand_id,
+                    "destination_brand": ready.brand_id,
+                },
+            )
+    else:
+        ready = destinations.require_ready(conn, destination)
     if ready.platform not in UPLOAD_PLATFORMS:
         raise UnprocessableError(
             f"Nothing can upload to {ready.platform} yet; choose a destination with an uploader",
@@ -377,34 +442,40 @@ def hand_off(
         )
     tiktok_export = None
     if ready.platform == "tiktok":
+        if created_expired(governing):
+            raise ConflictError(
+                "This approval has expired; approve the artifact again",
+                code="approval.expired",
+                details={
+                    "approval_id": governing.id,
+                    "destination": destination,
+                    "max_age_hours": int(APPROVAL_TTL.total_seconds() // 3600),
+                },
+            )
         if target_plan is None:
             raise UnprocessableError(
                 "A TikTok target needs a reviewed plan with its mode and disclosure",
                 code="tiktok.plan_required",
                 details={
                     "field": "target_plans",
-                    "action": "Review the TikTok target and choose public or draft",
+                    "action": "Review the TikTok target and choose public",
                 },
             )
-        from ve_orchestrator import tiktok_export as _tiktok_export
-
         tiktok_export = _tiktok_export
-        if (
-            target_plan.destination_id != destination
-            or target_plan.artifact_id != artifact_id
-            or target_plan.account_id != ready.account_id
-        ):
-            raise ConflictError(
-                "The reviewed TikTok plan does not match this target",
-                code="approval.plan_changed",
-                details={"destination": destination},
-            )
         reviewed = reviewable(conn, artifact_id, override=bool(governing.qc_override))
-        if target_plan.artifact_sha256 != reviewed.sha256:
+        if governing.artifact_sha256 != reviewed.sha256:
             raise ConflictError(
-                "The file changed since the TikTok plan was reviewed",
+                "The artifact changed since this approval was recorded",
                 code="approval.stale",
             )
+        if binding is None:
+            tiktok_accounts_reject_native()
+        tiktok_export.verify_reviewed(
+            conn,
+            target_plan,
+            artifact_id=artifact_id,
+            destination_id=destination,
+        )
     protection.require_protected(conn, artifact_id)
     target = reviewable(conn, artifact_id, override=bool(governing.qc_override))
     video_finality.require_open(
@@ -545,11 +616,19 @@ def auto_hand_off(conn: Connection, *, artifact_id: UUID, destination: str) -> H
     video_finality.require_open(
         conn, target.instance_id, prefix="publication", destination=destination
     )
+    try:
+        known = destinations.get(conn, destination)
+    except NotFoundError:
+        raise ConflictError(
+            "This destination is not configured",
+            code="destination.unknown",
+            details={"destination": destination},
+        ) from None
+    if known.platform not in PRIVATE_PLATFORMS:
+        raise ConflictError("This platform has no private upload", code="auto.no_private_upload")
     ready = destinations.require_ready(conn, destination)
     if not ready.auto_private:
         raise ConflictError("Automatic private upload is off here", code="auto.not_enabled")
-    if ready.platform not in PRIVATE_PLATFORMS:
-        raise ConflictError("This platform has no private upload", code="auto.no_private_upload")
     _require_brand(conn, target.instance_id, ready)
     _require_studio_publish(conn, target.instance_id)
     evidence = passing_qc(conn, artifact_id, target.instance_id)

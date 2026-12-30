@@ -110,6 +110,7 @@ def approved(
     assets: list[dict[str, Any]] | None = None,
     defaults: dict[str, Any] | None = None,
     hand_off: bool = True,
+    binding: bool = False,
 ) -> Any:
     """An approved output, handed off unless told not to. The destination is ready."""
     production = running_check(engine)
@@ -118,6 +119,14 @@ def approved(
         _intake(engine, instance_of(engine, production), package or {}, assets)
     add(engine, destination, platform=platform)
     with engine.begin() as conn:
+        if binding:
+            conn.execute(
+                text(
+                    "INSERT INTO zernio_binding (destination_id, brand_id, profile_id, account_id) "
+                    "VALUES (:d, 'science', :p, :a)"
+                ),
+                {"d": destination, "p": f"prof-{destination}", "a": f"acc-{destination}"},
+            )
         destinations.change(conn, destination, actor=OWNER, enabled=True, defaults=defaults or None)
         credentials.store(conn, VAULT, f"destination:{destination}", SECRET, actor=OWNER)
         credentials.store(conn, VAULT, publishing.YOUTUBE_CLIENT_ID, "client-1", actor=OWNER)
@@ -348,7 +357,7 @@ def test_an_unreadable_file_and_an_unexpected_error_get_their_own_codes(
 
 def test_a_platform_without_an_adapter_is_left_alone(engine: Engine, store: FakeStore) -> None:
     # A row made before the platform was withdrawn: hand_off no longer creates one.
-    production = approved(engine, "tiktok-science", platform="tiktok", hand_off=False)
+    production = approved(engine, "tiktok-science", platform="tiktok", hand_off=False, binding=True)
     with engine.begin() as conn:
         approval = conn.execute(
             text(

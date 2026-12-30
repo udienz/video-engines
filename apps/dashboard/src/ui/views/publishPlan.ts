@@ -15,7 +15,7 @@ export type Edits = {
 
 /** The owner's choices for one TikTok target. Empty values require an explicit decision. */
 export type TikTokChoice = {
-  mode: "" | "public" | "draft";
+  mode: "" | "public";
   brand_organic: boolean;
   branded_content: boolean;
   ai_generated: "" | "yes" | "no";
@@ -31,9 +31,9 @@ export function newTikTokChoice(): TikTokChoice {
     brand_organic: false,
     branded_content: false,
     ai_generated: "",
-    allow_comment: true,
-    allow_duet: true,
-    allow_stitch: true,
+    allow_comment: false,
+    allow_duet: false,
+    allow_stitch: false,
   };
 }
 
@@ -62,4 +62,87 @@ export function planOf(edits: Edits, publishAt: string) {
     overrides: Object.keys(overrides).length > 0 ? overrides : null,
     publish_at: publishAt ? new Date(publishAt).toISOString() : null,
   };
+}
+
+/** Z4 added provider and reason fields to TikTok targets; the generated schema lags until Z7. */
+export type ZernioTarget = import("../../api/client").Schemas["Target"] & {
+  provider?: string | null;
+  reason_code?: string | null;
+  reason?: string | null;
+  consequence?: string | null;
+};
+
+export type ZernioIdentity = {
+  platform?: string;
+  profile_id?: string;
+  profile_name?: string | null;
+  timezone?: string | null;
+  account_id?: string;
+  username?: string | null;
+  display_name?: string | null;
+  connection_id?: string | null;
+  connection_status?: string | null;
+  account_status?: string | null;
+};
+
+export type ZernioBinding = {
+  profile_id?: string;
+  account_id?: string;
+  connection_id?: string | null;
+  credential_name?: string | null;
+};
+
+export type ZernioCapabilities = {
+  supports_public?: boolean;
+  max_video_duration_sec?: number | null;
+  privacy_levels?: { value?: string; label?: string }[];
+  interaction_settings?: Record<string, { enabled?: boolean; label?: string }>;
+  [key: string]: unknown;
+};
+
+export type ZernioInteractions = {
+  allow_comment?: boolean;
+  allow_duet?: boolean;
+  allow_stitch?: boolean;
+  [key: string]: unknown;
+};
+
+export type ZernioDisclosure = {
+  ai_generated?: boolean | null;
+  brand_organic?: boolean | null;
+  branded_content?: boolean | null;
+  contains_synthetic_media?: boolean | null;
+  [key: string]: unknown;
+};
+
+export type ZernioCover = { thumbnail_offset_ms?: number | null; [key: string]: unknown };
+
+export type ZernioTargetPlanView = import("../../api/client").Schemas["TargetPlanView"] & {
+  provider?: string;
+  contract_version?: string | null;
+  audience?: string | null;
+  zernio_binding?: ZernioBinding | null;
+  identity?: ZernioIdentity | null;
+  capabilities?: ZernioCapabilities | null;
+  interactions?: ZernioInteractions | null;
+  disclosure?: ZernioDisclosure | null;
+  cover?: ZernioCover | null;
+};
+
+export type ZernioPlan = Omit<
+  import("../../api/client").Schemas["PublicationPlan"],
+  "targets" | "target_plans"
+> & {
+  targets: ZernioTarget[];
+  target_plans?: Record<string, ZernioTargetPlanView>;
+};
+
+export const NATIVE_DISABLED_CODE = "tiktok.native_disabled";
+
+/** True when Z4 marks this TikTok target as blocked because native publishing is disabled. */
+export function isNativeDisabled(target: ZernioTarget): boolean {
+  return (
+    target.platform === "tiktok" &&
+    (target.reason_code === NATIVE_DISABLED_CODE || target.provider === "native")
+  );
 }

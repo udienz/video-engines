@@ -35,6 +35,19 @@ pytestmark = pytest.mark.integration
 
 NOW = datetime.now(UTC)
 ACTOR = audit.Actor("user", "owner-1")
+
+
+@pytest.fixture(autouse=True)
+def _refresh_now() -> None:
+    """Re-anchor the shared clock per test: a worker may import the file long before it runs it.
+
+    Every test claims with a 120 second lease. When this file runs late in a parallel session, a
+    module-import timestamp is already past the lease and the real-clock fence refuses the write.
+    """
+    global NOW
+    NOW = datetime.now(UTC)
+
+
 PAGE_URL = "https://example.test/style?token=secret"
 IMAGE_URL = "https://example.test/cover.png"
 STYLE_URL = "https://example.test/pack.json"
@@ -149,9 +162,9 @@ def _create(
         )
 
 
-def _claim(lab: Lab, now: datetime = NOW) -> jobs.Claim:
+def _claim(lab: Lab, now: datetime | None = None) -> jobs.Claim:
     with lab.engine.begin() as conn:
-        claims = jobs._claimed(conn, now, 5, lab.settings)
+        claims = jobs._claimed(conn, NOW if now is None else now, 5, lab.settings)
     acquire = [claim for claim in claims if claim.kind == "acquire"]
     assert acquire, "expected a claimable acquisition job"
     return acquire[0]

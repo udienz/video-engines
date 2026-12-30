@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from fractions import Fraction
 from typing import Any
 from uuid import UUID
 
@@ -19,16 +20,32 @@ from ve_artifacts import ArtifactStore
 from ve_contracts.canonical import sha256_hex
 from ve_orchestrator import (
     description_footer,
+    destinations,
     footage_credits,
     publish_metadata,
     tiktok,
     tiktok_accounts,
 )
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
+from ve_orchestrator.vault import Vault
+from ve_orchestrator.zernio import PUBLIC_PRIVACY, ZernioAdapter, ZernioAdapterError
 from ve_persistence import audit
 from ve_persistence.schema import tiktok_manual_export, tiktok_snapshot
 
 PAYLOAD_VERSION = 1
+PROVIDER_NATIVE = "native"
+PROVIDER_ZERNIO = "zernio"
+ZERNIO_CONTRACT_VERSION = "zernio-tiktok-contract-v1"
+
+PILOT_MAX_BYTES = 287_600_000
+INTERACTIONS = ("allow_comment", "allow_duet", "allow_stitch")
+
+_ZERNIO_BINDING = text(
+    """
+    SELECT destination_id, brand_id, profile_id, account_id, connection_id, credential_name
+    FROM zernio_binding WHERE destination_id = :d
+    """
+)
 
 _SOURCE = text(
     """
@@ -80,6 +97,11 @@ class Prepared:
     snapshot_version: str
     issues: list[tiktok.Issue]
     probe: tiktok.MediaProbe | None
+    provider: str = PROVIDER_NATIVE
+    contract_version: str | None = None
+    zernio_binding: dict[str, Any] | None = None
+    identity: dict[str, Any] | None = None
+    capabilities: dict[str, Any] | None = None
 
 
 def _source(conn: Connection, artifact_id: UUID) -> Any:
@@ -112,16 +134,126 @@ def _account_permissions(row: Any) -> dict[str, Any]:
     return found if isinstance(found, dict) else {}
 
 
+def zernio_binding(conn: Connection, destination_id: str) -> Any:
+    """The explicit Zernio profile/account binding of a TikTok destination, or ``None``."""
+    return conn.execute(_ZERNIO_BINDING, {"d": destination_id}).one_or_none()
+
+
+def _binding_dict(row: Any) -> dict[str, Any]:
+    return {
+        "profile_id": row.profile_id,
+        "account_id": row.account_id,
+        "connection_id": row.connection_id,
+        "credential_name": row.credential_name,
+    }
+
+
+def review_account(
+    conn: Connection, vault: Vault | None, binding: Any
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Resolve the exact account under the active workspace, without creating or refreshing it."""
+    from ve_orchestrator import publication, zernio_profiles
+
+    publication.require_publishing()
+    secret = zernio_profiles._key(conn, vault)
+    if not secret:
+        raise ConflictError("Save a Zernio key in Settings", code="zernio.credential_missing")
+    adapter = ZernioAdapter(secret)
+    try:
+        profile = next((p for p in adapter.list_profiles() if p.id == binding.profile_id), None)
+        if profile is None:
+            raise ConflictError("Reconnect the Zernio profile", code="zernio.profile_missing")
+        account = next(
+            (
+                a
+                for a in adapter.list_accounts(profile_id=profile.id)
+                if a.profile_id == profile.id
+                and a.id == binding.account_id
+                and a.platform == "tiktok"
+            ),
+            None,
+        )
+        if (
+            account is None
+            or not zernio_profiles._limit_state(account, None, None).connection_valid
+        ):
+            raise ConflictError(
+                "Check the TikTok account in Settings", code="approval.plan_changed"
+            )
+        limits = adapter.get_publishing_limits(account.id)
+        check = zernio_profiles._limit_state(account, limits, None)
+        if (
+            not check.send_ready
+            or limits.platform != "tiktok"
+            or not limits.max_video_duration_sec
+            or limits.max_video_duration_sec < 0
+        ):
+            raise ConflictError(
+                "Refresh the TikTok publishing limits",
+                code=next(iter(check.problems), "zernio.limits_missing"),
+            )
+        identity = {
+            "platform": account.platform,
+            "profile_id": profile.id,
+            "profile_name": profile.name,
+            "timezone": profile.timezone,
+            "account_id": account.id,
+            "username": account.username,
+            "display_name": account.display_name,
+            "connection_id": binding.connection_id,
+            "connection_status": account.status,
+            "account_status": account.status,
+        }
+        capabilities = {
+            "platform": limits.platform,
+            "can_post_more": limits.can_post_more,
+            "privacy_levels": [{"value": x.value, "label": x.label} for x in limits.privacy_levels],
+            "supports_public": limits.supports_public,
+            "max_video_duration_sec": limits.max_video_duration_sec,
+            "interaction_settings": {
+                k: {"enabled": limits.interaction_settings.get(k, False)} for k in INTERACTIONS
+            },
+            "commercial_content_types": [{"value": v} for v in limits.commercial_content_types],
+        }
+        return identity, capabilities
+    except ZernioAdapterError as exc:
+        raise ConflictError("Check the Zernio account and retry", code=exc.code) from None
+    finally:
+        adapter.close()
+
+
+def _zernio_permissions(capabilities: dict[str, Any]) -> dict[str, Any]:
+    interactions = capabilities["interaction_settings"]
+    return {
+        "public": bool(capabilities["supports_public"]),
+        "draft": False,
+        "max_video_post_duration_sec": capabilities.get("max_video_duration_sec"),
+        "comment_disabled": not bool(interactions["allow_comment"]["enabled"]),
+        "duet_disabled": not bool(interactions["allow_duet"]["enabled"]),
+        "stitch_disabled": not bool(interactions["allow_stitch"]["enabled"]),
+    }
+
+
 def _snapshot_fields(document: dict[str, Any]) -> dict[str, Any]:
     """The fields bound by the version; presentation-only data is left out."""
     return {
+        "review_contract": document.get("review_contract"),
         "destination_id": document.get("destination_id"),
         "platform": tiktok.PLATFORM,
+        "provider": document.get("provider"),
+        "contract_version": document.get("contract_version"),
+        "zernio_binding": document.get("zernio_binding"),
+        "identity": document.get("identity"),
+        "capabilities": document.get("capabilities"),
         "account_id": document.get("account_id"),
         "account_remote_id": document.get("account_remote_id"),
         "artifact_id": str(document.get("artifact_id")),
         "sha256": document.get("sha256"),
         "mode": document.get("mode"),
+        "audience": document.get("audience"),
+        "interactions": document.get("interactions"),
+        "disclosure": document.get("disclosure"),
+        "cover": document.get("cover"),
         "caption": document.get("caption"),
         "brand_organic": bool(document.get("brand_organic")),
         "branded_content": bool(document.get("branded_content")),
@@ -142,6 +274,7 @@ def prepare(
     artifact_id: UUID,
     destination_id: str,
     *,
+    vault: Vault | None = None,
     mode: str | None = None,
     caption_overrides: dict[str, Any] | None = None,
     publish_at: datetime | None = None,
@@ -162,7 +295,10 @@ def prepare(
     source = _source(conn, artifact_id)
     destination = _destination(conn, destination_id)
     package = source.package or {}
-    if package.get("brand_id") not in (None, destination.brand_id):
+    binding = zernio_binding(conn, destination.id)
+    if package.get("brand_id") is not None and not destinations.serves_brand(
+        destination.platform, destination.brand_id, package["brand_id"], bound=binding is not None
+    ):
         raise ConflictError(
             "The destination serves another brand than the package",
             code="destination.brand_mismatch",
@@ -172,12 +308,60 @@ def prepare(
                 "destination_brand": destination.brand_id,
             },
         )
-    permissions = _account_permissions(destination)
+    provider = PROVIDER_ZERNIO if binding is not None else PROVIDER_NATIVE
+    zernio_identity: dict[str, Any] | None = None
+    capabilities: dict[str, Any] | None = None
+    binding_document: dict[str, Any] | None = None
+    if binding is not None:
+        if binding.brand_id != destination.brand_id:
+            raise ConflictError(
+                "The Zernio binding serves another brand than the destination",
+                code="zernio.binding_brand_mismatch",
+                details={
+                    "destination": destination.id,
+                    "binding_brand": binding.brand_id,
+                    "destination_brand": destination.brand_id,
+                },
+            )
+        zernio_identity, capabilities = review_account(conn, vault, binding)
+        binding_document = _binding_dict(binding)
+        permissions = _zernio_permissions(capabilities)
+        account_id = binding.account_id
+        account_remote_id = binding.account_id
+    else:
+        permissions = _account_permissions(destination)
+        account_id = destination.account_id
+        account_remote_id = destination.account_remote_id
     if footer is None:
         footer = description_footer.snapshot(conn)[0]
     metadata = publish_metadata.resolve(caption_overrides, package, destination.defaults or {})
     issues: list[tiktok.Issue] = []
-    if require_origin:
+    if capabilities is not None:
+        kind = "brand_organic" if brand_organic else "brand_content" if branded_content else "none"
+        if (brand_organic and branded_content) or kind not in {
+            x["value"] for x in capabilities["commercial_content_types"]
+        }:
+            issues.append(
+                tiktok.Issue(
+                    tiktok.PERMISSION_MISSING,
+                    "disclosure",
+                    "Choose one supported commercial declaration",
+                    action="Check the account settings and disclosure",
+                )
+            )
+        for key, allowed in zip(
+            INTERACTIONS, (allow_comment, allow_duet, allow_stitch), strict=True
+        ):
+            if allowed and not capabilities["interaction_settings"][key]["enabled"]:
+                issues.append(
+                    tiktok.Issue(
+                        tiktok.PERMISSION_MISSING,
+                        key,
+                        "This interaction is unavailable",
+                        action="Disable this interaction",
+                    )
+                )
+    if require_origin and provider == PROVIDER_NATIVE:
         if tiktok_accounts.media_origin(conn) is None:
             issues.append(
                 tiktok.Issue(
@@ -293,6 +477,28 @@ def prepare(
             )
         )
     if probe is not None:
+        if binding is not None and (
+            probe.size_bytes > PILOT_MAX_BYTES
+            or (probe.width, probe.height, probe.fps, probe.audio_codec)
+            != (1080, 1920, Fraction(30), "aac")
+            or "mp4" not in probe.format_name.split(",")
+        ):
+            issues.append(
+                tiktok.Issue(
+                    "zernio.pilot_media",
+                    "file",
+                    "Video does not meet the TikTok pilot limits",
+                    actual=[
+                        probe.size_bytes,
+                        probe.width,
+                        probe.height,
+                        str(probe.fps),
+                        probe.audio_codec,
+                    ],
+                    limit=[PILOT_MAX_BYTES, 1080, 1920, 30, "aac"],
+                    action="Use MP4 at 1080x1920, 30 fps, AAC within the pilot byte limit",
+                )
+            )
         max_duration = permissions.get("max_video_post_duration_sec")
         issues.extend(
             tiktok.validate_media(
@@ -322,12 +528,18 @@ def prepare(
 
     when = publish_at.astimezone(UTC).isoformat() if publish_at is not None else None
     document: dict[str, Any] = {
+        "review_contract": "explicit-interactions-v1",
         "destination_id": destination.id,
         "platform": tiktok.PLATFORM,
         "destination_label": destination.label,
         "brand_id": destination.brand_id,
-        "account_id": destination.account_id,
-        "account_remote_id": destination.account_remote_id,
+        "provider": provider,
+        "contract_version": ZERNIO_CONTRACT_VERSION if provider == PROVIDER_ZERNIO else None,
+        "zernio_binding": binding_document,
+        "identity": zernio_identity,
+        "capabilities": capabilities,
+        "account_id": account_id,
+        "account_remote_id": account_remote_id,
         "artifact_id": str(artifact_id),
         "sha256": source.sha256,
         "source_artifact_id": str(source.source_artifact_id),
@@ -346,13 +558,32 @@ def prepare(
         "disable_duet": flags["disable_duet"],
         "disable_stitch": flags["disable_stitch"],
         "thumbnail_offset_ms": chosen_offset,
+        "audience": (
+            PUBLIC_PRIVACY
+            if capabilities is not None and mode == "public"
+            else (mode if mode in ("public", "draft") else None)
+        ),
+        "interactions": {
+            "allow_comment": bool(allow_comment),
+            "allow_duet": bool(allow_duet),
+            "allow_stitch": bool(allow_stitch),
+            "disable_comment": flags["disable_comment"],
+            "disable_duet": flags["disable_duet"],
+            "disable_stitch": flags["disable_stitch"],
+        },
+        "disclosure": {
+            "ai_generated": ai_generated if isinstance(ai_generated, bool) else None,
+            "brand_organic": bool(brand_organic),
+            "branded_content": bool(branded_content),
+        },
+        "cover": {"thumbnail_offset_ms": chosen_offset},
         "publish_at": when,
         "payload_version": PAYLOAD_VERSION,
         "policy": {
             "min_side_px": tiktok.MIN_SIDE_PX,
             "min_fps": float(tiktok.MIN_FPS),
             "max_fps": float(tiktok.MAX_FPS),
-            "max_bytes": tiktok.MAX_BYTES,
+            "max_bytes": PILOT_MAX_BYTES if binding is not None else tiktok.MAX_BYTES,
             "min_duration_ms": int(tiktok.MIN_DURATION_MS),
             "max_duration_ms": int(tiktok.MAX_DURATION_MS),
             "max_caption_utf16": tiktok.CAPTION_UTF16_LIMIT,
@@ -377,8 +608,8 @@ def prepare(
     return Prepared(
         artifact_id=artifact_id,
         destination_id=destination.id,
-        account_id=destination.account_id,
-        account_remote_id=destination.account_remote_id,
+        account_id=account_id,
+        account_remote_id=account_remote_id,
         artifact_sha256=source.sha256,
         mode=document["mode"],
         caption=caption,
@@ -387,6 +618,11 @@ def prepare(
         snapshot_version=version,
         issues=issues,
         probe=probe,
+        provider=provider,
+        contract_version=document["contract_version"],
+        zernio_binding=binding_document,
+        identity=zernio_identity,
+        capabilities=capabilities,
     )
 
 
@@ -394,10 +630,58 @@ def raise_blocking(issues: list[tiktok.Issue]) -> None:
     tiktok.raise_issues(issues)
 
 
+def verify_reviewed(
+    conn: Connection,
+    prepared: Prepared,
+    *,
+    artifact_id: UUID,
+    destination_id: str,
+) -> None:
+    """Recompute and compare the reviewed plan with the current local binding and artifact."""
+    if prepared.provider != PROVIDER_ZERNIO:
+        tiktok_accounts.reject_native()
+    if prepared.destination_id != destination_id or prepared.artifact_id != artifact_id:
+        raise ConflictError(
+            "The reviewed TikTok plan does not match this target",
+            code="approval.plan_changed",
+            details={"destination": destination_id},
+        )
+    if prepared.snapshot_version != sha256_hex(_snapshot_fields(prepared.document)):
+        raise ConflictError(
+            "The TikTok plan changed since it was reviewed; preview it again",
+            code="approval.plan_changed",
+            details={"destination": destination_id},
+        )
+    binding = zernio_binding(conn, destination_id)
+    if binding is None or _binding_dict(binding) != prepared.zernio_binding:
+        raise ConflictError(
+            "The TikTok account binding changed since it was reviewed; preview it again",
+            code="approval.plan_changed",
+            details={"destination": destination_id, "field": "zernio_binding"},
+        )
+    source = _source(conn, artifact_id)
+    if source.sha256 != prepared.artifact_sha256:
+        raise ConflictError(
+            "The file changed since the TikTok plan was reviewed", code="approval.stale"
+        )
+    if (prepared.document.get("identity") or {}).get("account_id") != binding.account_id:
+        raise ConflictError(
+            "The TikTok account identity changed since it was reviewed; preview it again",
+            code="approval.plan_changed",
+            details={"destination": destination_id, "field": "identity"},
+        )
+
+
 def write_snapshot(
     conn: Connection, publication_id: UUID, prepared: Prepared, *, publish_at: datetime | None
 ) -> dict[str, Any]:
     """Write the immutable TikTok snapshot and its bound reviewed plan with the handoff."""
+    verify_reviewed(
+        conn,
+        prepared,
+        artifact_id=prepared.artifact_id,
+        destination_id=prepared.destination_id,
+    )
     if prepared.plan is None:
         raise_blocking(prepared.issues)
         raise UnprocessableError(
@@ -405,7 +689,16 @@ def write_snapshot(
             code="tiktok.plan_incomplete",
             details={
                 "field": "target_plans",
-                "action": "Review the TikTok target and choose public or draft",
+                "action": "Review the TikTok target and choose public",
+            },
+        )
+    if prepared.provider == PROVIDER_ZERNIO and prepared.plan.mode != "public":
+        raise UnprocessableError(
+            "Zernio TikTok publishing accepts only public posts",
+            code="tiktok.plan_incomplete",
+            details={
+                "field": "mode",
+                "action": "Choose public for the TikTok target",
             },
         )
     if prepared.account_remote_id is None or prepared.account_id is None:
@@ -458,6 +751,7 @@ def write_snapshot(
     conn.execute(
         insert(tiktok_snapshot).values(
             publication_id=publication_id,
+            provider=prepared.provider,
             account_id=prepared.account_id,
             account_remote_id=prepared.account_remote_id,
             mode=plan.mode,
@@ -501,13 +795,28 @@ def _source_id(conn: Connection, artifact_id: UUID) -> UUID:
 
 
 def manual_export_blocks(conn: Connection, destination_id: str, artifact_id: UUID) -> str | None:
-    """The active manual export state blocking an API send, or ``None``."""
+    """The active manual export state blocking an API send, or ``None``.
+
+    A shared TikTok login can serve more than one brand destination, so an active manual
+    export for the same verified account on any TikTok destination blocks the API path too.
+    """
     source = _source_id(conn, artifact_id)
     rows = conn.execute(
         text(
             """
             SELECT e.state, e.artifact_id FROM tiktok_manual_export e
-            WHERE e.destination_id = :d AND e.state IN ('AWAITING', 'CONFIRMED')
+            JOIN publishing_destination d ON d.id = e.destination_id
+            WHERE d.platform = 'tiktok' AND e.state IN ('AWAITING', 'CONFIRMED')
+              AND (
+                e.destination_id = :d
+                OR EXISTS (
+                    SELECT 1 FROM zernio_binding b
+                    WHERE b.destination_id = :d AND b.account_id IN (
+                        SELECT b2.account_id FROM zernio_binding b2
+                        WHERE b2.destination_id = e.destination_id
+                    )
+                )
+              )
             """
         ),
         {"d": destination_id},
