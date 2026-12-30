@@ -564,6 +564,7 @@ describe("dashboard", () => {
     fireEvent.change(destination, { target: { value: "tiktok" } });
     expect(button("Serahkan Judul contoh ke publikasi")).toHaveProperty("disabled", true);
     fireEvent.change(destination, { target: { value: "youtube" } });
+    checkConfirmed();
     fireEvent.click(button("Serahkan Judul contoh ke publikasi"));
     confirmDialog("Serahkan");
 
@@ -722,6 +723,7 @@ describe("destination defaults and the handoff form", () => {
     fireEvent.change(screen.getByLabelText("Jadwal tayang (zona waktu browser ini)"), {
       target: { value: "2030-01-15T19:30" },
     });
+    checkConfirmed();
     fireEvent.click(button("Serahkan Judul contoh ke publikasi"));
     confirmDialog("Serahkan");
 
@@ -802,6 +804,7 @@ describe("destination defaults and the handoff form", () => {
     fireEvent.change(await screen.findByLabelText("Tujuan publikasi"), {
       target: { value: "youtube" },
     });
+    checkConfirmed();
     fireEvent.click(button("Serahkan Judul contoh ke publikasi"));
     confirmDialog("Serahkan");
 
@@ -1156,9 +1159,9 @@ describe("TikTok targets in a review", () => {
       brand_organic: false,
       branded_content: false,
       ai_generated: false,
-      allow_comment: true,
-      allow_duet: true,
-      allow_stitch: true,
+      allow_comment: false,
+      allow_duet: false,
+      allow_stitch: false,
       thumbnail_offset_ms: null,
       snapshot_version: "v2",
     });
