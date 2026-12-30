@@ -2093,7 +2093,7 @@ def _poll_one(
     checks = int(row.checks or 0) + 1
     if raw in ("published", "success") and row.mode == "public":
         if (
-            job.status == "completed"
+            job.status == "succeeded"
             and job.post_id == post_id
             and not job.error_code
             and result.confirmed_public

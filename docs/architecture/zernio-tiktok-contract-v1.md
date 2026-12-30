@@ -53,7 +53,7 @@ Every method accepts `**options: Unpack[CallOptions]`; `idempotency_key` and `ti
 | Complete upload | `client.v2.media.complete_media_upload(*, upload_id: str, **options)` | `POST /v2/media/uploads/{uploadId}/complete` | 200 `{url, status:"completed"}`; 404 while storage has not seen the file yet. |
 | Validate post | `client.v2.posts.validate_post(*, body: ValidatePostBody, **options)` | `POST /v2/posts/validations` | Same body as create; inspect `valid`, `issues`, `destinations[].tiktokDirectPost.canPublish`; reserves nothing. |
 | Create post | `client.v2.posts.create_post(*, body: CreatePostBody, **options)` with `idempotency_key=...` | `POST /v2/posts` | 201 scheduled/draft; 202 due-now with `Location: /v2/jobs/job_post_{postId}`. |
-| Get job | `client.v2.jobs.get_job(*, job_id: str, **options)` | `GET /v2/jobs/{jobId}` | Job ID is `job_post_{postId}` for post creation. Do not use `wait_for_job`. |
+| Get job | `client.v2.jobs.get_job(*, job_id: str, **options)` | `GET /v2/jobs/{jobId}` | Job ID is `job_post_{postId}` for post creation. The final `status` is `succeeded` or `failed` (confirmed on the first live post, 2026-12-30). Do not use `wait_for_job`. |
 | Get post | `client.v2.posts.get_post(*, post_id: str, query={"include": "platformOptions"} \| None = None, **options)` | `GET /v2/posts/{postId}` | Read leg status, `platformPostId`, `platformPostUrl`, `publicPostUnconfirmed`, `deferral`, `hold`. |
 
 Forbidden: `client.posts`, `client.accounts`, `client.media` (v1 legacy), `/v1/media/presign`, `tiktokSettings`, `platformSpecificData`, `client.v2.wait_for_job`/`await_for_job` in engine code, and any MCP or direct REST fallback.

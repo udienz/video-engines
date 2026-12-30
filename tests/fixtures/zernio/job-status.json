@@ -3,6 +3,6 @@
   "result": {
     "postId": "post_example_01"
   },
-  "status": "completed",
+  "status": "succeeded",
   "type": "post"
 }
