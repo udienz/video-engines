@@ -10,11 +10,15 @@ Every video published from now on carries one shared logo, a perceptual fingerpr
 The production workflow ends with a clean master, as before. A pass in the API, every 10 seconds, then starts a second workflow for it (the API writes the plan of the run to the artifact store; the orchestrator mounts the store read-only):
 
 1. `protect` (`media.protect`, class `ffmpeg`) draws the logo and writes a `protection.report` with the fingerprint.
-2. `check` (`media.qc`) runs with the production's own quality limits on the protected file; for an Instagram deliverable it also accepts the 720-pixel-wide scaled size.
+2. `check` (`media.qc`) applies the production's quality limits to the protected file. A Short declared as 1080×1920 must still be 1080×1920, even when a queued workflow carries the old Instagram delivery hint.
 
 Only that protected copy can be approved, handed off, uploaded or retried. The check is made where the publication is recorded (`require_protected`), apart from the quality check, so a QC override does not open a way around it. Automatic private handoff, scheduled uploads and the direct API pass through the same place. An upload queued for an unprotected file before this existed fails with `publish.unprotected`.
 
-A brand with an Instagram destination gets its protected copy written to that platform's file rules, because one approved file serves every platform: no edit lists, AAC at 128 kbps (encoded again unless it already fits), and a video rate budget that keeps the file near 25 MB, scaling to 720 pixels wide when that budget is below 2 Mbps. Frame rate and duration stay as in the master. The small file is needed because Meta fetches the source over the public path at about 0.5 MB/s with a 120-second timeout, and a larger file lets it publish a truncated Reel without reporting an error. Other brands are not affected. A copy made before the destination existed keeps the old form; protect the master again to make a new copy.
+One approved file serves all destinations. For brands with an Instagram destination, the worker writes an MP4 with the index first, no edit lists and AAC at 128 kbps unless the audio already fits. It preserves the master's dimensions, frame rate and duration. Only the logo is resized.
+
+Meta has fetched the file over the public path at about 0.5 MB/s and timed out after about 120 seconds, sometimes publishing a partial Reel. The worker targets 25 MB per transfer, about 50 seconds at that speed. It sets a duration-based ceiling on H.264 encoding at CRF 18, reserving space for audio, a two-second encoder buffer and container overhead. Detailed scenes in long clips may show more compression. The 25 MB target is local to this transfer path.
+
+To replace a 720p copy made from a 1080p master, run protection again on the clean master after updating the media worker and API. Check the new dimensions and QC result before approval. Retrying the upload would reuse the old bytes.
 
 The master is kept and only read. A retry, or "protect again" with a new logo, starts from it, so a logo is never drawn twice and nothing upstream is rendered again. A new protected copy needs a new approval.
 

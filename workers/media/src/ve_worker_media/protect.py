@@ -30,7 +30,7 @@ from ve_worker_media.transcode import INPUT_LIMITS, PROBE_TIMEOUT_SECONDS, run_f
 log = logging.getLogger("ve_worker_media")
 
 ADAPTER = "ffmpeg-protect"
-ADAPTER_VERSION = "3"
+ADAPTER_VERSION = "4"
 CRF = 18
 PRESET = "medium"
 AUDIO_COPIED = ("aac", "mp3")
@@ -43,8 +43,7 @@ INSTAGRAM_AUDIO_MARGIN = 1.05
 INSTAGRAM_VIDEO_BITS = 25_000_000
 INSTAGRAM_FILE_BYTES = 25_000_000
 INSTAGRAM_SIZE_MARGIN = 0.90
-# Below this bitrate the frame is scaled down to 720 px wide before encoding.
-INSTAGRAM_720_BITS = 2_000_000
+INSTAGRAM_BUFFER_SECONDS = 2
 # A floor only keeps x264's rate control valid on clips longer than a Reel may be.
 INSTAGRAM_MIN_VIDEO_BITS = 50_000
 # A logo this close in brightness to what is behind it is drawn more solid.
@@ -63,12 +62,6 @@ class Stream:
     audio_rate: int = 0
     audio_bits: int = 0
     audio_channels: int = 0
-
-
-@dataclass(frozen=True)
-class InstagramDelivery:
-    video_bits: int
-    width: int | None  # 720 when the size target needs a smaller frame
 
 
 def probe(path: Path) -> Stream | None:
@@ -168,36 +161,24 @@ def _audio_fits_instagram(source: Stream) -> bool:
     )
 
 
-def _instagram_delivery(source: Stream) -> InstagramDelivery:
-    room = (
-        INSTAGRAM_FILE_BYTES * 8 * INSTAGRAM_SIZE_MARGIN / max(source.duration, 1.0)
-        - INSTAGRAM_AUDIO_BITS
-    )
-    bits = int(max(INSTAGRAM_MIN_VIDEO_BITS, min(INSTAGRAM_VIDEO_BITS, room)))
-    width = 720 if bits < INSTAGRAM_720_BITS and source.width > 720 else None
-    return InstagramDelivery(bits, width)
+def _instagram_video_bits(source: Stream) -> int:
+    """Budget the whole transfer, including audio and a full initial x264 buffer."""
+    duration = max(source.duration, 1.0)
+    available = INSTAGRAM_FILE_BYTES * 8 * INSTAGRAM_SIZE_MARGIN
+    if source.audio_codec is not None:
+        available -= INSTAGRAM_AUDIO_BITS * INSTAGRAM_AUDIO_MARGIN * duration
+    rate = int(available / (duration + INSTAGRAM_BUFFER_SECONDS))
+    return max(INSTAGRAM_MIN_VIDEO_BITS, min(INSTAGRAM_VIDEO_BITS, rate))
 
 
 def command(
     master: Path, logo: Path, graph: str, source: Stream, target: Path, delivery: str | None
 ) -> list[str]:
-    video = ["-c:v", "libx264", "-preset", PRESET]
+    video = ["-c:v", "libx264", "-preset", PRESET, "-crf", str(CRF)]
     if delivery == "instagram":
-        chosen = _instagram_delivery(source)
-        video += [
-            "-b:v",
-            str(chosen.video_bits),
-            "-maxrate",
-            str(int(chosen.video_bits * 1.2)),
-            "-bufsize",
-            str(chosen.video_bits * 2),
-        ]
-        if chosen.width is not None:
-            graph = f"{graph};[out]scale={chosen.width}:-2,format=yuv420p[vout]"
-        label = "vout" if chosen.width is not None else "out"
-    else:
-        video += ["-crf", str(CRF)]
-        label = "out"
+        # Limit the transfer without resizing the shared deliverable or padding simple scenes.
+        rate = _instagram_video_bits(source)
+        video += ["-maxrate", str(rate), "-bufsize", str(rate * INSTAGRAM_BUFFER_SECONDS)]
     argv = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y"]
     argv += [*INPUT_LIMITS, "-i", str(master)]
     argv += [*IMAGE_LIMITS, "-f", "png_pipe", "-i", str(logo)]
@@ -205,7 +186,7 @@ def command(
         "-filter_complex",
         graph,
         "-map",
-        f"[{label}]",
+        "[out]",
         "-map",
         "0:a:0?",
         "-map_metadata",
@@ -276,17 +257,9 @@ class ProtectAdapter:
 
         ctx.progress("verify")
         made = probe(target)
-        delivery = _instagram_delivery(source) if plan.delivery == "instagram" else None
-        scaled = (
-            delivery is not None
-            and delivery.width is not None
-            and made is not None
-            and made.width == delivery.width
-            and abs(made.height - source.height * delivery.width / source.width) <= 2
-        )
         if (
             made is None
-            or ((made.width, made.height) != (source.width, source.height) and not scaled)
+            or (made.width, made.height) != (source.width, source.height)
             or abs(made.duration - source.duration) > DURATION_TOLERANCE
             or (made.audio_codec is None) != (source.audio_codec is None)
         ):
@@ -312,12 +285,10 @@ class ProtectAdapter:
                 sort_keys=True,
             )
         )
-        parameters: dict[str, object] = {"width": made.width, "height": made.height}
-        if delivery is None:
-            parameters["crf"] = CRF
-        else:
+        parameters: dict[str, object] = {"width": made.width, "height": made.height, "crf": CRF}
+        if plan.delivery == "instagram":
             parameters["delivery"] = "instagram"
-            parameters["video_bits"] = delivery.video_bits
+            parameters["video_bits"] = _instagram_video_bits(source)
         provenance = {
             "adapter": ADAPTER,
             "adapter_version": ADAPTER_VERSION,

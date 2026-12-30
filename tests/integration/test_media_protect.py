@@ -92,11 +92,11 @@ def run(root: Path, master: Path, logo: Path, plan: protection.ProtectionPlan) -
 
 
 @pytest.mark.parametrize(
-    ("size", "seconds", "rate", "expected"),
-    [("270x480", 8, 30, (270, 480)), ("1080x1920", 90, 1, (720, 1280))],
+    ("size", "seconds", "rate"),
+    [("270x480", 8, 30), ("1080x1920", 90, 1)],
 )
 def test_a_deliverable_for_instagram_meets_its_file_rules(
-    tmp_path: Path, size: str, seconds: int, rate: int, expected: tuple[int, int]
+    tmp_path: Path, size: str, seconds: int, rate: int
 ) -> None:
     """No edit list, the index first, AAC near 128 kbps, size-bounded, same pictures and time."""
     master = tmp_path / "master.mp4"
@@ -124,8 +124,8 @@ def test_a_deliverable_for_instagram_meets_its_file_rules(
     assert data.index(b"moov") < data.index(b"mdat")
     assert len(data) <= 25_000_000
     dims = probe(made, "-select_streams", "v:0", "-show_entries", "stream=width,height")
-    assert tuple(int(v) for v in dims.split(",")) == expected
     master_width, master_height = (int(v) for v in size.split("x"))
+    assert tuple(int(v) for v in dims.split(",")) == (master_width, master_height)
     qc = evaluate(
         probe_streams(made),
         QcParameters(
