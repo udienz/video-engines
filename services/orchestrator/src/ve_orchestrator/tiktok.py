@@ -167,6 +167,7 @@ class MediaProbe:
     size_bytes: int
     has_audio: bool
     format_name: str = ""
+    audio_codec: str = ""
 
 
 def _fraction(value: Any) -> Fraction | None:
@@ -220,6 +221,9 @@ def probe_document(document: Mapping[str, Any], *, size_bytes: int) -> MediaProb
         duration_ms=duration_ms,
         size_bytes=size_bytes,
         has_audio=has_audio,
+        audio_codec=next(
+            (str(s.get("codec_name")) for s in streams if s.get("codec_type") == "audio"), ""
+        ),
         format_name=str(fmt.get("format_name") or ""),
     )
 

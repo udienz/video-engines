@@ -10,7 +10,7 @@ Never put the Zernio API key, a token, or a TikTok secret in chat, an issue, or 
 
 1. Use a Zernio account that can manage the workspace and the TikTok account or accounts you own.
 2. In Zernio, create an API key. The key is write-only in Studio: after saving, Studio reports only whether a key is configured and when it was stored. It is encrypted in the vault and never returned, logged, or read from an environment variable.
-3. Decide which brands share the TikTok account. One TikTok account can serve both destinations, or give each destination its own account; Zernio bindings are per destination. A changed account, profile, or binding stops old approvals from sending.
+3. Use one enabled TikTok destination for science and storytelling. Bind its verified Zernio account once. Review routes both brands to that destination while preserving each video's original brand. Other platforms keep separate brand destinations.
 
 ## 2. Turn on the automatic sender
 

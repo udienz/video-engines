@@ -31,9 +31,9 @@ export function newTikTokChoice(): TikTokChoice {
     brand_organic: false,
     branded_content: false,
     ai_generated: "",
-    allow_comment: true,
-    allow_duet: true,
-    allow_stitch: true,
+    allow_comment: false,
+    allow_duet: false,
+    allow_stitch: false,
   };
 }
 

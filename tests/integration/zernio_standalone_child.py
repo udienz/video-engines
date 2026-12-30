@@ -45,6 +45,10 @@ class FakeZernio(httpx.BaseTransport):
             log.write(json.dumps([method, path]) + "\n")
         if method == "PUT":
             return httpx.Response(200)
+        if path == "/v2/accounts":
+            data = load("accounts-list-page1.json")
+            data["pagination"] = {"hasMore": False}
+            return httpx.Response(200, json=data)
         if path == "/v2/accounts/acc_tiktok_example/publishing-limits":
             return httpx.Response(200, json=load("publishing-limits.json"))
         if path == "/v2/media/uploads" and method == "POST":

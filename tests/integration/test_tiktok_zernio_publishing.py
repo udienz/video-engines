@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 from test_publishing import VAULT, WRITE, api  # noqa: F401
 from test_tiktok_publishing import mp4_bytes, storage  # noqa: F401
-from test_tiktok_zernio_binding import bind_zernio, zernio_setup
+from test_tiktok_zernio_binding import bind_zernio, review_transport, zernio_setup  # noqa: F401
 
 from ve_orchestrator import app_settings, credentials, zernio_publishing
 
@@ -79,6 +79,10 @@ class FakeZernio:
     def _dispatch(self, request: httpx.Request, key: tuple[str, str]) -> httpx.Response:
         path = request.url.path
         self.calls.append(key)
+        if path == "/v2/accounts":
+            data = load("accounts-list-page1.json")
+            data["pagination"] = {"hasMore": False}
+            return httpx.Response(200, json=data)
         if path == "/v2/accounts/acc_tiktok_example/publishing-limits":
             return httpx.Response(200, json=load("publishing-limits.json"))
         if path == "/v2/media/uploads" and request.method == "POST":
@@ -166,6 +170,9 @@ def setup(
                 "tiktok": {
                     "mode": "public",
                     "ai_generated": False,
+                    "allow_comment": False,
+                    "allow_duet": False,
+                    "allow_stitch": False,
                     "snapshot_version": view["snapshot_version"],
                 }
             },
@@ -412,6 +419,8 @@ def test_put_failure_preserves_upload_id_and_blocks_create(
     run(engine, storage, fake, T0 + timedelta(seconds=300))
     upload2 = one(engine, "SELECT * FROM zernio_upload WHERE publication_id=:p", p=pub)
     assert upload2.id == upload.id and upload2.state == "UPLOAD_CONFIRMED"
+    assert len(fake.puts) == 1
+    assert fake.counts("POST", "/v2/media/uploads") == 1
     assert fake.counts("POST", "/v2/posts") == 1
 
 
@@ -610,7 +619,7 @@ def test_create_403_is_permanent_failure_single_post(
     fake.create_override = (403, {"error": {"code": "forbidden", "message": "no"}})
     run(engine, storage, fake, T0)
     gen = one(engine, "SELECT * FROM tiktok_attempt WHERE publication_id=:p", p=pub)
-    assert gen.state == "FAILED" and gen.error_code == "zernio.create_refused"
+    assert gen.state == "FAILED" and gen.error_code == "zernio.create_forbidden"
     assert (
         one(engine, "SELECT state FROM publication_attempt WHERE publication_id=:p", p=pub).state
         == "FAILED"
@@ -882,7 +891,7 @@ def test_active_manual_export_blocks_zernio_without_fallback(
     assert not many(engine, "SELECT id FROM audit_event WHERE action='publication.published'")
 
 
-def test_draft_mode_is_sent_as_draft_and_never_marked_published(
+def test_draft_mode_blocks_all_io(
     api: TestClient, engine: Engine, storage: Any, mp4_bytes: bytes
 ) -> None:
     pub = setup(api, engine, storage, mp4_bytes)
@@ -897,19 +906,12 @@ def test_draft_mode_is_sent_as_draft_and_never_marked_published(
         )
     fake = FakeZernio()
     run(engine, storage, fake, T0)
-    assert fake.counts("POST", "/v2/posts") == 1
-    payload = json.loads(fake.post_bodies[0])
-    assert payload["platforms"][0]["platformOptions"]["draft"] is True
-    run(engine, storage, fake, T0 + timedelta(seconds=20))
-    gen = one(engine, "SELECT * FROM tiktok_attempt WHERE publication_id=:p", p=pub)
-    assert gen.state == "PROCESSING" and gen.error_code == "zernio.draft_not_public"
+    assert fake.calls == [] and not fake.puts
     assert (
-        one(engine, "SELECT state FROM publication_attempt WHERE publication_id=:p", p=pub).state
-        != "PUBLISHED"
+        one(engine, "SELECT state FROM tiktok_attempt WHERE publication_id=:p", p=pub).state
+        == "FAILED"
     )
     assert not many(engine, "SELECT id FROM audit_event WHERE action='publication.published'")
-    assert not many(engine, "SELECT id FROM tiktok_post_id WHERE publication_id=:p", p=pub)
-    assert fake.counts("POST", "/v2/posts") == 1
 
 
 def test_two_zernio_destinations_still_single_create_per_publication(
@@ -944,3 +946,62 @@ def test_two_zernio_destinations_still_single_create_per_publication(
     run(engine, storage, fake, T0 + timedelta(seconds=20))
     assert fake.counts("POST", "/v2/posts") == 1
     assert len(many(engine, "SELECT id FROM audit_event WHERE action='publication.published'")) == 1
+
+
+@pytest.mark.parametrize("conflict", ["job", "post", "hold", "partial", "deferral", "duplicate"])
+def test_contradictory_evidence_never_publishes(
+    api: TestClient, engine: Engine, storage: Any, mp4_bytes: bytes, conflict: str
+) -> None:
+    pub = setup(api, engine, storage, mp4_bytes)
+    fake = FakeZernio()
+    run(engine, storage, fake, T0)
+    if conflict == "job":
+        fake.job["id"] = "other"
+    elif conflict == "post":
+        fake.post["id"] = "other"
+    elif conflict == "partial":
+        fake.post["status"] = "partial"
+    elif conflict == "duplicate":
+        fake.post["platforms"] *= 2
+    else:
+        fake.post["platforms"][0][conflict] = {"reason": "pending"}
+    run(engine, storage, fake, T0 + timedelta(seconds=20))
+    assert (
+        one(engine, "SELECT state FROM publication_attempt WHERE publication_id=:p", p=pub).state
+        != "PUBLISHED"
+    )
+    assert not many(engine, "SELECT id FROM audit_event WHERE action='publication.published'")
+
+
+@pytest.mark.parametrize("revoke", ["lease", "switch"])
+def test_revocation_during_put_blocks_complete(
+    api: TestClient, engine: Engine, storage: Any, mp4_bytes: bytes, revoke: str
+) -> None:
+    pub = setup(api, engine, storage, mp4_bytes)
+
+    class Revoker(FakeZernio):
+        def put(self, request: httpx.Request) -> httpx.Response:
+            with engine.begin() as conn:
+                if revoke == "lease":
+                    conn.execute(
+                        text(
+                            "UPDATE tiktok_attempt SET lease_until=:future WHERE publication_id=:p"
+                        ),
+                        {"future": T0 + timedelta(hours=1), "p": pub},
+                    )
+                else:
+                    app_settings.put(
+                        conn, app_settings.TIKTOK_ZERNIO_ENABLED_KEY, "false", actor=OWNER
+                    )
+            return super().put(request)
+
+    fake = Revoker()
+    run(engine, storage, fake, T0)
+    assert len(fake.puts) == 1
+    assert fake.counts("POST", "/v2/media/uploads/upload_example_01/complete") == 0
+    assert fake.counts("POST", "/v2/posts") == 0
+    if revoke == "lease":
+        assert (
+            one(engine, "SELECT state FROM zernio_upload WHERE publication_id=:p", p=pub).state
+            == "UPLOAD_PUT_AMBIGUOUS"
+        )

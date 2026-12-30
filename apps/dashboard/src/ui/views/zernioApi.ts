@@ -175,11 +175,11 @@ export const saveZernioBinding = (destinationId: string, profileId: string, acco
     { profile_id: profileId, account_id: accountId },
   );
 
-export const startZernioConnect = (destinationId: string, action: "connect" | "reconnect") =>
+export const startZernioConnect = (destinationId: string, action: "connect" | "reconnect", profileId?: string) =>
   request<ZernioOAuthResult>(
     "POST",
     `/owner/zernio/destinations/${encodeURIComponent(destinationId)}/connect`,
-    { action },
+    { action, profile_id: profileId },
   );
 
 export const getZernioOAuthStatus = (destinationId?: string) =>

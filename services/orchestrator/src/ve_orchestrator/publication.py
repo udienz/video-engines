@@ -217,7 +217,7 @@ def _require_brand(
             code="destination.brand_unknown",
             details={"destination": destination.id},
         )
-    if brand != destination.brand_id:
+    if not destinations.matches(destination, brand):
         raise ConflictError(
             "The destination serves another brand than the package",
             code="destination.brand_mismatch",
@@ -353,11 +353,9 @@ def _platform_of(conn: Connection, destination: str) -> str | None:
 def created_expired(governing: Any) -> bool:
     """A TikTok approval is valid only for a bounded time after it was recorded."""
     created = getattr(governing, "created_at", None)
-    if not isinstance(created, datetime):
-        return False
-    if created.tzinfo is None:
-        created = created.replace(tzinfo=UTC)
-    return datetime.now(UTC) - created > APPROVAL_TTL
+    if not isinstance(created, datetime) or created.tzinfo is None:
+        return True
+    return not timedelta(0) <= datetime.now(UTC) - created < APPROVAL_TTL
 
 
 def tiktok_accounts_reject_native() -> None:

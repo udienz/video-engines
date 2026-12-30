@@ -488,3 +488,50 @@ def test_sources_have_no_mcp_legacy_or_env_fallbacks() -> None:
     assert "Content-Type" in transfer_source
     assert "follow_redirects=False" in transfer_source
     assert "trust_env=False" in transfer_source
+
+
+@pytest.mark.parametrize("status", [200, 403])
+def test_no_signed_url_in_http_logs(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, status: int
+) -> None:
+    caplog.set_level("DEBUG")
+    path, size, digest = synthetic_mp4(tmp_path, 900)
+    try:
+        zernio_transfer.upload_file_streaming(
+            path,
+            upload_url="https://storage.invalid/test?sig=secret-canary",
+            expected_size=size,
+            expected_sha256=digest,
+            lease_seconds=10,
+            transport=PutRecorder(status=status),
+        )
+    except zernio_transfer.ZernioTransferError as exc:
+        assert exc.status == status == 403
+    else:
+        assert status == 200
+    assert "secret-canary" not in caplog.text
+    assert "storage.invalid" not in caplog.text
+
+
+def test_block_mixed_private_dns_before_connect(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import socket
+
+    path, size, digest = synthetic_mp4(tmp_path, 900)
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *a, **kw: [(2, 1, 6, "", (ip, 443)) for ip in ["8.8.8.8", "127.0.0.1"]],
+    )
+    monkeypatch.setattr(
+        socket, "create_connection", lambda *a, **kw: pytest.fail("must reject before connecting")
+    )
+    with pytest.raises(zernio_transfer.ZernioTransferError, match="transfer_invalid_url"):
+        zernio_transfer.upload_file_streaming(
+            path,
+            upload_url="https://storage.invalid/put",
+            expected_size=size,
+            expected_sha256=digest,
+            lease_seconds=10,
+        )

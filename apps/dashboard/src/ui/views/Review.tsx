@@ -329,7 +329,7 @@ export function Output({
     previewPlan?.target_plans ?? planned?.target_plans ?? {};
   const tiktokBlocking = readyTiktok.some((target) => {
     const view = targetPlans[target.destination_id as string];
-    if (!view) return true;
+    if (!previewPlan || !view?.snapshot_version || !tiktokChoices[target.destination_id as string]?.ai_generated) return true;
     return view.issues.some((issue) => !(issue as { warning?: boolean }).warning);
   });
   const approveDestinations = previewPlan?.approve ?? planned?.approve ?? [];
@@ -403,16 +403,9 @@ export function Output({
   // preview first so the submitted snapshot versions are the ones the owner just saw.
   const approvePlan = (qcOverride: boolean) =>
     send(async () => {
-      let form = planned;
-      let views = targetPlans;
-      if (previewRequest) {
-        const fresh = await unwrap(
-          api.POST("/v1/owner/publication-plan/preview", { body: previewRequest }),
-        );
-        form = fresh.mode === "planned" ? fresh : form;
-        views = fresh.target_plans ?? {};
-        setPreview({ request: previewRequest, data: fresh });
-      }
+      const form = previewPlan ?? planned;
+      const views = targetPlans;
+      if (tiktokReady && !previewPlan) throw new Error(translate("Lengkapi pilihan TikTok dan perbaiki temuannya sebelum menyetujui."));
       const targetPlansBody: Record<string, Schemas["TikTokTargetPlan"]> = {};
       for (const target of readyTiktok) {
         const id = target.destination_id as string;

@@ -5,7 +5,7 @@ import { setLocale } from "../preferences";
 import { ZernioConnect, ZERNIO_RETURN_HASH } from "./zernioConnect";
 
 type Reply = { status?: number; body?: unknown };
-type Call = { method: string; path: string; body?: unknown; headers: Record<string, string>; credentials?: string };
+type Call = { destination?: string | null; method: string; path: string; body?: unknown; headers: Record<string, string>; credentials?: string };
 
 const destinations = [
   { id: "dest-tt", label: "TikTok Brand", brand_id: "brand-1", platform: "tiktok" },
@@ -44,7 +44,7 @@ beforeEach(async () => {
     const method = typeof request === "string" ? (init?.method ?? "GET") : request.method;
     const headers = (init?.headers ?? {}) as Record<string, string>;
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    const call: Call = { method, path: url.pathname, body, headers, credentials: init?.credentials };
+    const call: Call = { destination: url.searchParams.get("destination_id"), method, path: url.pathname, body, headers, credentials: init?.credentials };
     calls.push(call);
     const route = routes[`${method} ${url.pathname}`];
     if (route === undefined) return json({ error: { code: "not_mocked", message: "unexpected" } }, 500);
@@ -130,6 +130,8 @@ describe("ZernioConnect (Z6.1)", () => {
     await screen.findByText(/Pilihan akun ambigu/);
     expect(calls.filter((call) => call.path.endsWith("/profiles/check")).every((call) => call.method === "GET")).toBe(true);
     expect(screen.getByText(/@brand_satu/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sambungkan TikTok" })).toBeNull();
+    expect(calls.some((call) => call.path.endsWith("/connect"))).toBe(false);
     const groups = screen.getAllByRole("group", { name: /Akun TikTok @/ });
     expect(groups.length).toBe(2);
     fireEvent.click(within(groups[0]).getByRole("button", { name: "Gunakan akun ini" }));
@@ -146,11 +148,11 @@ describe("ZernioConnect (Z6.1)", () => {
     expect(binds[1]?.headers["X-CSRF-Token"]).toBe("csrf-test-token");
   });
 
-  it("returns to the saved hash, starts connect with backend-owned reconnect action and rechecks read-only", async () => {
+  it("starts a first connection with the chosen profile and recovers after account selection", async () => {
     const navigate = vi.fn();
     setRoutes({
       "GET /api/v1/owner/zernio/profiles/check": {
-        body: { key_configured: true, profiles: [], accounts: [] },
+        body: { key_configured: true, profiles: [{ id: "p1", name: "Studio" }, { id: "p2", name: "Team" }], accounts: [] },
       },
       "POST /api/v1/owner/zernio/destinations/dest-tt/connect": (call: Call) => ({
         body:
@@ -158,19 +160,29 @@ describe("ZernioConnect (Z6.1)", () => {
             ? { status: "awaiting_authorization" }
             : { status: "awaiting_authorization", auth_url: "https://zernio.com/oauth/start?state=x" },
       }),
-      "GET /api/v1/owner/zernio/oauth/status": { body: { status: "awaiting_selection" } },
-      "POST /api/v1/owner/zernio/oauth/recheck": { body: { status: "awaiting_selection" } },
+      "POST /api/v1/owner/zernio/oauth/recheck": {
+        body: { status: "connected", destination_id: "dest-tt", connection_valid: true },
+      },
     });
     const first = render(<ZernioConnect destinations={destinations} onNavigate={navigate} />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Sambungkan TikTok" }).hasAttribute("disabled")).toBe(false));
-    fireEvent.click(screen.getByRole("button", { name: "Sambungkan TikTok" }));
+    await screen.findByText(/tidak dapat dibaca kembali/);
+    fireEvent.click(screen.getByRole("button", { name: "Periksa koneksi" }));
+    await screen.findAllByText(/Team/);
+    fireEvent.click(screen.getAllByRole("button", { name: "Sambungkan TikTok" })[1]);
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("https://zernio.com/oauth/start?state=x"));
     expect(window.sessionStorage.getItem(ZERNIO_RETURN_HASH)).toBe("#/pengaturan/publikasi");
     const connectCall = calls.find((call) => call.path.endsWith("/dest-tt/connect"));
-    expect(connectCall?.body).toEqual({ action: "connect" });
+    expect(connectCall?.body).toEqual({ action: "connect", profile_id: "p2" });
     expect(connectCall?.headers["X-CSRF-Token"]).toBe("csrf-test-token");
     first.unmount();
 
+    routes["GET /api/v1/owner/zernio/oauth/status"] = { body: { status: "awaiting_selection", destination_id: "dest-tt" } };
+    routes["GET /api/v1/owner/zernio/profiles/check"] = {
+      body: {
+        profiles: [{ id: "p2", name: "Team" }],
+        accounts: [{ id: "a2", username: "team", profile_id: "p2", connection_valid: true }],
+      },
+    };
     window.location.hash = "#/";
     render(<ZernioConnect destinations={destinations} />);
     await waitFor(() => expect(window.location.hash).toBe("#/pengaturan/publikasi"));
@@ -181,6 +193,32 @@ describe("ZernioConnect (Z6.1)", () => {
     const recheckCall = calls.find((call) => call.path.endsWith("/oauth/recheck"));
     expect(recheckCall?.body).toEqual({ destination_id: "dest-tt" });
     expect(recheckCall?.headers["X-CSRF-Token"]).toBe("csrf-test-token");
+    await screen.findByRole("button", { name: "Gunakan akun ini" });
+    expect(screen.queryByText(/pemilihan akun eksplisit/)).toBeNull();
+    expect(calls.filter((call) => call.path.endsWith("/connect"))).toHaveLength(1);
+  });
+
+  it.each([
+    ["id", "Otorisasi TikTok dibatalkan", "pembayaran diperlukan"],
+    ["en", "TikTok authorization was cancelled", "payment required"],
+  ] as const)("scopes cancellation and billing feedback by destination in %s", async (locale, denied, payment) => {
+    setLocale(locale);
+    setRoutes({
+      "GET /api/v1/owner/zernio/oauth/status": (call) => ({
+        body: {
+          destination_id: call.destination, status: "blocked", message: "private message",
+          code: call.destination === "dest-tt" ? "zernio.oauth.oauth_denied" : "zernio.payment_required",
+        },
+      }),
+    });
+    const view = render(<ZernioConnect destinations={[]} />);
+    view.rerender(<ZernioConnect destinations={destinations} />);
+    expect((await screen.findByRole("alert")).textContent).toContain(denied);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "dest-tt2" } });
+    expect((await screen.findByRole("alert")).textContent).toContain(payment);
+    expect(screen.queryByText(/private message/)).toBeNull();
+    expect(calls.filter((call) => call.path.endsWith("/oauth/status")).map((call) => call.destination))
+      .toEqual(["dest-tt", "dest-tt2"]);
   });
 
   it("offers reconnect without sending an account id and separates 401, 403 and 402 errors", async () => {

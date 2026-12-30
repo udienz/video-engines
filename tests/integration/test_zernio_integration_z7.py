@@ -22,15 +22,16 @@ from test_managed_configuration import KEY
 from test_owner_api import _settings
 from test_publishing import VAULT, WRITE, FakeAdapter, FakeStore, _update_metadata, api
 from test_tiktok_publishing import mp4_bytes, storage
-from test_tiktok_zernio_binding import bind_zernio, zernio_setup
+from test_tiktok_zernio_binding import bind_zernio, review_transport, zernio_setup
 from test_tiktok_zernio_publishing import SECRET, T0, FakeZernio, many, one, run, setup
+from test_zernio_oauth import VAULT as OAUTH_VAULT
 from test_zernio_oauth import FakeTransport, _binding, _callback, _flow, _seed, _start
 
 from ve_api.app import create_app
 from ve_orchestrator import app_settings, credentials, publishing, staged, tiktok_export
 from ve_orchestrator.publishing import Remote
 
-pytestmark = [pytest.mark.integration, pytest.mark.ffmpeg]
+pytestmark = pytest.mark.integration
 
 BRAND = "youtube"
 ROOT = Path(__file__).resolve().parents[2]
@@ -59,6 +60,9 @@ def _approve_tiktok(api: TestClient, engine: Engine, production: Any, sha: str) 
                 "tiktok": {
                     "mode": "public",
                     "ai_generated": False,
+                    "allow_comment": False,
+                    "allow_duet": False,
+                    "allow_stitch": False,
                     "snapshot_version": view["snapshot_version"],
                 }
             },
@@ -146,17 +150,9 @@ def test_oauth_callback_identity_matches_z1_fixture_map(
     profile = json.loads((FIXTURES / "profiles-list.json").read_text())["data"][0]
     account = json.loads((FIXTURES / "accounts-list-page1.json").read_text())["data"][0]
     limits = json.loads((FIXTURES / "publishing-limits.json").read_text())
-    profiles = {profile["id"]: {"name": profile["name"], "timezone": profile["timezone"]}}
-    accounts = {
-        account["id"]: {
-            "username": account["username"],
-            "display_name": account["displayName"],
-            "status": account["status"],
-        }
-    }
-    assert profiles == tiktok_export._Z1_PROFILES
-    assert accounts == tiktok_export._Z1_ACCOUNTS
-    capabilities = tiktok_export._Z1_CAPABILITIES
+    with engine.connect() as conn:
+        binding = tiktok_export.zernio_binding(conn, "tt")
+        identity, capabilities = tiktok_export.review_account(conn, OAUTH_VAULT, binding)
     assert (capabilities["platform"], capabilities["can_post_more"]) == (
         limits["platform"],
         limits["canPostMore"],
@@ -179,15 +175,7 @@ def test_oauth_callback_identity_matches_z1_fixture_map(
     assert flow.connection_id == "conn_example_01"
     assert done["account"]["id"] == account["id"]
     assert done["limits"]["supports_public"] is capabilities["supports_public"]
-    with engine.connect() as conn:
-        row = conn.execute(
-            text(
-                "SELECT profile_id, account_id, :c AS connection_id "
-                "FROM zernio_binding WHERE destination_id = 'tt'"
-            ),
-            {"c": flow.connection_id},
-        ).one()
-    assert tiktok_export._zernio_identity(row) == {
+    assert identity == {
         "platform": "tiktok",
         "profile_id": profile["id"],
         "profile_name": profile["name"],
@@ -195,14 +183,13 @@ def test_oauth_callback_identity_matches_z1_fixture_map(
         "account_id": account["id"],
         "username": account["username"],
         "display_name": account["displayName"],
-        "connection_id": "conn_example_01",
+        "connection_id": connection_id,
         "connection_status": "connected",
         "account_status": account["status"],
     }
-    assert tiktok_export._zernio_capabilities() == capabilities
     assert tiktok_export._zernio_permissions(capabilities) == {
         "public": True,
-        "draft": True,
+        "draft": False,
         "max_video_post_duration_sec": 600,
         "comment_disabled": False,
         "duet_disabled": False,
@@ -210,6 +197,7 @@ def test_oauth_callback_identity_matches_z1_fixture_map(
     }
 
 
+@pytest.mark.ffmpeg
 def test_two_concurrent_zernio_transactions_and_provider_separation(
     api: TestClient, engine: Engine, storage: Any, mp4_bytes: bytes
 ) -> None:
@@ -229,6 +217,7 @@ def test_two_concurrent_zernio_transactions_and_provider_separation(
     assert not many(engine, "SELECT id FROM audit_event WHERE action = 'publication.published'")
 
 
+@pytest.mark.ffmpeg
 def test_native_provider_ignored_without_zernio_transport_calls(
     api: TestClient, engine: Engine, storage: Any, mp4_bytes: bytes
 ) -> None:
@@ -250,6 +239,7 @@ def test_native_provider_ignored_without_zernio_transport_calls(
     )
 
 
+@pytest.mark.ffmpeg
 def test_one_approval_three_targets_isolated_results(
     api: TestClient,
     engine: Engine,
@@ -305,6 +295,9 @@ def test_one_approval_three_targets_isolated_results(
                 "tiktok": {
                     "mode": "public",
                     "ai_generated": False,
+                    "allow_comment": False,
+                    "allow_duet": False,
+                    "allow_stitch": False,
                     "snapshot_version": view["snapshot_version"],
                 }
             },
@@ -360,6 +353,7 @@ def test_one_approval_three_targets_isolated_results(
     assert all(str(row.entity_id) != str(tiktok_dest) for row in published)
 
 
+@pytest.mark.ffmpeg
 def test_standalone_engine_process_continues_after_restart(
     api: TestClient,
     engine: Engine,

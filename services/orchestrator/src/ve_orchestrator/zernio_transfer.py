@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+import math
 import re
+import socket
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -47,6 +49,8 @@ def validate_upload_url(url: str) -> str:
     """Allow only HTTPS URLs whose host is not local, private, link-local or special IP."""
     try:
         parts = urlsplit(url)
+        if parts.port not in (None, 443) or parts.fragment or "\\" in url:
+            raise ZernioTransferError("zernio.transfer_invalid_url")
         host = (parts.hostname or "").rstrip(".").lower()
     except ValueError:
         raise ZernioTransferError("zernio.transfer_invalid_url") from None
@@ -68,6 +72,7 @@ def timeout_for_lease(lease_seconds: float) -> httpx.Timeout:
     if (
         isinstance(lease_seconds, bool)
         or not isinstance(lease_seconds, (int, float))
+        or not math.isfinite(lease_seconds)
         or lease_seconds <= 0
     ):
         raise ZernioTransferError("zernio.transfer_invalid_arguments")
@@ -150,19 +155,46 @@ def upload_file_streaming(
                 yield block
 
         try:
-            with build_transfer_client(lease_seconds=lease_seconds, transport=transport) as client:
-                headers = {
+            target = httpx.URL(url)
+            host = target.raw_host.decode("ascii")
+            if transport is None:
+                # Pin the validated address so a second lookup cannot rebind to a private IP.
+                answers = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+                addresses = [ipaddress.ip_address(answer[4][0]) for answer in answers]
+                if not addresses or any(not ip.is_global or ip.is_multicast for ip in addresses):
+                    raise ZernioTransferError("zernio.transfer_invalid_url")
+                target = target.copy_with(host=str(addresses[0]))
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ZernioTransferError("zernio.transfer_timeout")
+            # The high-level client logs signed URLs at INFO and handles cookies and redirects.
+            request = httpx.Request(
+                "PUT",
+                target,
+                headers={
+                    "Host": host,
                     "Content-Type": CONTENT_TYPE,
                     "Content-Length": str(expected_size),
-                }
-                with client.stream("PUT", url, headers=headers, content=chunks()) as response:
+                },
+                content=chunks(),
+                extensions={
+                    "sni_hostname": host,
+                    "timeout": timeout_for_lease(remaining).as_dict(),
+                },
+            )
+            with transport or httpx.HTTPTransport(
+                verify=True, trust_env=False, retries=0
+            ) as sender:
+                response = sender.handle_request(request)
+                try:
                     status = response.status_code
                     if 300 <= status < 400:
                         raise ZernioTransferError("zernio.transfer_redirect_blocked", status=status)
                     if not 200 <= status < 300:
                         raise ZernioTransferError("zernio.transfer_http_error", status=status)
-                    for _ in response.iter_bytes(chunk_size=64 * 1024):
-                        pass
+                finally:
+                    # No response body is needed. Never drain an unbounded stream.
+                    response.close()
             if time.monotonic() >= deadline:
                 raise ZernioTransferError("zernio.transfer_timeout")
         except ZernioTransferError:

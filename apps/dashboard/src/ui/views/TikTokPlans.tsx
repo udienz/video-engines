@@ -215,7 +215,6 @@ function TargetPlan({
           >
             <option value="">{translate("Pilih mode TikTok…")}</option>
             <option value="public">{translate("Publik")}</option>
-            <option value="draft">{translate("Kirim draft (upload_to_draft)")}</option>
           </NativeSelect>
         </div>
         <div className="field">

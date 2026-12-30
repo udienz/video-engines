@@ -102,6 +102,8 @@ class PublishingLimits:
     can_post_more: bool
     privacy_levels: tuple[PrivacyOption, ...]
     max_video_duration_sec: int | None = None
+    interaction_settings: dict[str, bool] = field(default_factory=dict)
+    commercial_content_types: tuple[str, ...] = ()
 
     @property
     def supports_public(self) -> bool:
@@ -175,6 +177,7 @@ class PlatformPostLeg:
             self.status == "published"
             and bool(self.platform_post_id)
             and not self.public_unconfirmed
+            and not (self.deferral_reason or self.hold_reason or self.error_code)
         )
 
 
@@ -186,7 +189,12 @@ class PostResult:
 
     @property
     def confirmed_public(self) -> bool:
-        return any(leg.platform == PLATFORM and leg.confirmed_public for leg in self.legs)
+        return (
+            self.status == "published"
+            and len(self.legs) == 1
+            and self.legs[0].platform == PLATFORM
+            and self.legs[0].confirmed_public
+        )
 
     @property
     def uncertain(self) -> bool:
@@ -555,7 +563,23 @@ class ZernioAdapter:
         max_duration = None
         if isinstance(posting, Mapping):
             max_duration = _optional_number(posting.get("maxVideoDurationSec"))
+        interactions = posting.get("interactionSettings") if isinstance(posting, Mapping) else None
+        commercial = body.get("commercialContentTypes")
         return PublishingLimits(
+            interaction_settings={
+                k: v.get("enabled") is True
+                for k, v in interactions.items()
+                if isinstance(v, Mapping)
+            }
+            if isinstance(interactions, Mapping)
+            else {},
+            commercial_content_types=tuple(
+                entry["value"]
+                for entry in commercial
+                if isinstance(entry, Mapping) and isinstance(entry.get("value"), str)
+            )
+            if isinstance(commercial, list)
+            else (),
             platform=_text(body.get("platform")) or PLATFORM,
             can_post_more=body.get("canPostMore") is True,
             privacy_levels=tuple(levels),
@@ -602,7 +626,7 @@ class ZernioAdapter:
         return CompletedMediaUpload(
             id=_text(body.get("id")),
             url=_required_text(body, "url", uncertain=True),
-            status=_text(body.get("status")) or "completed",
+            status=_required_text(body, "status", uncertain=True),
         )
 
     def validate_post(self, payload: Mapping[str, Any]) -> PostValidation:
@@ -676,7 +700,7 @@ class ZernioAdapter:
         post_id = _text(body.get("postId")) or _text(result_map.get("postId"))
         error_code = _reason(body.get("error"))
         return JobResult(
-            id=_text(body.get("id")) or job_id,
+            id=_required_text(body, "id"),
             status=_text(body.get("status")) or "unknown",
             post_id=post_id,
             error_code=error_code,

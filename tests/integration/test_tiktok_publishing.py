@@ -91,7 +91,7 @@ def frozen_schedule_clock(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(scope="session")
 def mp4_bytes(tmp_path_factory: pytest.TempPathFactory) -> bytes:
-    """A real 4-second 360x640 30 fps MP4 with audio, meeting TikTok's media contract."""
+    """A real 4-second 1080x1920 30 fps MP4 with audio, meeting TikTok's media contract."""
     path = tmp_path_factory.mktemp("tiktok") / "video.mp4"
     subprocess.run(
         [
@@ -103,7 +103,7 @@ def mp4_bytes(tmp_path_factory: pytest.TempPathFactory) -> bytes:
             "-f",
             "lavfi",
             "-i",
-            "testsrc2=size=360x640:rate=30",
+            "color=red:size=1080x1920:rate=30",
             "-f",
             "lavfi",
             "-i",
@@ -112,6 +112,8 @@ def mp4_bytes(tmp_path_factory: pytest.TempPathFactory) -> bytes:
             "4",
             "-c:v",
             "libx264",
+            "-threads",
+            "2",
             "-preset",
             "ultrafast",
             "-pix_fmt",

@@ -11,7 +11,7 @@ import pytest
 from execsupport import OWNER, ready_destination
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
-from test_publishing import WRITE, owned
+from test_publishing import VAULT, WRITE, owned
 from test_tiktok_publishing import (  # noqa: F401
     _preview_tiktok,
     api,
@@ -20,10 +20,12 @@ from test_tiktok_publishing import (  # noqa: F401
     storage,
     with_video,
 )
+from test_zernio_oauth import SECRET, FakeTransport
 
 from ve_orchestrator import (
     app_settings,
     artifacts,
+    credentials,
     publication,
     publishing_accounts,
     tiktok,
@@ -37,6 +39,17 @@ BRAND = "youtube"
 ACCOUNT = "tiktok-main"
 
 
+@pytest.fixture(autouse=True)
+def review_transport(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ve_orchestrator.zernio import ZernioAdapter
+
+    monkeypatch.setattr(
+        tiktok_export,
+        "ZernioAdapter",
+        lambda secret: ZernioAdapter(secret, transport=FakeTransport()),
+    )
+
+
 def zernio_setup(
     api: TestClient,
     engine: Engine,
@@ -44,6 +57,7 @@ def zernio_setup(
     mp4_bytes: bytes,
 ) -> tuple[Any, str]:
     with engine.begin() as conn:
+        credentials.store_zernio_key(conn, VAULT, SECRET, actor=OWNER)
         publishing_accounts.create(
             conn, account_id=ACCOUNT, platform="tiktok", label="TikTok", actor=OWNER
         )
@@ -124,6 +138,9 @@ def test_zernio_preview_binds_identity_capabilities_without_media_origin(
                 "tiktok": {
                     "mode": "public",
                     "ai_generated": False,
+                    "allow_comment": False,
+                    "allow_duet": False,
+                    "allow_stitch": False,
                     "snapshot_version": view["snapshot_version"],
                 }
             },
@@ -173,6 +190,9 @@ def test_zernio_changed_media_and_account_are_refused(
             "tiktok": {
                 "mode": "public",
                 "ai_generated": False,
+                "allow_comment": False,
+                "allow_duet": False,
+                "allow_stitch": False,
                 "snapshot_version": view["snapshot_version"],
             }
         },
@@ -258,6 +278,10 @@ def test_expired_tiktok_approval_is_refused_at_handoff(
             production.video,
             "tiktok",
             mode="public",
+            vault=VAULT,
+            allow_comment=False,
+            allow_duet=False,
+            allow_stitch=False,
             ai_generated=False,
         )
         publication.decide(
