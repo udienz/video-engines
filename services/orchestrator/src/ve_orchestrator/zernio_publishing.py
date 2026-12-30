@@ -1,0 +1,1871 @@
+"""Zernio TikTok publishing orchestrator: streaming upload, validate, one create, GET polling.
+
+Contract: docs/architecture/zernio-tiktok-contract-v1.md. Every query filters explicitly on
+``tiktok_snapshot.provider = 'zernio'`` and a matching ``zernio_binding``; native rows are left
+to the native path with a local ``tiktok.native_disabled`` audit entry and never consume a Zernio
+queue slot. The Zernio API key is read only from the server vault. Upload progress is durable in
+``zernio_upload``; the one create intent, its stable key, payload digest, and ``intent_at`` are
+committed atomically before ``create_post``. Any uncertain answer becomes ``UNCERTAIN`` with
+read-only reconciliation and can never create a second post.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from datetime import timezone as dt_timezone
+from types import SimpleNamespace
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import Connection, Engine, func, select, text, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+from ve_artifacts import ArtifactStore
+from ve_orchestrator import (
+    app_settings,
+    credentials,
+    publication,
+    publishing,
+    tiktok_export,
+    zernio_transfer,
+)
+from ve_orchestrator.execution.transitions import utcnow
+from ve_orchestrator.publishing import Remote
+from ve_orchestrator.vault import Vault
+from ve_orchestrator.zernio import (
+    PUBLIC_PRIVACY,
+    ZernioAdapter,
+    ZernioAdapterError,
+)
+from ve_persistence import audit
+from ve_persistence.schema import (
+    publication_attempt,
+    tiktok_attempt,
+    tiktok_post_id,
+    tiktok_snapshot,
+    zernio_upload,
+)
+
+log = logging.getLogger(__name__)
+
+PROVIDER = "zernio"
+CLAIM = timedelta(minutes=5)
+PASS_LIMIT = 8
+MAX_UPLOAD_ATTEMPTS = 3
+MAX_COMPLETE_CHECKS = 5
+MAX_STATUS_CHECKS = 20
+MAX_POLL_ERRORS = 5
+MAX_REFUSED_RETRIES = 3
+POLL_DELAYS = (15, 30, 60, 120, 300)
+BACKOFF_DELAYS = (60, 300, 900, 1800)
+MAX_RETRY_AFTER = timedelta(hours=1)
+UNKNOWN = "publish.outcome_unknown"
+NATIVE_DISABLED = "tiktok.native_disabled"
+REMOTE_CONFLICT = "publish.remote_id_conflict"
+
+_CANDIDATE = text(
+    """
+    SELECT p.id AS publication_id, p.artifact_id, p.destination, d.platform, d.brand_id,
+           d.enabled AS dest_enabled, d.account_id, acc.remote_id AS account_remote_id,
+           acc.label AS account_label,
+           ap.id AS approval_id, ap.decision AS approval_decision,
+           ap.artifact_sha256 AS approval_sha256,
+           ap.workflow_instance_id AS instance_id,
+           x.object_key, x.size_bytes AS artifact_size, x.sha256 AS artifact_sha256,
+           x.state AS artifact_state,
+           coalesce(r.package ->> 'title', w.display_name) AS title,
+           pl.publish_at AS publish_at, pl.target_plan AS target_plan,
+           s.mode, s.account_id AS snapshot_account_id,
+           s.account_remote_id AS snapshot_account_remote_id,
+           s.artifact_id AS snapshot_artifact_id, s.sha256 AS snapshot_sha256,
+           s.caption, s.brand_organic, s.branded_content, s.ai_generated,
+           s.disable_comment, s.disable_duet, s.disable_stitch,
+           s.thumbnail_offset_ms, s.payload_version, s.dedupe_key, s.provider,
+           a.id AS aggregate_id, coalesce(a.attempts, 0) AS attempts
+    FROM publication p
+    JOIN publishing_destination d ON d.id = p.destination
+    JOIN approval ap ON ap.id = p.approval_id
+    JOIN artifact x ON x.id = p.artifact_id
+    JOIN workflow_instance i ON i.id = ap.workflow_instance_id
+    JOIN workflow_definition w ON w.id = i.workflow_id
+    LEFT JOIN publishing_account acc ON acc.id = d.account_id
+    LEFT JOIN intake_record r ON r.workflow_instance_id = i.id
+    LEFT JOIN publication_plan pl ON pl.publication_id = p.id AND pl.publication_id = p.id
+    LEFT JOIN publication_attempt a ON a.publication_id = p.id
+    JOIN tiktok_snapshot s ON s.publication_id = p.id AND s.provider = 'zernio'
+    JOIN zernio_binding zb ON zb.destination_id = p.destination
+         AND zb.brand_id = d.brand_id AND zb.account_id = s.account_remote_id
+    WHERE d.platform = 'tiktok'
+      AND ap.decision = 'APPROVED'
+      AND (a.id IS NULL OR (a.state = 'RETRY_WAIT' AND a.next_attempt_at <= :now))
+      AND (pl.publish_at IS NULL OR pl.publish_at <= :now)
+      AND pl.publication_id IS NOT NULL
+    ORDER BY p.created_at, p.id
+    LIMIT 1
+    FOR UPDATE OF p SKIP LOCKED
+    """
+)
+
+_RESUME = text(
+    """
+    SELECT p.id AS publication_id, p.artifact_id, p.destination, d.platform, d.brand_id,
+           d.enabled AS dest_enabled, d.account_id, acc.remote_id AS account_remote_id,
+           acc.label AS account_label,
+           ap.id AS approval_id, ap.decision AS approval_decision,
+           ap.artifact_sha256 AS approval_sha256,
+           ap.workflow_instance_id AS instance_id,
+           x.object_key, x.size_bytes AS artifact_size, x.sha256 AS artifact_sha256,
+           x.state AS artifact_state,
+           coalesce(r.package ->> 'title', w.display_name) AS title,
+           pl.publish_at AS publish_at, pl.target_plan AS target_plan,
+           s.mode, s.account_id AS snapshot_account_id,
+           s.account_remote_id AS snapshot_account_remote_id,
+           s.artifact_id AS snapshot_artifact_id, s.sha256 AS snapshot_sha256,
+           s.caption, s.brand_organic, s.branded_content, s.ai_generated,
+           s.disable_comment, s.disable_duet, s.disable_stitch,
+           s.thumbnail_offset_ms, s.payload_version, s.dedupe_key, s.provider,
+           a.id AS aggregate_id, coalesce(a.attempts, 1) AS attempts,
+           t.id AS attempt_id, t.generation, t.idempotency_key, t.payload_digest
+    FROM tiktok_attempt t
+    JOIN publication p ON p.id = t.publication_id
+    JOIN publishing_destination d ON d.id = p.destination
+    JOIN approval ap ON ap.id = p.approval_id
+    JOIN artifact x ON x.id = p.artifact_id
+    JOIN workflow_instance i ON i.id = ap.workflow_instance_id
+    JOIN workflow_definition w ON w.id = i.workflow_id
+    LEFT JOIN publishing_account acc ON acc.id = d.account_id
+    LEFT JOIN intake_record r ON r.workflow_instance_id = i.id
+    LEFT JOIN publication_plan pl ON pl.publication_id = p.id
+    LEFT JOIN publication_attempt a ON a.publication_id = p.id
+    JOIN tiktok_snapshot s ON s.publication_id = p.id AND s.provider = 'zernio'
+    JOIN zernio_binding zb ON zb.destination_id = p.destination
+         AND zb.brand_id = d.brand_id AND zb.account_id = s.account_remote_id
+    WHERE t.provider = 'zernio' AND t.state = 'UPLOADING' AND t.intent_at IS NULL
+      AND t.next_check_at IS NOT NULL AND t.next_check_at <= :now
+      AND (t.lease_until IS NULL OR t.lease_until <= :now)
+      AND t.generation = (
+          SELECT max(g.generation) FROM tiktok_attempt g
+          WHERE g.publication_id = t.publication_id AND g.provider = 'zernio'
+      )
+    ORDER BY t.next_check_at
+    LIMIT 1
+    FOR UPDATE OF t SKIP LOCKED
+    """
+)
+
+_DUE_POLL = text(
+    """
+    SELECT t.id AS attempt_id, t.publication_id, t.generation, t.share_id, t.mode,
+           t.checks, t.retries, t.platform_status, t.error_code,
+           t.account_remote_id AS gen_account_remote_id, t.intent_at,
+           t.idempotency_key, t.payload_digest, t.zernio_upload_id,
+           p.destination, p.artifact_id, d.platform, d.account_id,
+           acc.label AS account_label, x.object_key, x.sha256 AS artifact_sha256,
+           x.state AS artifact_state,
+           coalesce(r.package ->> 'title', w.display_name) AS title,
+           s.sha256 AS snapshot_sha256, s.artifact_id AS snapshot_artifact_id,
+           s.account_remote_id AS snapshot_account_remote_id, s.caption, s.mode AS snapshot_mode,
+           s.brand_organic, s.branded_content, s.ai_generated, s.disable_comment,
+           s.disable_duet, s.disable_stitch, s.thumbnail_offset_ms, s.payload_version,
+           pl.publish_at, pl.target_plan, a.id AS aggregate_id,
+           ap.decision AS approval_decision, ap.artifact_sha256 AS approval_sha256,
+           d.enabled AS dest_enabled
+    FROM tiktok_attempt t
+    JOIN publication p ON p.id = t.publication_id
+    JOIN publishing_destination d ON d.id = p.destination
+    JOIN approval ap ON ap.id = p.approval_id
+    JOIN artifact x ON x.id = p.artifact_id
+    JOIN workflow_instance i ON i.id = ap.workflow_instance_id
+    JOIN workflow_definition w ON w.id = i.workflow_id
+    LEFT JOIN publishing_account acc ON acc.id = d.account_id
+    LEFT JOIN intake_record r ON r.workflow_instance_id = i.id
+    LEFT JOIN publication_attempt a ON a.publication_id = t.publication_id
+    LEFT JOIN publication_plan pl ON pl.publication_id = t.publication_id
+    JOIN tiktok_snapshot s ON s.publication_id = t.publication_id AND s.provider = 'zernio'
+    JOIN zernio_binding zb ON zb.destination_id = p.destination
+         AND zb.brand_id = d.brand_id AND zb.account_id = s.account_remote_id
+    WHERE t.provider = 'zernio' AND t.state = 'PROCESSING' AND t.share_id IS NOT NULL
+      AND t.next_check_at IS NOT NULL AND t.next_check_at <= :now
+      AND (t.lease_until IS NULL OR t.lease_until <= :now)
+      AND t.generation = (
+          SELECT max(g.generation) FROM tiktok_attempt g
+          WHERE g.publication_id = t.publication_id AND g.provider = 'zernio'
+      )
+    ORDER BY t.next_check_at
+    LIMIT 1
+    FOR UPDATE OF t SKIP LOCKED
+    """
+)
+
+_ABANDONED_INTENT = text(
+    """
+    SELECT t.id AS attempt_id, t.publication_id, t.generation, t.idempotency_key,
+           t.payload_digest, t.account_remote_id, t.mode, t.payload_version
+    FROM tiktok_attempt t
+    JOIN publication p ON p.id = t.publication_id
+    JOIN tiktok_snapshot s ON s.publication_id = t.publication_id AND s.provider = 'zernio'
+    WHERE t.provider = 'zernio' AND t.state = 'UPLOADING' AND t.intent_at IS NOT NULL
+      AND (t.lease_until IS NULL OR t.lease_until <= :now)
+    ORDER BY t.id
+    LIMIT 1
+    FOR UPDATE OF t SKIP LOCKED
+    """
+)
+
+
+@dataclass(frozen=True)
+class Claimed:
+    publication_id: UUID
+    destination: str
+    account_id: str | None
+    account_label: str | None
+    account_remote_id: str
+    title: str
+    artifact_id: UUID
+    object_key: str
+    artifact_size: int | None
+    snapshot: dict[str, Any]
+    target_plan: dict[str, Any] | None
+    publish_at: datetime | None
+    attempts: int
+    generation: int
+    attempt_id: int
+    idempotency_key: str
+    payload_digest: str
+    resumed: bool = False
+
+
+def _row_like(row: Any) -> Any:
+    return SimpleNamespace(
+        publication_id=row.publication_id,
+        destination=row.destination,
+        platform="tiktok",
+        account_id=row.account_id,
+        title=row.title,
+        account_label=row.account_label or row.account_id,
+    )
+
+
+def _snapshot(row: Any) -> dict[str, Any]:
+    return {
+        "mode": row.mode,
+        "caption": row.caption,
+        "brand_organic": bool(row.brand_organic),
+        "branded_content": bool(row.branded_content),
+        "ai_generated": bool(row.ai_generated),
+        "disable_comment": bool(row.disable_comment),
+        "disable_duet": bool(row.disable_duet),
+        "disable_stitch": bool(row.disable_stitch),
+        "thumbnail_offset_ms": row.thumbnail_offset_ms,
+        "account_remote_id": row.snapshot_account_remote_id,
+        "account_id": row.snapshot_account_id,
+        "artifact_id": str(row.artifact_id),
+        "sha256": row.snapshot_sha256,
+        "payload_version": int(row.payload_version or 1),
+    }
+
+
+def _upload_key(publication_id: UUID, generation: int) -> str:
+    return f"zup:{publication_id}:{generation}"
+
+
+def _create_key(publication_id: UUID, generation: int) -> str:
+    return f"zcreate:{publication_id}:{generation}"
+
+
+def _placeholder_digest(publication_id: UUID, generation: int) -> str:
+    return hashlib.sha256(f"pending:{publication_id}:{generation}".encode()).hexdigest()
+
+
+def _delay(steps: tuple[int, ...], count: int) -> timedelta:
+    index = max(0, min(count - 1, len(steps) - 1))
+    return timedelta(seconds=steps[index])
+
+
+def _backoff(attempts: int) -> timedelta:
+    index = max(0, min(attempts - 1, len(BACKOFF_DELAYS) - 1))
+    return timedelta(seconds=BACKOFF_DELAYS[index])
+
+
+def _retry_delay(retry_after: float | None, default: timedelta) -> timedelta:
+    if isinstance(retry_after, (int, float)) and retry_after > 0:
+        return min(timedelta(seconds=float(retry_after)), MAX_RETRY_AFTER)
+    return default
+
+
+def _canonical(payload: Mapping[str, Any]) -> tuple[str, str]:
+    body = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return body, hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def _create_payload(
+    snapshot: Mapping[str, Any],
+    *,
+    media_url: str,
+    external_id: str,
+) -> dict[str, Any]:
+    options: dict[str, Any] = {
+        "privacyLevel": PUBLIC_PRIVACY,
+        "draft": snapshot["mode"] == "draft",
+        "allowComment": not snapshot["disable_comment"],
+        "allowDuet": not snapshot["disable_duet"],
+        "allowStitch": not snapshot["disable_stitch"],
+        "contentPreviewConfirmed": True,
+        "expressConsentGiven": True,
+        "videoMadeWithAi": bool(snapshot["ai_generated"]),
+        "commercialContentType": (
+            "brand_organic"
+            if snapshot["brand_organic"]
+            else "brand_content"
+            if snapshot["branded_content"]
+            else "none"
+        ),
+    }
+    if snapshot["thumbnail_offset_ms"] is not None:
+        options["videoCoverTimestampMs"] = int(snapshot["thumbnail_offset_ms"])
+    return {
+        "content": snapshot["caption"],
+        "mediaItems": [{"type": "video", "url": media_url}],
+        "platforms": [
+            {
+                "platform": "tiktok",
+                "accountId": snapshot["account_remote_id"],
+                "platformOptions": options,
+            }
+        ],
+        "publishNow": True,
+        "externalId": external_id,
+    }
+
+
+def _binding_matches(conn: Connection, destination: str, target_plan: Any, account: str) -> bool:
+    binding = tiktok_export.zernio_binding(conn, destination)
+    if binding is None or binding.account_id != account:
+        return False
+    expected = target_plan.get("zernio_binding") if isinstance(target_plan, dict) else None
+    if isinstance(expected, dict):
+        if expected.get("profile_id") not in (None, binding.profile_id):
+            return False
+        if expected.get("account_id") not in (None, binding.account_id):
+            return False
+        if expected.get("connection_id") != binding.connection_id:
+            return False
+    return True
+
+
+def _static_problem(
+    conn: Connection, row: Any, now: datetime
+) -> tuple[str | None, timedelta | None, bool]:
+    """Local recheck. Returns (code, wait, cancelled_schedule)."""
+    if row.mode not in ("public", "draft"):
+        return "tiktok.plan_incomplete", None, False
+    if row.approval_decision != "APPROVED":
+        return "approval.stale", None, False
+    if (
+        row.artifact_state != "PROMOTED"
+        or row.artifact_sha256 != row.snapshot_sha256
+        or row.snapshot_artifact_id != row.artifact_id
+        or row.approval_sha256 != row.artifact_sha256
+    ):
+        return "tiktok.file_changed", None, False
+    if not row.dest_enabled:
+        return "destination.disabled", None, False
+    if row.snapshot_account_id != row.account_id:
+        return "publish.account_changed", None, False
+    schedule = conn.execute(
+        text(
+            "SELECT publish_at FROM publication_plan WHERE publication_id = :p"
+        ),
+        {"p": row.publication_id},
+    ).one_or_none()
+    if schedule is None:
+        return "zernio.schedule_cancelled", None, True
+    if schedule.publish_at is not None and schedule.publish_at > now:
+        return None, schedule.publish_at - now, False
+    plan = row.target_plan if isinstance(row.target_plan, dict) else None
+    if plan is not None and plan.get("provider") not in (None, PROVIDER):
+        return "zernio.provider_changed", None, False
+    if not _binding_matches(conn, row.destination, plan, row.snapshot_account_remote_id):
+        return "zernio.binding_changed", None, False
+    return None, None, False
+
+
+def _ensure_aggregate(conn: Connection, publication_id: UUID, now: datetime) -> None:
+    exists = conn.execute(
+        select(publication_attempt.c.id).where(
+            publication_attempt.c.publication_id == publication_id
+        )
+    ).first()
+    if exists is None:
+        conn.execute(
+            publication_attempt.insert().values(
+                publication_id=publication_id,
+                state="UPLOADING",
+                attempts=1,
+                updated_at=now,
+            )
+        )
+
+
+def _claimed_from_row(row: Any, *, attempt_id: int, generation: int, resumed: bool) -> Claimed:
+    return Claimed(
+        publication_id=row.publication_id,
+        destination=row.destination,
+        account_id=row.account_id,
+        account_label=row.account_label,
+        account_remote_id=row.snapshot_account_remote_id,
+        title=row.title,
+        artifact_id=row.artifact_id,
+        object_key=row.object_key,
+        artifact_size=row.artifact_size,
+        snapshot=_snapshot(row),
+        target_plan=row.target_plan if isinstance(row.target_plan, dict) else None,
+        publish_at=row.publish_at,
+        attempts=int(row.attempts or 1),
+        generation=generation,
+        attempt_id=attempt_id,
+        idempotency_key=(
+            row.idempotency_key
+            if resumed
+            else _create_key(row.publication_id, generation)
+        ),
+        payload_digest=(
+            row.payload_digest
+            if resumed
+            else _placeholder_digest(row.publication_id, generation)
+        ),
+        resumed=resumed,
+    )
+
+
+def _claim_one(engine: Engine, now: datetime, *, allow_new: bool) -> Claimed | None:
+    with engine.begin() as conn:
+        if allow_new:
+            row = conn.execute(_CANDIDATE, {"now": now}).one_or_none()
+            if row is not None:
+                _ensure_aggregate(conn, row.publication_id, now)
+                generation = (
+                    int(
+                        conn.execute(
+                            select(func.coalesce(func.max(tiktok_attempt.c.generation), 0)).where(
+                                tiktok_attempt.c.publication_id == row.publication_id,
+                                tiktok_attempt.c.provider == PROVIDER,
+                            )
+                        ).scalar_one()
+                    )
+                    + 1
+                )
+                attempts = max(int(row.attempts or 0), 1)
+                if attempts == 0:
+                    attempts = 1
+                conn.execute(
+                    update(publication_attempt)
+                    .where(publication_attempt.c.publication_id == row.publication_id)
+                    .values(
+                        state="UPLOADING",
+                        attempts=attempts,
+                        error_code=None,
+                        next_attempt_at=None,
+                        updated_at=now,
+                    )
+                )
+                attempt_id = conn.execute(
+                    pg_insert(tiktok_attempt)
+                    .values(
+                        publication_id=row.publication_id,
+                        generation=generation,
+                        provider=PROVIDER,
+                        idempotency_key=_create_key(row.publication_id, generation),
+                        payload_digest=_placeholder_digest(row.publication_id, generation),
+                        account_remote_id=row.snapshot_account_remote_id,
+                        state="UPLOADING",
+                        mode=row.mode,
+                        payload_version=int(row.payload_version or 1),
+                        lease_until=now + CLAIM,
+                        updated_at=now,
+                    )
+                    .returning(tiktok_attempt.c.id)
+                ).scalar_one()
+                publishing.audit_step(
+                    conn,
+                    "publication.upload_started",
+                    row.publication_id,
+                    destination=row.destination,
+                    generation=generation,
+                    provider=PROVIDER,
+                )
+                return _claimed_from_row(
+                    row, attempt_id=attempt_id, generation=generation, resumed=False
+                )
+        row = conn.execute(_RESUME, {"now": now}).one_or_none()
+        if row is None:
+            return None
+        conn.execute(
+            update(tiktok_attempt)
+            .where(tiktok_attempt.c.id == row.attempt_id)
+            .values(lease_until=now + CLAIM, updated_at=now)
+        )
+        return _claimed_from_row(
+            row,
+            attempt_id=row.attempt_id,
+            generation=row.generation,
+            resumed=True,
+        )
+
+
+_STATE_BY_PUB = text(
+    """
+    SELECT p.id AS publication_id, p.artifact_id, p.destination, d.platform, d.brand_id,
+           d.enabled AS dest_enabled, d.account_id, acc.remote_id AS account_remote_id,
+           acc.label AS account_label,
+           ap.id AS approval_id, ap.decision AS approval_decision,
+           ap.artifact_sha256 AS approval_sha256,
+           ap.workflow_instance_id AS instance_id,
+           x.object_key, x.size_bytes AS artifact_size, x.sha256 AS artifact_sha256,
+           x.state AS artifact_state,
+           coalesce(r.package ->> 'title', w.display_name) AS title,
+           pl.publish_at AS publish_at, pl.target_plan AS target_plan,
+           s.mode, s.account_id AS snapshot_account_id,
+           s.account_remote_id AS snapshot_account_remote_id,
+           s.artifact_id AS snapshot_artifact_id, s.sha256 AS snapshot_sha256,
+           s.caption, s.brand_organic, s.branded_content, s.ai_generated,
+           s.disable_comment, s.disable_duet, s.disable_stitch,
+           s.thumbnail_offset_ms, s.payload_version, s.dedupe_key, s.provider,
+           a.id AS aggregate_id, coalesce(a.attempts, 1) AS attempts
+    FROM publication p
+    JOIN publishing_destination d ON d.id = p.destination
+    JOIN approval ap ON ap.id = p.approval_id
+    JOIN artifact x ON x.id = p.artifact_id
+    JOIN workflow_instance i ON i.id = ap.workflow_instance_id
+    JOIN workflow_definition w ON w.id = i.workflow_id
+    LEFT JOIN publishing_account acc ON acc.id = d.account_id
+    LEFT JOIN intake_record r ON r.workflow_instance_id = i.id
+    LEFT JOIN publication_plan pl ON pl.publication_id = p.id
+    LEFT JOIN publication_attempt a ON a.publication_id = p.id
+    JOIN tiktok_snapshot s ON s.publication_id = p.id AND s.provider = 'zernio'
+    WHERE p.id = :p
+    """
+)
+
+
+def _reload(engine: Engine, publication_id: UUID) -> Any:
+    with engine.connect() as conn:
+        return conn.execute(_STATE_BY_PUB, {"p": publication_id}).one()
+
+
+def _lease_ok(engine: Engine, claimed: Claimed, now: datetime) -> bool:
+    with engine.connect() as conn:
+        row = conn.execute(
+            select(tiktok_attempt.c.state, tiktok_attempt.c.intent_at, tiktok_attempt.c.lease_until)
+            .where(tiktok_attempt.c.id == claimed.attempt_id)
+        ).one_or_none()
+        if row is None or row.state != "UPLOADING" or row.intent_at is not None:
+            return False
+        return row.lease_until is not None and row.lease_until > now
+
+
+def _refresh_lease(engine: Engine, claimed: Claimed, now: datetime) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            update(tiktok_attempt)
+            .where(tiktok_attempt.c.id == claimed.attempt_id)
+            .values(lease_until=now + CLAIM, updated_at=now)
+        )
+
+
+def _static_check(
+    engine: Engine, claimed: Claimed, now: datetime
+) -> tuple[bool, str | None]:
+    """Return (go, problem). On a problem the generation is stopped or waits."""
+    row = _reload(engine, claimed.publication_id)
+    with engine.connect() as conn:
+        code, wait, _cancelled = _static_problem(conn, row, now)
+    if code is not None:
+        _fail_generation(engine, claimed, code, now, retry=False)
+        return False, code
+    if wait is not None:
+        _wait_generation(engine, claimed, "zernio.schedule_wait", now, wait)
+        return False, "zernio.schedule_wait"
+    if not _lease_ok(engine, claimed, now):
+        return False, "lease_lost"
+    return True, None
+
+
+def _fail_generation(
+    engine: Engine,
+    claimed: Claimed,
+    code: str,
+    now: datetime,
+    *,
+    retry: bool,
+    reasons: dict[str, Any] | None = None,
+) -> None:
+    with engine.begin() as conn:
+        gen = conn.execute(
+            select(tiktok_attempt).where(tiktok_attempt.c.id == claimed.attempt_id).with_for_update()
+        ).one_or_none()
+        if gen is None or gen.state in ("PUBLISHED", "FAILED", "UNCERTAIN"):
+            return
+        if gen.state == "UPLOADING" and gen.intent_at is not None:
+            return
+        conn.execute(
+            update(tiktok_attempt)
+            .where(tiktok_attempt.c.id == claimed.attempt_id)
+            .values(
+                state="FAILED",
+                error_code=code,
+                lease_until=None,
+                next_check_at=None,
+                updated_at=now,
+            )
+        )
+        if retry:
+            attempts = max(int(claimed.attempts), 1)
+            conn.execute(
+                update(publication_attempt)
+                .where(publication_attempt.c.publication_id == claimed.publication_id)
+                .values(
+                    state="RETRY_WAIT",
+                    attempts=attempts + 1,
+                    error_code=code,
+                    next_attempt_at=now + _backoff(attempts),
+                    updated_at=now,
+                )
+            )
+            publishing.audit_step(
+                conn,
+                "publication.retry_wait",
+                claimed.publication_id,
+                error_code=code,
+                provider=PROVIDER,
+            )
+        else:
+            conn.execute(
+                update(publication_attempt)
+                .where(publication_attempt.c.publication_id == claimed.publication_id)
+                .values(
+                    state="FAILED",
+                    error_code=code,
+                    next_attempt_at=None,
+                    updated_at=now,
+                )
+            )
+            publishing.audit_step(
+                conn,
+                "publication.failed",
+                claimed.publication_id,
+                error_code=code,
+                provider=PROVIDER,
+                **(reasons or {}),
+            )
+
+
+def _wait_generation(
+    engine: Engine, claimed: Claimed, code: str, now: datetime, wait: timedelta
+) -> None:
+    with engine.begin() as conn:
+        gen = conn.execute(
+            select(tiktok_attempt).where(tiktok_attempt.c.id == claimed.attempt_id).with_for_update()
+        ).one_or_none()
+        if gen is None or gen.state != "UPLOADING" or gen.intent_at is not None:
+            return
+        conn.execute(
+            update(tiktok_attempt)
+            .where(tiktok_attempt.c.id == claimed.attempt_id)
+            .values(
+                error_code=code,
+                next_check_at=now + wait,
+                lease_until=None,
+                updated_at=now,
+            )
+        )
+
+
+def _pre_create_retry(
+    engine: Engine, claimed: Claimed, code: str, now: datetime, *, reason: str | None = None
+) -> None:
+    """A pre-create failure keeps the same generation resumable with the same keys."""
+    with engine.begin() as conn:
+        gen = conn.execute(
+            select(tiktok_attempt).where(tiktok_attempt.c.id == claimed.attempt_id).with_for_update()
+        ).one_or_none()
+        if gen is None or gen.state != "UPLOADING" or gen.intent_at is not None:
+            return
+        retries = int(gen.retries or 0) + 1
+        if retries >= MAX_UPLOAD_ATTEMPTS:
+            conn.execute(
+                update(tiktok_attempt)
+                .where(tiktok_attempt.c.id == claimed.attempt_id)
+                .values(
+                    state="FAILED",
+                    error_code=code,
+                    retries=retries,
+                    lease_until=None,
+                    next_check_at=None,
+                    updated_at=now,
+                )
+            )
+            attempts = max(int(claimed.attempts), 1)
+            conn.execute(
+                update(publication_attempt)
+                .where(publication_attempt.c.publication_id == claimed.publication_id)
+                .values(
+                    state="RETRY_WAIT",
+                    attempts=attempts + 1,
+                    error_code=code,
+                    next_attempt_at=now + _backoff(attempts),
+                    updated_at=now,
+                )
+            )
+            publishing.audit_step(
+                conn,
+                "publication.retry_wait",
+                claimed.publication_id,
+                error_code=code,
+                provider=PROVIDER,
+            )
+            return
+        delay = _backoff(retries)
+        conn.execute(
+            update(tiktok_attempt)
+            .where(tiktok_attempt.c.id == claimed.attempt_id)
+            .values(
+                retries=retries,
+                error_code=code,
+                next_check_at=now + delay,
+                lease_until=None,
+                updated_at=now,
+            )
+        )
+        if reason:
+            conn.execute(
+                update(zernio_upload)
+                .where(
+                    zernio_upload.c.publication_id == claimed.publication_id,
+                    zernio_upload.c.generation == claimed.generation,
+                )
+                .values(reason=reason, next_check_at=now + delay, updated_at=now)
+            )
+
+
+def _mark_uncertain(
+    engine: Engine, claimed: Claimed, reason: str, now: datetime
+) -> None:
+    with engine.begin() as conn:
+        gen = conn.execute(
+            select(tiktok_attempt).where(tiktok_attempt.c.id == claimed.attempt_id).with_for_update()
+        ).one_or_none()
+        if gen is None or gen.state in ("PUBLISHED", "FAILED"):
+            return
+        conn.execute(
+            update(tiktok_attempt)
+            .where(tiktok_attempt.c.id == claimed.attempt_id)
+            .values(
+                state="UNCERTAIN",
+                status_uncertain=True,
+                uncertainty_reason=reason,
+                reconcile_required=True,
+                error_code=UNKNOWN,
+                next_check_at=None,
+                lease_until=None,
+                updated_at=now,
+            )
+        )
+        conn.execute(
+            update(publication_attempt)
+            .where(publication_attempt.c.publication_id == claimed.publication_id)
+            .values(
+                state="UNCERTAIN",
+                error_code=UNKNOWN,
+                next_attempt_at=None,
+                updated_at=now,
+            )
+        )
+        publishing.audit_step(
+            conn,
+            "publication.uncertain",
+            claimed.publication_id,
+            reason=reason,
+            provider=PROVIDER,
+            generation=claimed.generation,
+        )
+
+
+def _existing_post_id(exc: ZernioAdapterError) -> str | None:
+    cause = exc.__context__
+    if cause is None:
+        return None
+    details = getattr(cause, "details", None)
+    if isinstance(details, Mapping):
+        value = details.get("existingPostId")
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def _upload_row(engine: Engine, claimed: Claimed) -> Any:
+    with engine.connect() as conn:
+        return conn.execute(
+            select(zernio_upload).where(
+                zernio_upload.c.publication_id == claimed.publication_id,
+                zernio_upload.c.generation == claimed.generation,
+            )
+        ).one_or_none()
+
+
+def _limits_problem(adapter: ZernioAdapter, snapshot: Mapping[str, Any], account: str) -> str | None:
+    limits = adapter.get_publishing_limits(account)
+    if not limits.can_post_more:
+        return "zernio.quota_exhausted"
+    if snapshot["mode"] == "public" and not limits.supports_public:
+        return "tiktok.permission_missing"
+    return None
+
+
+def _retry_same_intent(
+    engine: Engine,
+    claimed: Claimed,
+    code: str,
+    now: datetime,
+    retry_after: float | None = None,
+) -> None:
+    with engine.begin() as conn:
+        gen = conn.execute(
+            select(tiktok_attempt).where(tiktok_attempt.c.id == claimed.attempt_id).with_for_update()
+        ).one_or_none()
+        if gen is None or gen.state != "UPLOADING":
+            return
+        retries = int(gen.retries or 0) + 1
+        if retries >= MAX_REFUSED_RETRIES:
+            conn.execute(
+                update(tiktok_attempt)
+                .where(tiktok_attempt.c.id == claimed.attempt_id)
+                .values(
+                    state="FAILED",
+                    error_code=code,
+                    retries=retries,
+                    lease_until=None,
+                    next_check_at=None,
+                    updated_at=now,
+                )
+            )
+            conn.execute(
+                update(publication_attempt)
+                .where(publication_attempt.c.publication_id == claimed.publication_id)
+                .values(state="FAILED", error_code=code, next_attempt_at=None, updated_at=now)
+            )
+            publishing.audit_step(
+                conn,
+                "publication.failed",
+                claimed.publication_id,
+                error_code=code,
+                provider=PROVIDER,
+            )
+            return
+        conn.execute(
+            update(tiktok_attempt)
+            .where(tiktok_attempt.c.id == claimed.attempt_id)
+            .values(
+                intent_at=None,
+                retries=retries,
+                error_code=code,
+                next_check_at=now + _retry_delay(retry_after, _backoff(retries)),
+                lease_until=None,
+                updated_at=now,
+            )
+        )
+
+
+def _fail_after_intent(engine: Engine, claimed: Claimed, code: str, now: datetime) -> None:
+    with engine.begin() as conn:
+        gen = conn.execute(
+            select(tiktok_attempt).where(tiktok_attempt.c.id == claimed.attempt_id).with_for_update()
+        ).one_or_none()
+        if gen is None or gen.state in ("PUBLISHED", "FAILED"):
+            return
+        conn.execute(
+            update(tiktok_attempt)
+            .where(tiktok_attempt.c.id == claimed.attempt_id)
+            .values(
+                state="FAILED",
+                error_code=code,
+                lease_until=None,
+                next_check_at=None,
+                updated_at=now,
+            )
+        )
+        conn.execute(
+            update(publication_attempt)
+            .where(publication_attempt.c.publication_id == claimed.publication_id)
+            .values(
+                state="FAILED",
+                error_code=code,
+                next_attempt_at=None,
+                updated_at=now,
+            )
+        )
+        publishing.audit_step(
+            conn,
+            "publication.failed",
+            claimed.publication_id,
+            error_code=code,
+            provider=PROVIDER,
+        )
+
+
+def _adopt_existing(
+    engine: Engine, claimed: Claimed, post_id: str, now: datetime, *, reason: str
+) -> None:
+    with engine.begin() as conn:
+        gen = conn.execute(
+            select(tiktok_attempt).where(tiktok_attempt.c.id == claimed.attempt_id).with_for_update()
+        ).one_or_none()
+        if gen is None or gen.state != "UPLOADING":
+            return
+        conn.execute(
+            update(tiktok_attempt)
+            .where(tiktok_attempt.c.id == claimed.attempt_id)
+            .values(
+                state="PROCESSING",
+                share_id=post_id,
+                platform_status="duplicate_existing",
+                error_code=None,
+                reconcile_required=True,
+                next_check_at=now + _delay(POLL_DELAYS, 1),
+                lease_until=None,
+                updated_at=now,
+            )
+        )
+        publishing.audit_step(
+            conn,
+            "publication.reconcile_existing",
+            claimed.publication_id,
+            post_id=post_id,
+            reason=reason,
+            provider=PROVIDER,
+        )
+
+
+def _handle_create_error(
+    engine: Engine,
+    claimed: Claimed,
+    exc: ZernioAdapterError,
+    now: datetime,
+) -> None:
+    if exc.provider_code == "duplicate_content":
+        existing = _existing_post_id(exc)
+        if existing:
+            _adopt_existing(engine, claimed, existing, now, reason="duplicate_content")
+        else:
+            _mark_uncertain(engine, claimed, "zernio.duplicate_content", now)
+        return
+    if exc.status == 409:
+        if exc.provider_code in ("in_flight", "request_in_progress", "post_pending"):
+            _mark_uncertain(engine, claimed, "zernio.in_flight", now)
+        else:
+            _mark_uncertain(engine, claimed, f"zernio.{exc.provider_code or 'conflict'}", now)
+        return
+    if exc.status == 429:
+        _retry_same_intent(engine, claimed, "zernio.rate_limited", now, exc.retry_after)
+        return
+    if exc.uncertain or exc.status == 0 or exc.status >= 500:
+        _mark_uncertain(engine, claimed, exc.code or "zernio.outcome_unknown", now)
+        return
+    code = "zernio.payload_mismatch" if exc.status == 422 else "zernio.create_refused"
+    _fail_after_intent(engine, claimed, code, now)
+
+
+def _store_created(engine: Engine, claimed: Claimed, post: Any, now: datetime) -> None:
+    with engine.begin() as conn:
+        gen = conn.execute(
+            select(tiktok_attempt).where(tiktok_attempt.c.id == claimed.attempt_id).with_for_update()
+        ).one_or_none()
+        if gen is None or gen.state != "UPLOADING" or gen.intent_at is None:
+            return
+        conn.execute(
+            update(tiktok_attempt)
+            .where(tiktok_attempt.c.id == claimed.attempt_id)
+            .values(
+                state="PROCESSING",
+                share_id=post.id,
+                platform_status=post.status or "pending",
+                error_code=None,
+                reconcile_required=False,
+                next_check_at=now + _delay(POLL_DELAYS, 1),
+                lease_until=None,
+                updated_at=now,
+            )
+        )
+        publishing.audit_step(
+            conn,
+            "publication.post_created",
+            claimed.publication_id,
+            post_id=post.id,
+            job_id=f"job_post_{post.id}",
+            http_status=post.http_status,
+            provider=PROVIDER,
+        )
+
+
+def _advance(
+    engine: Engine,
+    adapter: ZernioAdapter,
+    store: ArtifactStore,
+    claimed: Claimed,
+    now: datetime,
+    *,
+    transfer_transport: Any,
+) -> None:
+    snapshot = claimed.snapshot
+    up = _upload_row(engine, claimed)
+    upload_id: str | None = up.id if up is not None else None
+    media_url: str | None = None
+
+    if up is None or up.state in ("UPLOAD_REQUESTED", "UPLOAD_URL_READY", "UPLOAD_PUT_AMBIGUOUS"):
+        go, _ = _static_check(engine, claimed, now)
+        if not go:
+            return
+        path = store.readable_path(claimed.object_key)
+        try:
+            size = int(path.stat().st_size)
+        except OSError:
+            _fail_generation(engine, claimed, "tiktok.file_changed", now, retry=False)
+            return
+        filename = f"{claimed.artifact_id}.mp4"
+        upload_key = _upload_key(claimed.publication_id, claimed.generation)
+        put_url: str | None = None
+        if up is None:
+            try:
+                created = adapter.create_media_upload(
+                    filename=filename,
+                    content_type="video/mp4",
+                    size=size,
+                    idempotency_key=upload_key,
+                )
+            except ZernioAdapterError as exc:
+                _pre_create_retry(engine, claimed, f"zernio.upload_{exc.code}", now)
+                return
+            upload_id = created.id
+            put_url = created.upload_url
+            with engine.begin() as conn:
+                conn.execute(
+                    insert_upload(created.id, claimed, snapshot, size, now)
+                )
+                conn.execute(
+                    update(tiktok_attempt)
+                    .where(tiktok_attempt.c.id == claimed.attempt_id)
+                    .values(zernio_upload_id=created.id, updated_at=now)
+                )
+        else:
+            try:
+                again = adapter.create_media_upload(
+                    filename=filename,
+                    content_type="video/mp4",
+                    size=size,
+                    idempotency_key=upload_key,
+                )
+            except ZernioAdapterError as exc:
+                _pre_create_retry(engine, claimed, f"zernio.upload_{exc.code}", now)
+                return
+            if again.id != up.id:
+                _fail_generation(engine, claimed, "zernio.upload_id_conflict", now, retry=False)
+                return
+            upload_id = up.id
+            put_url = again.upload_url
+        if upload_id is None or put_url is None:
+            _fail_generation(engine, claimed, "zernio.upload_invalid", now, retry=False)
+            return
+        if not _lease_ok(engine, claimed, now):
+            return
+        try:
+            receipt = zernio_transfer.upload_file_streaming(
+                path,
+                upload_url=put_url,
+                expected_size=size,
+                expected_sha256=snapshot["sha256"],
+                lease_seconds=max(1.0, CLAIM.total_seconds()),
+                transport=transfer_transport,
+            )
+        except zernio_transfer.ZernioTransferError as exc:
+            with engine.begin() as conn:
+                conn.execute(
+                    update(zernio_upload)
+                    .where(zernio_upload.c.id == upload_id)
+                    .values(
+                        state="UPLOAD_PUT_AMBIGUOUS",
+                        reason=exc.code,
+                        lease_until=None,
+                        next_check_at=now + _backoff(1),
+                        updated_at=now,
+                    )
+                )
+            _pre_create_retry(engine, claimed, exc.code, now, reason=exc.code)
+            return
+        with engine.begin() as conn:
+            conn.execute(
+                update(zernio_upload)
+                .where(zernio_upload.c.id == upload_id)
+                .values(
+                    state="UPLOAD_COMPLETE_PENDING",
+                    bytes_sent=receipt.bytes_sent,
+                    sha256=receipt.sha256,
+                    reason=None,
+                    lease_until=None,
+                    next_check_at=None,
+                    updated_at=now,
+                )
+            )
+        up = _upload_row(engine, claimed)
+
+    if up is None:
+        return
+    upload_id = up.id
+    if up.state in ("UPLOAD_COMPLETE_PENDING", "UPLOAD_CONFIRMED"):
+        go, _ = _static_check(engine, claimed, now)
+        if not go:
+            return
+        try:
+            problem = _limits_problem(adapter, snapshot, claimed.account_remote_id)
+        except ZernioAdapterError as exc:
+            _pre_create_retry(engine, claimed, f"zernio.limits_{exc.code}", now)
+            return
+        if problem is not None:
+            _fail_generation(engine, claimed, problem, now, retry=False)
+            return
+        if not _lease_ok(engine, claimed, now):
+            return
+        try:
+            completed = adapter.complete_media_upload(upload_id)
+        except ZernioAdapterError as exc:
+            is_not_found = exc.status == 404 or exc.code == "zernio.not_found"
+            reason = "zernio.upload_not_ready" if is_not_found else exc.code
+            with engine.begin() as conn:
+                conn.execute(
+                    update(zernio_upload)
+                    .where(zernio_upload.c.id == upload_id)
+                    .values(
+                        state="UPLOAD_COMPLETE_PENDING",
+                        reason=reason,
+                        lease_until=None,
+                        next_check_at=now + _delay(POLL_DELAYS, 1),
+                        updated_at=now,
+                    )
+                )
+            _pre_create_retry(engine, claimed, reason, now, reason=reason)
+            return
+        if completed.status != "completed" or not completed.url:
+            with engine.begin() as conn:
+                conn.execute(
+                    update(zernio_upload)
+                    .where(zernio_upload.c.id == upload_id)
+                    .values(
+                        state="UPLOAD_COMPLETE_PENDING",
+                        reason="zernio.upload_not_ready",
+                        lease_until=None,
+                        next_check_at=now + _delay(POLL_DELAYS, 1),
+                        updated_at=now,
+                    )
+                )
+            _pre_create_retry(engine, claimed, "zernio.upload_not_ready", now)
+            return
+        with engine.begin() as conn:
+            conn.execute(
+                update(zernio_upload)
+                .where(zernio_upload.c.id == upload_id)
+                .values(
+                    state="UPLOAD_CONFIRMED",
+                    sha256=snapshot["sha256"],
+                    bytes_sent=up.bytes_sent if up.bytes_sent > 0 else max(1, int(up.bytes_sent)),
+                    reason=None,
+                    lease_until=None,
+                    next_check_at=None,
+                    updated_at=now,
+                )
+            )
+        media_url = completed.url
+
+    if media_url is None:
+        return
+    _create_phase(engine, adapter, claimed, snapshot, media_url, upload_id, now)
+
+
+def insert_upload(
+    upload_id: str, claimed: Claimed, snapshot: Mapping[str, Any], size: int, now: datetime
+) -> Any:
+    return pg_insert(zernio_upload).values(
+        id=upload_id,
+        publication_id=claimed.publication_id,
+        generation=claimed.generation,
+        artifact_id=claimed.artifact_id,
+        provider=PROVIDER,
+        state="UPLOAD_URL_READY",
+        bytes_sent=0,
+        sha256=None,
+        lease_until=None,
+        next_check_at=None,
+        reason=None,
+        updated_at=now,
+    )
+
+
+def _reserve_create(
+    engine: Engine,
+    claimed: Claimed,
+    payload: Mapping[str, Any],
+    upload_id: str,
+    now: datetime,
+) -> tuple[str, str, str] | None:
+    """Atomically persist the one create intent, key, digest, and intent_at. No I/O inside."""
+    _body, digest = _canonical(payload)
+    key = _create_key(claimed.publication_id, claimed.generation)
+    with engine.begin() as conn:
+        gen = conn.execute(
+            select(tiktok_attempt).where(tiktok_attempt.c.id == claimed.attempt_id).with_for_update()
+        ).one_or_none()
+        if gen is None or gen.state != "UPLOADING" or gen.intent_at is not None:
+            return None
+        if gen.lease_until is None or gen.lease_until <= now:
+            return None
+        latest = conn.execute(
+            select(func.max(tiktok_attempt.c.generation)).where(
+                tiktok_attempt.c.publication_id == claimed.publication_id,
+                tiktok_attempt.c.provider == PROVIDER,
+            )
+        ).scalar_one()
+        if int(latest or 0) != claimed.generation:
+            return None
+        row = conn.execute(_STATE_BY_PUB, {"p": claimed.publication_id}).one()
+        code, wait, _cancelled = _static_problem(conn, row, now)
+        if code is not None or wait is not None:
+            return None
+        up = conn.execute(
+            select(zernio_upload).where(
+                zernio_upload.c.publication_id == claimed.publication_id,
+                zernio_upload.c.generation == claimed.generation,
+            )
+        ).one_or_none()
+        if up is None or up.id != upload_id or up.state != "UPLOAD_CONFIRMED":
+            return None
+        previous = gen.payload_digest
+        placeholder = _placeholder_digest(claimed.publication_id, claimed.generation)
+        if previous is not None and previous != placeholder and previous != digest:
+            return None
+        conn.execute(
+            update(tiktok_attempt)
+            .where(tiktok_attempt.c.id == claimed.attempt_id)
+            .values(
+                idempotency_key=key,
+                payload_digest=digest,
+                zernio_upload_id=upload_id,
+                intent_at=now,
+                lease_until=now + CLAIM,
+                error_code=None,
+                updated_at=now,
+            )
+        )
+        publishing.audit_step(
+            conn,
+            "publication.publish_requested",
+            claimed.publication_id,
+            generation=claimed.generation,
+            provider=PROVIDER,
+            idempotency_key=key,
+            payload_digest=digest,
+        )
+    return key, digest, _body
+
+
+def _create_phase(
+    engine: Engine,
+    adapter: ZernioAdapter,
+    claimed: Claimed,
+    snapshot: Mapping[str, Any],
+    media_url: str,
+    upload_id: str,
+    now: datetime,
+) -> None:
+    go, _ = _static_check(engine, claimed, now)
+    if not go:
+        return
+    try:
+        problem = _limits_problem(adapter, snapshot, claimed.account_remote_id)
+    except ZernioAdapterError as exc:
+        _pre_create_retry(engine, claimed, f"zernio.limits_{exc.code}", now)
+        return
+    if problem is not None:
+        _fail_generation(engine, claimed, problem, now, retry=False)
+        return
+    key = _create_key(claimed.publication_id, claimed.generation)
+    payload = _create_payload(snapshot, media_url=media_url, external_id=key)
+    if not _lease_ok(engine, claimed, now):
+        return
+    try:
+        validation = adapter.validate_post(payload)
+    except ZernioAdapterError as exc:
+        if exc.retryable or exc.status == 429 or exc.status >= 500:
+            _pre_create_retry(engine, claimed, f"zernio.validation_{exc.code}", now)
+        else:
+            _fail_generation(engine, claimed, "zernio.validation_failed", now, retry=False)
+        return
+    legs = [leg for leg in validation.destinations if leg.platform == "tiktok"]
+    matching = [leg for leg in legs if leg.account_id == claimed.account_remote_id]
+    if (
+        not validation.valid
+        or not matching
+        or any(leg.account_id != claimed.account_remote_id for leg in legs)
+        or any(not leg.can_publish for leg in matching)
+    ):
+        _fail_generation(engine, claimed, "zernio.validation_failed", now, retry=False)
+        return
+    reserved = _reserve_create(engine, claimed, payload, upload_id, now)
+    if reserved is None:
+        return
+    key, _digest, _body = reserved
+    try:
+        post = adapter.create_post(payload, idempotency_key=key)
+    except ZernioAdapterError as exc:
+        _handle_create_error(engine, claimed, exc, now)
+        return
+    except Exception:
+        _mark_uncertain(engine, claimed, "zernio.outcome_unknown", now)
+        return
+    _store_created(engine, claimed, post, now)
+
+
+def _agg_row(row: Any) -> Any:
+    return SimpleNamespace(
+        publication_id=row.publication_id,
+        destination=row.destination,
+        platform="tiktok",
+        account_id=row.account_id,
+        title=row.title,
+        account_label=row.account_label or row.account_id,
+    )
+
+
+def _poll_claim_one(engine: Engine, now: datetime) -> Any | None:
+    with engine.begin() as conn:
+        row = conn.execute(_DUE_POLL, {"now": now}).one_or_none()
+        if row is None:
+            return None
+        conn.execute(
+            update(tiktok_attempt)
+            .where(tiktok_attempt.c.id == row.attempt_id)
+            .values(lease_until=now + CLAIM, updated_at=now)
+        )
+        return row
+
+
+def _save_poll(
+    engine: Engine,
+    row: Any,
+    now: datetime,
+    *,
+    values: dict[str, Any],
+    publication_values: dict[str, Any] | None = None,
+) -> None:
+    with engine.begin() as conn:
+        gen = conn.execute(
+            select(tiktok_attempt).where(tiktok_attempt.c.id == row.attempt_id).with_for_update()
+        ).one_or_none()
+        if gen is None or gen.state != "PROCESSING" or gen.share_id != row.share_id:
+            return
+        conn.execute(
+            update(tiktok_attempt)
+            .where(tiktok_attempt.c.id == row.attempt_id)
+            .values(**values, updated_at=now)
+        )
+        if publication_values:
+            conn.execute(
+                update(publication_attempt)
+                .where(publication_attempt.c.publication_id == row.publication_id)
+                .values(**publication_values, updated_at=now)
+            )
+
+
+def _escalate_poll(engine: Engine, row: Any, reason: str, now: datetime) -> None:
+    with engine.begin() as conn:
+        gen = conn.execute(
+            select(tiktok_attempt).where(tiktok_attempt.c.id == row.attempt_id).with_for_update()
+        ).one_or_none()
+        if gen is None or gen.state != "PROCESSING":
+            return
+        conn.execute(
+            update(tiktok_attempt)
+            .where(tiktok_attempt.c.id == row.attempt_id)
+            .values(
+                state="UNCERTAIN",
+                status_uncertain=True,
+                uncertainty_reason=reason,
+                reconcile_required=True,
+                error_code=UNKNOWN,
+                next_check_at=None,
+                lease_until=None,
+                updated_at=now,
+            )
+        )
+        conn.execute(
+            update(publication_attempt)
+            .where(publication_attempt.c.publication_id == row.publication_id)
+            .values(state="UNCERTAIN", error_code=UNKNOWN, next_attempt_at=None, updated_at=now)
+        )
+        publishing.audit_step(
+            conn,
+            "publication.uncertain",
+            row.publication_id,
+            reason=reason,
+            provider=PROVIDER,
+            post_id=row.share_id,
+        )
+
+
+def _valid_post_id(value: str | None) -> bool:
+    if not isinstance(value, str):
+        return False
+    cleaned = value.strip()
+    return (
+        0 < len(cleaned) <= 128
+        and cleaned == value
+        and all(not ch.isspace() for ch in cleaned)
+        and all(ch.isalnum() or ch in "._:-" for ch in cleaned)
+    )
+
+
+def _publish_once(engine: Engine, row: Any, leg: Any, now: datetime) -> None:
+    post_id = leg.platform_post_id
+    if not _valid_post_id(post_id):
+        return
+    with engine.begin() as conn:
+        gen = conn.execute(
+            select(tiktok_attempt).where(tiktok_attempt.c.id == row.attempt_id).with_for_update()
+        ).one_or_none()
+        if gen is None or gen.state != "PROCESSING" or gen.share_id != row.share_id:
+            return
+        agg = conn.execute(
+            select(publication_attempt)
+            .where(publication_attempt.c.publication_id == row.publication_id)
+            .with_for_update()
+        ).one_or_none()
+        if agg is None or agg.state == "PUBLISHED":
+            return
+        conflict = conn.execute(
+            text(
+                "SELECT publication_id FROM tiktok_post_id "
+                "WHERE account_remote_id = :a AND post_id = :i AND publication_id <> :p LIMIT 1"
+            ),
+            {
+                "a": row.gen_account_remote_id,
+                "i": post_id,
+                "p": row.publication_id,
+            },
+        ).scalar_one_or_none()
+        if conflict is not None:
+            conn.execute(
+                update(tiktok_attempt)
+                .where(tiktok_attempt.c.id == row.attempt_id)
+                .values(
+                    state="UNCERTAIN",
+                    status_uncertain=True,
+                    uncertainty_reason=REMOTE_CONFLICT,
+                    reconcile_required=True,
+                    error_code=REMOTE_CONFLICT,
+                    lease_until=None,
+                    next_check_at=None,
+                    updated_at=now,
+                )
+            )
+            conn.execute(
+                update(publication_attempt)
+                .where(publication_attempt.c.publication_id == row.publication_id)
+                .values(
+                    state="UNCERTAIN", error_code=REMOTE_CONFLICT, next_attempt_at=None, updated_at=now
+                )
+            )
+            publishing.audit_step(
+                conn,
+                "publication.uncertain",
+                row.publication_id,
+                reason=REMOTE_CONFLICT,
+                post_id=post_id,
+                provider=PROVIDER,
+            )
+            return
+        existing = conn.execute(
+            text(
+                "SELECT post_id FROM tiktok_post_id "
+                "WHERE publication_id = :p ORDER BY is_primary DESC, id LIMIT 1"
+            ),
+            {"p": row.publication_id},
+        ).one_or_none()
+        if existing is not None and existing.post_id != post_id:
+            conn.execute(
+                update(tiktok_attempt)
+                .where(tiktok_attempt.c.id == row.attempt_id)
+                .values(
+                    state="UNCERTAIN",
+                    status_uncertain=True,
+                    uncertainty_reason=REMOTE_CONFLICT,
+                    reconcile_required=True,
+                    error_code=REMOTE_CONFLICT,
+                    lease_until=None,
+                    next_check_at=None,
+                    updated_at=now,
+                )
+            )
+            conn.execute(
+                update(publication_attempt)
+                .where(publication_attempt.c.publication_id == row.publication_id)
+                .values(
+                    state="UNCERTAIN", error_code=REMOTE_CONFLICT, next_attempt_at=None, updated_at=now
+                )
+            )
+            publishing.audit_step(
+                conn,
+                "publication.uncertain",
+                row.publication_id,
+                reason=REMOTE_CONFLICT,
+                post_id=post_id,
+                provider=PROVIDER,
+            )
+            return
+        if existing is None:
+            conn.execute(
+                pg_insert(tiktok_post_id)
+                .values(
+                    publication_id=row.publication_id,
+                    account_remote_id=row.gen_account_remote_id,
+                    post_id=post_id,
+                    is_primary=True,
+                )
+                .on_conflict_do_nothing()
+            )
+        conn.execute(
+            update(tiktok_attempt)
+            .where(tiktok_attempt.c.id == row.attempt_id)
+            .values(
+                state="PUBLISHED",
+                platform_status=str(leg.status),
+                error_code=None,
+                reconcile_required=False,
+                next_check_at=None,
+                lease_until=None,
+                updated_at=now,
+            )
+        )
+        publishing.record_published(
+            conn,
+            _agg_row(row),
+            Remote(post_id, leg.platform_post_url or ""),
+            now=now,
+        )
+        conn.execute(
+            update(publication_attempt)
+            .where(publication_attempt.c.publication_id == row.publication_id)
+            .values(state="PUBLISHED", error_code=None, next_attempt_at=None, updated_at=now)
+        )
+
+
+def _poll_one(
+    engine: Engine,
+    adapter: ZernioAdapter,
+    row: Any,
+    now: datetime,
+) -> bool:
+    post_id = row.share_id
+    job_id = f"job_post_{post_id}"
+    try:
+        job = adapter.get_job(job_id)
+    except ZernioAdapterError as exc:
+        return _poll_failure(engine, row, exc, now)
+    if job.status in ("failed", "error", "cancelled"):
+        _poll_permanent_failure(engine, row, job.error_code or "zernio.job_failed", now)
+        return True
+    try:
+        result = adapter.get_post(post_id)
+    except ZernioAdapterError as exc:
+        return _poll_failure(engine, row, exc, now)
+    leg = next(
+        (
+            item
+            for item in result.legs
+            if item.platform == "tiktok" and item.account_id == row.gen_account_remote_id
+        ),
+        None,
+    )
+    if leg is None or any(
+        item.platform == "tiktok"
+        and item.account_id != row.gen_account_remote_id
+        and item.status in ("published", "processing", "pending")
+        for item in result.legs
+    ):
+        _escalate_poll(engine, row, REMOTE_CONFLICT if leg is None else "zernio.account_mismatch", now)
+        return True
+    raw = (leg.status or "").strip().lower()
+    checks = int(row.checks or 0) + 1
+    if raw in ("published", "success") and row.mode == "public":
+        if leg.confirmed_public and _valid_post_id(leg.platform_post_id):
+            _publish_once(engine, row, leg, now)
+            return True
+        reason = (
+            "zernio.public_unconfirmed"
+            if leg.public_unconfirmed
+            else "zernio.public_id_missing"
+        )
+        _wait_poll(engine, row, now, raw, reason, checks)
+        return True
+    if raw in ("published", "success") and row.mode == "draft":
+        _wait_poll(engine, row, now, raw, "zernio.draft_not_public", checks)
+        return True
+    if raw in ("failed", "error", "rejected", "cancelled"):
+        _poll_permanent_failure(engine, row, leg.error_code or "zernio.post_failed", now)
+        return True
+    reason = (
+        leg.deferral_reason
+        or leg.hold_reason
+        or leg.error_code
+        or f"zernio.{raw or 'pending'}"
+    )
+    _wait_poll(engine, row, now, raw or "unknown", reason, checks)
+    return True
+
+
+def _wait_poll(
+    engine: Engine, row: Any, now: datetime, status: str, reason: str, checks: int
+) -> None:
+    if checks > MAX_STATUS_CHECKS:
+        _escalate_poll(engine, row, "zernio.status_check_limit", now)
+        return
+    delay = _delay(POLL_DELAYS, checks)
+    _save_poll(
+        engine,
+        row,
+        now,
+        values={
+            "platform_status": status,
+            "error_code": reason,
+            "checks": checks,
+            "next_check_at": now + delay,
+            "lease_until": None,
+        },
+        publication_values={"state": "UPLOADING", "error_code": reason},
+    )
+
+
+def _poll_failure(engine: Engine, row: Any, exc: ZernioAdapterError, now: datetime) -> bool:
+    retries = int(row.retries or 0) + 1
+    if retries >= MAX_POLL_ERRORS:
+        _escalate_poll(engine, row, "zernio.poll_failed", now)
+        return True
+    delay = _retry_delay(exc.retry_after, _delay(POLL_DELAYS, retries))
+    _save_poll(
+        engine,
+        row,
+        now,
+        values={
+            "retries": retries,
+            "error_code": exc.code or "zernio.poll_failed",
+            "next_check_at": now + delay,
+            "lease_until": None,
+        },
+    )
+    return True
+
+
+def _poll_permanent_failure(engine: Engine, row: Any, code: str, now: datetime) -> None:
+    with engine.begin() as conn:
+        gen = conn.execute(
+            select(tiktok_attempt).where(tiktok_attempt.c.id == row.attempt_id).with_for_update()
+        ).one_or_none()
+        if gen is None or gen.state != "PROCESSING":
+            return
+        conn.execute(
+            update(tiktok_attempt)
+            .where(tiktok_attempt.c.id == row.attempt_id)
+            .values(
+                state="FAILED",
+                error_code=code,
+                lease_until=None,
+                next_check_at=None,
+                updated_at=now,
+            )
+        )
+        conn.execute(
+            update(publication_attempt)
+            .where(publication_attempt.c.publication_id == row.publication_id)
+            .values(state="FAILED", error_code=code, next_attempt_at=None, updated_at=now)
+        )
+        publishing.audit_step(
+            conn,
+            "publication.failed",
+            row.publication_id,
+            error_code=code,
+            provider=PROVIDER,
+            post_id=row.share_id,
+        )
+
+
+def _recover(engine: Engine, now: datetime) -> int:
+    """Mark abandoned intents UNCERTAIN: read-only, never a second create."""
+    touched = 0
+    for _ in range(PASS_LIMIT):
+        with engine.begin() as conn:
+            row = conn.execute(_ABANDONED_INTENT, {"now": now}).one_or_none()
+            if row is None:
+                break
+            conn.execute(
+                update(tiktok_attempt)
+                .where(tiktok_attempt.c.id == row.attempt_id)
+                .values(
+                    state="UNCERTAIN",
+                    status_uncertain=True,
+                    uncertainty_reason="zernio.intent_without_response",
+                    reconcile_required=True,
+                    error_code=UNKNOWN,
+                    lease_until=None,
+                    next_check_at=None,
+                    updated_at=now,
+                )
+            )
+            conn.execute(
+                update(publication_attempt)
+                .where(publication_attempt.c.publication_id == row.publication_id)
+                .values(state="UNCERTAIN", error_code=UNKNOWN, next_attempt_at=None, updated_at=now)
+            )
+            publishing.audit_step(
+                conn,
+                "publication.uncertain",
+                row.publication_id,
+                reason="zernio.intent_without_response",
+                provider=PROVIDER,
+                generation=row.generation,
+            )
+            touched += 1
+    return touched
+
+
+def _note_native(engine: Engine, now: datetime) -> None:
+    """Native snapshots are ignored locally with a stable reason and no Zernio queue use."""
+    with engine.begin() as conn:
+        natives = conn.execute(
+            text(
+                """
+                SELECT s.publication_id FROM tiktok_snapshot s
+                JOIN publication p ON p.id = s.publication_id
+                JOIN publishing_destination d ON d.id = p.destination
+                LEFT JOIN publication_attempt a ON a.publication_id = s.publication_id
+                WHERE d.platform = 'tiktok' AND s.provider = 'native'
+                  AND (a.id IS NULL OR a.state IN ('UPLOADING', 'RETRY_WAIT'))
+                  AND NOT EXISTS (
+                      SELECT 1 FROM audit_event e
+                      WHERE e.action = :action AND e.entity_type = 'publication'
+                        AND e.entity_id = s.publication_id::text
+                  )
+                ORDER BY p.created_at, p.id
+                LIMIT :limit
+                """
+            ),
+            {"action": NATIVE_DISABLED, "limit": PASS_LIMIT},
+        ).all()
+        for item in natives:
+            publishing.audit_step(
+                conn,
+                NATIVE_DISABLED,
+                item.publication_id,
+                reason="Native TikTok is disabled; use an explicit Zernio binding",
+                provider="native",
+            )
+
+
+def _adapter_for(engine: Engine, vault: Vault | None, transport: Any) -> ZernioAdapter | None:
+    if vault is None:
+        return None
+    with engine.connect() as conn:
+        try:
+            key = credentials.read_zernio_api_key(conn, vault)
+        except Exception:
+            return None
+    if not isinstance(key, str) or not key.strip():
+        return None
+    return ZernioAdapter(key.strip(), transport=transport)
+
+
+def run_pass(
+    engine: Engine,
+    vault: Vault | None,
+    store: ArtifactStore,
+    *,
+    adapter: ZernioAdapter | None = None,
+    now: datetime | None = None,
+    clock: Callable[[], datetime] | None = None,
+    transport: Any = None,
+    transfer_transport: Any = None,
+) -> int:
+    """Move waiting Zernio TikTok publications one bounded step. Returns touched count."""
+    if not publication.publishing_enabled():
+        return 0
+    now = now or (clock() if clock is not None else utcnow())
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=dt_timezone.utc)
+    touched = _recover(engine, now)
+    _note_native(engine, now)
+    with engine.connect() as conn:
+        enabled = app_settings.tiktok_zernio_enabled(conn)
+    created_adapter = False
+    if adapter is None:
+        adapter = _adapter_for(engine, vault, transport)
+        created_adapter = adapter is not None
+    if adapter is None:
+        return touched
+    try:
+        for _ in range(PASS_LIMIT):
+            row = _poll_claim_one(engine, now)
+            if row is None:
+                break
+            touched += 1
+            _poll_one(engine, adapter, row, now)
+        if not enabled:
+            return touched
+        for _ in range(PASS_LIMIT):
+            claimed = _claim_one(engine, now, allow_new=True)
+            if claimed is None:
+                break
+            touched += 1
+            _advance(
+                engine,
+                adapter,
+                store,
+                claimed,
+                now,
+                transfer_transport=(
+                    transfer_transport if transfer_transport is not None else transport
+                ),
+            )
+        return touched
+    finally:
+        if created_adapter:
+            adapter.close()
+
+
+async def run_zernio_publisher(
+    engine: Engine,
+    vault: Vault | None,
+    store: ArtifactStore,
+    stop: Any,
+) -> None:
+    """Dedicated Zernio pass; never sends unless ``publish.tiktok.zernio.enabled`` is true."""
+    import asyncio
+
+    while not stop.is_set():
+        try:
+            await asyncio.to_thread(run_pass, engine, vault, store)
+        except Exception:
+            log.exception("zernio publisher pass failed")
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=10.0)
+        except TimeoutError:
+            continue

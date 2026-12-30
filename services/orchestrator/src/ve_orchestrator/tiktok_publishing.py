@@ -138,6 +138,7 @@ _CANDIDATE = text(
     LEFT JOIN publication_attempt a ON a.publication_id = p.id
     LEFT JOIN tiktok_snapshot s ON s.publication_id = p.id
     WHERE d.platform = 'tiktok'
+      AND (s.provider = 'native' OR s.provider IS NULL)
       AND ap.decision = 'APPROVED'
       AND (a.id IS NULL OR (a.state = 'RETRY_WAIT' AND a.next_attempt_at <= :now))
       AND (pl.publish_at IS NULL OR pl.publish_at <= :now)
@@ -165,7 +166,8 @@ _DUE_STATUS = text(
     LEFT JOIN publishing_account acc ON acc.id = d.account_id
     LEFT JOIN publication_attempt a ON a.publication_id = t.publication_id
     LEFT JOIN publication_plan pl ON pl.publication_id = t.publication_id
-    WHERE t.state = 'PROCESSING' AND t.share_id IS NOT NULL
+    WHERE t.provider = 'native'
+      AND t.state = 'PROCESSING' AND t.share_id IS NOT NULL
       AND t.next_check_at <= :now
       AND (t.lease_until IS NULL OR t.lease_until <= :now)
       AND t.generation = (
@@ -1358,7 +1360,8 @@ _STALE = text(
     LEFT JOIN intake_record r ON r.workflow_instance_id = i.id
     LEFT JOIN publishing_account acc ON acc.id = d.account_id
     LEFT JOIN publication_attempt a ON a.publication_id = t.publication_id
-    WHERE t.state = 'UPLOADING' AND t.lease_until IS NOT NULL AND t.lease_until <= :now
+    WHERE t.provider = 'native'
+      AND t.state = 'UPLOADING' AND t.lease_until IS NOT NULL AND t.lease_until <= :now
     FOR UPDATE OF t SKIP LOCKED
     """
 )
