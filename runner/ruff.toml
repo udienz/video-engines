@@ -7,6 +7,11 @@ target-version = "py313"
 [lint]
 select = ["E9", "F4", "F6", "F7", "F82", "B0", "ASYNC"]
 
+[lint.per-file-ignores]
+# The frozen 2.1.5-compact candidate defines and calls this helper in one loop iteration, and
+# only records one advisory code per message; keep the vendored scripts byte-identical.
+"content/.claude/skills/ve-explainer/scripts/*.py" = ["B007", "B023"]
+
 [format]
 # Vendored files are formatted upstream; a re-sync would undo any local formatting.
 exclude = ["**"]
