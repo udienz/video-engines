@@ -2,11 +2,16 @@
 import { useId } from "react";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import type { Schemas } from "../../api/client";
 import { wib } from "../format";
 import { translate } from "../i18n";
 import { Code, Failure } from "../parts";
-import { newTikTokChoice, type TikTokChoice } from "./publishPlan";
+import {
+  isNativeDisabled,
+  newTikTokChoice,
+  type TikTokChoice,
+  type ZernioTarget,
+  type ZernioTargetPlanView,
+} from "./publishPlan";
 
 type Issue = {
   code?: string;
@@ -26,15 +31,24 @@ function issueLine(issue: Issue): string {
   return `${where}${issue.message ?? issue.code ?? ""}${action}`;
 }
 
+/** Readable audience label for the value Z4 stores in the snapshot. */
+export function audienceLabel(audience: string | null | undefined): string {
+  if (!audience) return translate("belum dipilih");
+  if (audience === "PUBLIC_TO_EVERYONE") return translate("Publik (semua orang)");
+  if (audience === "SELF_ONLY" || audience === "private") return translate("Hanya Anda");
+  if (audience === "draft") return translate("Draft");
+  return audience;
+}
+
 function TargetPlan({
   target,
   choice,
   view,
   onChange,
 }: {
-  target: Schemas["Target"];
+  target: ZernioTarget;
   choice: TikTokChoice;
-  view?: Schemas["TargetPlanView"];
+  view?: ZernioTargetPlanView;
   onChange: (next: TikTokChoice) => void;
 }) {
   const modeId = useId();
@@ -46,11 +60,138 @@ function TargetPlan({
   const brandedId = useId();
   const coverId = useId();
   const name = target.label ?? target.destination_id ?? target.platform;
+  const provider = view?.provider ?? target.provider ?? "native";
+  const nativeBlocked = isNativeDisabled(target) || (provider === "native" && !view);
+  if (nativeBlocked) {
+    return (
+      <fieldset className="grid gap-2 rounded-md border p-3">
+        <legend className="font-bold">TikTok · {name}</legend>
+        <p className="failure m-0" role="alert">
+          <strong>{translate("TikTok native dinonaktifkan sementara")}</strong>
+          {target.reason ? ` · ${target.reason}` : ""}
+          {target.consequence ? ` · ${target.consequence}` : ""}
+        </p>
+        <p className="muted m-0 text-sm">
+          {translate("Tidak ada tombol aktivasi, tes, atau sambungkan ulang untuk TikTok native.")}
+        </p>
+      </fieldset>
+    );
+  }
   const issues = (view?.issues ?? []).map(issueOf);
   const blocking = issues.filter((issue) => !issue.warning);
+  const identity = view?.identity;
+  const binding = view?.zernio_binding;
+  const interactions = view?.interactions;
+  const disclosure = view?.disclosure;
+  const cover = view?.cover;
+  const capabilities = view?.capabilities;
+  const restriction: string[] = [];
+  if (capabilities?.supports_public === false) {
+    restriction.push(translate("Publik tidak didukung akun ini; hanya draft."));
+  }
+  if (typeof capabilities?.max_video_duration_sec === "number") {
+    restriction.push(
+      translate("Durasi maksimum {seconds} detik.", { seconds: capabilities.max_video_duration_sec }),
+    );
+  }
   return (
     <fieldset className="grid gap-2 rounded-md border p-3">
       <legend className="font-bold">TikTok · {name}</legend>
+      <p className="m-0 text-sm" role="status">
+        <strong>{translate("Penyedia: {provider}", { provider: provider === "zernio" ? "Zernio" : translate("TikTok native") })}</strong>
+        {view?.contract_version && (
+          <>
+            {" "}· {translate("Kontrak {version}", { version: view.contract_version })}
+          </>
+        )}
+        {!view && ` · ${translate("menunggu pratinjau server")}`}
+      </p>
+      {identity && (
+        <p className="muted m-0 break-words text-sm">
+          {translate("Identitas akun:")}{" "}
+          {identity.username ? `@${identity.username}` : identity.account_id ?? translate("belum diketahui")}
+          {identity.display_name ? ` (${identity.display_name})` : ""}
+          {identity.profile_name ? ` · ${translate("Profil {name}", { name: identity.profile_name })}` : ""}
+          {identity.profile_id && (
+            <>
+              {" "}· <Code>{identity.profile_id}</Code>
+            </>
+          )}
+          {identity.account_id && (
+            <>
+              {" "}· <Code>{identity.account_id}</Code>
+            </>
+          )}
+        </p>
+      )}
+      {binding && (binding.profile_id || binding.account_id) && (
+        <p className="muted m-0 break-words text-sm">
+          {translate("Ikatan profil:")} <Code>{binding.profile_id ?? "–"}</Code> ·{" "}
+          {translate("akun:")} <Code>{binding.account_id ?? "–"}</Code>
+        </p>
+      )}
+      {view && (
+        <p className="muted m-0 break-words text-sm">
+          {translate("Audiens: {audience}", { audience: audienceLabel(view.audience) })}
+          {" · "}
+          {translate("Zona waktu jadwal: WIB (UTC+7)")}
+          {" · "}
+          {translate("Sampul: {cover}", {
+            cover:
+              typeof cover?.thumbnail_offset_ms === "number"
+                ? `${cover.thumbnail_offset_ms} ms`
+                : translate("ikuti bawaan editorial"),
+          })}
+        </p>
+      )}
+      {view && (
+        <p className="muted m-0 break-words text-sm">
+          {translate("Interaksi:")}{" "}
+          {translate("komentar {value}", {
+            value:
+              (interactions?.allow_comment ?? !interactions?.disable_comment)
+                ? translate("aktif")
+                : translate("nonaktif"),
+          })}
+          {" · "}
+          {translate("Duet {value}", {
+            value:
+              (interactions?.allow_duet ?? !interactions?.disable_duet)
+                ? translate("aktif")
+                : translate("nonaktif"),
+          })}
+          {" · "}
+          {translate("Stitch {value}", {
+            value:
+              (interactions?.allow_stitch ?? !interactions?.disable_stitch)
+                ? translate("aktif")
+                : translate("nonaktif"),
+          })}
+          {" · "}
+          {translate("Label AI: {value}", {
+            value:
+              view.disclosure?.ai_generated === null || view.disclosure?.ai_generated === undefined
+                ? translate("belum dipilih")
+                : view.disclosure?.ai_generated
+                  ? translate("ya, buatan AI")
+                  : translate("tidak"),
+          })}
+          {" · "}
+          {translate("Deklarasi komersial: {value}", {
+            value:
+              disclosure?.brand_organic && disclosure?.branded_content
+                ? translate("brand organic dan branded content")
+                : disclosure?.brand_organic
+                  ? translate("brand organic")
+                  : disclosure?.branded_content
+                    ? translate("branded content")
+                    : translate("tidak ada"),
+          })}
+        </p>
+      )}
+      {restriction.length > 0 && (
+        <p className="muted m-0 text-sm">{translate("Pembatasan akun: {list}", { list: restriction.join(" ") })}</p>
+      )}
       {view && (
         <p className="muted m-0 break-words text-sm">
           {translate("Akun {account}", { account: view.account_id ?? translate("belum tersambung") })}
@@ -232,6 +373,7 @@ function TargetPlan({
               "tiktok.permission_missing",
               "tiktok.account_not_connected",
               "tiktok.media_origin_missing",
+              "zernio.binding_brand_mismatch",
             ].includes(issue.code ?? ""),
           ) && (
             <p className="m-0">
@@ -253,9 +395,9 @@ export function TikTokPlans({
   error,
   onChange,
 }: {
-  targets: Schemas["Target"][];
+  targets: ZernioTarget[];
   choices: Record<string, TikTokChoice>;
-  views: Record<string, Schemas["TargetPlanView"]>;
+  views: Record<string, ZernioTargetPlanView>;
   loading: boolean;
   error?: Error;
   onChange: (destinationId: string, next: TikTokChoice) => void;
