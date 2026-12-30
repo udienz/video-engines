@@ -329,7 +329,7 @@ export function Output({
     previewPlan?.target_plans ?? planned?.target_plans ?? {};
   const tiktokBlocking = readyTiktok.some((target) => {
     const view = targetPlans[target.destination_id as string];
-    if (!previewPlan || !view?.snapshot_version || !tiktokChoices[target.destination_id as string]?.ai_generated) return true;
+    if (!previewPlan || !view?.snapshot_version) return true;
     return view.issues.some((issue) => !(issue as { warning?: boolean }).warning);
   });
   const approveDestinations = previewPlan?.approve ?? planned?.approve ?? [];

@@ -533,7 +533,9 @@ export function ZernioConnect({
           "Terhubung berarti koneksi valid; Siap publikasi berarti send_ready; Pengiriman aktif mengikuti publish.tiktok.zernio.enabled di backend dan tidak dinyalakan dari halaman ini.",
         )}
       </p>
-      {checkData && !connected && <p className="muted m-0">{translate("Belum terhubung ke Zernio.")}</p>}
+      {!connected && (!credential.configured || Boolean(checkData)) && (
+        <p className="muted m-0">{translate("Belum terhubung ke Zernio.")}</p>
+      )}
       {failure && (
         <p className="failure m-0" role="alert">
           <strong>{failure.title}</strong> {failure.detail}{" "}

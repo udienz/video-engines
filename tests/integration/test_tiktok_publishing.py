@@ -480,6 +480,7 @@ def test_native_handoff_is_refused_even_with_a_verified_zernio_binding(
     assert rows(engine, "SELECT 1 FROM publication") == []
 
 
+@pytest.mark.ffmpeg
 def test_manual_export_is_recorded_cancelled_restarted_and_blocks_after_confirmation(
     engine: Engine, storage: artifacts.StorageSettings, mp4_bytes: bytes
 ) -> None:
@@ -546,6 +547,7 @@ def test_manual_export_is_recorded_cancelled_restarted_and_blocks_after_confirma
     assert rows(engine, "SELECT 1 FROM publication") == []
 
 
+@pytest.mark.ffmpeg
 def test_manual_export_refuses_while_a_snapshot_publication_is_active(
     engine: Engine, storage: artifacts.StorageSettings, mp4_bytes: bytes
 ) -> None:

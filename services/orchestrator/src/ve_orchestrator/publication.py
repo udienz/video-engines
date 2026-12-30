@@ -616,11 +616,19 @@ def auto_hand_off(conn: Connection, *, artifact_id: UUID, destination: str) -> H
     video_finality.require_open(
         conn, target.instance_id, prefix="publication", destination=destination
     )
+    try:
+        known = destinations.get(conn, destination)
+    except NotFoundError:
+        raise ConflictError(
+            "This destination is not configured",
+            code="destination.unknown",
+            details={"destination": destination},
+        ) from None
+    if known.platform not in PRIVATE_PLATFORMS:
+        raise ConflictError("This platform has no private upload", code="auto.no_private_upload")
     ready = destinations.require_ready(conn, destination)
     if not ready.auto_private:
         raise ConflictError("Automatic private upload is off here", code="auto.not_enabled")
-    if ready.platform not in PRIVATE_PLATFORMS:
-        raise ConflictError("This platform has no private upload", code="auto.no_private_upload")
     _require_brand(conn, target.instance_id, ready)
     _require_studio_publish(conn, target.instance_id)
     evidence = passing_qc(conn, artifact_id, target.instance_id)
