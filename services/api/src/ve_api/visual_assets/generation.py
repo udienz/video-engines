@@ -75,7 +75,8 @@ REVIEWED: dict[str, tuple[str, ...]] = {
 
 LICENSE_ID = "LicenseRef-VideoEngines-Generated"
 # The model families whose output terms we have read. Any model may write a recipe; the asset of
-# one not listed here records no terms. The key is the start of the model name without its router prefix.
+# one not listed here records no terms. The key is the start of the model name without its router
+# prefix.
 TERMS: dict[str, tuple[str, str, str]] = {
     "gpt-": ("OpenAI", "https://openai.com/policies/services-agreement/", "2026-12-27"),
 }
