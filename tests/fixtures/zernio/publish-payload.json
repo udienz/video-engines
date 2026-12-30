@@ -17,7 +17,7 @@
         "allowStitch": false,
         "commercialContentType": "none",
         "contentPreviewConfirmed": true,
-        "draft": true,
+        "draft": false,
         "expressConsentGiven": true,
         "privacyLevel": "PUBLIC_TO_EVERYONE",
         "videoCoverTimestampMs": 1000,
