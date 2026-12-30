@@ -384,13 +384,20 @@ def _static_problem(
     """Local recheck. Returns (code, wait, cancelled_schedule)."""
     if row.mode != "public":
         return "tiktok.plan_incomplete", None, False
+    schedule = conn.execute(
+        text("SELECT publish_at FROM publication_plan WHERE publication_id = :p"),
+        {"p": row.publication_id},
+    ).one_or_none()
+    publish_at = schedule.publish_at if schedule is not None else None
     governing = publication._governing(conn, row.artifact_id, row.destination)
-    if (
-        governing is None
-        or governing.id != row.approval_id
-        or publication.created_expired(governing)
-    ):
+    if governing is None or governing.id != row.approval_id:
         return "approval.stale", None, False
+    # The owner approved the time too, so a scheduled post is late only after its own time.
+    if publish_at is None:
+        if publication.created_expired(governing):
+            return "approval.stale", None, False
+    elif publish_at < now - publishing.HOLD_GRACE:
+        return "publish.schedule_passed", None, False
     if row.approval_decision != "APPROVED":
         return "approval.stale", None, False
     if (
@@ -404,10 +411,6 @@ def _static_problem(
         return "destination.disabled", None, False
     if row.snapshot_account_id != row.account_id:
         return "publish.account_changed", None, False
-    schedule = conn.execute(
-        text("SELECT publish_at FROM publication_plan WHERE publication_id = :p"),
-        {"p": row.publication_id},
-    ).one_or_none()
     if schedule is None:
         return "zernio.schedule_cancelled", None, True
     plan = row.target_plan if isinstance(row.target_plan, dict) else None
@@ -423,8 +426,8 @@ def _static_problem(
         conn, row.destination, row.brand_id, plan, row.snapshot_account_remote_id
     ):
         return "zernio.binding_changed", None, False
-    if schedule.publish_at is not None and schedule.publish_at > now:
-        return None, schedule.publish_at - now, False
+    if publish_at is not None and publish_at > now:
+        return None, publish_at - now, False
     if tiktok_export.manual_export_blocks(conn, str(row.destination), row.artifact_id) is not None:
         return "tiktok.manual_export", None, False
     return None, None, False

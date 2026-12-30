@@ -12,7 +12,7 @@ These are binding and are not reopened in Z2/Z3:
 
 1. Official Python SDK API v2 (`from zernio import Zernio`, `client.v2.*`) for all API operations.
 2. MP4 transfer uses a separate HTTPX client with streaming `PUT` to the presigned upload URL; no SDK upload helper, no full-file read.
-3. Scheduling, retries, backoff, lease and recovery belong to the orchestrator. SDK retries are disabled (`v2={"max_retries": 0}`).
+3. Scheduling, retries, backoff, lease and recovery belong to the orchestrator. An unscheduled approval is valid for 24 hours; a scheduled one is valid until 24 hours after its publish time, then fails with `publish.schedule_passed`. SDK retries are disabled (`v2={"max_retries": 0}`).
 4. Native TikTok is `DISABLED_BY_OWNER`: no native app check, no native credentials, no native token refresh, no native fallback.
 5. Automatic Zernio sending has no separate flag: it is enabled whenever the global publishing gate (`VE_PUBLISHING_ENABLED`) allows publishing, the Zernio API key is stored, and the destination has a valid Zernio binding and connection. The proposed managed key `publish.tiktok.zernio.enabled` was removed on 2026-12-31; no old native values are copied. Native TikTok stays `DISABLED_BY_OWNER`.
 6. No MCP, no alternative REST client, no fallback credential from environment (`ZERNIO_API_KEY`/`LATE_API_KEY` are never read by engine code).
