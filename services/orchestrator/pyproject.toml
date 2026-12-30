@@ -12,6 +12,7 @@ dependencies = [
     "ve-contracts",
     "ve-persistence",
     "ve-shared",
+    "zernio-sdk==1.6.483",
 ]
 
 [project.scripts]
