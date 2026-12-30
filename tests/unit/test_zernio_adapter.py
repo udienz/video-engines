@@ -329,7 +329,7 @@ def test_limits_media_validation_create_job_and_get_post() -> None:
     assert failed.destinations[0].can_publish is False
     assert first.http_status == 201 and first.job_id is None
     assert second.http_status == 202 and second.job_id == "job_post_post_example_01"
-    assert job.status == "completed" and job.post_id == "post_example_01"
+    assert job.status == "succeeded" and job.post_id == "post_example_01"
     assert post.confirmed_public is True and post.uncertain is False
     assert unconfirmed.confirmed_public is False and unconfirmed.uncertain is True
     assert unconfirmed.legs[0].deferral_reason == "tiktok_minute_cap"
