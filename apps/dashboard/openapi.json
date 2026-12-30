@@ -3251,6 +3251,19 @@
             ],
             "title": "Action",
             "type": "string"
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id"
           }
         },
         "title": "ConnectIn",
@@ -16156,17 +16169,17 @@
             "title": "Ai Generated"
           },
           "allow_comment": {
-            "default": true,
+            "default": false,
             "title": "Allow Comment",
             "type": "boolean"
           },
           "allow_duet": {
-            "default": true,
+            "default": false,
             "title": "Allow Duet",
             "type": "boolean"
           },
           "allow_stitch": {
-            "default": true,
+            "default": false,
             "title": "Allow Stitch",
             "type": "boolean"
           },

@@ -5909,6 +5909,8 @@ export interface components {
              * @enum {string}
              */
             action: "connect" | "reconnect";
+            /** Profile Id */
+            profile_id?: string | null;
         };
         /** ConnectReply */
         ConnectReply: {
@@ -10212,17 +10214,17 @@ export interface components {
             ai_generated?: boolean | null;
             /**
              * Allow Comment
-             * @default true
+             * @default false
              */
             allow_comment: boolean;
             /**
              * Allow Duet
-             * @default true
+             * @default false
              */
             allow_duet: boolean;
             /**
              * Allow Stitch
-             * @default true
+             * @default false
              */
             allow_stitch: boolean;
             /**
