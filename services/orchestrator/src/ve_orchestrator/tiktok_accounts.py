@@ -34,7 +34,7 @@ NATIVE_DISABLED_CODE = "tiktok.native_disabled"
 def reject_native() -> None:
     """Native TikTok is disabled locally; reject before reading secrets or touching the network."""
     raise ConflictError(
-        "Native TikTok publishing is disabled; use Zernio", code=NATIVE_DISABLED_CODE
+        "TikTok is published through Zernio; connect it in Settings", code=NATIVE_DISABLED_CODE
     )
 
 

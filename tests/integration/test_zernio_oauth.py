@@ -336,7 +336,6 @@ def test_normal_oauth_success_counts_replay_and_zero_canary_leak(
     assert started["existing"] is False
     assert started["auth_url"] == AUTH_URL_CANARY
     assert started["connection_id"] == "conn_example_01"
-    assert started["send_enabled"] is False
     assert started["binding_changed"] is False
     assert fake.counts() == {
         "GET /v2/profiles": 1,
@@ -372,7 +371,6 @@ def test_normal_oauth_success_counts_replay_and_zero_canary_leak(
     assert done["usable"] is True
     assert done["problems"] == []
     assert done["binding_changed"] is False
-    assert done["send_enabled"] is False
     assert done["replayed"] is False
     assert done["studio_url"] == ORIGIN + "/"
     assert "auth_url" not in done
@@ -414,7 +412,6 @@ def test_normal_oauth_success_counts_replay_and_zero_canary_leak(
 
     local = oauth.status(engine, owner_subject="owner-sub", destination_id="tt")
     assert local["status"] == "connected"
-    assert local["send_enabled"] is False
     assert local["binding_changed"] is False
     response_text = json.dumps([done, replayed, local])
     assert SECRET not in response_text
@@ -598,7 +595,6 @@ def test_awaiting_selection_is_held_and_never_selects_first(engine: Engine) -> N
     assert result["status"] == "awaiting_selection"
     assert result["code"] == "zernio.oauth.awaiting_selection"
     assert result["usable"] is False
-    assert result["send_enabled"] is False
     assert "automatic selection is disabled" in result["message"]
     assert fake.counts() == {
         "GET /v2/profiles": 1,
@@ -811,7 +807,6 @@ def test_global_publishing_breaker_blocks_provider_and_callback_activation(
     assert blocked["code"] == "publication.disabled"
     assert blocked["http_status"] == 409
     assert blocked["usable"] is False
-    assert blocked["send_enabled"] is False
     assert fake.counts() == calls_before
     assert "GET /v2/connections/conn_example_01" not in fake.counts()
     assert _binding(engine) == binding_before
@@ -971,7 +966,6 @@ def test_owner_router_enforces_auth_csrf_clean_redirect_and_local_status(
         assert verified.json()["connection_valid"] is True
         assert verified.json()["send_ready"] is True
         assert verified.json()["binding_changed"] is False
-        assert verified.json()["send_enabled"] is False
         assert verified.json()["account"]["id"] == "acc_tiktok_example"
         assert state not in verified.text
         assert AUTH_URL_CANARY not in verified.text

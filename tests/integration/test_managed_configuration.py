@@ -69,13 +69,20 @@ def add(engine: Engine, id_: str, platform: str = "youtube", brand: str = "scien
 # --- destinations ----------------------------------------------------------------------------
 
 
-def test_a_destination_is_created_disabled_and_audited(engine: Engine) -> None:
-    add(engine, "youtube-science")
+@pytest.mark.parametrize(
+    ("platform", "enabled", "readiness"),
+    [("youtube", False, "disabled"), ("tiktok", True, "credential_missing")],
+)
+def test_a_destination_is_created_with_its_platform_default_and_audited(
+    engine: Engine, platform: str, enabled: bool, readiness: str
+) -> None:
+    add(engine, "made", platform)
     with engine.connect() as conn:
         (found,) = destinations.list_all(conn)
-    assert (found.id, found.enabled, found.readiness) == ("youtube-science", False, "disabled")
+    assert (found.id, found.enabled, found.readiness) == ("made", enabled, readiness)
     (event,) = audit_rows(engine, "destination.created")
-    assert event.entity_id == "youtube-science" and event.actor_id == "owner-sub"
+    assert event.entity_id == "made" and event.actor_id == "owner-sub"
+    assert event.after["enabled"] is enabled
 
 
 def test_one_destination_per_platform_and_brand_and_per_id(engine: Engine) -> None:

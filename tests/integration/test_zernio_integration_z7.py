@@ -28,7 +28,7 @@ from test_zernio_oauth import VAULT as OAUTH_VAULT
 from test_zernio_oauth import FakeTransport, _binding, _callback, _flow, _seed, _start
 
 from ve_api.app import create_app
-from ve_orchestrator import app_settings, credentials, publishing, staged, tiktok_export
+from ve_orchestrator import credentials, publishing, staged, tiktok_export
 from ve_orchestrator.publishing import Remote
 
 pytestmark = pytest.mark.integration
@@ -73,7 +73,6 @@ def _approve_tiktok(api: TestClient, engine: Engine, production: Any, sha: str) 
     (publication_id,) = approved.json()["publication_ids"]
     with engine.begin() as conn:
         credentials.store_zernio_key(conn, VAULT, SECRET, actor=OWNER)
-        app_settings.put(conn, app_settings.TIKTOK_ZERNIO_ENABLED_KEY, "true", actor=OWNER)
     return str(publication_id)
 
 
@@ -255,7 +254,6 @@ def test_one_approval_three_targets_isolated_results(
         credentials.store(conn, VAULT, publishing.YOUTUBE_CLIENT_SECRET, "secret-1", actor=OWNER)
         credentials.store(conn, VAULT, "destination:youtube", "token-1", actor=OWNER)
         credentials.store_zernio_key(conn, VAULT, SECRET, actor=OWNER)
-        app_settings.put(conn, app_settings.TIKTOK_ZERNIO_ENABLED_KEY, "true", actor=OWNER)
         conn.execute(
             text(
                 "UPDATE artifact SET provenance = provenance || "
@@ -265,14 +263,15 @@ def test_one_approval_three_targets_isolated_results(
         )
     connect_account(engine)
     link(engine)
-    _update_metadata(engine, description="A story", tags=["space"])
+    _update_metadata(engine, description="A story", tags=["space"], contains_synthetic_media=False)
     _add_metadata(engine, target_platforms=[BRAND, "tiktok", "instagram"])
 
     preview = api.post(
         "/v1/owner/publication-plan/preview",
         json={
             "artifact_id": str(production.video),
-            "target_plans": {"tiktok": {"mode": "public", "ai_generated": False}},
+            # No AI label: the preview takes it from the package, and the approval repeats it.
+            "target_plans": {"tiktok": {"mode": "public"}},
         },
         headers=WRITE,
     )
@@ -285,6 +284,7 @@ def test_one_approval_three_targets_isolated_results(
     }
     assert sorted(plan["approve"]) == ["ig", "tiktok", "youtube"]
     view = plan["target_plans"]["tiktok"]
+    assert view["ai_generated"] is False and view["issues"] == []
     approved = api.post(
         "/v1/owner/publication-approvals",
         json={
@@ -294,7 +294,7 @@ def test_one_approval_three_targets_isolated_results(
             "target_plans": {
                 "tiktok": {
                     "mode": "public",
-                    "ai_generated": False,
+                    "ai_generated": view["ai_generated"],
                     "allow_comment": False,
                     "allow_duet": False,
                     "allow_stitch": False,

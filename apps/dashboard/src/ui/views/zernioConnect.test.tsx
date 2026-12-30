@@ -27,7 +27,7 @@ function setRoutes(next: Record<string, Reply | ((call: Call) => Reply | Promise
   routes = {
     "GET /api/v1/owner/session": { body: { csrf_token: "csrf-test-token" } },
     "GET /api/v1/owner/zernio/credential": { body: { configured: true, updated_at: null } },
-    "GET /api/v1/owner/zernio/status": { body: { bindings: [], send_enabled: false } },
+    "GET /api/v1/owner/zernio/status": { body: { bindings: [] } },
     "GET /api/v1/owner/zernio/oauth/status": { body: { status: "none" } },
     ...next,
   };
@@ -226,7 +226,6 @@ describe("ZernioConnect (Z6.1)", () => {
       "GET /api/v1/owner/zernio/status": {
         body: {
           bindings: [{ destination_id: "dest-tt", brand_id: "brand-1", profile_id: "prof-1", account_id: "acc-1", connection_id: "conn-1" }],
-          send_enabled: false,
         },
       },
       "GET /api/v1/owner/zernio/profiles/check": {

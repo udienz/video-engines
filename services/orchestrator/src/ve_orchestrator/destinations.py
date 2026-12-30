@@ -165,11 +165,18 @@ def create(
     label: str,
     actor: audit.Actor,
 ) -> Destination:
+    # A new TikTok destination starts on: choosing its account is the only setup step left, and
+    # nothing is sent without a key, a binding and an approval. Other platforms start off.
+    enabled = platform == "tiktok"
     try:
         with conn.begin_nested():
             conn.execute(
                 insert(table).values(
-                    id=destination_id, platform=platform, brand_id=brand_id, label=label
+                    id=destination_id,
+                    platform=platform,
+                    brand_id=brand_id,
+                    label=label,
+                    enabled=enabled,
                 )
             )
     except IntegrityError:
@@ -186,7 +193,7 @@ def create(
         action="destination.created",
         entity_type="destination",
         entity_id=destination_id,
-        after={"platform": platform, "brand_id": brand_id, "label": label, "enabled": False},
+        after={"platform": platform, "brand_id": brand_id, "label": label, "enabled": enabled},
     )
     return get(conn, destination_id)
 

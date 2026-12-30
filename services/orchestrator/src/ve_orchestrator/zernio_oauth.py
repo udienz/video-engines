@@ -390,7 +390,6 @@ def _result(meta: Mapping[str, Any], *, replayed: bool = False) -> dict[str, Any
         "account": meta.get("account"),
         "limits": meta.get("limits"),
         "binding_changed": False,
-        "send_enabled": False,
         "replayed": replayed,
         "studio_url": meta.get("studio_url"),
         "connection_cost": _connection_cost(),
@@ -459,7 +458,6 @@ def _block(
             "http_status": http_status or _error_status(code),
             "usable": False,
             "binding_changed": False,
-            "send_enabled": False,
         }
     )
     if extra:
@@ -640,7 +638,6 @@ def _verify_connection(
                     "http_status": None,
                     "usable": False,
                     "binding_changed": False,
-                    "send_enabled": False,
                 }
             )
             _persist(
@@ -835,7 +832,6 @@ def _verify_connection(
             },
             "verified_at": now.isoformat(),
             "binding_changed": False,
-            "send_enabled": False,
         }
     )
     _persist(
@@ -1008,7 +1004,6 @@ def start_connect(
                     "expires_at": expires_at.isoformat(),
                     "usable": False,
                     "binding_changed": False,
-                    "send_enabled": False,
                     "connection_valid": False,
                     "send_ready": False,
                     "problems": [],
@@ -1316,7 +1311,6 @@ def handle_callback(
                     "http_status": 422,
                     "usable": False,
                     "binding_changed": False,
-                    "send_enabled": False,
                 }
             )
             _write_meta(conn, state_hash, latest_meta, owner_subject)
@@ -1351,7 +1345,6 @@ def handle_callback(
                     "http_status": 409,
                     "usable": False,
                     "binding_changed": False,
-                    "send_enabled": False,
                 }
             )
             _write_meta(conn, state_hash, meta, owner_subject)
@@ -1398,7 +1391,6 @@ def handle_callback(
                     "http_status": 409,
                     "usable": False,
                     "binding_changed": False,
-                    "send_enabled": False,
                 }
             )
             _write_meta(conn, state_hash, latest_meta, owner_subject)
@@ -1581,7 +1573,6 @@ def status(
                     "connection_valid": False,
                     "send_ready": False,
                     "binding_changed": False,
-                    "send_enabled": False,
                 }
             )
         return result

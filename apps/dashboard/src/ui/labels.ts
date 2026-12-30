@@ -42,6 +42,7 @@ const STATES: Record<string, [string, Tone]> = {
   SET: ["Terpasang", "good"],
   ADDED: ["Ditambahkan", "good"],
   credential_missing: ["Kredensial belum ada", "warn"],
+  zernio_not_connected: ["Zernio belum tersambung", "warn"],
   incomplete: ["Belum lengkap", "warn"],
   PROMOTED: ["Tersimpan", "good"],
   VALIDATED: ["Tervalidasi", "busy"],

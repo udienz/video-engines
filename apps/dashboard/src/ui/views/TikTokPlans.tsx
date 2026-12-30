@@ -5,9 +5,11 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { wib } from "../format";
 import { translate } from "../i18n";
 import { Code, Failure } from "../parts";
+import { PLATFORMS } from "./PublicationTargets";
 import {
-  isNativeDisabled,
+  effectiveAiLabel,
   newTikTokChoice,
+  zernioMissing,
   type TikTokChoice,
   type ZernioTarget,
   type ZernioTargetPlanView,
@@ -50,7 +52,6 @@ function TargetPlan({
   view?: ZernioTargetPlanView;
   onChange: (next: TikTokChoice) => void;
 }) {
-  const modeId = useId();
   const aiId = useId();
   const commentId = useId();
   const duetId = useId();
@@ -59,23 +60,6 @@ function TargetPlan({
   const brandedId = useId();
   const coverId = useId();
   const name = target.label ?? target.destination_id ?? target.platform;
-  const provider = view?.provider ?? target.provider ?? "native";
-  const nativeBlocked = isNativeDisabled(target) || (provider === "native" && !view);
-  if (nativeBlocked) {
-    return (
-      <fieldset className="grid gap-2 rounded-md border p-3">
-        <legend className="font-bold">TikTok · {name}</legend>
-        <p className="failure m-0" role="alert">
-          <strong>{translate("TikTok native dinonaktifkan sementara")}</strong>
-          {target.reason ? ` · ${target.reason}` : ""}
-          {target.consequence ? ` · ${target.consequence}` : ""}
-        </p>
-        <p className="muted m-0 text-sm">
-          {translate("Tidak ada tombol aktivasi, tes, atau sambungkan ulang untuk TikTok native.")}
-        </p>
-      </fieldset>
-    );
-  }
   const issues = (view?.issues ?? []).map(issueOf);
   const blocking = issues.filter((issue) => !issue.warning);
   const identity = view?.identity;
@@ -102,7 +86,7 @@ function TargetPlan({
     <fieldset className="grid gap-2 rounded-md border p-3">
       <legend className="font-bold">TikTok · {name}</legend>
       <p className="m-0 text-sm" role="status">
-        <strong>{translate("Penyedia: {provider}", { provider: provider === "zernio" ? "Zernio" : translate("TikTok native") })}</strong>
+        <strong>{translate("Penyedia: {provider}", { provider: "Zernio" })}</strong>
         {view?.contract_version && (
           <>
             {" "}· {translate("Kontrak {version}", { version: view.contract_version })}
@@ -214,23 +198,10 @@ function TargetPlan({
       )}
       <div className="fields">
         <div className="field">
-          <label htmlFor={modeId}>{translate("Mode TikTok {name}", { name })}</label>
-          <NativeSelect
-            id={modeId}
-            value={choice.mode}
-            onChange={(event) =>
-              onChange({ ...choice, mode: event.target.value as TikTokChoice["mode"] })
-            }
-          >
-            <option value="">{translate("Pilih mode TikTok…")}</option>
-            <option value="public">{translate("Publik")}</option>
-          </NativeSelect>
-        </div>
-        <div className="field">
           <label htmlFor={aiId}>{translate("Label konten AI {name}", { name })}</label>
           <NativeSelect
             id={aiId}
-            value={choice.ai_generated}
+            value={effectiveAiLabel(choice, view)}
             onChange={(event) =>
               onChange({
                 ...choice,
@@ -381,7 +352,7 @@ function TargetPlan({
             ].includes(issue.code ?? ""),
           ) && (
             <p className="m-0">
-              {translate("Perbaiki akun, izin, atau origin media TikTok di")}{" "}
+              {translate("Perbaiki akun atau izin TikTok di")}{" "}
               <a href="#/pengaturan/publikasi">{translate("Pengaturan → Publikasi")}</a>.
             </p>
           )}
@@ -406,11 +377,18 @@ export function TikTokPlans({
   error?: Error;
   onChange: (destinationId: string, next: TikTokChoice) => void;
 }) {
-  const active = targets.filter((target) => target.destination_id && target.state !== "done");
+  const active = targets.filter(
+    (target) =>
+      target.platform === "tiktok" &&
+      target.destination_id &&
+      target.state !== "done" &&
+      // Without an account there is nothing to choose; the summary above says so.
+      !zernioMissing(target),
+  );
   if (active.length === 0) return null;
   return (
     <section className="grid gap-2" aria-label={translate("Rencana TikTok")}>
-      <p className="m-0 font-bold">{translate("Tujuan TikTok: mode dan label")}</p>
+      <p className="m-0 font-bold">{translate("Tujuan TikTok: label dan interaksi")}</p>
       <p className="muted m-0 text-sm" role="status">
         {loading
           ? translate("Menghitung ulang nilai efektif TikTok…")
@@ -431,5 +409,82 @@ export function TikTokPlans({
       })}
       {error && <Failure error={error} />}
     </section>
+  );
+}
+
+/** What the one final click approves, stated right above the button. */
+export function ApprovalConsent({
+  id,
+  targets,
+  views,
+  publishAt,
+}: {
+  id: string;
+  targets: ZernioTarget[];
+  views: Record<string, ZernioTargetPlanView>;
+  publishAt: string;
+}) {
+  const tiktok = targets.filter((target) => target.platform === "tiktok");
+  const branded = tiktok.some((target) => views[target.destination_id ?? ""]?.branded_content);
+  return (
+    <div id={id} className="grid gap-1 rounded-md border p-3 text-sm">
+      <p className="m-0">
+        {translate(
+          "Dengan menekan tombol di bawah, Anda menyetujui video, caption, sampul, dan pilihan di atas untuk semua tujuan ini. Keputusan ini final.",
+        )}
+      </p>
+      <ul className="m-0 pl-5">
+        {targets.map((target) => {
+          const view = views[target.destination_id ?? ""];
+          const account = view?.identity?.username ? `@${view.identity.username}` : view?.account_id;
+          return (
+            <li key={target.destination_id}>
+              {[
+                PLATFORMS[target.platform] ?? target.platform,
+                target.label,
+                account,
+                // YouTube follows its own privacy setting; the other two always post publicly.
+                target.platform === "youtube"
+                  ? translate("privasi sesuai pengaturan YouTube")
+                  : translate("Publik"),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="m-0">
+        {publishAt
+          ? translate("Jadwal: {time}", { time: wib(new Date(publishAt).toISOString()) })
+          : translate("Jadwal: segera setelah disetujui")}
+      </p>
+      {tiktok.length > 0 && (
+        <p className="m-0">
+          {translate("Video tayang publik di TikTok, dan Anda juga menyetujui")}{" "}
+          <a
+            href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {translate("Konfirmasi Penggunaan Musik")}
+          </a>
+          {branded && (
+            <>
+              {" "}
+              {translate("dan")}{" "}
+              <a
+                href="https://www.tiktok.com/legal/page/global/bc-policy/en"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {translate("Kebijakan Konten Bermerek")}
+              </a>
+            </>
+          )}
+          .
+        </p>
+      )}
+    </div>
   );
 }

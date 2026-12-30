@@ -792,7 +792,6 @@ def save_binding(
         },
         "binding_changed": old is None
         or (old.profile_id, old.account_id) != (profile_id, account_id),
-        "send_enabled": False,
     }
 
 
@@ -828,10 +827,6 @@ def status(
                     "FROM zernio_binding ORDER BY destination_id"
                 )
             ).all()
-        send_row = conn.execute(
-            text("SELECT value FROM app_setting WHERE key = 'publish.tiktok.zernio.enabled'")
-        ).one_or_none()
-        send_enabled = bool(send_row.value) if send_row is not None else False
     return {
         "key": {
             "configured": bool(key_state["configured"]),
@@ -847,12 +842,11 @@ def status(
             }
             for row in rows
         ],
-        "send_enabled": send_enabled,
         "native_enabled": False,
         "connection_cost": _connection_cost(False),
         "delivery_controls": {
             "read_only_check": True,
             "profile_creation": "explicit_owner_action_only",
-            "send_activation": "not_changed_by_profile_or_binding_routes",
+            "send_activation": "follows_global_publishing_setting",
         },
     }

@@ -11,8 +11,9 @@ import { Badge, Code, Confirm, Failure, Loaded, Pager, Panel, ReasonAction, Tabl
 import { PLATFORMS, ProtectionNotice, TargetSummary } from "./PublicationTargets";
 import { PublishFields } from "./PublishFields";
 import {
-  isNativeDisabled,
+  effectiveAiLabel,
   newTikTokChoice,
+  zernioMissing,
   planOf,
   tiktokPlanBody,
   type Edits,
@@ -21,7 +22,7 @@ import {
   type ZernioTarget,
   type ZernioTargetPlanView,
 } from "./publishPlan";
-import { TikTokPlans } from "./TikTokPlans";
+import { ApprovalConsent, TikTokPlans } from "./TikTokPlans";
 import { blocks as blockingFailure, verdict } from "./qcSeverity";
 
 type Item = Schemas["Review"];
@@ -102,34 +103,24 @@ function uploadStatusText(state: PublicationState, errorCode?: string | null): s
   }
 }
 
-/** Provider labels and the Z4 native block, shown beside the target summary. */
+/** How each TikTok target is sent, or what is missing, shown beside the target summary. */
 function TargetProviderNotes({ plan }: { plan: ZernioPlan }) {
   const tiktok = plan.targets.filter((target: ZernioTarget) => target.platform === "tiktok");
   if (tiktok.length === 0) return null;
   return (
     <div className="grid gap-1" aria-label={translate("Provider tujuan")}>
       {tiktok.map((target) => {
-        const provider = target.provider ?? (isNativeDisabled(target) ? "native" : "zernio");
-        const nativeBlocked = isNativeDisabled(target);
+        const missing = zernioMissing(target);
         return (
           <p
             key={target.platform + (target.destination_id ?? "")}
-            className={nativeBlocked ? "failure m-0" : "muted m-0"}
-            role={nativeBlocked ? "alert" : "status"}
+            className={missing ? "text-warn m-0" : "muted m-0"}
+            role="status"
           >
             <strong>{translate("TikTok · {label}", { label: target.label ?? "TikTok" })}</strong>{" "}
-            <span>
-              {translate("Penyedia: {provider}", {
-                provider:
-                  provider === "zernio" ? "Zernio" : translate("TikTok native"),
-              })}
-            </span>
-            {nativeBlocked ? (
-              <>
-                {" "}— <strong>{translate("TikTok native dinonaktifkan sementara")}</strong>
-                {target.reason ? ` · ${target.reason}` : ""}
-                {target.consequence ? ` · ${target.consequence}` : ""}
-              </>
+            <span>{translate("Penyedia: {provider}", { provider: "Zernio" })}</span>
+            {missing ? (
+              <> · {translate("Zernio belum tersambung")}</>
             ) : target.reason_code ? (
               <>
                 {" "}· <Code>{target.reason_code}</Code>
@@ -264,6 +255,7 @@ export function Output({
   const ids = useId();
   const card = useRef<HTMLDivElement>(null);
   const last = useRef<() => Promise<unknown>>(null);
+  const sending = useRef(false);
   const { artifact } = item;
   const qcFailures = qcFailureLines(item);
   // The server says whether the handoff planned the targets; otherwise the owner picks one.
@@ -363,13 +355,18 @@ export function Output({
   const governing = item.decisions.find((d) => d.destination === destination);
   const published = item.publications.some((p) => p.destination === destination);
   const destinationName = options.find((d) => d.id === destination)?.label ?? destination;
+  // A plan whose QC passed is decided by one explicit click, with what it approves stated beside
+  // the button. A QC override and the single-destination form keep the extra confirmation.
+  const oneClick = !!planned && item.qc_passed;
+  const needsConfirmation = !planning && !oneClick;
   // Why a button may be disabled: the help line, and the notes that appear with the reasons.
   const why = [
     !planned && `${ids}-help`,
     !item.qc_passed && `${ids}-closed`,
     published && `${ids}-final`,
     tiktokBlocking && `${ids}-tiktok`,
-    !confirmed && `${ids}-confirm`,
+    needsConfirmation && !confirmed && `${ids}-confirm`,
+    oneClick && `${ids}-consent`,
   ]
     .filter(Boolean)
     .join(" ");
@@ -380,6 +377,8 @@ export function Output({
   }, [chosen]);
 
   async function send(action: () => Promise<unknown>) {
+    if (sending.current) return;
+    sending.current = true;
     last.current = action;
     setBusy(true);
     setError(undefined);
@@ -391,6 +390,7 @@ export function Output({
       setError(caught as Error);
       plan.reload();
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -405,8 +405,9 @@ export function Output({
       const targetPlansBody: Record<string, Schemas["TikTokTargetPlan"]> = {};
       for (const target of readyTiktok) {
         const id = target.destination_id as string;
+        const choice = tiktokChoices[id] ?? newTikTokChoice();
         targetPlansBody[id] = {
-          ...tiktokPlanBody(tiktokChoices[id] ?? newTikTokChoice()),
+          ...tiktokPlanBody({ ...choice, ai_generated: effectiveAiLabel(choice, views[id]) }),
           snapshot_version: views[id]?.snapshot_version ?? null,
         };
       }
@@ -820,7 +821,7 @@ export function Output({
                 publishAt={publishAt}
                 setPublishAt={updatePublishAt}
               />
-              <div className="field">
+              {needsConfirmation && <div className="field">
                 <label className="flex min-h-11 items-start gap-2" htmlFor={`${ids}-confirm`}>
                   <input
                     id={`${ids}-confirm`}
@@ -839,7 +840,7 @@ export function Output({
                     "Konfirmasi ini tidak aktif secara bawaan dan dihapus setiap kali materi berubah.",
                   )}
                 </span>
-              </div>
+              </div>}
               {!item.qc_passed && (
                 <p id={`${ids}-closed`}>{translate("Persetujuan biasa ditutup karena QC gagal.")}</p>
               )}
@@ -848,12 +849,38 @@ export function Output({
                   {translate("Lengkapi pilihan TikTok dan perbaiki temuannya sebelum menyetujui.")}
                 </p>
               )}
+              {oneClick && !nothingToApprove && (
+                <ApprovalConsent
+                  id={`${ids}-consent`}
+                  targets={(planned?.targets ?? []).filter((target) =>
+                    approveDestinations.includes(target.destination_id ?? ""),
+                  )}
+                  views={targetPlans}
+                  publishAt={publishAt}
+                />
+              )}
               {planning ? null : planned ? (
                 <div className="actions">
+                  {oneClick ? (
+                    <Button
+                      aria-label={
+                        tiktokReady
+                          ? undefined
+                          : translate("Setujui & terbitkan {title}", { title: item.title })
+                      }
+                      aria-describedby={why || undefined}
+                      disabled={
+                        busy || unprotected || nothingToApprove || tiktokBlocking || previewLoading
+                      }
+                      onClick={() => void approvePlan(false)}
+                    >
+                      {approveLabel}
+                    </Button>
+                  ) : (
                   <Confirm
                     title={translate("Setujui & terbitkan “{title}”?", { title: item.title })}
                     label={translate("Setujui & terbitkan")}
-                    onConfirm={() => void approvePlan(!item.qc_passed)}
+                    onConfirm={() => void approvePlan(true)}
                     trigger={
                       <Button
                         aria-label={
@@ -869,7 +896,7 @@ export function Output({
                           tiktokBlocking ||
                           previewLoading ||
                           !confirmed ||
-                          (!item.qc_passed && !reason.trim())
+                          !reason.trim()
                         }
                       >
                         {approveLabel}
@@ -877,9 +904,9 @@ export function Output({
                     }
                   >
                     {translate("Anda menyetujui berkas ini untuk semua tujuan di rencana. Keputusan ini final.")}
-                    {!item.qc_passed &&
-                      ` ${translate("QC gagal dengan temuan: {failures}", { failures: qcFailures.join(" ") })}`}
+                    {` ${translate("QC gagal dengan temuan: {failures}", { failures: qcFailures.join(" ") })}`}
                   </Confirm>
+                  )}
                   <Confirm
                     title={translate("Minta revisi “{title}”?", { title: item.title })}
                     label={translate("Minta revisi")}

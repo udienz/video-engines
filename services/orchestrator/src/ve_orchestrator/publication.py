@@ -293,7 +293,7 @@ def decide(
             ) from None
         if known.platform == "tiktok" and not known.zernio_bound:
             raise ConflictError(
-                "Native TikTok publishing is disabled; connect TikTok through Zernio first",
+                "TikTok is not connected through Zernio yet; connect it in Settings first",
                 code="tiktok.native_disabled",
                 details={
                     "destination": destination,

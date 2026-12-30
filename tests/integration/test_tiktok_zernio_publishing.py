@@ -24,7 +24,6 @@ from test_tiktok_publishing import mp4_bytes, storage  # noqa: F401
 from test_tiktok_zernio_binding import bind_zernio, review_transport, zernio_setup  # noqa: F401
 
 from ve_orchestrator import (
-    app_settings,
     credentials,
     tiktok,
     tiktok_export,
@@ -221,7 +220,6 @@ def setup(
     publication_id = approved.json()["publication_ids"][0]
     with engine.begin() as conn:
         credentials.store_zernio_key(conn, VAULT, SECRET, actor=OWNER)
-        app_settings.put(conn, app_settings.TIKTOK_ZERNIO_ENABLED_KEY, "true", actor=OWNER)
     return publication_id
 
 
@@ -395,15 +393,15 @@ def test_validation_cannot_publish_stops_without_create(
     )
 
 
-def test_disabled_zernio_setting_prevents_all_io(
+def test_global_publishing_disabled_prevents_all_io(
+    monkeypatch: pytest.MonkeyPatch,
     api: TestClient,
     engine: Engine,
     storage: Any,
     mp4_bytes: bytes,
 ) -> None:
     setup(api, engine, storage, mp4_bytes)
-    with engine.begin() as conn:
-        app_settings.put(conn, app_settings.TIKTOK_ZERNIO_ENABLED_KEY, "false", actor=OWNER)
+    monkeypatch.setenv("VE_PUBLISHING_ENABLED", "false")
     fake = FakeZernio()
     assert run(engine, storage, fake, T0) == 0
     assert fake.calls == []
@@ -1031,9 +1029,7 @@ def test_revocation_during_put_blocks_complete(
                         {"future": T0 + timedelta(hours=1), "p": pub},
                     )
                 else:
-                    app_settings.put(
-                        conn, app_settings.TIKTOK_ZERNIO_ENABLED_KEY, "false", actor=OWNER
-                    )
+                    credentials.store_zernio_key(conn, VAULT, SECRET + "_rotated", actor=OWNER)
             return super().put(request)
 
     fake = Revoker()
@@ -1270,7 +1266,7 @@ def test_poll_stops_before_second_get_when_identity_or_key_changes(
     assert agg.state == "UNCERTAIN"
 
 
-def test_send_flag_off_after_create_still_polls_read_only(
+def test_after_create_followup_pass_polls_read_only(
     api: TestClient,
     engine: Engine,
     storage: Any,
@@ -1280,8 +1276,6 @@ def test_send_flag_off_after_create_still_polls_read_only(
     fake = FakeZernio()
     assert run(engine, storage, fake, T0) == 1
     assert fake.counts("POST", "/v2/posts") == 1
-    with engine.begin() as conn:
-        app_settings.put(conn, app_settings.TIKTOK_ZERNIO_ENABLED_KEY, "false", actor=OWNER)
     before = len(fake.calls)
     assert run(engine, storage, fake, T0 + timedelta(seconds=20)) == 1
     extra = fake.calls[before:]

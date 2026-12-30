@@ -330,6 +330,11 @@ def test_failed_check_or_binding_never_changes_existing_binding(
     )
     assert saved["binding_changed"] is True
     assert _binding(engine) == ("science", "prof_example_01", "acc_tiktok_example", None)
+    # Binding an account never turns a destination back on that the owner left off.
+    with engine.connect() as conn:
+        assert not conn.execute(
+            text("SELECT enabled FROM publishing_destination WHERE id = 'tt'")
+        ).scalar_one()
 
     fake.profiles = [copy.deepcopy(PROFILE)]
     fake.account_pages = [[copy.deepcopy(ACCOUNT)]]
@@ -503,7 +508,6 @@ def test_owner_router_enforces_role_csrf_and_supports_profile_and_binding_flow(
         assert status.status_code == 200, status.text
         assert SECRET not in status.text
         assert status.json()["key"]["configured"] is True
-        assert status.json()["send_enabled"] is False
         assert status.json()["native_enabled"] is False
         assert fake.requests == []
 
@@ -552,7 +556,6 @@ def test_owner_router_enforces_role_csrf_and_supports_profile_and_binding_flow(
             headers=WRITE,
         )
         assert saved.status_code == 200, saved.text
-        assert saved.json()["send_enabled"] is False
         assert _binding(engine) == ("science", "prof_example_01", "acc_tiktok_example", None)
         with engine.connect() as conn:
             enabled = conn.execute(

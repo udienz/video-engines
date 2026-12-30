@@ -13,9 +13,10 @@ export type Edits = {
   thumb_offset_ms?: number;
 };
 
-/** The owner's choices for one TikTok target. Empty values require an explicit decision. */
+/** The owner's choices for one TikTok target. An empty AI label needs a decision when unknown. */
 export type TikTokChoice = {
-  mode: "" | "public";
+  // Zernio only posts publicly, and the approval click under that statement is the choice.
+  mode: "public";
   brand_organic: boolean;
   branded_content: boolean;
   ai_generated: "" | "yes" | "no";
@@ -27,7 +28,7 @@ export type TikTokChoice = {
 
 export function newTikTokChoice(): TikTokChoice {
   return {
-    mode: "",
+    mode: "public",
     brand_organic: false,
     branded_content: false,
     ai_generated: "",
@@ -37,10 +38,21 @@ export function newTikTokChoice(): TikTokChoice {
   };
 }
 
+/** The label on screen: the owner's choice, else what the package metadata already says. */
+export function effectiveAiLabel(
+  choice: TikTokChoice,
+  view: { ai_generated: boolean | null } | undefined,
+): TikTokChoice["ai_generated"] {
+  if (choice.ai_generated !== "" || typeof view?.ai_generated !== "boolean") {
+    return choice.ai_generated;
+  }
+  return view.ai_generated ? "yes" : "no";
+}
+
 /** What the API takes for one TikTok target, without the preview version. */
 export function tiktokPlanBody(choice: TikTokChoice) {
   return {
-    mode: choice.mode || null,
+    mode: choice.mode,
     brand_organic: choice.brand_organic,
     branded_content: choice.branded_content,
     ai_generated:
@@ -137,12 +149,10 @@ export type ZernioPlan = Omit<
   target_plans?: Record<string, ZernioTargetPlanView>;
 };
 
-export const NATIVE_DISABLED_CODE = "tiktok.native_disabled";
-
-/** True when Z4 marks this TikTok target as blocked because native publishing is disabled. */
-export function isNativeDisabled(target: ZernioTarget): boolean {
+/** True when no Zernio account is bound yet, so this TikTok target cannot be sent. */
+export function zernioMissing(target: ZernioTarget): boolean {
   return (
     target.platform === "tiktok" &&
-    (target.reason_code === NATIVE_DISABLED_CODE || target.provider === "native")
+    (target.reason_code === "tiktok.native_disabled" || target.provider === "native")
   );
 }
