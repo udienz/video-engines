@@ -28,12 +28,19 @@ from ve_persistence.schema import publishing_account
 
 REFRESH_MARGIN = timedelta(seconds=60)
 REFRESH_LOCK = "tiktok-refresh:{}"
+NATIVE_DISABLED_CODE = "tiktok.native_disabled"
+
+
+def reject_native() -> None:
+    """Native TikTok is disabled locally; reject before reading secrets or touching the network."""
+    raise ConflictError(
+        "Native TikTok publishing is disabled; use Zernio", code=NATIVE_DISABLED_CODE
+    )
 
 
 def sending_enabled(conn: Connection) -> bool:
-    """Whether new TikTok POSTs are allowed; read-only status polling continues when off."""
-    value = app_settings.stored(conn).get(tiktok.ENABLED_KEY)
-    return value if isinstance(value, bool) else False
+    """Native sending is permanently off; publish.tiktok.enabled cannot turn it back on."""
+    return False
 
 
 def media_origin(conn: Connection) -> str | None:
@@ -116,6 +123,7 @@ def decode_token(raw: str | None) -> TokenRecord | None:
 
 
 def _read(conn: Connection, vault: Vault | None, account_id: str) -> TokenRecord | None:
+    reject_native()
     if vault is None:
         return None
     try:
@@ -140,6 +148,7 @@ def _account(conn: Connection, account_id: str) -> Any:
 
 
 def _app(conn: Connection, vault: Vault | None) -> tuple[str, str]:
+    reject_native()
     if vault is None:
         raise ConflictError("No credential key is configured", code="credential.vault_unavailable")
     app_id = credentials.read(conn, vault, tiktok.APP_ID)
@@ -155,6 +164,7 @@ def store_new_token(
     conn: Connection, vault: Vault | None, account_id: str, token: TokenSet, *, actor: audit.Actor
 ) -> None:
     """Store the token from a fresh login and bump its version."""
+    reject_native()
     if token.refresh_token is None and not token.access_token:
         raise ConflictError("The login returned no usable token", code="account.token_missing")
     credentials.store(
@@ -235,7 +245,8 @@ def ensure_access(
     force: bool = False,
     app: tuple[str, str] | None = None,
 ) -> Access | None:
-    """A usable access token for this account, refreshing once under a per-account lock."""
+    """Native access is disabled; reject before vault or network access."""
+    reject_native()
     if vault is None:
         return None
     now = now or datetime.now(UTC)
@@ -337,11 +348,8 @@ def check_account(
     actor: audit.Actor,
     now: datetime | None = None,
 ) -> Checked:
-    """Read token info and video settings; record identity, expiry, and permissions.
-
-    No publish call is made here. A changed ``open_id`` replaces the verified identity, which
-    keeps snapshots bound to the old identity from sending.
-    """
+    """Native check is disabled; reject before vault or network access."""
+    reject_native()
     from ve_orchestrator import publishing_accounts
 
     now = now or datetime.now(UTC)
@@ -451,7 +459,8 @@ def disconnect(
     *,
     actor: audit.Actor,
 ) -> None:
-    """Revoke the account token at TikTok when possible, then forget it locally."""
+    """Native disconnect is disabled; reject before vault or network access."""
+    reject_native()
     token = None
     app: tuple[str, str] | None = None
     with engine.connect() as conn:

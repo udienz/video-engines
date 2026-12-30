@@ -240,6 +240,7 @@ def connect_account(request: Request, account_id: str, who: CurrentOwner) -> Con
     with request.app.state.engine.begin() as conn:
         account = publishing_accounts.get(conn, account_id)
         if account.platform == tiktok.PLATFORM:
+            tiktok_accounts.reject_native()
             app_id = credentials.read(conn, vault, tiktok.APP_ID)
             app_secret = credentials.read(conn, vault, tiktok.APP_SECRET)
             if app_id is None or app_secret is None:
@@ -285,12 +286,15 @@ def _connect_account(request: Request, flow: Any, code: str, who: CurrentOwner) 
         if account.platform == tiktok.PLATFORM:
             return _connect_tiktok(request, flow, code, who)
         return _connect_instagram(request, flow, code, who)
-    except VideoEnginesError:
+    except VideoEnginesError as exc:
+        if getattr(exc, "code", None) == tiktok_accounts.NATIVE_DISABLED_CODE:
+            raise
         return False
 
 
 def _connect_tiktok(request: Request, flow: Any, code: str, who: CurrentOwner) -> bool:
     state = request.app.state
+    tiktok_accounts.reject_native()
     try:
         with state.engine.connect() as conn:
             app_id = credentials.read(conn, state.vault, tiktok.APP_ID)
