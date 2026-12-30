@@ -37,6 +37,7 @@ from ve_orchestrator import (
     publish_metadata,
     publishing,
     tiktok,
+    tiktok_accounts,
     tiktok_export,
     video_finality,
 )
@@ -446,6 +447,10 @@ class Target(BaseModel):
     state: TargetState
     # The text as this platform gets it, when that is not the plan's ``description``.
     caption: str | None = None
+    provider: str | None = None
+    reason_code: str | None = None
+    reason: str | None = None
+    consequence: str | None = None
 
 
 class TikTokTargetPlan(BaseModel):
@@ -490,6 +495,15 @@ class TargetPlanView(BaseModel):
     snapshot_version: str
     issues: list[dict[str, Any]]
     document: dict[str, Any]
+    provider: str = "native"
+    contract_version: str | None = None
+    audience: str | None = None
+    zernio_binding: dict[str, Any] | None = None
+    identity: dict[str, Any] | None = None
+    capabilities: dict[str, Any] | None = None
+    interactions: dict[str, Any] | None = None
+    disclosure: dict[str, Any] | None = None
+    cover: dict[str, Any] | None = None
 
 
 class PublicationPlan(BaseModel):
@@ -601,6 +615,15 @@ def _view_of(prepared: tiktok_export.Prepared, label: str | None) -> TargetPlanV
         snapshot_version=prepared.snapshot_version,
         issues=[issue.as_dict() for issue in prepared.issues],
         document=doc,
+        provider=prepared.provider,
+        contract_version=prepared.contract_version,
+        audience=doc.get("audience"),
+        zernio_binding=prepared.zernio_binding,
+        identity=prepared.identity,
+        capabilities=prepared.capabilities,
+        interactions=doc.get("interactions"),
+        disclosure=doc.get("disclosure"),
+        cover=doc.get("cover"),
     )
 
 
@@ -647,27 +670,82 @@ def _plan(
     for platform in platforms if brand else []:
         found = every.get((platform, str(brand)))
         state: TargetState
+        binding = (
+            tiktok_export.zernio_binding(conn, found.id)
+            if found is not None and platform == tiktok.PLATFORM
+            else None
+        )
+        provider = (
+            "zernio"
+            if binding is not None
+            else ("native" if platform == tiktok.PLATFORM and found is not None else None)
+        )
+        readiness = None if found is None else found.readiness
+        reason_code: str | None = None
+        reason: str | None = None
+        consequence: str | None = None
         if platform not in publication.UPLOAD_PLATFORMS:
             state = "unsupported"
+            reason_code = "destination.platform_unsupported"
+            reason = f"{platform} has no uploader"
+            consequence = "This target is shown but cannot be approved."
         elif found is None:
             state = "missing"
+            reason_code = "destination.missing"
+            reason = "No destination is configured for this platform and brand"
+            consequence = "Add the destination in Settings before it can be approved."
         elif found.id in handed or (final and platform == video_finality.FINAL_PLATFORM):
             state = "done"
+        elif platform == tiktok.PLATFORM and binding is None:
+            state = "not_ready"
+            readiness = "native_disabled"
+            reason_code = tiktok_accounts.NATIVE_DISABLED_CODE
+            reason = "Native TikTok publishing is disabled; use Zernio"
+            consequence = (
+                "This TikTok target will not be published until a Zernio account is bound; "
+                "other ready targets can still be approved."
+            )
+        elif platform == tiktok.PLATFORM and not found.enabled:
+            state = "not_ready"
+            reason_code = "destination.disabled"
+            reason = "This destination is disabled"
+            consequence = "Enable this destination in Settings before approving it."
+        elif platform == tiktok.PLATFORM and binding is not None and binding.brand_id != found.brand_id:
+            state = "not_ready"
+            reason_code = "zernio.binding_brand_mismatch"
+            reason = "The Zernio binding serves another brand than this destination"
+            consequence = "Reconnect the Zernio account for this brand before approving."
+        elif platform == tiktok.PLATFORM and binding is not None:
+            state = "ready"
+            readiness = "ready"
         else:
             state = "ready" if found.readiness == "ready" else "not_ready"
+            if state == "not_ready":
+                reason_code = f"destination.{found.readiness}"
+                reason = f"This destination is {found.readiness}"
+                consequence = "Repair or reconnect this destination before approving it."
         targets.append(
             Target(
                 platform=platform,
                 destination_id=None if found is None else found.id,
                 label=None if found is None else found.label,
-                readiness=None if found is None else found.readiness,
+                readiness=readiness,
                 state=state,
                 caption=None
                 if platform != instagram.PLATFORM or found is None
                 else _caption(conn, store, row, found.defaults, footer),
+                provider=provider,
+                reason_code=reason_code,
+                reason=reason,
+                consequence=consequence,
             )
         )
-        if platform == tiktok.PLATFORM and found is not None:
+        if (
+            platform == tiktok.PLATFORM
+            and found is not None
+            and binding is not None
+            and binding.brand_id == found.brand_id
+        ):
             prepared = _tiktok_prepared(
                 conn,
                 store,
@@ -776,6 +854,22 @@ def approve_publication(request: Request, body: PlanApproval, who: CurrentOwner)
         )
         if body.sha256 != plan.sha256:
             raise ConflictError("The file changed; look at it again", code="approval.stale")
+        by_dest = {t.destination_id: t for t in plan.targets if t.destination_id is not None}
+        for destination in sorted(set(body.destinations)):
+            target = by_dest.get(destination)
+            if (
+                target is not None
+                and target.platform == tiktok.PLATFORM
+                and target.reason_code == tiktok_accounts.NATIVE_DISABLED_CODE
+            ):
+                raise ConflictError(
+                    "Native TikTok publishing is disabled; use Zernio",
+                    code=tiktok_accounts.NATIVE_DISABLED_CODE,
+                    details={
+                        "destination": destination,
+                        "action": "Bind a Zernio profile and TikTok account to this destination",
+                    },
+                )
         if plan.mode == "planned" and sorted(set(body.destinations)) != sorted(plan.approve):
             raise ConflictError(
                 "The targets changed since you looked; check them again",
@@ -788,7 +882,6 @@ def approve_publication(request: Request, body: PlanApproval, who: CurrentOwner)
                     },
                 },
             )
-        by_dest = {t.destination_id: t for t in plan.targets if t.destination_id is not None}
         prepared_for: dict[str, tuple[tiktok_export.Prepared, Any]] = {}
         for destination in sorted(set(body.destinations)):
             target = by_dest.get(destination)
