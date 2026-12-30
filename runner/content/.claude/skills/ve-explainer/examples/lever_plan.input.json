@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "units": {
+    "length": "m",
+    "angle": "degree",
+    "time": "second"
+  },
+  "scenes": [
+    {
+      "scene_id": "lever-demo",
+      "scene_type": "mechanism",
+      "narration": "The lever turns upward around the fixed post.",
+      "fields": {
+        "Scene identifier": "lever-demo",
+        "Narration": "The lever turns upward around the fixed post.",
+        "Learning objective": "See the lever rotate about a fixed hinge.",
+        "Visual subject": "A straight lever and its fixed post.",
+        "Representation": "2D",
+        "Environment": "Neutral schematic stage.",
+        "Asset description": "Rigid lever layer and fixed post layer.",
+        "Viewpoint": "Side view exposing the hinge.",
+        "Initial state": "Lever points right from the post.",
+        "Motion beats": "Lever rotates upward about the post.",
+        "Final state": "Lever points up from the post.",
+        "Capability requirements": "Layer rotation about a fixed pivot.",
+        "Engine recommendation": "Optional generic 2D layer animation.",
+        "Factuality": "Schematic illustration.",
+        "Limitation": "No physics simulation claimed."
+      },
+      "parts": [
+        {"id": "lever", "role": "moving"},
+        {"id": "post", "role": "fixed"}
+      ],
+      "beats": [
+        {
+          "beat_id": "swing_up",
+          "part_id": "lever",
+          "reference_part_id": "post",
+          "action": "rotate",
+          "cue": "lever turns",
+          "end": "fixed post",
+          "duration_s": 1.0,
+          "from_state": {"angle_deg": 0},
+          "to_state": {"angle_deg": 90},
+          "bounds": {"angle_deg": [-360, 360]},
+          "checkpoint": {
+            "label": "halfway",
+            "at_fraction": 0.5,
+            "state": {"angle_deg": 45}
+          }
+        }
+      ]
+    }
+  ]
+}

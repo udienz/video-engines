@@ -1,0 +1,11 @@
+{
+  "diagnostics": [],
+  "note": "Structural/semantic checks only; scientific truth and visual judgment require review.",
+  "schema_version": 1,
+  "status": "ok",
+  "summary": {
+    "beats": 1,
+    "parts": 2,
+    "scenes": 1
+  }
+}

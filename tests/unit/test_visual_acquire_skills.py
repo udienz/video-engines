@@ -209,3 +209,12 @@ def test_the_bundled_ve_explainer_is_the_selectable_default() -> None:
     document = skills.load_skill(content, provenance, "ve-explainer")
     assert document.digest == meta.digest
     assert document.metadata["user_invocable"] is True
+    skill = content / "ve-explainer"
+    assert "Package loading and conditional routing" in (skill / "SKILL.md").read_text()
+    assert len(list((skill / "references").glob("*.md"))) == 10
+    assert (skill / "scripts/plan_validator.py").is_file()
+    assert (skill / "tests/plan_checks.py").is_file()
+    routed = skills.load_skill(
+        content, provenance, "ve-explainer", references=("references/2d.md",)
+    )
+    assert routed.references[0]["path"] == "references/2d.md"
