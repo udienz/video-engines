@@ -74,6 +74,18 @@ REVIEWED: dict[str, tuple[str, ...]] = {
     "egg.sculta": ("egg", "chicken egg", "hen egg", "telur", "telur ayam"),
 }
 
+# Moving objects whose recipe and BoneDry script a person wrote and tried. The clip loops through
+# the whole movement, so every required movement plays it (a moment that repeats). The script's
+# joints are named for the parts of the recipe next to it.
+REVIEWED_MOVING: dict[str, tuple[str, ...]] = {
+    "earth_moon": (
+        "earth moon system",
+        "earth moon tides",
+        "sistem bumi bulan",
+    ),
+    "funnel_bay": ("funnel shaped bay", "funnel bay", "teluk berbentuk corong", "teluk corong"),
+}
+
 LICENSE_ID = "LicenseRef-VideoEngines-Generated"
 # The model families whose output terms we have read. Any model may write a recipe; the asset of
 # one not listed here records no terms. The key is the start of the model name without its router
@@ -392,6 +404,15 @@ def reviewed_recipe(wanted: list[str]) -> str | None:
     return None
 
 
+def reviewed_motion(wanted: list[str]) -> str | None:
+    """The reviewed recipe name (without extension) of a moving object with one of these names."""
+    subjects = {names.subject(name) for name in wanted}
+    for stem, known in REVIEWED_MOVING.items():
+        if subjects & {names.subject(name) for name in known}:
+            return stem
+    return None
+
+
 def terms_of(model: str | None) -> tuple[str, str, str] | None:
     name = str(model or "").rsplit("/", 1)[-1].lower()
     return next((terms for start, terms in TERMS.items() if name.startswith(start)), None)
@@ -590,6 +611,19 @@ def _tidy(answer: MovingDrawing, count: int = 0) -> dict[str, Any]:
 def _author(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: str) -> Step:
     known = list((row.search or {}).get("names") or [])
     history = checkpoint["history"]
+    if not history and engine == "sculta" and row.actions:
+        stem = reviewed_motion([row.concept, *known])
+        if stem is not None:
+            checkpoint |= {
+                "recipe": (RECIPES / f"{stem}.sculta").read_text(encoding="utf-8"),
+                "motion": (RECIPES / f"{stem}.bd").read_text(encoding="utf-8"),
+                "moments": [
+                    {"movement": n, "start": 0.0, "end": 1.0, "repeats": True}
+                    for n in range(1, len(row.actions) + 1)
+                ],
+                "author": {"reviewed": f"{stem}.sculta"},
+            }
+            return Step(again=True, checkpoint=checkpoint)
     if not history and engine == "sculta" and not row.actions:  # the reviewed ones stand still
         file = reviewed_recipe([row.concept, *known])
         if file is not None:

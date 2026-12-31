@@ -661,8 +661,32 @@ def test_a_retried_package_gets_the_drawing_that_came_while_it_was_held(world: W
 
 
 @pytest.mark.parametrize(
+    ("concept", "recipe", "actions"),
+    [
+        (
+            "Earth-Moon system with an ocean layer",
+            "earth_moon.sculta",
+            ("Moon moves along orbit", "ocean bulge follows the Moon"),
+        ),
+        ("Funnel-shaped bay", "funnel_bay.sculta", ("water rises in the bay",)),
+    ],
+)
+def test_a_moving_object_comes_from_a_reviewed_recipe_without_a_model_call(
+    world: World, concept: str, recipe: str, actions: tuple[str, ...]
+) -> None:
+    """Tide scenes need the Moon to orbit and the bay water to rise; no model call is made."""
+    world.build = glb(3)
+    demand = world.need(concept, actions=actions)
+    world.run(8)
+    assert world.reason(demand)[0] == "satisfied" and not world.asked
+    (model,) = world.models()
+    assert model.manifest["actions"] == list(actions)
+    assert model.manifest["procedural"]["reviewed_recipe"] == recipe
+
+
+@pytest.mark.parametrize(
     ("concept", "form", "action"),
-    [("Wall clock", "object", "pendulum swings"), ("Funnel-shaped bay", "terrain", "water rises")],
+    [("Wall clock", "object", "pendulum swings"), ("Narrow river delta", "terrain", "water rises")],
 )
 def test_a_need_for_movement_is_generated_and_looked_at(
     world: World, concept: str, form: str, action: str
