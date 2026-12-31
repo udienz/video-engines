@@ -24,7 +24,7 @@ They sit in `/opt/video-engines` and run as separate processes. On ARM64 the one
 | BoneDry | 0.2.0 | MIT | [wrong-nebula/bonedry](https://github.com/wrong-nebula/bonedry), tag `v0.2.0` | x86-64 |
 | Clipen | 0.6.0 | MIT | [wrong-nebula/clipen](https://github.com/wrong-nebula/clipen), tag `v0.6.0` | x86-64 |
 | RootCause | commit `3c993c50bb1a` | MIT | [wrong-nebula/rootcause](https://github.com/wrong-nebula/rootcause), built during installation | any |
-| Jolteon | commit `69f0825a118a` | MIT | [wrong-nebula/jolteon](https://github.com/wrong-nebula/jolteon), built during installation | any |
+| Jolteon | commit `69f0825a118a` | MIT | [wrong-nebula/jolteon](https://github.com/wrong-nebula/jolteon), built during installation | x86-64 |
 
 Sculta's source for the installed version is at the tag above. Anyone who passes on an image that
 contains it must also pass on its licence and that source.
