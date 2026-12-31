@@ -66,7 +66,10 @@ def test_pick_scene_without_coverage_fails_with_a_stable_reason() -> None:
 def test_credits_name_the_sources() -> None:
     text = " ".join(mz.credits(mz.Scene("S2A_49MGM_20260812_0_L2A", "", 0.0, date(2026, 8, 12))))
     assert "Copernicus Sentinel data 2026" in text
-    assert "Copernicus DEM GLO-30" in text
+    # The clip is modified data, so the DEM licence asks for this wording and its disclaimer.
+    assert "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014" in text
+    assert "do not incur any liability for any use of the Copernicus WorldDEM-30" in text
+    assert "courtesy of the U.S. Geological Survey" in text and "ETOPO1" in text
 
 
 SPEC = {"lat": -7.942, "lon": 112.953, "labels": ["Jawa Timur", "Gunung Bromo"]}
