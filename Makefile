@@ -79,6 +79,7 @@ test-local-render: ## Node tests of the local render tools (frame-state, 3D temp
 
 docs-check: ## Broken links, missing anchors, orphan documents, links into docs/archive
 	$(UV) run --locked python scripts/check_docs.py
+	$(UV) run --locked python scripts/gen_settings_doc.py --check
 
 check: lint typecheck test docs-check ## lint + typecheck + unit tests + docs check
 
