@@ -45,12 +45,13 @@ def platforms(conn: Connection, ids: list[str], brand_id: str) -> list[str]:
     long as another is: an expired login on one platform must not stop the video, and approval
     checks readiness again.
     """
-    known = {d.id: d for d in destinations.list_all(conn)}
+    every = destinations.list_all(conn)
+    known = {d.id: d for d in every}
     found = [known[i] for i in ids if i in known]
     if (
         len(found) != len(ids)
         or any(
-            not destinations.matches(d, brand_id) or d.platform not in UPLOAD_PLATFORMS
+            not destinations.serves(every, d, brand_id) or d.platform not in UPLOAD_PLATFORMS
             for d in found
         )
         or (found and all(d.readiness != "ready" for d in found))

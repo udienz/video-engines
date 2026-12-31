@@ -4295,9 +4295,16 @@
             "title": "Account Id"
           },
           "brand_id": {
-            "pattern": "^[a-z][a-z0-9_-]{0,62}$",
-            "title": "Brand Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Id"
           },
           "id": {
             "pattern": "^[a-z][a-z0-9_-]{0,62}$",
@@ -4323,7 +4330,6 @@
         "required": [
           "id",
           "platform",
-          "brand_id",
           "label"
         ],
         "title": "DestinationCreate",
@@ -4409,12 +4415,17 @@
             ],
             "title": "Readiness",
             "type": "string"
+          },
+          "serves_every_brand": {
+            "title": "Serves Every Brand",
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "platform",
           "brand_id",
+          "serves_every_brand",
           "label",
           "enabled",
           "auto_private",
@@ -11020,6 +11031,44 @@
           "created_at"
         ],
         "title": "QcResult",
+        "type": "object"
+      },
+      "Readiness": {
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "published": {
+            "title": "Published",
+            "type": "integer"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "integer"
+          },
+          "ready_without_help": {
+            "title": "Ready Without Help",
+            "type": "integer"
+          },
+          "target_percent": {
+            "title": "Target Percent",
+            "type": "integer"
+          },
+          "videos": {
+            "title": "Videos",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "target_percent",
+          "videos",
+          "ready",
+          "ready_without_help",
+          "published"
+        ],
+        "title": "Readiness",
         "type": "object"
       },
       "ReadinessView": {
@@ -29639,6 +29688,88 @@
           }
         },
         "summary": "Restore Profile",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
+    "/v1/owner/studio/readiness": {
+      "get": {
+        "description": "How many recent Videos got ready to publish, and how many of them without help.",
+        "operationId": "get_readiness_v1_owner_studio_readiness_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Readiness",
         "tags": [
           "owner-studio"
         ]

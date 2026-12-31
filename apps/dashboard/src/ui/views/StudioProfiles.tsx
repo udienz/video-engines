@@ -8,7 +8,7 @@ import { api, unwrap, type Schemas } from "../../api/client";
 import { useResource } from "../hooks";
 import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
-import { languageLabel, MODES, MODE_KEYS, modeLabel, startingPreset, styleAllowedFor } from "../studioLabels";
+import { languageLabel, MODES, MODE_KEYS, destinationsOf, modeLabel, startingPreset, styleAllowedFor } from "../studioLabels";
 import { useAct } from "../useAct";
 import { UnsavedNote, useUnsaved } from "../unsaved";
 import { SectionCard } from "./SectionCard";
@@ -118,10 +118,8 @@ function ProfileForm({
   const [skill, setSkill] = useState(item?.production_skill ?? "");
   const chosenSkill = skills.find((entry) => entry.name === skill);
   const preset = presets.find((entry) => entry.preset_key === presetKey);
-  const channels = (destinations.data ?? []).filter(
-    (destination) =>
-      destination.brand_id === preset?.brand_id &&
-      platforms.includes(destination.platform),
+  const channels = destinationsOf(destinations.data ?? [], preset?.brand_id).filter((destination) =>
+    platforms.includes(destination.platform),
   );
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

@@ -91,6 +91,8 @@ class DestinationOut(BaseModel):
     id: str
     platform: Platform
     brand_id: str
+    # It takes the videos of every brand that has no destination of its own on this platform.
+    serves_every_brand: bool
     label: str
     enabled: bool
     # An automatic private upload is allowed here, without a per-video approval.
@@ -106,7 +108,8 @@ class DestinationOut(BaseModel):
 class DestinationCreate(BaseModel):
     id: Identifier
     platform: Platform
-    brand_id: Identifier
+    # Left out, the destination serves every brand. Name one to limit it to that brand.
+    brand_id: Identifier | None = None
     label: Label
     # The shared account to publish through, where the platform has one.
     account_id: Identifier | None = None
@@ -215,6 +218,7 @@ def _destination(d: destinations.Destination) -> DestinationOut:
         id=d.id,
         platform=d.platform,
         brand_id=d.brand_id,
+        serves_every_brand=d.brand_id == destinations.EVERY_BRAND,
         label=d.label,
         enabled=d.enabled,
         auto_private=d.auto_private,
@@ -242,7 +246,7 @@ def create_destination(
             conn,
             destination_id=body.id,
             platform=body.platform,
-            brand_id=body.brand_id,
+            brand_id=body.brand_id or destinations.EVERY_BRAND,
             label=body.label,
             actor=who.actor,
         )

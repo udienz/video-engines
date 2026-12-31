@@ -10,7 +10,7 @@ import { useResource } from "../hooks";
 import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
 import { Confirm } from "../studioActions";
-import { MODES, MODE_KEYS, modeLabel, startingPreset, styleAllowedFor, taskStatusLabel, styleLabel } from "../studioLabels";
+import { MODES, MODE_KEYS, destinationsOf, modeLabel, startingPreset, styleAllowedFor, taskStatusLabel, styleLabel } from "../studioLabels";
 import { useAct } from "../useAct";
 import { UnsavedNote, useUnsaved } from "../unsaved";
 import { SectionCard } from "./SectionCard";
@@ -206,7 +206,7 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
   const profileFormKey = `${profileKey}-${selectedProfile?.profile_key ?? ""}`;
   const chosenPreset = presetKey || startingPreset(presets);
   const preset = presets.find(p => p.preset_key === chosenPreset);
-  const channels = (destinations.data ?? []).filter(d => d.brand_id === preset?.brand_id &&
+  const channels = destinationsOf(destinations.data ?? [], preset?.brand_id).filter(d =>
     platforms.includes(d.platform));
   const valid =
     /^[a-z][a-z0-9_-]{0,62}$/.test(key) &&

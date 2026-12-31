@@ -805,6 +805,10 @@ started for the Video's packages, money from `studio_cost` only, and recovery fr
 The runner client also forwards `engine` and `cost_basis` with an attempt's usage, so the ledger
 names the engine for attempts finished by the updated runner bundle.
 
+### Ready without help
+
+`GET /v1/owner/studio/readiness` answers how often a Video gets ready to publish without anyone stepping in, and the overview shows it against the target of 90%. It covers the Studio Videos created in the last 30 days, those in progress and those given up included. A Video is ready when a production of it has finished, QC included. It counts as helped when, before that moment, a person retried or triggered a task, asked for a revision, applied a repair, edited a document, or changed a scene (`ve_api.studio.readiness.HELP_ACTIONS`). Approving the script and publishing are normal steps and do not count as help. `published` counts Videos with an upload that succeeded, private ones included.
+
 ## Autonomy: stop_at and the schedule switch
 
 No human gate blocks a step that a machine can take, except the last one: every Studio Video waits for the owner before any publication, including a private upload ([decision](../decisions/studio-manual-publication-20261216.md)). A Video records where it stops in `gate_policy.stop_at`, set when development or translation creates it (`workflow.stop_at_for`, always `ready` now); a Video made earlier keeps its stored value, and publication reads it only to explain itself.
@@ -893,7 +897,8 @@ For Videos created directly or by a schedule, the owner correction endpoint requ
 `target_platforms`. Its default stored value is SQL NULL. Sending JSON null resets the correction
 and inherits the editorial package. An empty array explicitly renders without a destination.
 Otherwise send distinct platform strings from the brand's destination registry. The unique
-brand/platform pair identifies one destination. Read the options and readiness from corrections
+brand/platform pair identifies one destination; where the brand has none on a platform, the
+destination for every brand is used. Read the options and readiness from corrections
 and change or reset the selection in Production. A disabled destination remains an intention
 until configured. It cannot be substituted or used for delivery. Missing targets can inherit
 one ready, opted-in automatic route only under automatic policy. Replaying an accepted revision

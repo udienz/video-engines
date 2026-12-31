@@ -70,6 +70,15 @@ The YouTube adapter is built and has been tested only against a fake transport (
 
 One Instagram account serves both brands, so its login belongs to a publishing account that destinations point to, not to each destination. There is still one destination per platform and brand. See [MVP Instagram Reels Publishing](mvp-instagram-reels.md). This replaces "one account per brand on each platform" for Instagram.
 
+## Amendment 2026-12-31: a channel for every brand
+
+Someone with one channel should not have to know what a brand is. A destination added without a `brand_id` serves every brand; the reserved value `all` is stored, and the API reports it as `serves_every_brand`. Naming a brand limits the destination to it, as before.
+
+- A brand's own destination always wins on its platform, also when it is disabled or has no credential. A video of that brand then waits and never goes to the shared channel.
+- There is one such destination per platform, by the same rule of one destination per platform and brand.
+- Existing destinations keep their brand. Nothing changes until the owner adds one for every brand.
+- A package that names no brand is still refused.
+
 ## Consequences
 
 - Nothing is built by this record. No table, endpoint, adapter, or secret is added, and no video is produced.

@@ -10,6 +10,18 @@ type ProductionSkill = Schemas["ProductionSkillView"];
 export const startingPreset = (presets: Schemas["PresetView"][]): string =>
   (presets.find((item) => item.preselected) ?? presets[0])?.preset_key ?? "";
 
+/** The destinations a brand's videos may go to: its own, else the one for every brand. */
+export const destinationsOf = (
+  all: Schemas["DestinationOut"][],
+  brand: string | null | undefined,
+): Schemas["DestinationOut"][] =>
+  all.filter(
+    (item) =>
+      item.brand_id === brand ||
+      (item.serves_every_brand &&
+        !all.some((own) => own.platform === item.platform && own.brand_id === brand)),
+  );
+
 /** The server's compatibility contract decides an explicit skill/style pair, never the label. */
 export const styleAllowedFor = (skill: ProductionSkill | undefined, style: string): boolean =>
   !skill || style === "" || style === "auto" || skill.compatible_styles.includes(style);

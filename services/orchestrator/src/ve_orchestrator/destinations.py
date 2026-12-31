@@ -33,6 +33,10 @@ from ve_persistence.schema import (
 )
 from ve_persistence.schema import publishing_destination as table
 
+# The ``brand_id`` of a destination that serves every brand without a destination of its own on that
+# platform. It is what a new destination gets unless the owner limits it to one brand.
+EVERY_BRAND = "all"
+
 Readiness = Literal["ready", "disabled", "credential_missing", "credential_rejected"]
 
 
@@ -52,7 +56,7 @@ class Destination:
 
 
 def serves_brand(platform: str, destination_brand: str, brand: str, *, bound: bool) -> bool:
-    return destination_brand == brand or (
+    return destination_brand in (brand, EVERY_BRAND) or (
         platform == "tiktok" and bound and {destination_brand, brand} == {"science", "storytelling"}
     )
 
@@ -63,9 +67,21 @@ def matches(destination: Destination, brand: str) -> bool:
     )
 
 
+def serves(known: list[Destination], destination: Destination, brand: str) -> bool:
+    """Whether a brand's Videos may go there. The one for every brand yields to the brand's own."""
+    if destination.brand_id == EVERY_BRAND:
+        found = for_brand(known, brand).get(destination.platform)
+        return found is not None and found.id == destination.id
+    return matches(destination, brand)
+
+
 def for_brand(known: list[Destination], brand: str) -> dict[str, Destination]:
-    selected = {d.platform: d for d in known if d.brand_id == brand}
-    shared = [d for d in known if d.zernio_bound and matches(d, brand)]
+    """The destination of each platform for a brand: its own, else the one for every brand."""
+    selected = {d.platform: d for d in known if d.brand_id == EVERY_BRAND}
+    selected |= {d.platform: d for d in known if d.brand_id == brand}
+    shared = [
+        d for d in known if d.zernio_bound and d.brand_id != EVERY_BRAND and matches(d, brand)
+    ]
     if len(shared) == 1:
         selected["tiktok"] = shared[0]
     return selected
@@ -268,20 +284,14 @@ def change(
 
 def resolve(conn: Connection, platform: str, brand_id: str) -> Destination:
     """The destination for a platform and brand. No match is an error, never a default."""
-    if platform == "tiktok":
-        shared = for_brand(list_all(conn), brand_id).get(platform)
-        if shared:
-            return shared
-    row = conn.execute(
-        _ROWS.where(table.c.platform == platform, table.c.brand_id == brand_id)
-    ).one_or_none()
-    if row is None:
+    found = for_brand(list_all(conn), brand_id).get(platform)
+    if found is None:
         raise ConflictError(
             "No destination for this platform and brand",
             code="destination.unresolved",
             details={"platform": platform, "brand_id": brand_id},
         )
-    return _view(row, present(conn), rejected(conn))
+    return found
 
 
 @dataclass(frozen=True)

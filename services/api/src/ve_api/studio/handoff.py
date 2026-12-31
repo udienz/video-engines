@@ -117,9 +117,10 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
             ):
                 eligible = [
                     d.platform
-                    for d in destinations.list_all(conn)
-                    if d.brand_id == video.brand_id
-                    and d.readiness == "ready"
+                    for d in destinations.for_brand(
+                        destinations.list_all(conn), video.brand_id
+                    ).values()
+                    if d.readiness == "ready"
                     and d.auto_private
                     and d.platform in publication.PRIVATE_PLATFORMS
                 ]

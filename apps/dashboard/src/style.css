@@ -249,6 +249,8 @@ progress::-moz-progress-bar { background: var(--accent); }
 .kpi-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; }
 .kpi-label { display: block; font-size: 1.02rem; }
 .kpi strong { display: block; font-weight: 800; font-size: 2.1rem; line-height: 1.15; }
+.readiness { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.6rem; margin: 0; }
+.readiness strong { font-weight: 800; font-size: 2.1rem; line-height: 1.15; }
 .kpi.quiet { background: var(--raised); border-color: var(--line); }
 .kpi.quiet .kpi-icon { background: var(--raised); color: var(--muted); }
 .kpi.teal { background: var(--teal-bg); border-color: var(--teal-line); }
