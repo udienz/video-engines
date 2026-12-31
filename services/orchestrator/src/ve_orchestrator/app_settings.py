@@ -93,6 +93,17 @@ def _always(_: Any) -> bool:
     return True
 
 
+_REPO_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+
+
+def _repo_url(value: str) -> bool:
+    return bool(re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+?(?:\.git)?/?", value))
+
+
+def _repo_ref(value: str) -> bool:
+    return bool(_REPO_REF.match(value)) and ".." not in value
+
+
 def _model(value: Any) -> bool:
     return bool(_MODEL.match(value))
 
@@ -435,6 +446,33 @@ def _definitions() -> dict[str, Definition]:
         ),
     ]
     found += [
+        Definition(
+            "studio.skills.repo_url",
+            "GitHub repository whose skills/ folder is installed and kept current; empty: off",
+            _blank_or(_repo_url),
+            "an https://github.com/owner/repo address, or empty",
+            "Studio",
+            recovery="Clear the value to stop syncing; the installed skills stay as they are",
+        ),
+        Definition(
+            "studio.skills.repo_ref",
+            "Branch of the skills repository to follow",
+            _repo_ref,
+            "a branch name such as main",
+            "Studio",
+            default="main",
+            nullable=False,
+        ),
+        Definition(
+            "studio.skills.sync_minutes",
+            "Minutes between checks of the skills repository",
+            lambda value: isinstance(value, int) and 1 <= value <= 1440,
+            "whole minutes from 1 to 1440",
+            "Studio",
+            "integer",
+            default=15,
+            nullable=False,
+        ),
         Definition(
             "studio.cost.daily_usd",
             "Most Studio may spend on AI tasks in one day (UTC), in US dollars; empty: no limit",
