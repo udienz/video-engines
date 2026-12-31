@@ -5113,6 +5113,21 @@
             "title": "Failure Class",
             "type": "string"
           },
+          "files": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "maxProperties": 60,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Files"
+          },
           "generation": {
             "minimum": 1.0,
             "title": "Generation",
