@@ -12,6 +12,7 @@ import { setLocale, useLocale } from "../preferences";
 import { THEMES, useTheme, type Theme } from "../theme";
 import { chooseTheme, saveShell, useShell } from "../shellPrefs";
 import { SECTIONS } from "../sections";
+import { LIMITS_GROUP } from "../visual-assets/Settings";
 import { CredentialCard, Destinations, SETTINGS_FORM, SettingField, type FixedChoices } from "./Configuration";
 import { PublishingAccounts } from "./PublishingAccounts";
 import { AiConnections, ownerOnly } from "./AiConnections";
@@ -380,7 +381,10 @@ export function Settings() {
   const directTikTok = (name: string) => /^(publish\.)?tiktok\./.test(name);
   const visible = (name: string) =>
     !IMAGE_CONNECTION.has(name) && !directTikTok(name) && (oldRouter || !OLD_ROUTER.has(name));
-  const items = (managed.data ?? []).filter((item) => visible(item.key));
+  // Visual Asset Studio edits its limits on its own page.
+  const items = (managed.data ?? []).filter(
+    (item) => item.group !== LIMITS_GROUP && visible(item.key),
+  );
   const tabOf = (item: Item) => GROUP_TAB[item.group] ?? "lanjutan";
   const dirty = items.filter(
     (item) => drafts[item.key] !== undefined && drafts[item.key].trim() !== (item.stored ?? ""),

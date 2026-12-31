@@ -273,7 +273,7 @@
 
 .va-facts {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: fit-content(60%) minmax(0, 1fr);
   gap: 0.3rem 1.1rem;
   margin: 0;
 }

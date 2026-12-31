@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -25,7 +25,7 @@ from sqlalchemy import Connection, Engine, Row, text
 
 from ve_api.visual_assets import fetch, registry, storage, validation
 from ve_api.visual_assets.models import Sha256
-from ve_api.visual_assets.settings import VisualAssetSettings
+from ve_api.visual_assets.settings import MIB, VisualAssetSettings, effective
 from ve_artifacts import ArtifactStore
 from ve_orchestrator import artifacts
 from ve_orchestrator.artifacts import StorageSettings
@@ -177,6 +177,7 @@ def preflight(
     conn: Connection, manifest: ImportManifest, settings: VisualAssetSettings
 ) -> PreflightResult:
     """Validate the manifest itself and what the database can already answer, without bytes."""
+    settings = effective(conn, settings)
     issues: list[PreflightIssue] = []
     if len(manifest.items) > settings.max_batch_items:
         issues.append(
@@ -577,6 +578,7 @@ def process_item(
             text("SELECT batch_id, payload FROM visual_asset_batch_item WHERE id = :id"),
             {"id": batch_item_id},
         ).one_or_none()
+        deps = replace(deps, settings=effective(conn, deps.settings))
     if row is None:
         return Outcome(ok=False, code="visual.batch_item_not_found", detail={})
     try:
@@ -611,8 +613,8 @@ def process_item(
                 now,
                 _failed(
                     "file.too_large",
-                    f"The file is larger than {deps.settings.max_item_bytes} bytes",
-                    {"bytes": size},
+                    f"The file is larger than {deps.settings.max_item_bytes // MIB} MB",
+                    {"bytes": size, "limit_mb": deps.settings.max_item_bytes // MIB},
                 ),
             )
         check = validation.inspect(
@@ -623,6 +625,10 @@ def process_item(
             max_texture=deps.settings.max_texture_dimension,
             max_svg_bytes=deps.settings.max_svg_bytes,
         )
+        if check.detail.get("issue") == "texture.too_large":
+            # Not kept as evidence: the bytes are sound, and a raised limit lets them in.
+            refused = _failed("texture.too_large", str(check.detail["message"]), check.detail)
+            return _finish(deps, batch_item_id, actor, now, refused)
         return _record(deps, item, actor, now, batch_item_id, artifact_id, sha256, size, check)
 
 
@@ -734,7 +740,7 @@ def import_bytes(
         if size > deps.settings.max_item_bytes:
             return _failed(
                 "file.too_large",
-                f"The file is larger than {deps.settings.max_item_bytes} bytes",
+                f"The file is larger than {deps.settings.max_item_bytes // MIB} MB",
                 {"bytes": size},
             )
         check = validation.inspect(
