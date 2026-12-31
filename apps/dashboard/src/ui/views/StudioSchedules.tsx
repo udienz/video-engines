@@ -8,6 +8,7 @@ import { api, unwrap, type Schemas } from "../../api/client";
 import { intlLocale } from "../preferences";
 import { useResource } from "../hooks";
 import { translate } from "../i18n";
+import { SetupNotice } from "../panels/SetupNotice";
 import { Failure, Loaded } from "../parts";
 import { Confirm } from "../studioActions";
 import { MODES, MODE_KEYS, destinationsOf, modeLabel, startingPreset, styleAllowedFor, taskStatusLabel, styleLabel } from "../studioLabels";
@@ -40,8 +41,9 @@ function activateQuestion(item: Schedule): string {
 
 function Row({
   item,
-  reload, edit, defaultLanguage,
+  reload, edit, defaultLanguage, impossible,
 }: {
+  impossible: boolean;
   defaultLanguage: string;
   edit: (duplicate: boolean) => void;
   item: Schedule;
@@ -91,7 +93,7 @@ function Row({
               {translate("Terapkan ulang profil")}
             </Button>
           )}
-          <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
+          <Button variant="outline" disabled={busy || impossible} onClick={() => void run(async () => {
             await unwrap(api.POST("/v1/owner/studio/schedules/{key}/run", {...key, body: {operation_id: runKey}}));
             setRunKey(crypto.randomUUID());
           })}>{translate("Jalankan sekarang")}</Button>
@@ -364,6 +366,9 @@ export function StudioSchedules() {
     useCallback(() => unwrap(api.GET("/v1/owner/studio/schedules")).then((r) => r.items), []),
     false,
   );
+  // The server skips every occurrence for the same reason; a failed answer never blocks.
+  const setup = useResource(useCallback(() => unwrap(api.GET("/v1/owner/studio/setup")), []));
+  const impossible = setup.data?.can_create === false;
   const skills = useResource(
     useCallback(() => unwrap(api.GET("/v1/owner/studio/production-skills")), []),
     false,
@@ -385,6 +390,7 @@ export function StudioSchedules() {
         "Jadwal shadow tidak pernah mengirim video. Jadwal sungguhan berjalan sampai video siap terbit; tidak ada unggahan, publik atau privat, tanpa persetujuan Anda.",
       )}
     >
+      {impossible && <SetupNotice setup={setup.data} />}
       <Loaded resource={schedules} what={translate("jadwal")}>
         {(items) =>
           items.length === 0 ? (
@@ -396,6 +402,7 @@ export function StudioSchedules() {
                   key={item.schedule_key}
                   defaultLanguage={String(presets.data?.find(p => p.preset_key === item.preset_key)?.defaults.language ?? "")}
                   edit={duplicate => setEditor({item, duplicate})}
+                  impossible={impossible}
                   item={item}
                   reload={schedules.reload}
                 />

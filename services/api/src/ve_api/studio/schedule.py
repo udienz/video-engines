@@ -9,7 +9,9 @@ Resume-First holds an occurrence back only while this schedule has work a runner
 (``queued`` or ``claimed``). A Video that waits for the owner — a picture to choose, a review, a
 note, a retry — is logged as ``studio.schedule.owner_pending`` and never freezes later occurrences;
 ``studio.schedule.backlog_limit`` (default 3) stops a schedule that nobody watches from filling the
-backlog (``studio.schedule.backlog_full``). The queue resumes the existing tasks first.
+backlog (``studio.schedule.backlog_full``). The queue resumes the existing tasks first. No
+topic is bought while a worker every Video needs was never installed
+(``studio.schedule.setup_missing``).
 
     python -m ve_api.studio.schedule set --key daily --cron "35 3,9,15,21 * * *" \
         --preset science-short --mode automatic [--shadow] [--inactive]
@@ -91,6 +93,8 @@ def existing_titles(
 
 def fire_due(conn: Connection, now: datetime) -> int:
     """Queue a ``discover`` task for every schedule whose occurrence has come. Returns how many."""
+    from ve_api.studio import setup  # local: setup reads the queue, which fires the schedules
+
     rows = conn.execute(
         text(
             "SELECT schedule_key, cron, preset_key, profile_key, mode, shadow, production_skill, "
@@ -103,13 +107,14 @@ def fire_due(conn: Connection, now: datetime) -> int:
     ).all()
     fired = 0
     limit = backlog_limit(conn)
+    missing = setup.missing_workers(conn) if rows else []
     for row in rows:
         zone = ZoneInfo(row.configuration.get("timezone", cron.ZONE.key))
         following = cron.next_after(cron.parse(row.cron), now, zone)
         running = _running(conn, row.schedule_key)
         open_videos = _open_videos(conn, row.schedule_key)
         full = len(open_videos) >= limit
-        should_fire = row.next_fire_at is not None and not running and not full
+        should_fire = row.next_fire_at is not None and not running and not full and not missing
         if running:
             log.info(
                 "Resume existing editorial work before discovering another topic",
@@ -129,6 +134,17 @@ def fire_due(conn: Connection, now: datetime) -> int:
                         "schedule_key": row.schedule_key,
                         "open_videos": open_videos,
                         "limit": limit,
+                    }
+                },
+            )
+        elif missing:
+            log.warning(
+                "A worker every Video needs was never installed; no topic is started",
+                extra={
+                    "fields": {
+                        "code": "studio.schedule.setup_missing",
+                        "schedule_key": row.schedule_key,
+                        "missing": missing,
                     }
                 },
             )

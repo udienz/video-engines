@@ -1594,7 +1594,7 @@ export const en: Record<string, string> = {
   "Kesiapan sistem": "System readiness",
   "Yang perlu diatur dulu": "Set this up first",
   "Video tetap bisa dibuat. Bagian di bawah ini belum siap.": "You can still create videos. The parts below are not ready.",
-  "Video belum bisa selesai di pemasangan ini, jadi tombol Buat Video dimatikan supaya token AI tidak terbuang.": "A video cannot be finished on this installation yet, so Create Video is off to avoid wasting AI tokens.",
+  "Video belum bisa selesai di pemasangan ini. Buat Video dimatikan dan jadwal otomatis berhenti dulu supaya token AI tidak terbuang.": "A video cannot be finished on this installation yet. Create Video is off and automatic schedules wait, to avoid wasting AI tokens.",
   "Menerima video dari": "Takes videos from",
   "Semua preset": "Every preset",
   "semua preset": "every preset",

@@ -428,6 +428,19 @@ describe("Jadwal Studio", () => {
     stop_at: null,
   };
 
+  it("says why schedules start nothing while a needed part was never installed", async () => {
+    replies["GET /api/v1/owner/managed-settings"] = [];
+    replies["GET /api/v1/owner/credentials"] = [];
+    replies["GET /api/v1/owner/destinations"] = [];
+    replies["GET /api/v1/owner/studio/schedules"] = { items: [daily] };
+    replies["GET /api/v1/owner/studio/setup"] = { can_create: false, items: [{ key: "render", state: "missing" }] };
+    window.location.hash = "#/pengaturan/publikasi";
+    render(<App />);
+    const notice = await screen.findByRole("region", { name: "Yang perlu diatur dulu" });
+    expect(within(notice).getByText(/jadwal otomatis berhenti/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Jalankan sekarang" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("turns a schedule real only after the owner confirms what it will do", async () => {
     replies["GET /api/v1/owner/managed-settings"] = [];
     replies["GET /api/v1/owner/credentials"] = [];
