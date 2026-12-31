@@ -16,6 +16,7 @@ Port 8000, package `ve_api`: health endpoints, submitter asset registration/pack
 | `submitters.py` | `python -m ve_api.submitters`: enroll, rotate, and revoke submitters |
 | `routes.py` | Submitter and owner HTTP routes; `/v1/owner/workflows` supports draft authoring, publish, rollback, and instances |
 | `operations.py` | Owner views and actions: productions, tasks, workers, artifacts, audit, review, approval, handoff |
+| `support_report.py` | `GET /v1/owner/support-report` (owner only): codes, counts and states for whoever helps; built from an allow list |
 | `intake.py` | Decision binding, asset verification, idempotent acceptance |
 | `footage.py` | Submitter routes of the [footage service](../../docs/architecture/footage-service-contract.md): request, result, candidate download |
 

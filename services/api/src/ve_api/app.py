@@ -38,6 +38,7 @@ from ve_api.studio.routes import agent_router as studio_agent_router
 from ve_api.studio.routes import owner_router as studio_owner_router
 from ve_api.studio.runner import router as studio_runner_router
 from ve_api.studio.scene_owner import router as studio_scene_router
+from ve_api.support_report import router as support_router
 from ve_api.telegram_control import run_telegram_loop
 from ve_api.telegram_routes import router as telegram_router
 from ve_api.tiktok_routes import media_router as tiktok_media_router
@@ -165,6 +166,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.include_router(zernio_profiles_router)
     app.include_router(zernio_oauth_router)
     app.include_router(preferences_router)
+    app.include_router(support_router)
     app.include_router(public_media_router)
     app.include_router(oauth_router)
     app.include_router(publishing_accounts_router)

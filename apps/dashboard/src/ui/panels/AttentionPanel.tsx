@@ -160,6 +160,12 @@ export function AttentionPanel({
           ))}
         </ul>
       )}
+      {(held.length > 0 || studioHeld.length > 0) && (
+        <p className="muted">
+          {translate("Perlu bantuan orang lain?")}{" "}
+          <a href="#/pengaturan/lanjutan">{translate("Buat laporan masalah")}</a>
+        </p>
+      )}
       {!first && held.length === 0 && studioHeld.length === 0 && (
         <p className="empty">{translate("Tidak ada yang perlu ditindak sekarang.")}</p>
       )}

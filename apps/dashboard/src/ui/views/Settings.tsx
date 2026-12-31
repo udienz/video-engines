@@ -22,6 +22,7 @@ import { Users } from "./Users";
 import { RendererCapabilities } from "./RendererCapabilities";
 import { Skills } from "./Skills";
 import { SectionCard } from "./SectionCard";
+import { SupportReport } from "./SupportReport";
 import { UnsavedForms, type Draft } from "../unsaved";
 import type { ImageDrafts } from "./ImageConnection";
 import { StudioProfiles } from "./StudioProfiles";
@@ -633,6 +634,7 @@ export function Settings() {
       {tab === "notifikasi" && <TelegramLink />}
       {tab === "keamanan" && <Security />}
       {tab === "pengguna" && <Users />}
+      {tab === "lanjutan" && <SupportReport />}
       {tab === "lanjutan" && <Appearance />}
       {groups.map(group)}
       {tab === "intake" && <EditorialClients />}

@@ -1528,6 +1528,23 @@ describe("settings tabs", () => {
     expect(sent.some((item) => item.path === "/api/v1/owner/telegram/link-code")).toBe(true);
   });
 
+  it("shows the problem report before it can be copied or downloaded", async () => {
+    replies["GET /api/v1/owner/support-report"] = { text: "# Report\n- agent.timeout" };
+    replies["GET /api/v1/owner/settings"] = {
+      storage_provider: "filesystem",
+      max_artifact_bytes: 1_000_000,
+      session_seconds: 28_800,
+    };
+    window.location.hash = "#/pengaturan/lanjutan";
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Buat laporan" }));
+    const shown = (await screen.findByLabelText("Isi laporan")) as HTMLTextAreaElement;
+    expect(shown.value).toContain("agent.timeout");
+    const file = screen.getByRole("link", { name: "Unduh laporan" });
+    expect(decodeURIComponent(file.getAttribute("href") ?? "")).toContain(shown.value);
+    expect(file.getAttribute("download")).toBe("video-engines-report.md");
+  });
+
   it("stores the account's language and offers only the values the API accepts", async () => {
     replies["GET /api/v1/owner/settings"] = {
       storage_provider: "filesystem",

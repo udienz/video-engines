@@ -253,3 +253,62 @@ def test_setup_tells_a_part_never_installed_from_one_that_is_offline(flow: Flow)
     # A script that was written proves the runner reaches an AI, also with routes of its own.
     create(flow, "automatic")
     assert states()[1]["chat"] == "ready"
+
+
+def test_support_report_names_the_fault_and_never_what_the_owner_wrote(flow: Flow) -> None:  # noqa: F811
+    def report() -> str:
+        r = flow.api.get("/v1/owner/support-report")
+        assert r.status_code == 200, r.text
+        return str(r.json()["text"])
+
+    assert "No failures recorded." in report()
+
+    made = owner_post(flow, "/requests", {**BODY, "mode": "automatic"}, key="p-1")
+    assert made.status_code == 201, made.text
+    claimed = flow.claim("develop")
+    failed = flow.api.post(
+        f"/v1/studio/runner/attempts/{claimed['attempt_id']}/fail",
+        headers=flow.runner,
+        json={
+            "generation": claimed["generation"],
+            "failure_class": "retryable",
+            "reason_code": "agent.timeout",
+            "detail": "key=hunter2",
+        },
+    )
+    assert failed.status_code == 200, failed.text
+    with flow.engine.begin() as conn:
+        # Every free text field a report could copy by accident carries the marker.
+        conn.execute(text("UPDATE studio_task SET hold_reason = 'hunter2 said no'"))
+        conn.execute(text("UPDATE studio_task_attempt SET runner = 'hunter2-host'"))
+        worker = conn.execute(
+            text(
+                "WITH n AS (INSERT INTO node (name, state) VALUES ('hunter2', 'ONLINE') "
+                "RETURNING id) INSERT INTO worker (node_id, name, state, max_concurrency, "
+                "last_heartbeat_at) SELECT id, 'hunter2', 'ONLINE', 1, now() FROM n RETURNING id"
+            )
+        ).scalar_one()
+        conn.execute(
+            text(
+                "INSERT INTO worker_capability (worker_id, capability, status, validated_at, "
+                "details) VALUES (:w, 'media.tts', 'validated', now(), "
+                """'{"path": "hunter2"}')"""
+            ),
+            {"w": worker},
+        )
+        who = audit.Actor("user", "x")
+        app_settings.put(conn, "studio.image.base_url", "http://hunter2.internal/v1", actor=who)
+        app_settings.put(conn, "exec.max_executions", 4, actor=who)
+
+    found = report()
+    assert "agent.timeout" in found
+    assert "media.tts" in found
+    assert "studio.image.base_url: changed" in found  # that it was set helps; the address may not
+    assert "exec.max_executions: 4" in found
+    assert BODY["input_text"] not in found
+    assert "hunter2" not in found
+
+    # A code that is not a code is somebody's text.
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_task_attempt SET reason_code = 'key=hunter2 refused'"))
+    assert "hunter2" not in report()

@@ -9,6 +9,10 @@ dc() { docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml
 sql() { dc exec -T postgres psql -U video_engines -d video_engines -At -F ' | ' -c "$1"; }
 ```
 
+## 0. Ask for the report
+
+The owner opens Settings, Advanced, **Problem report** (Pengaturan, Lanjutan, **Laporan masalah**) and pastes the text. It lists the parts, workers, task counts, last 20 failures with their codes and task IDs, and changed settings. It holds no scripts, names, addresses or keys, so hold texts and logs still come from the commands below. When the dashboard itself does not open, start at step 1.
+
 ## 1. Is every part up
 
 ```bash
