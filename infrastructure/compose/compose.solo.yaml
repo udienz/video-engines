@@ -1,0 +1,211 @@
+# One computer, one owner: the whole product, including the runner that writes the videos.
+# Overlay over the shared service definitions in compose.dev.yaml; `./install.sh` and `./update.sh`
+# pass both files and the profiles (COMPOSE_PROFILES=media,render in .env), so nobody types this.
+#   docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
+#     -f infrastructure/compose/compose.solo.yaml up --detach --wait
+# What it changes from the development topology:
+#   - the services run as production (VE_ENVIRONMENT=prod), so a real publication may leave them;
+#   - images carry the version (VE_IMAGE_TAG), so an update can go back to the previous one;
+#   - the artifact store is the named volumes of compose.dev.yaml: no dedicated disk is needed;
+#   - the echo worker stays off; the FFmpeg, render and voice workers are on;
+#   - the Studio runner and a daily local database backup are added.
+name: video-engines
+
+services:
+  migrate:
+    image: video-engines/api:${VE_IMAGE_TAG:-local}
+    environment:
+      VE_ENVIRONMENT: prod
+
+  storage-init:
+    image: video-engines/api:${VE_IMAGE_TAG:-local}
+
+  api:
+    image: video-engines/api:${VE_IMAGE_TAG:-local}
+    environment:
+      VE_ENVIRONMENT: prod
+
+  orchestrator:
+    image: video-engines/orchestrator:${VE_IMAGE_TAG:-local}
+    environment:
+      VE_ENVIRONMENT: prod
+
+  footage:
+    image: video-engines/footage:${VE_IMAGE_TAG:-local}
+    environment:
+      VE_ENVIRONMENT: prod
+
+  worker-gateway:
+    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-local}
+    environment:
+      VE_ENVIRONMENT: prod
+
+  ingress:
+    image: video-engines/ingress:${VE_IMAGE_TAG:-local}
+
+  tunnel:
+    image: video-engines/tunnel:${VE_IMAGE_TAG:-local}
+
+  dispatch-agent:
+    image: video-engines/dispatch-agent:${VE_IMAGE_TAG:-local}
+    environment:
+      VE_ENVIRONMENT: prod
+
+  # The echo worker proves a development stack and is not a production worker.
+  enroll-worker:
+    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-local}
+    profiles: [dev-only]
+
+  worker-dev:
+    image: video-engines/worker-dev:${VE_IMAGE_TAG:-local}
+    profiles: [dev-only]
+
+  media-probe:
+    image: video-engines/worker-media:${VE_IMAGE_TAG:-local}
+
+  enroll-media-worker:
+    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-local}
+    environment:
+      VE_ENVIRONMENT: prod
+
+  worker-media:
+    image: video-engines/worker-media:${VE_IMAGE_TAG:-local}
+    environment:
+      VE_ENVIRONMENT: prod
+
+  enroll-render-worker:
+    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-local}
+    environment:
+      VE_ENVIRONMENT: prod
+
+  worker-render:
+    image: video-engines/worker-render:${VE_IMAGE_TAG:-local}
+    environment:
+      VE_ENVIRONMENT: prod
+
+  enroll-tts-worker:
+    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-local}
+    environment:
+      VE_ENVIRONMENT: prod
+
+  worker-tts:
+    image: video-engines/worker-render:${VE_IMAGE_TAG:-local}
+    environment:
+      VE_ENVIRONMENT: prod
+      # A script with one scene changed speaks one scene. The folder is safe to delete.
+      VE_RENDER_SCENE_CACHE_DIR: /var/lib/video-engines/tts-cache
+    volumes:
+      - solo-tts-cache:/var/lib/video-engines/tts-cache
+
+  # Issues the runner's token and writes it to a volume only the runner mounts. A token that is
+  # still valid is kept, so running it on every start is safe.
+  enroll-runner:
+    image: video-engines/api:${VE_IMAGE_TAG:-local}
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    command:
+      - python
+      - -m
+      - ve_api.studio.credentials
+      - enroll
+      - --name
+      - studio-runner
+      - --scope
+      - runner
+      - --token-file
+      - /runner-token/ve_studio_runner_token
+      - --owner-uid
+      - "0"
+    restart: "no"
+    environment:
+      VE_ENVIRONMENT: prod
+      VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
+      VE_LOG_FORMAT: json
+      VE_SECRETS_DIR: /run/secrets
+    secrets:
+      - ve_database_url
+    volumes:
+      - solo-runner-token:/runner-token
+    networks: [control]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # The part that writes a video: claims Studio tasks and runs the agent session (runner/README.md).
+  # The model, endpoint and key come from the chat route saved in the dashboard (Pengaturan,
+  # Produksi); without one a task waits and says so in the dashboard.
+  runner:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/runner.Dockerfile
+      args:
+        VE_IMAGE_TAG: ${VE_IMAGE_TAG:-local}
+    image: video-engines/runner:${VE_IMAGE_TAG:-local}
+    restart: unless-stopped
+    # Root holds the Studio token and starts each session as `ve-editor`, so it keeps only what that
+    # switch and the worktree permissions need.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${VE_RUNNER_MEMORY_LIMIT:-2g}
+    environment:
+      VE_STUDIO_URL: http://api:8000
+      VE_STUDIO_TOKEN_FILE: /run/runner-token/ve_studio_runner_token
+      KINDS: ${VE_RUNNER_KINDS:-develop,revise,translate,discover,package,scene_visual}
+      WAIT: "20"
+    volumes:
+      - solo-runner-token:/run/runner-token:ro
+      - solo-runner-work:/var/lib/ve-runner
+    networks: [control]
+    healthcheck:
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp/runner-alive -mmin -2 2>/dev/null)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      enroll-runner:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+
+  # A copy of the database every day, newest VE_BACKUP_KEEP kept, in a named volume. It holds every
+  # record and the stored credentials (sealed); the key that opens them is backed up by install.sh.
+  # Media files are not in it: they can be made again. `./update.sh` and `./restore.sh` use it.
+  backup:
+    image: postgres:19.0-bookworm
+    # Root of the container only: it owns the backup volume and reads the 0400 password file.
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/solo-backup.sh", "loop"]
+    environment:
+      VE_BACKUP_KEEP: ${VE_BACKUP_KEEP:-14}
+      VE_BACKUP_INTERVAL_SECONDS: ${VE_BACKUP_INTERVAL_SECONDS:-86400}
+    secrets:
+      - postgres_password
+    volumes:
+      - ../backup/solo-backup.sh:/solo-backup.sh:ro
+      - solo-backups:/backups
+    networks: [control]
+    healthcheck:
+      test: ["CMD", "/bin/sh", "/solo-backup.sh", "check"]
+      interval: 5m
+      timeout: 10s
+      retries: 3
+      start_period: 2m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  solo-tts-cache: {}
+  solo-runner-token: {}
+  solo-runner-work: {}
+  solo-backups: {}

@@ -4,6 +4,8 @@ This guide takes you from a fresh Linux machine to Video Engines running in prod
 
 **Status (2026-12-14):** The production control plane and workers have been brought up on the Dell 5070. The landscape render path was validated there at 1920×1080 and 2560×1440. This guide has not been followed end to end on a fresh host. Keep the MVP acceptance checklist open until each item has evidence from the target host.
 
+**One computer, one owner (the shortest path).** `git clone https://github.com/udienz/video-engines.git && cd video-engines && ./install.sh` builds everything, generates every secret, starts the control plane, the workers and the Studio runner, and prints the address and a recovery code. `./update.sh` updates and goes back by itself when the new version is not healthy; `./restore.sh` puts a saved database back. It is not the production topology below: artifacts live in Docker volumes, there is no dedicated disk, and nothing needs `sudo`. Step by step: [Pasang satu perintah](docs/panduan/pasang.md). Status: the scripts and Compose file are checked in CI by `make compose-config`; a full run on a clean machine is recorded in the pull request that added them.
+
 To run on a development machine (local, no dedicated disk), use the plain `make up` flow described in the [Developer Environment](docs/development.md).
 
 ---

@@ -21,6 +21,7 @@ export VE_DEV_SECRETS_DIR := $(abspath $(SECRETS_DIR))
 TELEGRAM = $(if $(wildcard $(VE_DEV_SECRETS_DIR)/ve_notify_telegram_bot_token),-f infrastructure/compose/compose.telegram.yaml)
 OIDC = $(if $(wildcard $(VE_DEV_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
 COMPOSE = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml $(TELEGRAM) $(OIDC)
+COMPOSE_SOLO = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.solo.yaml
 COMPOSE_PROD = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.production.yaml $(TELEGRAM) $(OIDC)
 # PREPROD: the same service definitions, an isolated project name, database, queue, secrets
 # directory and ports (infrastructure/compose/compose.preprod.yaml, docs/runbooks/preprod.md).
@@ -302,6 +303,7 @@ compose-config: env ## Validate both development and production Compose configur
 	$(MAKE) secrets NODE_NAMES=dev-node,$(VE_PRODUCTION_NODE_NAME)
 	$(COMPOSE) config --quiet
 	$(COMPOSE_PROD) config --quiet
+	$(COMPOSE_SOLO) config --quiet
 	@# An overlay's `command` replaces the whole list; without its python prefix no worker can enroll.
 	@$(COMPOSE_PROD) --profile '*' config --format json | python3 -c 'import json, sys; bad = [n for n, s in json.load(sys.stdin)["services"].items() if n.startswith("enroll-") and s["command"][:3] != ["python", "-m", "ve_worker_gateway.enroll"]]; sys.exit(f"wrong enroll command: {bad}" if bad else 0)'
 

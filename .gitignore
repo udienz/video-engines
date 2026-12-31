@@ -33,6 +33,8 @@ dump.rdb
 /secrets/
 /secrets-preprod/
 /secrets-visual-lab/
+# One-computer install: database copies and the sealed credential key (install.sh, update.sh)
+/backups/
 # Visual Lab backups (make visual-lab-backup)
 /backups/visual-lab/
 
