@@ -48,7 +48,7 @@ Change a Libra input that shapes the audio, such as the voice or narration scrip
 
 ## Editing one scene (spoken-scene cache)
 
-Set `VE_RENDER_SCENE_CACHE_DIR` on the TTS worker to a folder on a persistent volume (Libra only). A script with some scenes changed then speaks only those scenes; the provenance of the narration says how many scenes came from the cache (`scenes_from_cache`). The folder has no size limit yet, and nothing breaks if it is deleted: the next narration speaks every scene and fills it again. Unset (the default), every scene is spoken. See [narration lifecycle](../architecture/narration-lifecycle.md).
+Set `VE_RENDER_SCENE_CACHE_DIR` on the TTS worker to a folder on a persistent volume (Libra only). A script with some scenes changed then speaks only those scenes; the provenance of the narration says how many scenes came from the cache (`scenes_from_cache`). The folder has no size limit yet, and nothing breaks if it is deleted: the next narration speaks every scene and fills it again. The production, one-command and Dell node Compose files set it. Unset, every scene is spoken. See [narration lifecycle](../architecture/narration-lifecycle.md).
 
 ## Legacy artifacts
 

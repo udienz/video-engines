@@ -171,18 +171,26 @@ def test_the_spelling_of_a_drawing_costs_the_router_no_attempt() -> None:
                 {"name": "blok_kiri", "script": "", **layer},
                 {"name": "2", "script": "", **layer},
             ],
-            "motions": [{"beat": 1, "layer": "blok_kiri", **motion, "dy": -40}],
+            # Counted from 0, and the layer listed twice in a beat: neither costs an attempt.
+            "motions": [
+                {"beat": 0, "layer": "blok_kiri", **motion, "dy": -40},
+                {"beat": 1, "layer": "blok_kiri", **motion, "dx": 30},
+                {"beat": 1, "layer": "blok_kiri", **motion, "dy": 50},
+            ],
         }
     )
     named = 'left-block = circle((1,1), 2)\nb = group(left-block) | fill("#left-block")'
     assert generation._tidy_script(named) == (
         'left_block = circle((1,1), 2)\nb = group(left_block) | fill("#left-block")'
     )
-    tidy = generation._tidy(answer)
+    tidy = generation._tidy(answer, 2)
     assert [found["name"] for found in tidy["layers"]] == ["blok-kiri", "blok-kiri-2", "layer-3"]
     assert 'arrow_end="triangle", arrow_start="none"' in tidy["layers"][0]["script"]
-    checked = choreography.check_drawing(tidy, width=100, height=100, count=1)
-    assert checked["motions"][0]["layer"] == "blok-kiri-2"
+    checked = choreography.check_drawing(tidy, width=100, height=100, count=2)
+    assert [(m["beat"], m["layer"], m["dy"]) for m in checked["motions"]] == [
+        (1, "blok-kiri-2", -40),
+        (2, "blok-kiri-2", 50),
+    ]
 
 
 @pytest.mark.parametrize("depth", [0, 2])

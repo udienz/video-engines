@@ -190,6 +190,12 @@ disetujui otomatis. Objek yang salah, rusak, atau primitif dikesampingkan. Low-p
 kalah dari model detail untuk objek yang sama. Pustaka lama dinilai dengan cara yang sama, satu model per
 putaran saat antrean sepi; hasilnya validasi `visual` dan tidak pernah mengubah status versinya.
 
+**Model kasar diganti resep yang sudah ditinjau.** Bila satu-satunya model pustaka untuk sebuah objek bernilai
+`low_poly` dan objek itu punya resep di `visual_assets/recipes/` (daftar `REVIEWED` di `generation.py`, saat ini
+termasuk telur), kebutuhan tidak memakai model kasar itu: katalog dilewati dan resepnya dibangun tanpa
+panggilan model. Model hasilnya menang atas yang kasar lewat nilai `detail`. Model dari resep yang sudah
+ditinjau tidak pernah meminta resep lain. Tanpa resep, model low-poly tetap dipakai seperti biasa.
+
 **Detail yang diminta.** `features` sebuah kebutuhan adalah bagian atau ciri yang harus terlihat. Nama
 model hanya mengatakan objeknya apa, jadi model pustaka yang katanya (tag dan manifest) tidak memuat
 ciri itu tidak dipasang langsung: untuk kebutuhan wajib ia dilihat dulu, seperti kandidat katalog.

@@ -4804,7 +4804,7 @@ export interface paths {
         put?: never;
         /**
          * Look At Photo
-         * @description Look at one photo of the claim for text or marks somebody else put on it.
+         * @description Look at one photo of the claim: for text somebody else put on it, and for its object.
          *
          *     The session chose it by its source text. An unreachable picture reader refuses nothing.
          */
@@ -7946,6 +7946,19 @@ export interface components {
         PasswordReset: {
             /** Password */
             password: string;
+        };
+        /**
+         * PhotoLookBody
+         * @description ``wanted``: what the photo must show, the search terms of its scene.
+         */
+        PhotoLookBody: {
+            /** Generation */
+            generation: number;
+            /**
+             * Wanted
+             * @default []
+             */
+            wanted: string[];
         };
         /**
          * PhotoLookView
@@ -22170,7 +22183,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["HeartbeatBody"];
+                "application/json": components["schemas"]["PhotoLookBody"];
             };
         };
         responses: {

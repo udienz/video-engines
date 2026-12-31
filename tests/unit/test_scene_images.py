@@ -578,7 +578,10 @@ def test_a_photo_with_foreign_text_is_replaced_and_kept_when_nothing_can_replace
     path = folder / "scenes.json"
     document = json.loads(path.read_text())
     credit = "Foto: Badan Berita (CC BY 4.0), https://news.example/1"
-    document["scenes"] = [{"id": "S1", "narration": "Lumpur.", "assets": ["AST-P1"]}]
+    photo = {"type": "photo", "search_terms": ["mud volcano crater"]}
+    document["scenes"] = [
+        {"id": "S1", "narration": "Lumpur.", "assets": ["AST-P1"], "visual": photo}
+    ]
     document["publish"] = {"description": f"Isi.\n{credit}"}
     path.write_text(json.dumps(document))
     manifest = folder / "assets" / "ASSET-MANIFEST.md"
@@ -618,6 +621,7 @@ def test_a_photo_with_foreign_text_is_replaced_and_kept_when_nothing_can_replace
     studio_package.pictures(tmp_path, folder.name)
     after = json.loads(path.read_text())
     assert after["scenes"][0]["assets"] == ["AST-AI-S1"]
+    assert "mud volcano crater" in router[-1]  # the picture shows what the photo was to show
     assert after["publish"]["description"] == "Isi."  # its credit goes with it
 
 
@@ -632,18 +636,29 @@ def test_the_runner_asks_about_every_photo_and_goes_on_without_a_picture_reader(
     task = {"attempt_id": "A", "generation": 2, "materialize": files}
     monkeypatch.setattr(studio_client, "load_claim", lambda path: task)
     (tmp_path / ".studio").mkdir()
+    folder = tmp_path / base
+    folder.mkdir(parents=True)
+    (folder / "ASSET-MANIFEST.md").write_text(
+        scene_images.MANIFEST_HEADER + "| AST-A | `photo-a.jpg` | 1 | `x` | k | o | S1 |\n"
+    )
+    photo = {"type": "photo", "search_terms": ["ice cube"]}
+    scenes = [{"id": "S1", "assets": ["AST-A"], "visual": photo}, {"id": "S2"}]
+    (folder.parent / "scenes.json").write_text(json.dumps({"scenes": scenes}))
     answers = {
         "a": {"checked": True, "problem": "a watermark"},
         "b": {"checked": False, "problem": None},
     }
     asked: list[str] = []
+    wanted: list[object] = []
 
     def call(method: str, path: str, payload: dict | None = None, **kw: object) -> dict:
         asked.append(path.split("/")[4][0])
+        wanted.append((payload or {})["wanted"])
         return answers[asked[-1]]
 
     monkeypatch.setattr(studio_client, "call_json", call)
     assert studio_client.main(["photo-looks", str(claim), str(tmp_path)]) == 0
     assert asked == ["a", "b"]  # nobody can look: the rest is not asked for
+    assert wanted == [["ice cube"], []]  # what the photo must show, as its scene says
     written = json.loads((tmp_path / studio_client.PHOTO_LOOKS).read_text())
     assert written == {"photo-a.jpg": "a watermark"}

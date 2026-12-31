@@ -170,6 +170,16 @@ def _open(conn: Connection, reasons: tuple[str, ...], limit: int = BATCH) -> lis
     )
 
 
+def _rough(conn: Connection, row: Any, found: Any) -> bool:
+    """Whether the library model found is one a reviewed recipe makes better.
+
+    The recipe costs no model call and builds in a second, so a rough or never looked at model of
+    the object is not kept when the better one can simply be made (``visuals.replaceable``). The
+    made model outranks it, and one from a reviewed recipe never asks for another.
+    """
+    return found is not None and visuals.replaceable(conn, visuals.spec_of(row), found.row)
+
+
 def _reuse(conn: Connection, row: Any, search: dict[str, Any], now: datetime) -> bool:
     """Whether an approved model may be this object; the demand is then satisfied or checked.
 
@@ -179,6 +189,9 @@ def _reuse(conn: Connection, row: Any, search: dict[str, Any], now: datetime) ->
     """
     spec = visuals.spec_of(row)
     found = visuals.find_reusable(conn, spec)
+    if _rough(conn, row, found):
+        search["rough"] = True
+        return False
     if found is not None and not visuals.unproven_details(spec, found.row):
         visuals.satisfy(conn, row.id, found.row.version_id, ACTOR, now, "found in the library")
         return True
@@ -191,6 +204,9 @@ def _reuse(conn: Connection, row: Any, search: dict[str, Any], now: datetime) ->
     ).scalars()
     found = visuals.find_reusable(conn, spec, search["names"], refused)
     if found is None:
+        return False
+    if _rough(conn, row, found):
+        search["rough"] = True
         return False
     version_id = found.row.version_id
     visuals.attach_candidate(conn, row.id, version_id, ACTOR, now, "found in the library")
@@ -334,6 +350,10 @@ def search_one(deps: Any, now: datetime) -> bool:
         if not search["single_object"] and search.get("form") != "terrain":
             _move(conn, row.id, NOT_AN_OBJECT, search, now)
             return True
+    if search.pop("rough", False):
+        with deps.engine.begin() as conn:  # the reviewed recipe is made, no catalog is asked
+            _after_search(conn, row, search, now)
+        return True
     tried = search.setdefault("tried", [])
     found = None
     with deps.engine.connect() as conn:

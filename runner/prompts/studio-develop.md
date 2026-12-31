@@ -169,6 +169,9 @@ conservative default and note it in the QA note.
      "Materi dari pemilik". Never invent a source, and say in the QA note that the owner's facts
      were not checked.
    - `check`, or no `facts`: support every claim with a source. Start from the addresses in the brief.
+     Say a property or a comparison (denser, faster, larger, first) only as the source says it, and
+     look it up when it only sounds right: "molecules packed tightly in ice" is wrong, because ice is
+     less dense than liquid water.
    Look facts up with `python3 scripts/find_facts.py "<name>" "<https address>" --find "<words>"`,
    with everything the script needs in one call. It searches, so do not guess page titles, and keeps
    the text: to check a fact again, run it with only `--find`. Use webfetch only for a page it
