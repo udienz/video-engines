@@ -5661,6 +5661,60 @@
         "title": "HeartbeatView",
         "type": "object"
       },
+      "HoldHelp": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "link_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Label"
+          },
+          "meaning": {
+            "title": "Meaning",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "meaning",
+          "action",
+          "link",
+          "link_label"
+        ],
+        "title": "HoldHelp",
+        "type": "object"
+      },
       "HumanoidCharacter": {
         "properties": {
           "approved_version_id": {
@@ -14130,6 +14184,9 @@
             "title": "Created At",
             "type": "string"
           },
+          "hold_help": {
+            "$ref": "#/components/schemas/HoldHelp"
+          },
           "hold_reason": {
             "anyOf": [
               {
@@ -14182,6 +14239,7 @@
           "task_id",
           "kind",
           "hold_reason",
+          "hold_help",
           "attempts",
           "max_attempts",
           "created_at",
@@ -16441,6 +16499,16 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "hold_help": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HoldHelp"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "hold_reason": {
             "anyOf": [

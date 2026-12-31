@@ -11,6 +11,7 @@ import { useHashQuery, useResource, type Resource } from "../hooks";
 import { translate } from "../i18n";
 import { EDITORIAL_STATUSES, editorialLabel, editorialTone } from "../labels";
 import { PagerBar } from "../Paged";
+import { holdText } from "../nextStep";
 import { Code, Failure, Loaded, ReasonAction } from "../parts";
 import { MODE_KEYS, gateLabel, kindLabel, modeLabel } from "../studioLabels";
 import { StageBadge, StageList } from "../StageProgress";
@@ -306,7 +307,12 @@ function HeldTasks({ tasks }: { tasks: Resource<Schemas["StudioHeldTaskList"]> }
               empty={translate("Tidak ada task hold tanpa Video.")}
               rows={data.items.map((task) => {
                 const kind = kindLabel(task.kind);
-                const reason = task.hold_reason?.trim() || translate("Penyebab tidak tercatat.");
+                const reason = (
+                  <>
+                    {holdText(task.hold_help)}
+                    {task.hold_reason?.trim() ? <small className="block muted">{task.hold_reason}</small> : null}
+                  </>
+                );
                 const path = { task_id: task.task_id };
                 return {
                   key: task.task_id,
@@ -336,7 +342,7 @@ function HeldTasks({ tasks }: { tasks: Resource<Schemas["StudioHeldTaskList"]> }
                       />
                     </span>,
                   ],
-                  values: [kind, String(task.attempts), reason, task.created_at, ""],
+                  values: [kind, String(task.attempts), `${holdText(task.hold_help)} ${task.hold_reason ?? ""}`, task.created_at, ""],
                   also: `${task.task_id} ${recent(task.created_at)}`,
                 };
               })}

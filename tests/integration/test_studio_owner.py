@@ -531,6 +531,7 @@ def test_owner_lists_held_tasks_without_a_video(flow: Flow) -> None:
     assert task["attempts"] == 1
     assert task["max_attempts"] >= 1
     assert task["hold_reason"]
+    assert task["hold_help"]["meaning"] and task["hold_help"]["action"]
     assert task["created_at"]
     assert flow.api.get(path, params={"without_video": True}).json() == result
     assert flow.api.get(path, params={"page": 2}).json() == {"items": [], "total": 1, "page": 2}

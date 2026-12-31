@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import holdReasons from "../../../../../services/api/src/ve_api/studio/hold_reasons.json";
 import { en } from "./en";
 import { REQUIREMENT_SOURCES, SKILL_FINDINGS, requirementRecovery, skillFindingText } from "../labels";
 import { readLocale, setLocale } from "../preferences";
@@ -8,7 +9,8 @@ afterEach(() => setLocale(initial));
 
 describe("skill recovery", () => {
   it("covers the dynamic label tables in the English catalog", () => {
-    for (const source of [...REQUIREMENT_SOURCES, ...Object.values(SKILL_FINDINGS)]) {
+    for (const source of [...REQUIREMENT_SOURCES, ...Object.values(SKILL_FINDINGS),
+      ...Object.values(holdReasons).flatMap((r) => [r.meaning, r.action, r.link_label ?? r.meaning])]) {
       expect(en[source]).toBeTruthy();
     }
   });

@@ -16,7 +16,7 @@ import { useHashQuery, useResource } from "../hooks";
 import { translate } from "../i18n";
 import { editorialLabel, editorialTone } from "../labels";
 import { Code, Failure, Loaded, ReasonAction, Table } from "../parts";
-import { fromStudio, nextStep, type Action } from "../nextStep";
+import { fromStudio, holdText, nextStep, type Action } from "../nextStep";
 import { diffLines } from "../studioDiff";
 import { Confirm } from "../studioActions";
 import { StageSteps } from "../StageProgress";
@@ -418,7 +418,12 @@ function Tasks({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }
         </span>
       ) : task.status === "failed"
         ? `${task.hold_reason || translate("Penyebab tidak tercatat.")} ${translate("Task sudah berakhir. Ikuti langkah pemulihan Video untuk membuat task baru.")}`
-        : task.hold_reason?.trim() || (task.status === "hold" ? (
+        : task.hold_help ? (
+            <span key="held">
+              {holdText(task.hold_help)}
+              {task.hold_reason?.trim() ? <small className="block muted">{task.hold_reason}</small> : null}
+            </span>
+          ) : task.hold_reason?.trim() || (task.status === "hold" ? (
             <span key="missing">
               {translate("Penyebab tidak tercatat. Minta administrator memeriksa log penulis video untuk task")}{" "}
               <Code>{task.task_id}</Code>.
@@ -871,7 +876,7 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
         : undefined,
     aset: assets.length > 0 ? { count: assets.length, label: translate("{count} aset", { count: assets.length }) } : undefined,
     visual:
-      visualWait.length > 0 || has("open_visuals")
+      visualWait.length > 0 || (has("open_visuals") && step.waiting === "owner")
         ? {
             alert: true,
             count: visualWait.length > 0 ? visualWait.length : undefined,
@@ -946,6 +951,11 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
         {has("open_production_settings") && (
           <Button asChild variant="outline" className="no-underline">
             <a href="#/pengaturan/video">{translate("Buka Pengaturan Video")}</a>
+          </Button>
+        )}
+        {step.link && (
+          <Button asChild variant="outline" className="no-underline">
+            <a href={step.link.href}>{step.link.label}</a>
           </Button>
         )}
         {has("open_corrections") && go("produksi", "Buka gaya dan tujuan")}

@@ -6817,6 +6817,19 @@ export interface components {
              */
             lease_expires_at: string;
         };
+        /** HoldHelp */
+        HoldHelp: {
+            /** Action */
+            action: string;
+            /** Code */
+            code: string | null;
+            /** Link */
+            link: string | null;
+            /** Link Label */
+            link_label: string | null;
+            /** Meaning */
+            meaning: string;
+        };
         /** HumanoidCharacter */
         HumanoidCharacter: {
             /** Approved Version Id */
@@ -9637,6 +9650,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            hold_help: components["schemas"]["HoldHelp"];
             /** Hold Reason */
             hold_reason: string | null;
             /** Kind */
@@ -10389,6 +10403,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            hold_help?: components["schemas"]["HoldHelp"] | null;
             /** Hold Reason */
             hold_reason: string | null;
             /** Kind */

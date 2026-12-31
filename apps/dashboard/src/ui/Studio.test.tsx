@@ -1,3 +1,4 @@
+import holdReasons from "../../../../services/api/src/ve_api/studio/hold_reasons.json";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -641,7 +642,7 @@ describe("Task hold tanpa Video", () => {
     replies["GET /api/v1/owner/studio/videos"] = { items: [], total: 0, page: 1 };
     const task = {
       task_id: taskId, kind: "discover", video_id: null, request_id: null,
-      hold_reason: "Provider unavailable", attempts: 2, max_attempts: 2,
+      hold_reason: "Provider unavailable", hold_help: { code: "opencode.provider", ...holdReasons["opencode.provider"] }, attempts: 2, max_attempts: 2,
       created_at: "2026-12-11T01:00:00Z",
     };
     const cancelPath = `/api/v1/owner/studio/tasks/${cancelledId}/cancel`;
@@ -668,6 +669,7 @@ describe("Task hold tanpa Video", () => {
     expect(await screen.findByRole("heading", { name: "Task hold tanpa Video" })).toBeTruthy();
     expect(window.location.hash).toBe("#/studio?tab=tertahan");
     expect(await screen.findByText("Provider unavailable")).toBeTruthy();
+    expect(screen.getAllByText(new RegExp(holdReasons["opencode.provider"].action)).length).toBe(2);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "cancelled" } });
     expect(screen.queryByText("Provider unavailable")).toBeNull();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });

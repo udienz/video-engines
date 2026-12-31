@@ -26,6 +26,7 @@ from ve_api.studio import (
     cron,
     editorial,
     handoff,
+    hold_reasons,
     ingest,
     inventory,
     production,
@@ -49,7 +50,7 @@ from ve_api.studio.preflight import (
     studio_availability,
     visual_styles,
 )
-from ve_api.studio.queue import SUPERSEDED_SQL
+from ve_api.studio.queue import LAST_CODE_SQL, SUPERSEDED_SQL
 from ve_contracts.models import StudioLanguage, StudioMode
 from ve_orchestrator import app_settings, destinations
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
@@ -94,6 +95,7 @@ class StudioHeldTaskRow(BaseModel):
     task_id: UUID
     kind: str
     hold_reason: str | None
+    hold_help: hold_reasons.HoldHelp
     attempts: int
     max_attempts: int
     created_at: datetime
@@ -453,14 +455,20 @@ def list_held_tasks(
         rows = conn.execute(
             text(
                 "SELECT task_id, kind, hold_reason, attempts, max_attempts, created_at, "  # noqa: S608
-                "video_id, request_id FROM studio_task t WHERE status = 'hold' "
+                f"video_id, request_id, {LAST_CODE_SQL} AS hold_code "
+                "FROM studio_task t WHERE status = 'hold' "
                 f"AND (NOT :without_video OR video_id IS NULL) AND NOT {SUPERSEDED_SQL} "
                 "ORDER BY created_at DESC, task_id DESC LIMIT :limit OFFSET :offset"
             ),
             params,
         ).all()
     return StudioHeldTaskList(
-        items=[StudioHeldTaskRow(**row._mapping) for row in rows], total=total, page=page
+        items=[
+            StudioHeldTaskRow(**row._mapping, hold_help=hold_reasons.help_for(row.hold_code))
+            for row in rows
+        ],
+        total=total,
+        page=page,
     )
 
 

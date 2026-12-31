@@ -1,3 +1,4 @@
+import holdReasons from "../../../../services/api/src/ve_api/studio/hold_reasons.json";
 import { beforeEach, describe, expect, it } from "vitest";
 import { nextStep, type EngineState, type VideoState } from "./nextStep";
 import { setLocale } from "./preferences";
@@ -39,6 +40,11 @@ describe("nextStep", () => {
     });
   });
 
+  it("asks for nothing while the pictures of an approved script are being made", () => {
+    const step = nextStep(studio({ scriptApproved: true, scriptAuto: true, makingVisuals: true }));
+    expect(step).toMatchObject({ waiting: "system", actions: ["open_visuals"] });
+  });
+
   it("a package waiting to be sent offers the send decision", () => {
     expect(nextStep(studio({ editorialStatus: "approved", pendingGate: "pre_handoff" }))).toMatchObject({
       waiting: "owner",
@@ -50,9 +56,14 @@ describe("nextStep", () => {
     const step = nextStep(
       studio({
         pendingGate: "script_review",
-        tasks: [{ kind: "revise", status: "hold", hold_reason: "runner.timeout" }],
+        tasks: [{
+          kind: "revise", status: "hold", hold_reason: "runner.timeout",
+          hold_help: { code: "opencode.timeout", ...holdReasons["opencode.timeout"] },
+        }],
       }),
     );
+    expect(step.now).toContain(holdReasons["opencode.timeout"].action);
+    expect(step.link).toEqual({ href: "#/pengaturan/ai", label: "Buka Pengaturan AI" });
     expect(step).toMatchObject({ waiting: "owner", actions: ["retry_task", "open_tasks"] });
     expect(step.now).toContain("runner.timeout");
     expect(nextStep(studio({ tasks: [{ kind: "revise", status: "hold" }] })).now).toContain("Penyebab tidak tercatat");

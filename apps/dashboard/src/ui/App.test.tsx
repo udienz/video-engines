@@ -1,3 +1,4 @@
+import holdReasons from "../../../../services/api/src/ve_api/studio/hold_reasons.json";
 import axe from "axe-core";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -374,7 +375,7 @@ describe("dashboard", () => {
       ],
     };
     replies["GET /api/v1/owner/studio/held-tasks"] = {
-      items: [{ task_id: "s1", kind: "develop", video_id: null, request_id: "r2", hold_reason: "runner.error", attempts: 1, max_attempts: 1, created_at: NOW }],
+      items: [{ task_id: "s1", kind: "develop", video_id: null, request_id: "r2", hold_reason: "runner.error", hold_help: { code: null, ...holdReasons["*"] }, attempts: 1, max_attempts: 1, created_at: NOW }],
       total: 2,
       page: 1,
     };

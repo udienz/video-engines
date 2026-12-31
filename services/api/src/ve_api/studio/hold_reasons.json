@@ -1,0 +1,247 @@
+{
+  "opencode.route_unconfigured": {
+    "meaning": "Belum ada AI penulis yang tersambung.",
+    "action": "Sambungkan AI di Pengaturan, lalu tekan Coba lagi.",
+    "link": "#/pengaturan/ai",
+    "link_label": "Buka Pengaturan AI",
+    "agent": "No chat route is saved. The owner adds one in Settings, AI & Cost. The next attempt then runs longer than a few seconds."
+  },
+  "opencode.budget_exhausted": {
+    "meaning": "Saldo atau kuota AI penulis habis.",
+    "action": "Isi saldo di penyedia AI, atau pindahkan model lain ke urutan pertama, lalu tekan Coba lagi.",
+    "link": "#/pengaturan/ai",
+    "link_label": "Buka Pengaturan AI",
+    "agent": "The provider refused for balance or quota. Check usage at the provider, or put another model first in Settings, AI & Cost."
+  },
+  "opencode.provider": {
+    "meaning": "Penyedia AI sedang bermasalah atau menolak permintaan.",
+    "action": "Tunggu beberapa menit, lalu tekan Coba lagi.",
+    "link": "#/pengaturan/ai",
+    "link_label": "Buka Pengaturan AI",
+    "agent": "The provider returned an error on every attempt. Read the kept session log on the runner, then test the route in Settings, AI & Cost."
+  },
+  "opencode.timeout": {
+    "meaning": "AI penulis tidak selesai dalam batas waktu.",
+    "action": "Tunggu beberapa menit, lalu tekan Coba lagi.",
+    "link": "#/pengaturan/ai",
+    "link_label": "Buka Pengaturan AI",
+    "agent": "The session hit its time limit without a usable result. Compare the duration of earlier attempts and the chosen model."
+  },
+  "opencode.missing_cli": {
+    "meaning": "Program penulis video belum terpasang di server.",
+    "action": "Buat laporan masalah di Pengaturan > Lanjutan, lalu tekan Coba lagi setelah diperbaiki.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "The opencode command is missing on the runner. Rebuild the runner image or install the pinned version."
+  },
+  "opencode.invalid_result": {
+    "meaning": "AI penulis berhenti tanpa hasil yang bisa dibaca.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "runner journal: journalctl -u ve-studio-runner --since -2h. The session ended without output the runner can decode."
+  },
+  "agent.error": {
+    "meaning": "AI penulis berhenti tanpa hasil yang bisa dibaca.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "runner journal: journalctl -u ve-studio-runner --since -2h. The session ended without output the runner can decode."
+  },
+  "result.missing": {
+    "meaning": "AI penulis selesai, tetapi hasilnya kosong atau tidak lengkap.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "The session wrote no valid .studio/result.json or no document. Read the kept session log; a weaker model does this more often."
+  },
+  "result.invalid": {
+    "meaning": "AI penulis selesai, tetapi hasilnya kosong atau tidak lengkap.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "The session wrote no valid .studio/result.json or no document. Read the kept session log; a weaker model does this more often."
+  },
+  "studio.output_missing": {
+    "meaning": "AI penulis selesai, tetapi hasilnya kosong atau tidak lengkap.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "The session wrote no valid .studio/result.json or no document. Read the kept session log; a weaker model does this more often."
+  },
+  "studio.result_rejected": {
+    "meaning": "AI penulis selesai, tetapi hasilnya kosong atau tidak lengkap.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "The session wrote no valid .studio/result.json or no document. Read the kept session log; a weaker model does this more often."
+  },
+  "needs_human": {
+    "meaning": "AI penulis butuh jawaban Anda sebelum melanjutkan.",
+    "action": "Baca pertanyaannya di rincian, lalu tekan Coba lagi dan tulis jawaban Anda.",
+    "link": null,
+    "link_label": null,
+    "agent": "The session stopped on purpose. The hold text is its question; only the owner answers it."
+  },
+  "claim.unsourced": {
+    "meaning": "Ada pernyataan penting yang tidak ditemukan sumbernya.",
+    "action": "Tekan Coba lagi, lalu minta pernyataan itu dihapus atau beri tautan sumbernya.",
+    "link": null,
+    "link_label": null,
+    "agent": "One automatic repair was already tried. The hold text names the claim."
+  },
+  "scenes.invalid": {
+    "meaning": "Susunan adegan dari AI penulis tidak bisa dipakai.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "scenes.json failed the local check after one automatic repair. The hold text names the field."
+  },
+  "package.picture_missing": {
+    "meaning": "Ada adegan yang belum punya gambar.",
+    "action": "Tambahkan gambar untuk adegan yang disebut di rincian, lalu tekan Coba lagi.",
+    "link": null,
+    "link_label": null,
+    "agent": "The scene must not borrow a picture, for example a photo that serves as evidence. Add a picture or approve a model on the Video."
+  },
+  "package.invalid": {
+    "meaning": "Data video belum lengkap atau saling bertentangan.",
+    "action": "Kirim rincian di bawah ini sebagai catatan revisi naskah.",
+    "link": null,
+    "link_label": null,
+    "agent": "A document of the Video fails validation. The hold text names the field; ask for a revision with that text."
+  },
+  "package.timeout": {
+    "meaning": "Pembuatan gambar terlalu lama.",
+    "action": "Tekan Coba lagi; gambar yang sudah jadi dipakai lagi.",
+    "link": "#/pengaturan/ai",
+    "link_label": "Buka Pengaturan AI",
+    "agent": "The image provider is slow. Finished pictures are kept. If it holds again, check the image route."
+  },
+  "package.error": {
+    "meaning": "Ada gangguan di server saat menyiapkan video.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "Check /readyz, free disk space (df -h) and the runner journal: journalctl -u ve-studio-runner --since -2h. For collect.error see docs/runbooks/studio-production.md, section 5."
+  },
+  "collect.error": {
+    "meaning": "Ada gangguan di server saat menyiapkan video.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "Check /readyz, free disk space (df -h) and the runner journal: journalctl -u ve-studio-runner --since -2h. For collect.error see docs/runbooks/studio-production.md, section 5."
+  },
+  "materialize.error": {
+    "meaning": "Ada gangguan di server saat menyiapkan video.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "Check /readyz, free disk space (df -h) and the runner journal: journalctl -u ve-studio-runner --since -2h. For collect.error see docs/runbooks/studio-production.md, section 5."
+  },
+  "worktree.error": {
+    "meaning": "Ada gangguan di server saat menyiapkan video.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "Check /readyz, free disk space (df -h) and the runner journal: journalctl -u ve-studio-runner --since -2h. For collect.error see docs/runbooks/studio-production.md, section 5."
+  },
+  "trusted.error": {
+    "meaning": "Ada gangguan di server saat menyiapkan video.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "Check /readyz, free disk space (df -h) and the runner journal: journalctl -u ve-studio-runner --since -2h. For collect.error see docs/runbooks/studio-production.md, section 5."
+  },
+  "prompt.missing": {
+    "meaning": "Ada gangguan di server saat menyiapkan video.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "Check /readyz, free disk space (df -h) and the runner journal: journalctl -u ve-studio-runner --since -2h. For collect.error see docs/runbooks/studio-production.md, section 5."
+  },
+  "acl.error": {
+    "meaning": "Ada gangguan di server saat menyiapkan video.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "Check /readyz, free disk space (df -h) and the runner journal: journalctl -u ve-studio-runner --since -2h. For collect.error see docs/runbooks/studio-production.md, section 5."
+  },
+  "image_env.error": {
+    "meaning": "Ada gangguan di server saat menyiapkan video.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "Check /readyz, free disk space (df -h) and the runner journal: journalctl -u ve-studio-runner --since -2h. For collect.error see docs/runbooks/studio-production.md, section 5."
+  },
+  "package.video_id": {
+    "meaning": "Ada gangguan di server saat menyiapkan video.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "Check /readyz, free disk space (df -h) and the runner journal: journalctl -u ve-studio-runner --since -2h. For collect.error see docs/runbooks/studio-production.md, section 5."
+  },
+  "package.video_missing": {
+    "meaning": "Ada gangguan di server saat menyiapkan video.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "Check /readyz, free disk space (df -h) and the runner journal: journalctl -u ve-studio-runner --since -2h. For collect.error see docs/runbooks/studio-production.md, section 5."
+  },
+  "lease.expired": {
+    "meaning": "Penulis video berhenti di tengah pekerjaan, misalnya karena server dimulai ulang.",
+    "action": "Tekan Coba lagi.",
+    "link": null,
+    "link_label": null,
+    "agent": "The runner stopped sending heartbeats. Check that ve-studio-runner.timer or the runner container is up."
+  },
+  "skill.unavailable": {
+    "meaning": "Gaya penulisan yang dipilih berubah atau hilang sejak video dibuat.",
+    "action": "Buat video baru dengan format yang sama. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "The installed production skill is missing or no longer matches the digest pinned on the task."
+  },
+  "studio.duplicate_topic": {
+    "meaning": "Topik ini sudah pernah dibuat.",
+    "action": "Batalkan task ini, atau tekan Coba lagi dan minta sudut bahasan lain.",
+    "link": null,
+    "link_label": null,
+    "agent": "The proposed topic or video ID already belongs to another Video. The hold text names it."
+  },
+  "studio.duplicate_slug": {
+    "meaning": "Topik ini sudah pernah dibuat.",
+    "action": "Batalkan task ini, atau tekan Coba lagi dan minta sudut bahasan lain.",
+    "link": null,
+    "link_label": null,
+    "agent": "The proposed topic or video ID already belongs to another Video. The hold text names it."
+  },
+  "studio.documents_incomplete": {
+    "meaning": "Berkas naskah belum lengkap.",
+    "action": "Lengkapi berkas yang disebut di rincian pada tab Produksi, lalu tekan Coba lagi.",
+    "link": null,
+    "link_label": null,
+    "agent": "The hold text lists each document and its problem. A missing deliverable_id is repaired automatically first."
+  },
+  "studio.documents_incomplete_owner": {
+    "meaning": "Berkas naskah belum lengkap.",
+    "action": "Lengkapi berkas yang disebut di rincian pada tab Produksi, lalu tekan Coba lagi.",
+    "link": null,
+    "link_label": null,
+    "agent": "The hold text lists each document and its problem. A missing deliverable_id is repaired automatically first."
+  },
+  "studio.visual_requirements_invalid": {
+    "meaning": "Daftar gambar yang diminta naskah tidak bisa dibaca.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "visual-requirements.json of the new revision fails validation. The hold text names the field."
+  },
+  "*": {
+    "meaning": "Langkah ini berhenti karena penyebab yang belum dikenali.",
+    "action": "Tekan Coba lagi. Bila terulang, buat laporan masalah.",
+    "link": "#/pengaturan/lanjutan",
+    "link_label": "Buat laporan masalah",
+    "agent": "No entry for this code. Read the hold text and the runner journal: journalctl -u ve-studio-runner --since -2h, then add the code to this file."
+  }
+}

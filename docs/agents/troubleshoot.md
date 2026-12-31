@@ -44,16 +44,17 @@ journalctl -u ve-studio-runner --since -2h --no-pager | tail -50
 
 ## 3. By symptom
 
+A code from the Studio (`opencode.*`, `package.*`, `result.*`, `studio.*` and the rest of the runner) is in one file, [hold_reasons.json](../../services/api/src/ve_api/studio/hold_reasons.json). The owner sees `meaning` and `action` in the dashboard; `agent` is what you check. The proof of a fix is that the next attempt of the same task succeeds.
+
+```bash
+jq -r '."package.error".agent' services/api/src/ve_api/studio/hold_reasons.json
+```
+
+Add a new code there with a meaning and an action; a test refuses a runner code without them. Other symptoms:
+
 | Symptom or code | Check | Cause | Fix | Proof |
 |---|---|---|---|---|
 | Studio stays on "menulis" | `systemctl list-timers ve-studio-runner.timer` | The runner is not installed, stopped, or has no token | [Runner section](../runbooks/studio-production.md#4-the-runner-with-two-users) | The queued task gets an attempt |
-| `opencode.route_unconfigured` | Settings, AI & Cost, text AI (chat) | No AI model saved | The owner adds a route in the dashboard, then **Coba lagi** | The next attempt runs longer than a few seconds |
-| `opencode.budget_exhausted` | Same place | The provider's balance or quota is used up | The owner tops up or puts another model first | Same |
-| `package.picture_missing` | The hold text names the scenes | A scene has no picture and must not borrow one, for example a photo that serves as evidence | Add a picture or approve a model on the Video, then **Coba lagi** | The package task succeeds |
-| `package.invalid` | The hold text names the field | A document of the Video is incomplete or contradicts itself | Ask for a revision with that text | Same |
-| `package.timeout` | Attempts of the task | Image provider slow | Nothing at first: it repeats by itself and keeps finished pictures. If it holds, check the image route | Same |
-| `package.error` | `/readyz`, disk, runner journal | A fault of the program or a full disk | Free disk space or report the bug with the hold text | Same |
-| `collect.error` | Runner journal, disk | The runner could not read or send its files | [A package that did not upload](../runbooks/studio-production.md#5-a-package-that-did-not-upload) | Same |
 | `scheduling.no_eligible_worker` | Worker query above | The worker is down, silent, or lacks the capability | Start the worker; `make up-render` on a local installation | The task leaves `READY` |
 | `tts.engine_unavailable` | `dc logs worker-tts` | The image has no Libra weights | Rebuild with `VE_RENDER_WITH_LIBRA=1` | `media.tts` is `validated` under Workers |
 | Render killed, exit code 137 | `docker inspect -f '{{.State.OOMKilled}}' <container>` | Memory limit too low | Raise `VE_RENDER_MEMORY_LIMIT`; on Docker Desktop or WSL2 also its own share | The task succeeds on retry |
