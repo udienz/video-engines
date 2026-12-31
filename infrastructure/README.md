@@ -45,6 +45,10 @@ Deployment and operations assets. Keep secrets external and document network exp
 - Native host workers are allowed only as documented exceptions when a demonstrated compatibility requirement cannot be met reliably in Docker.
 - See [MVP Worker Runtime](../docs/decisions/mvp-worker-runtime.md).
 
+### Container privileges
+
+Every service in `compose.dev.yaml`, which the other topologies build on, drops all Linux capabilities and sets `no-new-privileges`. The exceptions are in the file: PostgreSQL, Redis and the `enroll-*` services start as root and keep only what they need to take ownership of files and change user, and the ingress keeps `NET_BIND_SERVICE` for port 443. A new service starts with `<<: *confined`; add a capability only with a comment that says which action failed without it. `compose.dell-node.yaml` and `compose.rustfs.yaml` stand alone and do not have this yet.
+
 ## Worker scheduling
 
 - Tasks declare required capabilities and optional preferences; workers advertise validated capabilities, health/readiness, and available capacity.
