@@ -132,7 +132,7 @@ recovery loop fetches `skills/<name>/` of that GitHub repository every `studio.s
 skill replaces the bundle skill of the same name in the catalogue and in the skills list; removing or
 disabling it brings the bundle skill back. A folder that fails validation, or an unreachable repository,
 leaves the previous version running; `GET /v1/owner/skills/sync/status` shows the last result and
-`POST /v1/owner/skills/sync` checks now. Skills marked `user-invocable: false` are skipped (the runner
+`POST /v1/owner/skills/sync` checks now. A skill the owner removed stays removed, and one the owner disabled stays disabled when its folder changes (the owner's explicit choice is never replaced). Skills marked `user-invocable: false` are skipped (the runner
 bundle carries the workflow skills). A change reaches the next task without a video-engines deploy; a
 task already queued keeps the digest it pinned.
 A chosen skill is pinned by its `SKILL.md` digest in
