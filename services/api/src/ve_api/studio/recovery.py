@@ -9,6 +9,7 @@ such as ``hold_reason``. Unknown reasons stay conservative: no automatic retry a
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 TRANSIENT = "transient"
 REPAIRABLE = "repairable"
@@ -33,6 +34,7 @@ STUDIO_HUMAN = frozenset(
         "studio.documents_incomplete_owner",
         "studio.scope_not_allowed",
         "qa.failed",
+        "claim.unsourced",
     }
 )
 STUDIO_PERMANENT = frozenset({"package.not_allowed", "scenes.invalid", "result.invalid"})
@@ -77,3 +79,28 @@ def assess(failure_class: str | None, reason_code: str | None) -> Assessment:
 
 def automatic_repair_allowed(reason_code: str | None) -> bool:
     return assess(None, reason_code).automatic_repair
+
+
+# One short repair per reason, for the authoring tasks that already wrote their work: the next
+# attempt gets the exact errors in ``input.repair`` and fixes only those. ``claim.unsourced`` is a
+# core claim without a source, repaired by removing or softening it. Unsafe input and policy
+# violations stay ``needs_human`` and never reach this path.
+REPAIR_KINDS = frozenset({"develop", "revise"})
+REPAIR_REASONS = frozenset({"scenes.invalid", "result.invalid", "claim.unsourced"})
+REPAIR_DETAIL_LIMIT = 1500
+
+
+def repair_for(
+    kind: str, reason_code: str | None, detail: str | None, previous: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """The repair instruction for a failed authoring attempt, or None when it must stop.
+
+    Stops when the reason is not repairable, a repair for it was already tried, or the failure is
+    exactly the one the earlier repair was meant to fix.
+    """
+    if kind not in REPAIR_KINDS or reason_code not in REPAIR_REASONS:
+        return None
+    text = (detail or "").strip()[:REPAIR_DETAIL_LIMIT]
+    if isinstance(previous, dict) and previous.get("reason_code") == reason_code:
+        return None
+    return {"reason_code": reason_code, "errors": text}

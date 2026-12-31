@@ -213,6 +213,34 @@ def test_a_failure_sends_the_producer_back_for_one_repair(engine: Engine) -> Non
     )
 
 
+def test_a_codec_only_failure_is_left_for_protection_and_not_rendered_again(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("VE_MEDIA_PROTECTION", raising=False)
+    production = Production(engine, CFG)
+    production.check(report(production.video, failed("failure", "media.video_codec"), passed()))
+    assert workflow_state(engine, production.instance) == "SUCCEEDED"
+    assert production.video_state(production.video) == "PROMOTED"
+    assert not production.rows("SELECT 1 FROM audit_event WHERE action = 'qc.repair_requested'")
+    (event,) = production.rows("SELECT * FROM audit_event WHERE action = 'qc.transcode_deferred'")
+    assert event.after["rules"] == ["media.video_codec"]
+
+
+@pytest.mark.parametrize("protection", ["0", None])
+def test_codec_with_another_failure_or_without_protection_still_repairs(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch, protection: str | None
+) -> None:
+    findings = [failed("failure", "media.video_codec")]
+    if protection is None:
+        monkeypatch.delenv("VE_MEDIA_PROTECTION", raising=False)
+        findings.append(failed("failure", "media.width"))
+    else:
+        monkeypatch.setenv("VE_MEDIA_PROTECTION", protection)
+    production = Production(engine, CFG)
+    production.check(report(production.video, *findings))
+    assert production.state("render") == "READY"
+
+
 def test_the_check_runs_again_on_the_repaired_artifact(engine: Engine) -> None:
     production = Production(engine, CFG)
     production.check(report(production.video, failed("failure")))

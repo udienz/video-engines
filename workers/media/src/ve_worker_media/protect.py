@@ -33,7 +33,7 @@ ADAPTER = "ffmpeg-protect"
 ADAPTER_VERSION = "4"
 CRF = 18
 PRESET = "medium"
-AUDIO_COPIED = ("aac", "mp3")
+AUDIO_COPIED = ("aac",)  # anything else becomes AAC, which the production check requires
 # Instagram Reels: AAC at 128 kbps, at most 48 kHz stereo; no edit lists. Meta fetches a
 # signed source over our public path at about 0.5 MB/s and gives up after about 120 seconds,
 # so an Instagram deliverable is kept near 25 MB whatever its length: a long Reel is fetched

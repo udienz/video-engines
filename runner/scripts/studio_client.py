@@ -461,6 +461,8 @@ def cmd_collect(args: argparse.Namespace) -> int:
     outcome = payload.get("outcome") if payload is not None else None
     if payload is not None and outcome == "needs_human":
         args.failure_class, args.reason = "input", "needs_human"
+        if payload.get("cause") == "unsourced_claim":
+            args.reason = "claim.unsourced"
         args.detail = str(payload.get("reason", "The session requested editorial input"))
         return cmd_fail(args)
     recovery = None

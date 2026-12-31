@@ -347,6 +347,38 @@ def complete(conn: Connection, attempt: Attempt, *, usage: dict[str, Any], now: 
     )
 
 
+def _grant_repair(
+    conn: Connection, attempt: Attempt, reason_code: str, detail: str | None
+) -> dict[str, Any] | None:
+    """Give a failed authoring attempt one short repair run, with the errors in its input."""
+    task = conn.execute(
+        text("SELECT status, input -> 'repair' AS repair FROM studio_task WHERE task_id = :t"),
+        {"t": attempt.task_id},
+    ).one()
+    if task.status != "claimed":
+        return None
+    repair = recovery.repair_for(attempt.kind, reason_code, detail, task.repair)
+    if repair is None:
+        return None
+    conn.execute(
+        text(
+            "UPDATE studio_task SET input = jsonb_set(input, '{repair}', CAST(:r AS jsonb)), "
+            "max_attempts = GREATEST(max_attempts, attempts + 1) WHERE task_id = :t"
+        ),
+        {"t": attempt.task_id, "r": json.dumps(repair)},
+    )
+    audit.record(
+        conn,
+        actor=SYSTEM,
+        action="studio.task.repair_granted",
+        entity_type="studio_task",
+        entity_id=attempt.task_id,
+        after={"attempt_id": str(attempt.attempt_id), "kind": attempt.kind},
+        reason_code=reason_code,
+    )
+    return repair
+
+
 def fail(
     conn: Connection,
     attempt: Attempt,
@@ -356,6 +388,9 @@ def fail(
     detail: str | None,
     now: datetime,
 ) -> str:
+    repair = _grant_repair(conn, attempt, reason_code, detail)
+    if repair is not None:
+        failure_class = "retryable"
     conn.execute(
         text(
             "UPDATE studio_task_attempt SET outcome = 'failed', failure_class = :f, "

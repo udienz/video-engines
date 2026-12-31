@@ -27,6 +27,7 @@ from ve_orchestrator import (
     video_finality,
 )
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
+from ve_orchestrator.execution import qc_policy
 from ve_persistence import audit
 from ve_persistence.schema import (
     AUTO_ACTOR,
@@ -141,6 +142,14 @@ def reviewable(conn: Connection, artifact_id: UUID, *, override: bool = False) -
     return row
 
 
+def _fixed(result: Any, made: Any) -> bool:
+    """A master's codec-only failure that protection corrected: its copy's own check decides."""
+    if made is None or result.subject_artifact_id != made.source_artifact_id:
+        return False
+    rules = {f["rule"] for f in result.findings if not f["passed"]}
+    return bool(rules) and rules <= qc_policy.TRANSCODE_RULES
+
+
 def _qc_evidence(
     conn: Connection, artifact_id: UUID, instance_id: UUID
 ) -> tuple[list[int], list[str]]:
@@ -156,6 +165,7 @@ def _qc_evidence(
             qc_result.c.id,
             qc_result.c.checker,
             qc_result.c.verdict,
+            qc_result.c.findings,
             qc_result.c.subject_artifact_id,
             task_instance.c.workflow_instance_id,
         )
@@ -168,7 +178,7 @@ def _qc_evidence(
         for r in results
     ):
         raise ConflictError("No QC result for this artifact", code="approval.qc_missing")
-    failed = sorted({r.checker for r in results if r.verdict != "PASS"})
+    failed = sorted({r.checker for r in results if r.verdict != "PASS" and not _fixed(r, made)})
     return [int(r.id) for r in results], failed
 
 

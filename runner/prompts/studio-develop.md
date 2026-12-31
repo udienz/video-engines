@@ -197,4 +197,8 @@ conservative default and note it in the QA note.
    drops what a develop or revise writes there.
 5. Finish by writing `.studio/result.json`: `{"outcome": "done", "reason": "<one line>"}`, or
    `{"outcome": "needs_human", "reason": "<what is missing>"}` only for an
-   unsourced core claim, unsafe input, or a policy violation.
+   unsourced core claim, unsafe input, or a policy violation. For an unsourced core claim add
+   `"cause": "unsourced_claim"`: Studio then runs the task once more with the claim to remove or soften.
+   REPAIR RUN: when `input.repair` exists in `.studio/task.json`, an earlier attempt failed with
+   `input.repair.errors`. Fix exactly those errors and keep every document that is already present; research only what a fix needs. For
+   `claim.unsourced`, remove the claim or word it so that no source is needed, and add no new fact.

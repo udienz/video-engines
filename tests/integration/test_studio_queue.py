@@ -127,6 +127,31 @@ def test_attempts_run_out_into_hold(engine: Engine) -> None:
         )
 
 
+@pytest.mark.parametrize("reason", ["scenes.invalid", "claim.unsourced"])
+def test_an_invalid_authoring_result_gets_one_repair_with_its_errors(
+    engine: Engine, reason: str
+) -> None:
+    _task(engine, "develop", max_attempts=1)
+
+    def fail_once(detail: str) -> str:
+        claim = _claim(engine)
+        assert claim is not None
+        with engine.begin() as conn:
+            attempt = queue.current_attempt(conn, claim.attempt_id, claim.generation)
+            return queue.fail(
+                conn, attempt, failure_class="input", reason_code=reason,
+                detail=detail, now=utcnow(),
+            )  # fmt: skip
+
+    assert fail_once("scene s3: narration is empty") == "queued"
+    with engine.begin() as conn:
+        repair = conn.execute(text("SELECT input -> 'repair' FROM studio_task")).scalar_one()
+        conn.execute(text("UPDATE studio_task SET not_before = NULL"))
+    assert repair == {"reason_code": reason, "errors": "scene s3: narration is empty"}
+    # The same reason again is not repaired a second time: the owner gets the hold.
+    assert fail_once("scene s3: narration is empty") == "hold"
+
+
 def test_full_cycle_over_http(api: TestClient, engine: Engine, runner: dict[str, str]) -> None:
     _task(engine)
     assert (
