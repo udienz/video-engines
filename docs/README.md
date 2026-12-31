@@ -19,6 +19,7 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
 
 - [Studio user guide](studio-user-guide.md): using the dashboard, from creating a Video to the publishing decision.
 - [How to send a Video from an outside agent](../examples/editorial-submission/README.md): the steps an AI agent on another machine follows to write a Video and send it through the API, with a prompt to give it.
+- [Pasang satu perintah](panduan/pasang.md): install, update, back up and move on one computer with `./install.sh`, runner included.
 - [Production Installation Guide](../INSTALL.md): from a fresh Linux host to the production stack and the MVP acceptance checklist.
 - [Lingkungan Developer](development.md): menjalankan layanan, tes, dan Compose di komputer sendiri.
 - [Implementation Roadmap](implementation-roadmap.md): status tiap milestone beserta buktinya.

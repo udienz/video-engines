@@ -8,6 +8,7 @@ Image definitions, built by the Compose files in [`compose/`](../compose/).
 | `ingress.Dockerfile` | Caddy with the built dashboard |
 | `worker-render.Dockerfile` | [Render worker](../../workers/render/README.md), also used for narration |
 | `worker-media.Dockerfile` | Media worker (FFmpeg) |
+| `runner.Dockerfile` | Studio runner for the one-computer install: the runner bundle, the pinned `opencode` CLI, and a loop (`runner-entrypoint.sh`). The loop runs as root, which holds the Studio token; each session runs as `ve-editor`, which cannot read it |
 | `tunnel.Dockerfile` | Tunnel client for remote access |
 | `chase-dev.Dockerfile` | Development-only chase preview |
 
