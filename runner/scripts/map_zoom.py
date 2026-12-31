@@ -216,11 +216,9 @@ class Camera:
 
 def credits(scene: Scene | None) -> list[str]:
     """Credit lines for the picture and the video description."""
-    year = scene.on.year if scene else date.today().year
     # The licence of the Copernicus DEM words the notice for modified data and asks for the disclaimer;
     # the terrain tiles ask for each provider's line, listed in full at the address.
     lines = [
-        f"Contains modified Copernicus Sentinel data {year}.",
         "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space "
         "GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.",
         "The organisations in charge of the Copernicus programme by law or by delegation do not incur "
@@ -229,12 +227,14 @@ def credits(scene: Scene | None) -> list[str]:
         "U.S. National Oceanic and Atmospheric Administration. All sources: "
         "https://github.com/tilezen/joerd/blob/master/docs/attribution.md",
     ]
+    if scene is not None:
+        lines.insert(0, f"Contains modified Copernicus Sentinel data {scene.on.year}.")
     return lines
 
 
 def short_credit(scene: Scene | None) -> str:
-    year = scene.on.year if scene else date.today().year
-    return f"Copernicus Sentinel-2 ({year}), Copernicus DEM GLO-30, Terrarium (SRTM, ETOPO1)"
+    sentinel = f"Copernicus Sentinel-2 ({scene.on.year}), " if scene else ""
+    return f"{sentinel}Copernicus DEM GLO-30, Terrarium (SRTM, ETOPO1)"
 
 
 def _get(url: str, timeout: float = 30.0) -> bytes:
@@ -475,18 +475,20 @@ def _mosaic(
         west, north = world_ll(box[0], box[1])
         east, south = world_ll(box[2], box[3])
         z = _copernicus(res, x0, y0, w, h, (west, south, east, north))
-        # Copernicus has no tile over open sea and shows water as zero inside a tile. Take the sea
-        # floor from Terrarium wherever it is below the surface, so there is no flat patch or seam.
+    if level >= 8:
+        # Above level 7 Terrarium and Copernicus show coastal water as zero, and Copernicus has no
+        # tile over open sea. Take the sea floor from level 7 wherever the surface is at sea level
+        # or missing, so there is no flat patch or seam.
         deep = _terrarium(
             cache,
-            9,
-            int(box[0] * 256 * 512),
-            int(box[1] * 256 * 512),
-            int((box[2] - box[0]) * 256 * 512) + 2,
-            int((box[3] - box[1]) * 256 * 512) + 2,
+            7,
+            int(box[0] * 256 * 128),
+            int(box[1] * 256 * 128),
+            int((box[2] - box[0]) * 256 * 128) + 2,
+            int((box[3] - box[1]) * 256 * 128) + 2,
         )
         deep = cv2.resize(np.nan_to_num(deep), (w, h), interpolation=cv2.INTER_CUBIC)
-        sea = np.isnan(z) | ((z <= 0.5) & (deep < 0))
+        sea = np.isnan(z) | ((z <= 0.5) & (deep <= 1))
         z = np.where(sea, np.minimum(deep, -1), z)
     z = np.nan_to_num(z)
     lat = np.array([world_ll(0, (y0 + j) / size)[1] for j in range(h)])
@@ -567,11 +569,12 @@ def render(
     scene: Scene | None = None,
     cache: Path | None = None,
     check: Callable[[], None] | None = None,
-) -> Scene:
+) -> Scene | None:
     """Write the zoom clip (H.264, no audio) to ``out`` and return the scene that was used.
 
     ``check`` is called between steps and may raise to cancel the task. ``scene`` is picked
-    automatically when it is not given.
+    automatically when it is not given. A place no Sentinel-2 tile covers (open sea, polar ice)
+    gets a relief-only zoom and ``None`` is returned: the map still shows where the place is.
     """
     if not available():
         raise MapZoomError(
@@ -585,7 +588,13 @@ def render(
     )
     cache.mkdir(parents=True, exist_ok=True)
     try:
-        scene = scene or pick_scene(site)
+        if scene is None:
+            try:
+                scene = pick_scene(site)
+            except MapZoomError as exc:
+                if exc.reason != "map.no_scene":
+                    raise
+                log.info("map.relief_only: %s", exc)
         camera = Camera(site, look)
         mosaics = {}
         for level, box in sorted(camera.regions().items()):

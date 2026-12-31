@@ -177,3 +177,8 @@ def test_unreadable_data_is_not_reported_as_a_place_without_imagery() -> None:
             BROMO, date(2026, 12, 31), lister=lambda *_a: ["S2A_X_20261201_0_L2A"], probe=broken
         )
     assert raised.value.reason == "map.data_unavailable"
+
+
+def test_credits_without_a_satellite_scene_leave_out_the_sentinel_line() -> None:
+    assert not any("Sentinel" in line for line in mz.credits(None))
+    assert "Sentinel" not in mz.short_credit(None)

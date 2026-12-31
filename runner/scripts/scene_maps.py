@@ -56,13 +56,22 @@ def clean(value: Any) -> dict[str, Any]:
         "lat": number("lat", -80, 80, True),
         "lon": number("lon", -180, 180, True),
     }
-    for key, low, high in (("start_lat", -80, 80), ("start_lon", -180, 180), ("start_km", 5, 12000), ("end_km", 1, 500)):
+    for key, low, high in (
+        ("start_lat", -80, 80),
+        ("start_lon", -180, 180),
+        ("start_km", 5, 12000),
+        ("end_km", 1, 500),
+    ):
         if (item := number(key, low, high)) is not None:
             out[key] = item
     if (out.get("start_lat") is None) != (out.get("start_lon") is None):
         raise ValueError("map.start_lat and map.start_lon go together")
     labels = value.get("labels", [])
-    if not isinstance(labels, list) or len(labels) > LABEL_STAGES or not all(isinstance(x, str) for x in labels):
+    if (
+        not isinstance(labels, list)
+        or len(labels) > LABEL_STAGES
+        or not all(isinstance(x, str) for x in labels)
+    ):
         raise ValueError(f"map.labels must be a list of up to {LABEL_STAGES} texts")
     if any(len(x) > MAX_LABEL for x in labels):
         raise ValueError(f"a map label has at most {MAX_LABEL} characters")
@@ -107,15 +116,21 @@ def _site(spec: dict[str, Any]) -> map_zoom.Site:
     )
 
 
-Renderer = Callable[..., map_zoom.Scene]
+Renderer = Callable[..., map_zoom.Scene | None]
 
 
 def clip_for(
-    spec: dict[str, Any], seconds: float, size: tuple[int, int], fps: int, cache: Path,
+    spec: dict[str, Any],
+    seconds: float,
+    size: tuple[int, int],
+    fps: int,
+    cache: Path,
     render: Renderer = map_zoom.render,
 ) -> tuple[bytes, list[str]]:
     """The clip bytes and credit lines of a map; a clip made before is reused, not made again."""
-    key = hashlib.sha256(json.dumps([spec, seconds, size, fps], sort_keys=True).encode()).hexdigest()[:16]
+    key = hashlib.sha256(
+        json.dumps([spec, seconds, size, fps], sort_keys=True).encode()
+    ).hexdigest()[:16]
     clip, note = cache / f"map-{key}.mp4", cache / f"map-{key}.json"
     if not (clip.is_file() and note.is_file()):
         cache.mkdir(parents=True, exist_ok=True)
@@ -123,7 +138,12 @@ def clip_for(
         partial = clip.with_suffix(".part.mp4")
         scene = render(_site(spec), partial, look=look)
         partial.replace(clip)
-        note.write_text(json.dumps({"credits": map_zoom.credits(scene), "scene": scene.scene_id}), encoding="utf-8")
+        note.write_text(
+            json.dumps(
+                {"credits": map_zoom.credits(scene), "scene": scene.scene_id if scene else None}
+            ),
+            encoding="utf-8",
+        )
     return clip.read_bytes(), json.loads(note.read_text(encoding="utf-8"))["credits"]
 
 
@@ -132,7 +152,10 @@ def _entry(scene_id: str, reason: str = "") -> dict[str, Any]:
 
 
 def show(
-    scenes: dict[str, Any], document: dict[str, Any], files: dict[str, bytes], cache: Path,
+    scenes: dict[str, Any],
+    document: dict[str, Any],
+    files: dict[str, bytes],
+    cache: Path,
     render: Renderer = map_zoom.render,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """Replace the picture of every scene that asks for a map by the zoom clip.
@@ -155,7 +178,9 @@ def show(
         spec = chosen.get(scene["id"])
         if spec is None:
             continue
-        if any(set(shot) & {"template", "models", "clip", "assets"} for shot in scene.get("shots", [])):
+        if any(
+            set(shot) & {"template", "models", "clip", "assets"} for shot in scene.get("shots", [])
+        ):
             report.append(_entry(scene["id"], "map.scene_has_other_visual"))
             continue
         if sum(e["shown"] for e in report) >= MAX_MAPS:
@@ -171,10 +196,14 @@ def show(
         name = f"assets/{hashlib.sha256(data).hexdigest()[:16]}.mp4"
         files[name] = data
         scene.pop("images", None)
-        scene["shots"] = [{
-            "id": f"{scene['id']}-MAP", "words": [0, total],
-            "transition_in": dict(library_models.CUT), "clip": name,
-        }]
+        scene["shots"] = [
+            {
+                "id": f"{scene['id']}-MAP",
+                "words": [0, total],
+                "transition_in": dict(library_models.CUT),
+                "clip": name,
+            }
+        ]
         credits += lines
         changed = True
         report.append(_entry(scene["id"]))
@@ -194,4 +223,6 @@ def add_credits(scenes_path: Path, lines: list[str]) -> None:
     new = [line for line in lines if line not in description]
     if new:
         publish["description"] = "\n".join([description.rstrip(), *new]).strip()
-        scenes_path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        scenes_path.write_text(
+            json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
