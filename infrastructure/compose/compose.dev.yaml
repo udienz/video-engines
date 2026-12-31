@@ -17,7 +17,19 @@
 
 name: video-engines-dev
 
+# A program that runs as an ordinary user needs no Linux capability and must not gain any.
+x-confined: &confined
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+# These start as root, take ownership of their files, and some then change to their own user.
+x-confined-root: &confined-root
+  cap_drop: [ALL]
+  cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+  security_opt: ["no-new-privileges:true"]
+
 x-python-service: &python-service
+  <<: *confined
   restart: unless-stopped
   networks: [control]
   healthcheck:
@@ -43,6 +55,7 @@ x-service-env: &service-env
 # on Docker's containerd image store ("already exists"), the default of a new Docker 29.
 services:
   postgres:
+    <<: *confined-root
     image: postgres:19.0-bookworm
     restart: unless-stopped
     environment:
@@ -64,6 +77,7 @@ services:
       retries: 20
 
   redis:
+    <<: *confined-root
     # Broker for Dramatiq dispatch signals. One account for the Orchestrator and one per node,
     # each limited to its own queue (docs/decisions/mvp-worker-transport-and-credentials.md).
     image: redis:8.4.0-bookworm
@@ -84,6 +98,7 @@ services:
       retries: 20
 
   migrate:
+    <<: *confined
     image: video-engines/api:dev
     command: ["python", "-m", "ve_persistence.migrate", "upgrade"]
     restart: "no"
@@ -97,6 +112,7 @@ services:
         condition: service_healthy
 
   storage-init:
+    <<: *confined
     image: video-engines/api:dev
     command: ["python", "-m", "ve_artifacts", "init"]
     restart: "no"
@@ -233,6 +249,10 @@ services:
   # Bound to 127.0.0.1 here. To serve the LAN, set VE_INGRESS_BIND and VE_INGRESS_ADDRESS to the
   # host's LAN address, then trust the root certificate on each device (make ingress-ca).
   ingress:
+    # Caddy listens on port 443; its program file carries this capability, so it must stay allowed.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
     build:
       context: ../..
       dockerfile: infrastructure/docker/ingress.Dockerfile
@@ -264,6 +284,7 @@ services:
   # Point the tunnel's public hostname at https://ingress:8444 with "No TLS Verify" on: this
   # private listener marks remote requests before they reach the API.
   tunnel:
+    <<: *confined
     profiles: [remote]
     build:
       context: ../..
@@ -280,6 +301,7 @@ services:
   # Creates the dev worker and writes its token (mode 0400, owned by uid 10001) to a volume.
   # Safe to run on every start: a token that is still valid is kept.
   enroll-worker:
+    <<: *confined-root
     image: video-engines/worker-gateway:dev
     user: "0:0"
     command:
@@ -336,6 +358,7 @@ services:
 
   # The development worker: runs the test.echo task and nothing else. Not a production worker.
   worker-dev:
+    <<: *confined
     build:
       context: ../..
       dockerfile: infrastructure/docker/python-service.Dockerfile
@@ -381,6 +404,7 @@ services:
   # Proves what a media worker can do on this host, then exits. It starts only on request
   # (`make probe`, or `make probe-igpu` with compose.igpu.yaml) and joins no network.
   media-probe:
+    <<: *confined
     profiles: [media]
     image: video-engines/worker-media:dev
     restart: "no"
@@ -391,6 +415,7 @@ services:
 
   # The FFmpeg worker (`make up-media`). It shares dev-node with the echo worker.
   enroll-media-worker:
+    <<: *confined-root
     profiles: [media]
     image: video-engines/worker-gateway:dev
     user: "0:0"
@@ -420,6 +445,7 @@ services:
         condition: service_completed_successfully
 
   worker-media:
+    <<: *confined
     profiles: [media]
     build:
       context: ../..
@@ -463,6 +489,7 @@ services:
 
   # The render worker (`make up-render`). It shares dev-node with the other workers.
   enroll-render-worker:
+    <<: *confined-root
     profiles: [render]
     image: video-engines/worker-gateway:dev
     user: "0:0"
@@ -492,6 +519,7 @@ services:
         condition: service_completed_successfully
 
   worker-render:
+    <<: *confined
     profiles: [render]
     build:
       context: ../..
@@ -549,6 +577,7 @@ services:
   # The TTS worker (`make up-render`): speaks the narration once. Its own worker identity, so its
   # capability does not overwrite the render worker's.
   enroll-tts-worker:
+    <<: *confined-root
     profiles: [render]
     image: video-engines/worker-gateway:dev
     user: "0:0"
@@ -578,6 +607,7 @@ services:
         condition: service_completed_successfully
 
   worker-tts:
+    <<: *confined
     profiles: [render]
     image: video-engines/worker-render:dev
     command: ["python", "-m", "ve_worker_render"]
@@ -630,6 +660,7 @@ services:
   # studio.image_api_key credential. One image at a time: Studio's fallback policy, not a queue,
   # decides what happens to the next scene. Runbook: docs/runbooks/image-generation-local.md
   image-local:
+    <<: *confined
     profiles: [image-local]
     build:
       context: ../../services/image-local
