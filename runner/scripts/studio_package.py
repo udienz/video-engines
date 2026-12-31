@@ -34,11 +34,12 @@ import send_handoff
 import thumbnail
 import visual_plan
 from full_3d import studio_style, visual_choice
-from scene_images import MANIFEST_HEADER
+from scene_images import MANIFEST_HEADER, credit
 
 PICTURE_SECONDS = 480  # of the 900 a package task has
 REF = "artifact:pending"  # Studio replaces it with the registered artifact
 PRODUCTION = ".studio/production.json"
+PHOTO_LOOKS = ".studio/photo-looks.json"  # written by studio_client.py photo-looks
 FAILURES = ".studio/picture-failures.json"  # why scene_images.py made no picture, by scene id
 REQUIREMENTS = "visual-requirements.json"
 
@@ -227,6 +228,16 @@ def lender(index: int, scenes: list[dict], pictured: list[int], groups: list[set
     return min(fits, key=lambda other: (abs(other - index), other), default=None)
 
 
+def asks_evidence(scene: dict, document: dict) -> bool:
+    """Whether a shot of the scene must show the real thing."""
+    plan = (document.get("video") or {}).get("visual_plan") or {}
+    return any(
+        shot.get("evidence_required")
+        for item in plan.get("scenes") or [] if item.get("id") == scene["id"]
+        for shot in item.get("shots") or []
+    )
+
+
 def neighbour(index: int, document: dict, pictured: list[int]) -> int | None:
     """The nearest pictured scene, for a scene that has nothing else to show.
 
@@ -234,13 +245,7 @@ def neighbour(index: int, document: dict, pictured: list[int]) -> int | None:
     claim something about another place or event.
     """
     scene = document["scenes"][index]
-    plan = (document.get("video") or {}).get("visual_plan") or {}
-    evidence = any(
-        shot.get("evidence_required")
-        for item in plan.get("scenes") or [] if item.get("id") == scene["id"]
-        for shot in item.get("shots") or []
-    )
-    if evidence or visual_choice(scene) == "photo":
+    if asks_evidence(scene, document) or visual_choice(scene) == "photo":
         return None
     return min(pictured, key=lambda other: (abs(other - index), other), default=None)
 
@@ -355,12 +360,62 @@ def make_thumbnail(root: Path, video_id: str, out: Path) -> bool:
         return False
 
 
-def build(root: Path, video_id: str) -> dict:
-    out = root / "videos" / video_id / "package"
-    out.mkdir(parents=True, exist_ok=True)
+def pictures(root: Path, video_id: str) -> None:
+    """Find each scene its picture, first setting aside the photos that carry foreign text.
+
+    Such a photo comes back when nothing else can take its place: it never holds the package.
+    """
+    folder = root / "videos" / video_id
+    path, looks = folder / "scenes.json", root / PHOTO_LOOKS
+    problems = json.loads(looks.read_text(encoding="utf-8")) if looks.is_file() else {}
+    aside: dict[str, tuple[list[str], str]] = {}
+    manifest = folder / "assets" / "ASSET-MANIFEST.md"
+    if problems and manifest.is_file():
+        files = dict(
+            re.findall(r"^\| (\S+) \| `([^`]+)` \|", manifest.read_text(encoding="utf-8"), re.M)
+        )
+        document = json.loads(path.read_text(encoding="utf-8"))
+        for scene in document["scenes"]:
+            if asks_evidence(scene, document):
+                continue  # a drawing cannot stand for it
+            for ref in scene.get("assets") or []:
+                if files.get(ref) in problems:
+                    aside[scene["id"]] = (scene.pop("assets"), files[ref])
+                    break
+        _write(path, document)
     engine_pictures(root, video_id)
     missing_pictures(root, video_id)
     bound_pictures(root, video_id)
+    if not aside:
+        return
+    document = json.loads(path.read_text(encoding="utf-8"))
+    for scene in document["scenes"]:
+        if scene["id"] not in aside:
+            continue
+        kept, name = aside[scene["id"]]
+        if not scene.get("assets"):
+            scene["assets"] = kept
+            print(f"{scene['id']}: keeps a photo with {problems[name]}; no other picture was found")
+            continue
+        print(f"{scene['id']}: photo replaced, it carries {problems[name]}")
+        source = folder / "assets" / f"{Path(name).stem}.source.json"
+        if source.is_file() and not any(kept == s.get("assets") for s in document["scenes"]):
+            line = credit(json.loads(source.read_text(encoding="utf-8")))
+            publish = document.get("publish") or {}
+            lines = str(publish.get("description") or "").split("\n")
+            if line in lines:
+                publish["description"] = "\n".join(text for text in lines if text != line)
+    _write(path, document)
+
+
+def _write(path: Path, document: dict) -> None:
+    path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def build(root: Path, video_id: str) -> dict:
+    out = root / "videos" / video_id / "package"
+    out.mkdir(parents=True, exist_ok=True)
+    pictures(root, video_id)
     pictures_and_models(root, video_id)
     gates = evaluate_gates.evaluate(root, video_id, drawings=False)
     (out / "gates.json").write_text(json.dumps(gates, ensure_ascii=False, indent=2) + "\n")

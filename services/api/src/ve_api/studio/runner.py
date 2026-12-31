@@ -7,6 +7,7 @@ attempt and its generation; a stale one is 409 ``attempt.stale`` (see ``queue``)
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import time
 from datetime import datetime
@@ -36,12 +37,16 @@ from ve_api.studio import (
     skills as studio_skills,
 )
 from ve_api.studio.credentials import CurrentStudioRunner
+from ve_api.visual_assets import looks
+from ve_api.visual_assets.router_client import RouterError
 from ve_contracts.models import StudioCompleteV1
 from ve_orchestrator import app_settings
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.errors import NotFoundError
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1/studio/runner", tags=["studio-runner"])
 
@@ -151,6 +156,40 @@ def heartbeat(
         queue.mark_runner_seen(conn, utcnow())
         lease, cancelled = queue.heartbeat(conn, attempt_id, body.generation, utcnow())
     return HeartbeatView(lease_expires_at=lease, cancel_requested=cancelled)
+
+
+class PhotoLookView(BaseModel):
+    """``checked`` is false when no picture reader answered; then nothing is known of the photo."""
+
+    checked: bool
+    problem: str | None = None
+
+
+@router.post("/attempts/{attempt_id}/photo-looks/{sha256}")
+def look_at_photo(
+    request: Request,
+    attempt_id: UUID,
+    sha256: str,
+    body: HeartbeatBody,
+    caller: CurrentStudioRunner,
+) -> PhotoLookView:
+    """Look at one photo of the claim for text or marks somebody else put on it.
+
+    The session chose it by its source text. An unreachable picture reader refuses nothing.
+    """
+    state = request.app.state
+    with state.engine.begin() as conn:
+        attempt = queue.current_attempt(conn, attempt_id, body.generation)
+        files = materialize.build_manifest(conn, attempt.task_id)
+    match = next((f for f in files if f.sha256 == sha256 and f.object_key), None)
+    if match is None:
+        raise NotFoundError("No such file in this claim", code="studio.file_not_found")
+    picture = state.store.readable_path(match.object_key).read_bytes()
+    try:
+        return PhotoLookView(checked=True, problem=looks.photo_problem(state, picture))
+    except (RouterError, OSError, ValueError) as exc:
+        log.warning("photo not looked at: %s", getattr(exc, "code", type(exc).__name__))
+        return PhotoLookView(checked=False)
 
 
 @router.get("/attempts/{attempt_id}/files/{sha256}", response_model=None)

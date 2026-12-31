@@ -8890,6 +8890,31 @@
         "title": "PasswordReset",
         "type": "object"
       },
+      "PhotoLookView": {
+        "description": "``checked`` is false when no picture reader answered; then nothing is known of the photo.",
+        "properties": {
+          "checked": {
+            "title": "Checked",
+            "type": "boolean"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "required": [
+          "checked"
+        ],
+        "title": "PhotoLookView",
+        "type": "object"
+      },
       "PinnedAssetView": {
         "description": "One registry asset a skill version pins, and the other skills that reuse it.",
         "properties": {
@@ -47790,6 +47815,85 @@
           }
         },
         "summary": "Heartbeat",
+        "tags": [
+          "studio-runner"
+        ]
+      }
+    },
+    "/v1/studio/runner/attempts/{attempt_id}/photo-looks/{sha256}": {
+      "post": {
+        "description": "Look at one photo of the claim for text or marks somebody else put on it.\n\nThe session chose it by its source text. An unreachable picture reader refuses nothing.",
+        "operationId": "look_at_photo_v1_studio_runner_attempts__attempt_id__photo_looks__sha256__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "attempt_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Attempt Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sha256",
+            "required": true,
+            "schema": {
+              "title": "Sha256",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeartbeatBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoLookView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Look At Photo",
         "tags": [
           "studio-runner"
         ]

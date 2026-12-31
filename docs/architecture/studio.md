@@ -45,12 +45,20 @@ fixtures.
 
 ### Visual coverage of a scene
 
+First the runner asks Studio to look at the chosen photos (`POST
+/v1/studio/runner/attempts/{id}/photo-looks/{sha256}`, answered by the vision route). A photo with a
+headline, watermark, logo or slide labels laid over it is set aside, so steps 1 to 3 below find the scene
+another picture and the photo's credit goes too. The photo stays when they find none, when a shot
+sets `evidence_required`, and when no picture reader answers: the look never holds a package. The
+runner prints what it saw. Words that belong to the photographed place, such as a road sign, are fine.
+
 Packaging (`runner/scripts/studio_package.py`) judges every scene on its own. In this order:
 
 1. A `vector` or `render` scene gets the drawing or still Studio sent with the package.
 2. A scene without a picture gets the library AI picture it chose, or one from the image router: the
-   primary provider, then the fallback. A provider that answers 401, 402 or 403, or reports a spent
-   budget, is not asked again in that run; 429 and 503 are retried a bounded number of times.
+   primary provider, then the fallback. The first picture is asked for alone, the others three at a
+   time. A provider that answers 401, 402 or 403, or reports a spent budget, is not asked again in
+   that run; 429 and 503 are retried a bounded number of times.
 3. A scene still without one gets the approved picture Asset Studio bound to that same scene (never
    a `photo` scene).
 4. It may then borrow the picture of the nearest scene about the same thing: a visual requirement or

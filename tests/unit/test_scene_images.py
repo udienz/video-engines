@@ -7,6 +7,7 @@ import json
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -17,6 +18,7 @@ SCRIPTS = ROOT / "runner" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import generate_image as gi  # noqa: E402
 import scene_images  # noqa: E402
+import studio_client  # noqa: E402
 import studio_package  # noqa: E402
 
 
@@ -93,6 +95,30 @@ def test_each_scene_without_a_picture_gets_one(tmp_path: Path, router: list[str]
     assert "compose" in storyboard[2]  # a scene it did not touch keeps its drawing
 
 
+def test_after_the_first_picture_the_others_are_asked_for_together(
+    tmp_path: Path, router: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One picture takes a minute or more, so a package must not wait for them one by one."""
+    folder = video_folder(tmp_path)
+    document = json.loads((folder / "scenes.json").read_text())
+    document["scenes"] = [{"id": f"S{n}", "narration": f"Kalimat {n}."} for n in range(1, 5)]
+    (folder / "scenes.json").write_text(json.dumps(document))
+    (folder / "storyboard.json").unlink()
+    together = threading.Barrier(scene_images.PARALLEL, timeout=5)
+    asked: list[str] = []
+
+    def request(*args: object, **kwargs: object) -> bytes:
+        asked.append(str(args[3]))
+        if len(asked) > 1:  # the first one runs alone, so a refusal is paid for once
+            together.wait()
+        return b"\x89PNG fake"
+
+    monkeypatch.setattr(gi, "request_image", request)
+    assert scene_images.main([str(folder)]) == 0
+    scenes = json.loads((folder / "scenes.json").read_text())["scenes"]
+    assert len({scene["assets"][0] for scene in scenes}) == len(asked) == 4
+
+
 def test_every_scene_without_a_picture_gets_one_whatever_it_chose(
     tmp_path: Path, router: list[str]
 ) -> None:
@@ -116,8 +142,9 @@ def test_every_scene_without_a_picture_gets_one_whatever_it_chose(
     scenes = json.loads(path.read_text(encoding="utf-8"))["scenes"]
     assert [bool(scene.get("assets")) for scene in scenes] == [True, True, True, True]
     # The described picture is what the router is asked for; without one, the scene's own text.
-    assert router[2].startswith("A molten sea seen from space.")
-    assert router[3].startswith("Adegan 4.")
+    # Pictures are asked for side by side, so the order they arrive in is not fixed.
+    asked = sorted(prompt.partition(".")[0] for prompt in router)
+    assert asked == ["A molten sea seen from space", "Adegan 1", "Adegan 2", "Adegan 4"]
 
 
 def test_portrait_scene_asks_for_a_portrait_size(
@@ -542,3 +569,81 @@ def test_a_retry_pays_only_for_the_pictures_that_are_missing(
     assert (folder / "assets/ai-s1.jpg").read_bytes() == picture
     assert len(router) == 1  # only the other scene without a picture
     assert scene_images.kept_picture(tmp_path, "s1", prompt + " changed") is None
+
+
+def test_a_photo_with_foreign_text_is_replaced_and_kept_when_nothing_can_replace_it(
+    tmp_path: Path, router: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = video_folder(tmp_path)
+    path = folder / "scenes.json"
+    document = json.loads(path.read_text())
+    credit = "Foto: Badan Berita (CC BY 4.0), https://news.example/1"
+    document["scenes"] = [{"id": "S1", "narration": "Lumpur.", "assets": ["AST-P1"]}]
+    document["publish"] = {"description": f"Isi.\n{credit}"}
+    path.write_text(json.dumps(document))
+    manifest = folder / "assets" / "ASSET-MANIFEST.md"
+    manifest.write_text(
+        scene_images.MANIFEST_HEADER + "| AST-P1 | `photo-1.jpg` | 1 | `x` | k | o | S1 |\n"
+    )
+    (folder / "assets" / "photo-1.source.json").write_text(
+        json.dumps(
+            {
+                "attribution": "Badan Berita",
+                "license": "CC BY 4.0",
+                "source_url": "https://news.example/1",
+            }
+        )
+    )
+    looks = tmp_path / studio_client.PHOTO_LOOKS
+    looks.parent.mkdir(exist_ok=True)
+    looks.write_text(json.dumps({"photo-1.jpg": "a news caption across the picture"}))
+
+    monkeypatch.delenv("VE_IMAGE_URL")
+    studio_package.pictures(tmp_path, folder.name)
+    assert json.loads(path.read_text()) == document  # nothing else to show: the photo stays
+
+    monkeypatch.setenv("VE_IMAGE_URL", "https://router.example/v1")
+
+    def made(command: list[str], **kwargs: object) -> None:
+        scene_images.main([command[2]])
+
+    monkeypatch.setattr(studio_package.subprocess, "run", made)
+    plan = {"scenes": [{"id": "S1", "shots": [{"evidence_required": True}]}]}
+    evidence = {**document, "video": {"visual_plan": plan}}
+    path.write_text(json.dumps(evidence))
+    studio_package.pictures(tmp_path, folder.name)
+    assert json.loads(path.read_text()) == evidence  # an AI picture cannot stand for evidence
+
+    path.write_text(json.dumps(document))
+    studio_package.pictures(tmp_path, folder.name)
+    after = json.loads(path.read_text())
+    assert after["scenes"][0]["assets"] == ["AST-AI-S1"]
+    assert after["publish"]["description"] == "Isi."  # its credit goes with it
+
+
+def test_the_runner_asks_about_every_photo_and_goes_on_without_a_picture_reader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claim = tmp_path / "claim.json"
+    base = "videos/demo_id_short_std/assets"
+    names = ("photo-a.jpg", "ai-s1.jpg", "photo-b.png", "photo-c.jpg")
+    files = [{"path": f"{base}/{name}", "sha256": name[-5] * 64, "kind": "asset"} for name in names]
+    claim.write_text("{}")
+    task = {"attempt_id": "A", "generation": 2, "materialize": files}
+    monkeypatch.setattr(studio_client, "load_claim", lambda path: task)
+    (tmp_path / ".studio").mkdir()
+    answers = {
+        "a": {"checked": True, "problem": "a watermark"},
+        "b": {"checked": False, "problem": None},
+    }
+    asked: list[str] = []
+
+    def call(method: str, path: str, payload: dict | None = None, **kw: object) -> dict:
+        asked.append(path.split("/")[4][0])
+        return answers[asked[-1]]
+
+    monkeypatch.setattr(studio_client, "call_json", call)
+    assert studio_client.main(["photo-looks", str(claim), str(tmp_path)]) == 0
+    assert asked == ["a", "b"]  # nobody can look: the rest is not asked for
+    written = json.loads((tmp_path / studio_client.PHOTO_LOOKS).read_text())
+    assert written == {"photo-a.jpg": "a watermark"}

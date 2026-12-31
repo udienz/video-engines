@@ -49,6 +49,7 @@ ASSET = re.compile(
 IMAGE_COST_LOG = ".studio/image-costs.jsonl"
 IMAGE_PROVENANCE_LOG = ".studio/image-provenance.jsonl"
 PRODUCTION = ".studio/production.json"
+PHOTO_LOOKS = ".studio/photo-looks.json"  # what somebody else put on a photo, by file name
 IMAGE_KEY_FILE = "image-key"
 FALLBACK_IMAGE_KEY_FILE = "image-fallback-key"
 SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
@@ -316,6 +317,28 @@ def cmd_image_env(args: argparse.Namespace) -> int:
             raise StudioError(f"the claim's image settings have no valid {name}")
         lines.append(f"{name}={value}")
     print("\n".join(lines))
+    return 0
+
+
+def cmd_photo_looks(args: argparse.Namespace) -> int:
+    """Ask Studio to look at the photos of a package, so one with foreign text can be replaced."""
+    claim = load_claim(args.claim)
+    problems = {}
+    for item in claim["materialize"]:
+        name = Path(item["path"]).name
+        if not re.fullmatch(r"photo-[^/]+\.(jpg|png)", name):
+            continue
+        look = call_json(
+            "POST",
+            f"/attempts/{claim['attempt_id']}/photo-looks/{item['sha256']}",
+            {"generation": claim["generation"]},
+        )
+        if not look["checked"]:
+            print("photos not looked at: no picture reader answered", file=sys.stderr)
+            break
+        if look["problem"]:
+            problems[name] = look["problem"]
+    write_file(Path(args.workdir) / PHOTO_LOOKS, json.dumps(problems).encode())
     return 0
 
 
@@ -661,6 +684,10 @@ def parser() -> argparse.ArgumentParser:
     e.add_argument("claim")
     e.add_argument("scratch")
     e.set_defaults(run=cmd_image_env)
+    o = sub.add_parser("photo-looks", help="which photos of a package carry foreign text")
+    o.add_argument("claim")
+    o.add_argument("workdir")
+    o.set_defaults(run=cmd_photo_looks)
     r = sub.add_parser(
         "request", help="ask Studio for a new Video (a request token, not a runner token)"
     )
