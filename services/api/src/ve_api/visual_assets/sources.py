@@ -28,7 +28,7 @@ from ve_contracts.model import MAX_TRIANGLES
 
 # The agent string every request sends. Poly Haven's terms ask for an identifiable client, and one
 # constant keeps that true for every source instead of one adapter remembering it.
-USER_AGENT = "VideoEngines/1.0 (+https://video.udienz.web.id)"
+USER_AGENT = "VideoEngines/1.0 (+https://github.com/udienz/video-engines)"
 
 
 class SourceError(RuntimeError):

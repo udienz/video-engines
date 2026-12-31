@@ -52,7 +52,7 @@ The calendar (`#/kalender`) has five tabs (`?tab=`): the whole period, schedules
 
 ## Menu, search, and status
 
-Each account keeps its theme, folded sidebar, and hidden menu entries (`GET`/`PATCH /v1/owner/shell`, `src/ui/shellPrefs.ts`), so another device looks the same. Entries are hidden on Pengaturan, tab Lanjutan; Settings cannot be hidden, and "Tampilkan semua menu" brings the rest back. Hiding an entry changes the menu only: the page stays open by its address and from search, and permissions do not change.
+Each account keeps its theme, folded sidebar, and hidden menu entries (`GET`/`PATCH /v1/owner/shell`, `src/ui/shellPrefs.ts`), so another device looks the same. Entries are hidden on Pengaturan, tab Lanjutan; Settings cannot be hidden, and "Tampilkan semua menu" brings the rest back. The pages about the machinery (Job, Inventaris, Grafik Task, Worker, Artifak, Log Audit; `TECHNICAL` in `src/ui/sections.ts`) sit in one group, Teknis, that opens by itself on its own pages. Hiding an entry changes the menu only: the page stays open by its address and from search, and permissions do not change.
 
 Ctrl+K or Cmd+K, or the "Cari" button, searches pages, settings tabs, and, from two characters, Studio videos, inventory packages, visual assets, production skills, and schedules (`src/ui/CommandPalette.tsx`). It uses the existing list endpoints, so a role sees only what it may read. It only navigates.
 
