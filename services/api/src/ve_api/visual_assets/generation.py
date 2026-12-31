@@ -897,6 +897,10 @@ def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: 
             else:
                 picture = engines.illustrate(source, width=width, height=height)
                 made = Made(picture, source.encode(), "clp", {"width": width, "height": height})
+                if checkpoint.get("passed") != source and (
+                    crowded := engines.label_problems(source)
+                ):
+                    return _refused(checkpoint, "model.damaged", "; ".join(crowded))
             prompt, key, wanted = looks.DRAWING_PROMPT, "wanted_picture", row.concept
         else:
             made, picture, lint = _model(engine, checkpoint["recipe"])

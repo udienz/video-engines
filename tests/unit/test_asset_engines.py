@@ -225,3 +225,24 @@ def test_a_drawing_is_small_enough_for_a_render_bundle(monkeypatch: pytest.Monke
     assert len(data) < 1024 * 1024
     with Image.open(io.BytesIO(data)) as image:
         assert image.size == (1404, 2496) and image.getpixel((0, 0)) == (32, 48, 64, 255)
+
+
+@pytest.mark.parametrize(
+    ("boxes", "found"),
+    [
+        ({"a": [100, 244, 280, 300], "b": [130, 264, 540, 320]}, 1),
+        ({"a": [100, 244, 280, 300], "b": [100, 400, 280, 456]}, 0),
+        ({"a": [10, 244, 280, 300]}, 1),
+    ],
+)
+def test_labels_that_overlap_or_run_off_the_side_are_found(
+    monkeypatch: pytest.MonkeyPatch, boxes: dict[str, list[float]], found: int
+) -> None:
+    """Clipen reports where each label lies; crowded ones are refused before an AI look."""
+    report = {
+        "artboard": {"width": 800},
+        "shapes": [{"name": n, "bbox": b} for n, b in boxes.items()],
+    }
+    monkeypatch.setattr(engines, "run", lambda *_a, **_k: json.dumps(report))
+    script = "".join(f'{n} = text("x", size=56, at=(1,1), fill="#000")\n' for n in boxes)
+    assert len(engines.label_problems(script)) == found
