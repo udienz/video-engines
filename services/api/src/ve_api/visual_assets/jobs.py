@@ -60,6 +60,11 @@ SCHEDULABLE_KINDS = ("validate",)
 POLL_SECONDS = 5.0
 # What an optimization does beside the engine run: the download, the comparison and the import.
 OPTIMIZE_MARGIN_SECONDS = 600
+# How many recipe jobs run side by side. A step is mostly waiting for the model; a build takes
+# seconds, in a process with its own memory limit.
+GENERATORS = 3
+# The longest engine run, and what follows it. A model call extends this by itself.
+GENERATE_LEASE_SECONDS = 600
 RETRYABLE = frozenset(
     {
         "visual.url_unreachable",
@@ -1030,13 +1035,6 @@ def tick(deps: Deps, *, storage_dir: Path | None = None) -> int:
                 return 0
         claims = _claimed(conn, now, deps.settings.jobs_batch, deps.settings) if gate.ok else []
     ran = _run(deps, claims, now)
-    # Claimed on its own and last, so its lease starts when the recipe work does.
-    with deps.engine.begin() as conn:
-        locked = conn.execute(
-            text("SELECT pg_try_advisory_xact_lock(hashtext(:key))"), {"key": LOCK_KEY}
-        ).scalar()
-        made = _claimed(conn, datetime.now(UTC), 1, deps.settings, "generate") if locked else []
-    ran += _run(deps, made, datetime.now(UTC))
     if gate.ok:
         demand_search.advance(deps, now)
     stills.render_one(deps, now)  # seconds of work a package may be waiting for
@@ -1051,6 +1049,21 @@ def tick(deps: Deps, *, storage_dir: Path | None = None) -> int:
     ):
         looks.check_library(deps, now)
     return ran
+
+
+def generate_one(deps: Deps, *, storage_dir: Path | None = None) -> bool:
+    """Run one step of one recipe job. It is apart from ``tick``: a model call takes minutes, and
+    a Video waits for its slowest drawing."""
+    with deps.engine.connect() as conn:
+        deps = replace(deps, settings=effective(conn, deps.settings))
+    gate = check_gate(deps.settings, storage_dir)
+    if not gate.ok and not _generation_may_run(gate, deps.settings, storage_dir):
+        return False
+    now = datetime.now(UTC)
+    with deps.engine.begin() as conn:
+        claims = _claimed(conn, now, 1, deps.settings, "generate", GENERATE_LEASE_SECONDS)
+    _run(deps, claims, now)
+    return bool(claims)
 
 
 def optimize_one(deps: Deps, *, storage_dir: Path | None = None) -> bool:
@@ -1090,12 +1103,20 @@ def optimize_one(deps: Deps, *, storage_dir: Path | None = None) -> bool:
 
 
 async def _repeat(
-    work: Callable[..., Any], deps: Deps, stop: asyncio.Event, storage_dir: Path | None
+    work: Callable[..., Any],
+    deps: Deps,
+    stop: asyncio.Event,
+    storage_dir: Path | None,
+    *,
+    eager: bool = False,
 ) -> None:
-    """Run passes until stopped. A failed pass is logged and the next one tries again."""
+    """Run passes until stopped. A failed pass is logged and the next one tries again.
+    ``eager`` starts the next pass at once while there is work."""
     while not stop.is_set():
         try:
-            await asyncio.to_thread(work, deps, storage_dir=storage_dir)
+            worked = await asyncio.to_thread(work, deps, storage_dir=storage_dir)
+            if eager and worked:
+                continue
         except Exception:
             log.exception("visual asset pass failed")
         try:
@@ -1106,6 +1127,13 @@ async def _repeat(
 
 async def run_coordinator(deps: Deps, stop: asyncio.Event, storage_dir: Path | None = None) -> None:
     await _repeat(tick, deps, stop, storage_dir)
+
+
+async def run_generators(deps: Deps, stop: asyncio.Event, storage_dir: Path | None = None) -> None:
+    """Each loop takes the next due step on its own, so no job waits for another one's call."""
+    await asyncio.gather(
+        *(_repeat(generate_one, deps, stop, storage_dir, eager=True) for _ in range(GENERATORS))
+    )
 
 
 async def run_optimizer(deps: Deps, stop: asyncio.Event, storage_dir: Path | None = None) -> None:

@@ -6,11 +6,13 @@ registry are the real ones.
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import hashlib
 import io
 import json
 import struct
+import threading
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -168,6 +170,7 @@ class World:
                         "THEN now() - interval '1 day' END"
                     )
                 )
+            jobs.generate_one(self.deps)
             jobs.tick(self.deps)
 
 
@@ -712,6 +715,40 @@ def test_a_quarantined_model_is_replaced_without_a_person(world: World, path: st
     world.run(8)
     assert world.reason(demand)[0] == "satisfied"
     assert [m.status for m in world.models()] == ["quarantined", "approved"]
+
+
+def test_two_illustrations_are_written_side_by_side(world: World) -> None:
+    """A Video waits for its slowest drawing, not for all of them one after the other."""
+    both = threading.Barrier(2)
+
+    def write(payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
+        both.wait(timeout=5)  # breaks, and fails the job, when the calls come one at a time
+        return world.write(payload)
+
+    world.deps = dataclasses.replace(
+        world.deps, recipe_router=write, settings=VisualAssetSettings(jobs_interval_seconds=0.1)
+    )
+    demands = [
+        world.need(f"The layers of {what}, cut open", category="vector-portrait", formats=("png",))
+        for what in ("the Earth", "the atmosphere")
+    ]
+    for _ in demands:
+        jobs.tick(world.deps)  # one pass turns one need into a job
+
+    async def work() -> None:
+        stop = asyncio.Event()
+        running = asyncio.create_task(jobs.run_generators(world.deps, stop))
+        for _ in range(100):
+            await asyncio.sleep(0.1)
+            if len(world.models()) == 2:
+                break
+        stop.set()
+        await running
+
+    asyncio.run(work())
+    assert len(world.models()) == 2 and not both.broken
+    jobs.tick(world.deps)
+    assert [world.reason(demand)[0] for demand in demands] == ["satisfied"] * 2
 
 
 def test_a_drawing_is_made_once_and_reused_for_the_same_description(world: World) -> None:

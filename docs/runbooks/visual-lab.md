@@ -162,6 +162,10 @@ the local backoff cap when the sender requires a longer wait.
 The API hosts the coordinator that runs import, preview and validation jobs
 (`VE_VISUAL_JOBS_ENABLED`, on by default in this overlay). It claims a job with a lease, bumps a
 generation, and finishes the row, so an API restart mid-job resumes instead of losing the work.
+Recipe jobs (`generate`: illustrations and models an AI writes) run beside it in three loops of their
+own (`jobs.GENERATORS`), one step per claim, so a Video waits for its slowest drawing and not for all
+of them in turn. After an API restart in the middle of a step, that step is claimed again within ten
+minutes.
 The schedule editor controls cron and enablement. The job history includes every scheduled
 validation, including empty runs and unchanged results. Only these successful no-op runs omit
 the extra job success audit event. Manual validation, changes and failures remain audited. It

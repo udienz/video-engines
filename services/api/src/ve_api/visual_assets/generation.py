@@ -1,7 +1,7 @@
 """Assets written as a recipe, for what the library and the catalogs do not have.
 
 One demand is one ``visual_asset_job`` of kind ``generate``. A claim does one step, so a job never
-holds the coordinator for more than one model call. The engine follows from the need:
+holds a generator for more than one model call. The engine follows from the need:
 
 * ``sculta``: one object. BoneDry then moves its parts when the recipe says they move. A need that
   names ``actions`` gets a model that shows them, or none.
@@ -393,11 +393,12 @@ def terms_of(model: str | None) -> tuple[str, str, str] | None:
 
 
 def _extend_lease(deps: Any, claim: Any, seconds: float) -> None:
-    """A model call may outlast the lease of the claim."""
+    """A model call may outlast the lease of the claim. Never shortens it."""
     with deps.engine.begin() as conn:
         conn.execute(
             text(
-                "UPDATE visual_asset_job SET lease_expires_at = :until "
+                "UPDATE visual_asset_job "
+                "SET lease_expires_at = GREATEST(lease_expires_at, :until) "
                 "WHERE id = :id AND generation = :g AND status = 'running'"
             ),
             {
