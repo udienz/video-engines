@@ -474,6 +474,11 @@ const SETTING_TEXT: Record<string, [string, string]> = {
   ],
   "studio.image.price_usd": ["Harga satu gambar AI (USD)", "angka 0 sampai 100"],
   "studio.token.price_idr": ["Harga per 1 juta token AI (Rp)", "angka 0 sampai 10000000"],
+  "studio.cost.daily_usd": ["Batas biaya AI per hari (USD)", "angka lebih dari 0"],
+  "studio.cost.preset_daily_usd": ["Batas biaya AI per preset per hari (USD)", "angka lebih dari 0"],
+  "studio.cost.video_usd": ["Batas biaya AI per video (USD)", "angka lebih dari 0"],
+  "studio.token.daily_million": ["Batas token AI per hari (juta)", "angka 0 atau lebih"],
+  "studio.token.video_million": ["Batas token AI per video (juta)", "angka 0 atau lebih"],
   "studio.image.strategy": ["Sumber gambar adegan", "AI dulu atau stok dulu"],
   "studio.render.renderer": ["Renderer video", "Otomatis, HyperFrames, atau Remotion"],
   "studio.package.nearby_picture": ["Pinjam gambar terdekat", "Aktif atau nonaktif"],
@@ -497,6 +502,10 @@ const SETTING_HELP: Record<string, string> = {
     "Harga satu gambar dalam dolar, angka 0 sampai 100. Hanya untuk catatan biaya; router tidak melaporkan harga.",
   "studio.token.price_idr":
     "Dipakai untuk memperkirakan biaya sesi AI yang penyedianya tidak melaporkan harga, seperti Relink. Contoh: paket 500 juta token seharga Rp115.000 berarti 230. Mengubahnya ikut mengubah perkiraan video lama; isi 0 untuk menyembunyikan perkiraan.",
+  "studio.token.daily_million":
+    "Dihitung dari token masuk dan keluar semua task AI hari ini (UTC). Tetap bekerja saat penyedia AI tidak melaporkan harga. Kosong atau 0 berarti tanpa batas.",
+  "studio.token.video_million":
+    "Menghentikan satu video yang memakai token jauh di atas biasanya. Video pendek umumnya di bawah 6 juta. Bila tercapai, task AI video itu menunggu sampai batas dinaikkan. Isi 0 untuk tanpa batas.",
   "studio.image.strategy":
     "Dari mana gambar adegan dicari lebih dulu. Dikirim ke runner untuk task gambar berikutnya.",
   "studio.render.renderer":

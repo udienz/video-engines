@@ -411,7 +411,12 @@ function Tasks({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }
         {taskStatusLabel(task.status)}
       </span>,
       translate("{attempts} dari {max}", { attempts: task.attempts, max: task.max_attempts }),
-      task.status === "failed"
+      task.over_limit ? (
+        <span key="limit">
+          {translate("Menunggu karena batas biaya atau token AI tercapai.")}{" "}
+          <a href="#/pengaturan/lanjutan">{translate("Ubah batas di Pengaturan")}</a>
+        </span>
+      ) : task.status === "failed"
         ? `${task.hold_reason || translate("Penyebab tidak tercatat.")} ${translate("Task sudah berakhir. Ikuti langkah pemulihan Video untuk membuat task baru.")}`
         : task.hold_reason?.trim() || (task.status === "hold" ? (
             <span key="missing">

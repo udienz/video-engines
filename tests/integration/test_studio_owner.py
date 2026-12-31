@@ -304,6 +304,21 @@ def test_reject_closes_the_video_and_abandon_stops_an_open_one(flow: Flow) -> No
     change = {"decision": "request_changes", "notes": "Correct opening"}
     assert owner_post(flow, gate, change).json()["editorial_status"] == "revision_required"
     assert owner_post(flow, gate, {"decision": "approve"}).status_code == 409
+    # A used-up limit keeps the revision in the queue, and the page is told why it waits.
+    for limit, over in (("0.000001", True), ("0", False)):
+        with flow.engine.begin() as conn:
+            conn.execute(
+                text("UPDATE studio_task_attempt SET usage = CAST(:u AS jsonb)"),
+                {"u": '{"usage": {"input_tokens": 100, "output_tokens": 10}}'},
+            )
+        saved = flow.api.put(
+            "/v1/owner/managed-settings/studio.token.video_million",
+            json={"value": limit},
+            headers=WRITE,
+        )
+        assert saved.status_code == 204, saved.text
+        tasks = flow.api.get(f"{PREFIX}/videos/{VIDEO}").json()["tasks"]
+        assert [t["over_limit"] for t in tasks if t["kind"] == "revise"] == [over]
     done = flow.complete(flow.claim("revise"), revised_files("Api lilin bulat di ruang hampa."))
     assert done.status_code == 200, done.text
     assert flow.one("SELECT reason FROM studio_gate WHERE status = 'rejected'") == "Salah arah."

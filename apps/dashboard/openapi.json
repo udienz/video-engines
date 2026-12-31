@@ -3393,6 +3393,17 @@
       },
       "CostLimits": {
         "properties": {
+          "daily_tokens_million": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Tokens Million"
+          },
           "daily_usd": {
             "anyOf": [
               {
@@ -3415,6 +3426,17 @@
             ],
             "title": "Preset Daily Usd"
           },
+          "video_tokens_million": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Tokens Million"
+          },
           "video_usd": {
             "anyOf": [
               {
@@ -3430,7 +3452,9 @@
         "required": [
           "daily_usd",
           "preset_daily_usd",
-          "video_usd"
+          "video_usd",
+          "daily_tokens_million",
+          "video_tokens_million"
         ],
         "title": "CostLimits",
         "type": "object"
@@ -3453,6 +3477,39 @@
         "title": "CostPreset",
         "type": "object"
       },
+      "CostReached": {
+        "description": "A limit that is used up; ``scope`` is daily, preset:<key>, or video:<id>.",
+        "properties": {
+          "limit": {
+            "title": "Limit",
+            "type": "number"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "spent": {
+            "title": "Spent",
+            "type": "number"
+          },
+          "unit": {
+            "enum": [
+              "usd",
+              "tokens"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "spent",
+          "limit",
+          "unit"
+        ],
+        "title": "CostReached",
+        "type": "object"
+      },
       "CostSummary": {
         "properties": {
           "days": {
@@ -3472,6 +3529,17 @@
             "title": "Presets",
             "type": "array"
           },
+          "reached": {
+            "items": {
+              "$ref": "#/components/schemas/CostReached"
+            },
+            "title": "Reached",
+            "type": "array"
+          },
+          "today_tokens": {
+            "title": "Today Tokens",
+            "type": "number"
+          },
           "today_usd": {
             "title": "Today Usd",
             "type": "number"
@@ -3479,6 +3547,8 @@
         },
         "required": [
           "today_usd",
+          "today_tokens",
+          "reached",
           "days",
           "presets",
           "limits"
@@ -16302,6 +16372,11 @@
           "max_attempts": {
             "title": "Max Attempts",
             "type": "integer"
+          },
+          "over_limit": {
+            "default": false,
+            "title": "Over Limit",
+            "type": "boolean"
           },
           "status": {
             "title": "Status",

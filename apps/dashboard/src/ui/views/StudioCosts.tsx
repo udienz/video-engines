@@ -3,11 +3,23 @@ import { api, unwrap } from "../../api/client";
 import { dollars } from "../format";
 import { useResource } from "../hooks";
 import { translate } from "../i18n";
+import { intlLocale } from "../preferences";
 import { DataTable } from "../DataTable";
 import { Loaded } from "../parts";
 
 /** Fixed decimals, so amounts sort by size. */
 const sortable = (usd: number) => usd.toFixed(6);
+
+const millions = (tokens: number) =>
+  translate("{n} juta token", { n: (tokens / 1_000_000).toLocaleString(intlLocale(), { maximumFractionDigits: 1 }) });
+const amount = (value: number, unit: "usd" | "tokens") => (unit === "usd" ? dollars(value) : millions(value));
+
+/** What a limit covers: the whole day, one preset, or one Video (with a link to it). */
+function scopeName(scope: string) {
+  const [what, name = ""] = scope.split(/:(.*)/);
+  if (what === "video") return <a href={`#/studio/${encodeURIComponent(name)}`}>{name}</a>;
+  return what === "preset" ? translate("Preset {name}, hari ini", { name }) : translate("Semua task AI hari ini (UTC)");
+}
 
 /** Today's AI spend against the limits, the last days, and today's spend per preset. */
 export function StudioCosts() {
@@ -19,6 +31,7 @@ export function StudioCosts() {
         {(data) => {
           const limit = data.limits.daily_usd;
           const over = limit !== null && data.today_usd >= limit;
+          const tokenLimit = data.limits.daily_tokens_million;
           return (
             <>
               <p role={over ? "alert" : undefined}>
@@ -28,12 +41,36 @@ export function StudioCosts() {
                   : translate(", tanpa batas harian")}
                 .{over && translate(" Batas tercapai: task AI menunggu di antrean sampai batas dinaikkan atau hari berganti.")}
               </p>
+              <p>
+                {translate("Token hari ini:")} <strong>{millions(data.today_tokens)}</strong>
+                {tokenLimit !== null
+                  ? translate(" dari batas {limit}", { limit: millions(tokenLimit * 1_000_000) })
+                  : translate(", tanpa batas harian")}
+                .
+              </p>
+              {data.reached.length > 0 && (
+                <div role="alert">
+                  <p>{translate("Batas yang tercapai. Task AI di bawah ini menunggu sampai batasnya dinaikkan:")}</p>
+                  <ul>
+                    {data.reached.map((item) => (
+                      <li key={`${item.scope}-${item.unit}`}>
+                        {scopeName(item.scope)}: {amount(item.spent, item.unit)}
+                        {translate(" dari batas {limit}", { limit: amount(item.limit, item.unit) })}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <p>
+                <a href="#/pengaturan/lanjutan">{translate("Ubah batas di Pengaturan")}</a>
+              </p>
               <p className="muted">
-                {translate("Batas diatur di Pengaturan, kelompok Studio.")}
                 {data.limits.preset_daily_usd !== null &&
                   translate(" Per preset: {amount} per hari.", { amount: dollars(data.limits.preset_daily_usd) })}
                 {data.limits.video_usd !== null &&
                   translate(" Per Video: {amount}.", { amount: dollars(data.limits.video_usd) })}
+                {data.limits.video_tokens_million !== null &&
+                  translate(" Per Video: {amount}.", { amount: millions(data.limits.video_tokens_million * 1_000_000) })}
               </p>
               <h3>{translate("Biaya AI per hari")}</h3>
               <DataTable

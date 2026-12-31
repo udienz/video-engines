@@ -115,6 +115,8 @@ Yang dibangkitkan: `postgres_password`, `ve_database_url`, `redis_admin_password
 
 Setelan yang diubah dari dashboard (`intake.workflow_key`, `notify.telegram_chat_id`, `notify.dashboard_base_url`) disimpan di database dan mengalahkan variabel lingkungan yang sepadan (`VE_INTAKE_WORKFLOW_KEY`, `VE_NOTIFY_TELEGRAM_CHAT_ID`, `VE_NOTIFY_DASHBOARD_BASE_URL`); variabel itu hanya nilai awal. Orchestrator membaca ulang setelan dan kredensial notifikasi pada tiap siklus, jadi tidak perlu restart. Nilai `VE_EXEC_*` yang skalar (heartbeat, lease, backoff, pembobotan, interval siklus) dan batas waktu tiap kelas task (`exec.timeout.<kelas>`) juga bisa diubah dari dashboard, dengan batas yang sama seperti model `ExecutionSettings`. Orchestrator membacanya ulang tiap siklus; Worker Gateway dan API membacanya ulang paling lama tiap 5 detik. `priority_levels` dan `dispatch_queue` tetap di lingkungan.
 
+Batas token ada di grup "Studio" (tab Pengaturan, Lanjutan): `studio.token.video_million` (bawaan `12`, juta token per video) dan `studio.token.daily_million` (bawaan kosong, tanpa batas); `0` berarti tanpa batas.
+
 Grup "Studio: Produksi" (tab Pengaturan, Produksi) hanya ada di database, tanpa variabel lingkungan; yang kosong memakai bawaan di bawah. Rinciannya di [Studio](architecture/studio.md#production-settings).
 
 | Setelan | Bawaan | Isi |

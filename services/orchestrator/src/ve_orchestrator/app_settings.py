@@ -112,6 +112,10 @@ def _positive(value: Any) -> bool:
     return bool(value > 0)
 
 
+def _not_negative(value: Any) -> bool:
+    return bool(value >= 0)
+
+
 @dataclass(frozen=True)
 class Definition:
     key: str
@@ -236,6 +240,12 @@ SUBMISSION_LIMIT_OPTIONS = (256, 512, 1024, 1536, 1920)
 AI_PRICE_KEY = "studio.token.price_idr"
 AI_PRICE_DEFAULT = 230
 AI_PRICE_MAX = 10_000_000
+# Millions of AI tokens, input and output together; 0 means no limit. The Video default is about
+# twice the 90th percentile measured in production for a short Video (5.8 million): it stops a
+# runaway, not ordinary work.
+DAILY_TOKENS_KEY = "studio.token.daily_million"
+VIDEO_TOKENS_KEY = "studio.token.video_million"
+VIDEO_TOKENS_DEFAULT = 12
 ACQUIRE_GROUP = "Visual: Akuisisi"
 PROTECTION_GROUP = "Proteksi video"
 # The 3D models a video needs: who checks them, and how long the package waits (visual_assets).
@@ -418,6 +428,23 @@ def _definitions() -> dict[str, Definition]:
             "Most one Video may cost in all its AI tasks; empty: no limit",
             _positive,
             "a number of dollars, more than 0",
+            "Studio",
+            "number",
+        ),
+        Definition(
+            DAILY_TOKENS_KEY,
+            "Most AI tokens Studio may use in one day (UTC), in millions; empty or 0: no limit",
+            _not_negative,
+            "a number of million tokens, 0 or more",
+            "Studio",
+            "number",
+        ),
+        Definition(
+            VIDEO_TOKENS_KEY,
+            "Most AI tokens one Video may use in all its AI tasks, in millions; "
+            f"empty: {VIDEO_TOKENS_DEFAULT}, 0: no limit",
+            _not_negative,
+            "a number of million tokens, 0 or more",
             "Studio",
             "number",
         ),

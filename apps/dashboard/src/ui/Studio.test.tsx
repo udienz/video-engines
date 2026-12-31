@@ -658,7 +658,12 @@ describe("Biaya", () => {
     today_usd: today,
     days: [{ day: "2026-12-11", usd: today }],
     presets: [{ preset_key: "science-short", usd: today }],
-    limits: { daily_usd: limit, preset_daily_usd: null, video_usd: null },
+    limits: {
+      daily_usd: limit, preset_daily_usd: null, video_usd: null,
+      daily_tokens_million: null, video_tokens_million: 12,
+    },
+    today_tokens: 3_400_000,
+    reached: [] as { scope: string; spent: number; limit: number; unit: string }[],
   });
 
   it("shows today's spend against the limit and warns in words when it is reached", async () => {
@@ -676,7 +681,7 @@ describe("Biaya", () => {
     replies["GET /api/v1/owner/studio/costs"] = costs(0.5, null);
     window.location.hash = "#/studio?tab=biaya";
     render(<App />);
-    expect(await screen.findByText(/tanpa batas harian/)).toBeTruthy();
+    expect(await screen.findAllByText(/tanpa batas harian/)).toHaveLength(2); // dollars and tokens
     expect(screen.queryByRole("alert")).toBeNull();
     cleanup();
     replies[`GET /api/v1/owner/studio/production/${VIDEO}`] = {
@@ -692,6 +697,34 @@ describe("Biaya", () => {
     expect(screen.getByText("Perkiraan Rp874")).toBeTruthy();
     expect(screen.getByText("1 percobaan tanpa biaya tercatat")).toBeTruthy();
     expect(screen.queryByText("$0.42")).toBeNull();
+  });
+
+  it("names the Video a token limit holds and links to the limit", async () => {
+    replies["GET /api/v1/owner/studio/videos"] = { items: [], total: 0, page: 1 };
+    replies["GET /api/v1/owner/studio/costs"] = {
+      ...costs(0, null),
+      reached: [{ scope: `video:${VIDEO}`, spent: 12_600_000, limit: 12_000_000, unit: "tokens" }],
+    };
+    window.location.hash = "#/studio?tab=biaya";
+    render(<App />);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(`${VIDEO}: 12,6 juta token dari batas 12 juta token`);
+    expect(screen.getByRole("link", { name: "Ubah batas di Pengaturan" }).getAttribute("href")).toBe("#/pengaturan/lanjutan");
+    cleanup();
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({
+      editorial_status: "revision_required",
+      gates: [],
+      tasks: [
+        {
+          task_id: "t1", kind: "revise", status: "queued", attempts: 0, max_attempts: 3, hold_reason: null, over_limit: true,
+          allowed_actions: [], created_at: "2026-12-11T01:00:00Z", updated_at: "2026-12-11T01:00:00Z",
+        },
+      ],
+    });
+    window.location.hash = `#/studio/${VIDEO}?tab=task`;
+    render(<App />);
+    expect(await screen.findByText(/^Menunggu karena batas biaya atau token AI tercapai/)).toBeTruthy();
+    expect(screen.getByText(/menunggu karena batas biaya atau token AI tercapai\. Buka tab Task/)).toBeTruthy();
   });
 
   it("shows unknown production values as unknown and opens the detail", async () => {

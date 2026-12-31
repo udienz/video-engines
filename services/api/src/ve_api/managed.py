@@ -380,6 +380,7 @@ def environment_values(request: Request) -> dict[str, str | None]:
         app_settings.LONG_LIMIT_KEY: str(app_settings.LONG_LIMIT_DEFAULT),
         app_settings.SUBMISSION_LIMIT_KEY: str(app_settings.SUBMISSION_LIMIT_DEFAULT),
         app_settings.AI_PRICE_KEY: str(app_settings.AI_PRICE_DEFAULT),
+        app_settings.VIDEO_TOKENS_KEY: str(app_settings.VIDEO_TOKENS_DEFAULT),
         "studio.image.strategy": app_settings.IMAGE_STRATEGY_DEFAULT,
         "studio.render.renderer": app_settings.RENDERER_DEFAULT,
         app_settings.NEARBY_PICTURE_KEY: "true",

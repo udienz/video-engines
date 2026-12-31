@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import Engine, text
 
 from ve_api.studio import costs, queue
-from ve_orchestrator import app_settings
+from ve_orchestrator import app_settings, notifications
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
 
@@ -125,7 +125,7 @@ def test_the_budget_block_carries_only_measured_engine_costs(engine: Engine) -> 
     assert found["remaining_usd"] == 3.0
 
 
-def test_a_video_limit_holds_only_that_video(engine: Engine) -> None:
+def _two_videos_to_revise(engine: Engine) -> None:
     with engine.begin() as conn:
         for name in ("a", "b"):
             conn.execute(
@@ -160,11 +160,44 @@ def test_a_video_limit_holds_only_that_video(engine: Engine) -> None:
                 ),
                 {"v": f"{name}_id_short_std"},
             )
-    _set(engine, "studio.cost.video_usd", 1)
+
+
+@pytest.mark.parametrize(
+    ("key", "limit", "usage", "unit"),
+    [
+        ("studio.cost.video_usd", 1, {"total_cost_usd": 5}, "usd"),
+        # A router that reports no price still reports tokens, in one of two shapes.
+        (
+            "studio.token.video_million",
+            2,
+            {"usage": {"input_tokens": 1_500_000, "output_tokens": 600_000}},
+            "tokens",
+        ),
+        (
+            "studio.token.video_million",
+            2,
+            {
+                "usage": {
+                    "input_tokens": 1,  # the last session again, already in the history
+                    "agents": [
+                        {"tokens": {"input_tokens": 900_000, "output_tokens": 50_000}},
+                        {"tokens": {"input_tokens": 50_000, "cache_read_input_tokens": 1_100_000}},
+                    ],
+                }
+            },
+            "tokens",
+        ),
+    ],
+)
+def test_a_video_limit_holds_only_that_video(
+    engine: Engine, key: str, limit: float, usage: dict[str, object], unit: str
+) -> None:
+    _two_videos_to_revise(engine)
+    _set(engine, key, limit)
     with engine.begin() as conn:
         first = queue.claim(conn, "r1", ["revise"], utcnow())
     assert first is not None
-    _finish(engine, first, {"total_cost_usd": 5})
+    _finish(engine, first, usage)
     with engine.begin() as conn:
         conn.execute(
             text("INSERT INTO studio_task (kind, video_id, max_attempts) VALUES ('revise', :v, 2)"),
@@ -173,3 +206,38 @@ def test_a_video_limit_holds_only_that_video(engine: Engine) -> None:
     other = _claim(engine, ["revise"])
     assert other is not None and other.video_id != first.video_id  # the other Video still runs
     assert _claim(engine, ["revise"]) is None  # the first Video's second task waits
+    with engine.connect() as conn:
+        reached = costs.summary(conn, utcnow())["reached"]
+    assert [(r["scope"], r["unit"], r["limit"]) for r in reached] == [
+        (f"video:{first.video_id}", unit, limit if unit == "usd" else limit * 1_000_000)
+    ]
+    _set(engine, key, 100)
+    resumed = _claim(engine, ["revise"])
+    assert resumed is not None and resumed.video_id == first.video_id
+
+
+def test_a_daily_token_limit_holds_ai_tasks_and_zero_means_no_limit(engine: Engine) -> None:
+    _add(engine, "translate")
+    claim = _claim(engine, ["translate"])
+    assert claim is not None
+    _finish(engine, claim, {"usage": {"input_tokens": 3_000_000, "output_tokens": 0}})
+    _add(engine, "translate")
+    _set(engine, "studio.token.daily_million", 2.5)
+    assert _claim(engine, ["translate"]) is None
+    with engine.connect() as conn:
+        message = notifications.format_message(
+            "studio.cost_limit",
+            conn.execute(
+                text("SELECT payload FROM notification WHERE kind = 'studio.cost_limit'")
+            ).scalar_one(),
+            None,
+        )
+    assert "3.0 of 2.5 million tokens" in message
+    _set(engine, "studio.token.daily_million", 0)
+    assert _claim(engine, ["translate"]) is not None
+
+
+def test_a_video_has_a_token_limit_without_any_setting(engine: Engine) -> None:
+    with engine.connect() as conn:
+        assert costs.limits(conn)[costs.VIDEO_TOKENS] == 12
+        assert costs.limits(conn)[costs.DAILY_TOKENS] is None
