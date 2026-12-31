@@ -243,9 +243,9 @@ def ingest_files(
 ) -> dict[str, int]:
     """Store the changed files. Returns how many documents and assets were new.
 
-    ``join_topic`` (a develop task without a Video) lets a new Family join a Topic Studio already
-    knows: a topic-level document that exists stays exactly as it is, because other Videos were
-    made from it, and only a path that does not exist yet is stored.
+    ``join_topic`` (a revision, or a develop task without a Video whose new Family joins a Topic
+    Studio already knows): a topic-level document that exists stays exactly as it is, because other
+    Videos were made from it, and only a path that does not exist yet is stored.
     """
     counts = {"documents": 0, "assets": 0, "unchanged": 0}
     seen: set[str] = set()
