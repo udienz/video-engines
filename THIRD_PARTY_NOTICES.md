@@ -1,8 +1,10 @@
 # Third-Party Notices
 
 Our own code is MIT (`LICENSE`). The images you build from this repository also contain the
-components below, unmodified, under their own licences. The project publishes no image: each
-installation fetches these parts from their own sources, at the pinned versions.
+components below, unmodified, under their own licences. Each installation fetches these parts from
+their own sources at the pinned versions. The project also publishes the built images of a release to
+`ghcr.io/udienz` (`.github/workflows/publish-images.yml`); they carry the same parts, so this list
+and the licence texts it points to apply to those images too.
 
 This list is a technical record, not legal advice. The reasoning and the first inventory are in
 [Licence of This Repository](docs/decisions/public-licence.md).
@@ -36,7 +38,7 @@ contains it must also pass on its licence and that source.
 | Remotion and `@remotion/*` | Remotion Licence, see above |
 | HyperFrames (optional) | Apache-2.0 |
 | Libra-TTS, code and weights, and its Qwen3-TTS base | Apache-2.0 |
-| Piper voice `id_ID-news_tts-medium` | MIT; present in the image, not used for new narration |
+| Piper voice `id_ID-news_tts-medium` | MIT; in the image only as a file, never used (Libra is the only voice) |
 | Chrome Headless Shell | BSD-3-Clause and the licences Chromium lists |
 
 ## In several images
