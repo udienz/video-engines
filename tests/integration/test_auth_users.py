@@ -119,6 +119,7 @@ def test_role_enforcement_and_last_owner_guard(
         assert write.status_code == 403
         users = viewer.get("/v1/owner/users")
         assert users.status_code == 403
+        assert viewer.get("/v1/owner/support-report").status_code == 403
 
     with TestClient(app, base_url=BASE) as owner:
         assert _login(owner, "owner").status_code == 204

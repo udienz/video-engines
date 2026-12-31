@@ -101,4 +101,6 @@ credentials or approve publishing. **viewer** only reads. See
 
 ## When something is wrong
 
+To ask someone for help, open Settings, **Advanced**, **Problem report** and choose **Make a report**. You see the whole text before you copy or download it. It holds error codes, counts and states, and none of your scripts, names, addresses or keys. You can paste it to a person or to an AI agent together with the [agent guide](agents/README.md).
+
 [Studio in production](runbooks/studio-production.md) has the recovery steps for operators.

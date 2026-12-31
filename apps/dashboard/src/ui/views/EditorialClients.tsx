@@ -58,7 +58,7 @@ function sourceText({ agent, agent_version, model, reference }: Record<string, s
   return [name, model, reference].filter(Boolean).join(" · ");
 }
 
-function CopyButton({ text, label }: { text: string; label: string }) {
+export function CopyButton({ text, label }: { text: string; label: string }) {
   const t = useT();
   const [result, setResult] = useState<"copied" | "failed">();
   async function copy() {
