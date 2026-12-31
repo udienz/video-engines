@@ -27,7 +27,7 @@ import urllib.request
 from datetime import date
 from typing import Any, Callable
 
-USER_AGENT = "video-editorial-footage-discovery/0.1"  # nama generik, tanpa data pribadi
+USER_AGENT = "video-engines-footage-discovery/0.1"  # nama generik, tanpa data pribadi
 PER_PAGE = 8
 COMMONS_WIDTH = 1920  # one of the thumbnail sizes Wikimedia keeps ready (https://w.wiki/GHai)
 Fetch = Callable[[str, dict | None], Any]

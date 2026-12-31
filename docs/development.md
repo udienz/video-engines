@@ -172,7 +172,7 @@ Artifact store di development adalah dua volume Compose: worker menulis ke `stag
 make up
 make up-media     # worker FFmpeg di dev-node
 make up-render    # worker render (image sekitar 1,7 GB)
-make submitter    # token intake untuk video-editorial di secrets/ve_submitter_token (aman diulang)
+make submitter    # opsional: token bagi sistem lain yang mengirim paket ke intake, di secrets/ve_submitter_token (aman diulang)
 ```
 
 Intake memulai workflow yang disebut `VE_INTAKE_WORKFLOW_KEY` di `.env`. Bila kosong, API memakai workflow bawaan yang diterbitkannya setelah pemilik pertama dibuat; sebelum itu `POST /v1/intake` menjawab 503. Kontrak, pemeriksaan, dan contoh permintaan ada di [Editorial Intake](architecture/editorial-intake.md).

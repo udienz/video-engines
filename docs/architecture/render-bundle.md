@@ -1,7 +1,7 @@
 # Render Bundle
 
 - Status: Implemented, contract `render.bundle` version 1, for issue [#158](https://github.com/udienz/video-engines/issues/158). Version 2 is implemented in the consumer and the Remotion composition ([#177](https://github.com/udienz/video-engines/issues/177)) and was rendered once from the command line on a development host, but not through the worker and not on the target host; see [Version 2](#version-2). A second renderer ([#175](https://github.com/udienz/video-engines/issues/175)) is proposed below
-- Code: [`ve_worker_render.bundle`](../../workers/render/src/ve_worker_render/bundle.py) (consumer), `scripts/build_bundle.py` in `udienz/video-editorial` (producer)
+- Code: [`ve_worker_render.bundle`](../../workers/render/src/ve_worker_render/bundle.py) (consumer), `runner/scripts/build_bundle.py` (producer)
 - Tests: [`tests/unit/test_render_bundle.py`](../../tests/unit/test_render_bundle.py)
 - Related: [Editorial Intake](editorial-intake.md), [Workflow Instance Asset Inputs](workflow-instance-assets.md), [render worker](../../workers/render/README.md)
 
@@ -113,8 +113,8 @@ A clip is untrusted, so FFmpeg and ffprobe read it as an MP4 file only (`-f mov`
 
 - The worker accepts versions 1, 2, and 3 and selects by `schema_version`. Any other value is refused as `render.bundle_invalid`. A worker that predates version 2 refuses a version 2 bundle the same way; no new reason code is added, because an old worker cannot emit one.
 - The workflow input must say which bundle versions it accepts. How this fits the `contract_version` mechanism of [workflow instance asset inputs](workflow-instance-assets.md) is checked at implementation.
-- The producer (`scripts/build_bundle.py` in `udienz/video-editorial`) writes version 3 only when a shot's clip is in its media folder, and version 2 only when a package has a visual plan made of stills. Every other package keeps producing the same version 1 bytes. Both repositories change together.
-- Engines does not plan shots or plan animation. Those stay in `video-editorial` ([boundary](editorial-integration-boundary.md)); the engine keeps validation, storage, timeline execution, sync, rendering, and output QC. Footage search and download move to the engine as a service that editorial calls before it builds the bundle; choosing and judging stay in editorial. The bundle itself does not change: see [MVP Footage Service](../decisions/mvp-footage-service.md) (accepted, not implemented).
+- The producer (`runner/scripts/build_bundle.py`) writes version 3 only when a shot's clip is in its media folder, and version 2 only when a package has a visual plan made of stills. Every other package keeps producing the same version 1 bytes.
+- Engines does not plan shots or plan animation. Those stay in the runner ([boundary](editorial-integration-boundary.md)); the engine keeps validation, storage, timeline execution, sync, rendering, and output QC. Footage search and download move to the engine as a service that editorial calls before it builds the bundle; choosing and judging stay in editorial. The bundle itself does not change: see [MVP Footage Service](../decisions/mvp-footage-service.md) (accepted, not implemented).
 
 ### Choices we confirmed (2026-12-05)
 
@@ -152,7 +152,7 @@ How it is mixed: after the renderer (Remotion or HyperFrames) has written the MP
 
 The track is untrusted: FFmpeg reads it as the one format its suffix names, from a local file only (`-f`, `-format_whitelist`, `-protocol_whitelist file`). A track that is missing, is not audio, is too long or large, or has no license makes the bundle fail as `render.bundle_invalid`; a mix that does not finish fails as `render.music_failed` (both fatal).
 
-The producer (`scripts/build_bundle.py` in `udienz/video-editorial`) writes version 4 only when the Video has `music.json` (the file name, its SHA-256, the license, and the levels) and the audio file is in `--media-dir`; the audio is not kept in Git, the same rule as clips. A Video with `music.json` that cannot be delivered stops the bundle instead of dropping the music silently. A Video without it builds as before. The fixture `tests/contract/fixtures/render-bundle/v4-music.json` is the same file, byte for byte, in both repositories.
+The producer (`runner/scripts/build_bundle.py`) writes version 4 only when the Video has `music.json` (the file name, its SHA-256, the license, and the levels) and the audio file is in `--media-dir`; the audio is not kept in Git, the same rule as clips. A Video with `music.json` that cannot be delivered stops the bundle instead of dropping the music silently. A Video without it builds as before. The fixture `tests/contract/fixtures/render-bundle/v4-music.json` is the same file, byte for byte, in both repositories.
 
 Not done: sound effects per scene, music that changes with the scene, loudness normalization of the final mix, and listening to a real render on the host. The track and its license come from the owner; we do not ship music.
 

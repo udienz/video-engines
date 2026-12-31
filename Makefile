@@ -350,7 +350,7 @@ publish-workflow-production: ## Publish config/workflows/$(WORKFLOW).json to the
 	$(COMPOSE_PROD) exec -T api python -m ve_api.workflows publish --key production --file - \
 		< config/workflows/$(WORKFLOW).json
 
-submitter: ## Write the intake service token for video-editorial to the secrets directory (dev topology)
+submitter: ## Write the intake service token for a system that sends finished packages to the secrets directory (dev topology)
 	$(COMPOSE) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
 		python -m ve_api.submitters enroll --name video-editorial \
 		--token-file /out/ve_submitter_token --owner-uid $$(id -u)
@@ -381,7 +381,7 @@ studio-credentials-production: ## Register the submitter and inventory producer 
 		python -m ve_api.inventory_producers enroll --producer studio \
 		--token-file /out/ve_studio_inventory_token --owner-uid $$(id -u)
 
-submitter-production: ## Write the intake service token for video-editorial to production secrets
+submitter-production: ## Write the intake service token for a system that sends finished packages to production secrets
 	$(COMPOSE_PROD) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
 		python -m ve_api.submitters enroll --name video-editorial \
 		--token-file /out/ve_submitter_token --owner-uid $$(id -u)

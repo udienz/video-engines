@@ -1,6 +1,6 @@
 # Local render tools
 
-Shot renderers that read a `plan.json` written by the editorial skill `/video` (`make_plan.py` in `udienz/video-editorial`). They are a local tool, not the `media.render` worker: the worker reads a `render.bundle` and runs Piper itself (see the [render worker](../README.md)). Here the voice is already made, and the renderer only draws scenes to video-only MP4s that the skill muxes with the voice.
+Shot renderers that read a `plan.json` written by the editorial skill `/video` (`make_plan.py`, in the frozen editorial repository and not part of this one). They are a local tool, not the `media.render` worker: the worker reads a `render.bundle` and gets its voice from the Libra worker (see the [render worker](../README.md)). Here the voice is already made, and the renderer only draws scenes to video-only MP4s that the skill muxes with the voice.
 
 | Folder | What it is |
 |---|---|

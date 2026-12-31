@@ -29,9 +29,9 @@ These are deliverable/job parameters.
 
 ## Automated editorial handoff
 
-The proposed default is the Balanced policy defined in Video Editorial. Editorial handoff can be automatic; a per-package human approval is not mandatory when the policy evaluator has returned AUTO_ACCEPT for the exact immutable package revision.
+The proposed default is the Balanced policy. Editorial handoff can be automatic; a per-package human approval is not mandatory when the policy evaluator has returned AUTO_ACCEPT for the exact immutable package revision.
 
-The editorial decision workflow is documented in the [Automated Editorial Handoff Workflow](https://github.com/udienz/video-editorial/blob/main/docs/architecture/automated-editorial-handoff-workflow.md) and includes:
+The editorial decision workflow includes:
 1. Topic discovery and initial assessment, which do not by themselves authorize handoff.
 2. Claim-level evidence review, editorial quality assessment, and AntiSlop checks.
 3. A separate AI reviewer instance with isolated context when material reviewer disagreement is detected; a different provider/model is optional, not required.

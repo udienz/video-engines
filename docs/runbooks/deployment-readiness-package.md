@@ -70,9 +70,8 @@ This page is the executable-documentation index. Use the linked runbooks as the 
 
 ## 10. Editorial configuration and handoff
 
-- Canonical `/video` skill source: `video-editorial/.claude/skills/video*`; `claude-project` contains workspace symlinks.
+- Skills, prompts, schemas and presets come only from [`runner/`](../../runner/README.md).
 - The editorial sender requires `VE_INTAKE_URL`, `VE_TOKEN_FILE`, and optionally `VE_CA_FILE`; secrets must be supplied by the scheduled runtime, not committed.
-- [Daily Editorial Scheduler](https://github.com/udienz/video-editorial/blob/main/docs/workflows/daily-editorial-scheduler.md) describes the checkpointed send process. The Scheduled Task is not active and has not completed a real cycle (#18).
 - Intake response ledger is written by `scripts/send_handoff.py`; master packaging is routed through that sender in editorial PR #70 (CI green, review/merge pending).
 
 ## 11. Health checks and smoke tests

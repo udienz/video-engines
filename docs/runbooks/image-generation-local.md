@@ -172,18 +172,11 @@ make preprod-isolate
 make preprod-bootstrap
 ```
 
-Sesudah stack hidup, satu kali per database: sinkronkan preset dari checkout editorial, lalu
-daftarkan submitter bernama `studio` (nama ini yang dicari `handoff.send`; nama lain membuat
-pengiriman berhenti dengan `studio.credential_missing`).
+Sesudah stack hidup, satu kali per database: daftarkan
+submitter bernama `studio` (nama ini yang dicari `handoff.send`; nama lain membuat
+pengiriman berhenti dengan `studio.credential_missing`). Preset bawaan sudah terpasang sendiri.
 
 ```bash
-SHA=$(git -C ../video-editorial rev-parse HEAD)
-VE_DEV_SECRETS_DIR=$PWD/secrets-preprod docker compose --env-file .env.preprod \
-  -p video-engines-preprod -f infrastructure/compose/compose.dev.yaml \
-  -f infrastructure/compose/compose.preprod.yaml run --rm --no-deps -T \
-  -v $PWD/../video-editorial/config/presets:/presets:ro --entrypoint python api \
-  -m ve_api.studio.presets sync --from /presets --sha "$SHA"
-
 VE_DEV_SECRETS_DIR=$PWD/secrets-preprod docker compose --env-file .env.preprod \
   -p video-engines-preprod -f infrastructure/compose/compose.dev.yaml \
   -f infrastructure/compose/compose.preprod.yaml run --rm --no-deps -T --user 0:0 \
