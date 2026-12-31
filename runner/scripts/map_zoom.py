@@ -217,15 +217,18 @@ class Camera:
 def credits(scene: Scene | None) -> list[str]:
     """Credit lines for the picture and the video description."""
     year = scene.on.year if scene else date.today().year
-    lines = [f"Contains modified Copernicus Sentinel data {year}."]
-    lines.append(
-        "Copernicus DEM GLO-30: (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH "
-        "2014-2018 "
-        "provided under COPERNICUS by the European Union and ESA; all rights reserved."
-    )
-    lines.append(
-        "Terrarium elevation tiles: SRTM, GMTED, ETOPO1 and other sources listed by Mapzen/AWS."
-    )
+    # The licence of the Copernicus DEM words the notice for modified data and asks for the disclaimer;
+    # the terrain tiles ask for each provider's line, listed in full at the address.
+    lines = [
+        f"Contains modified Copernicus Sentinel data {year}.",
+        "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space "
+        "GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.",
+        "The organisations in charge of the Copernicus programme by law or by delegation do not incur "
+        "any liability for any use of the Copernicus WorldDEM-30.",
+        "Terrain tiles: SRTM and GMTED2010 data courtesy of the U.S. Geological Survey; ETOPO1 data "
+        "U.S. National Oceanic and Atmospheric Administration. All sources: "
+        "https://github.com/tilezen/joerd/blob/master/docs/attribution.md",
+    ]
     return lines
 
 
