@@ -729,7 +729,7 @@ The gate only decides whether what is approved is enough. `compose@1` documents 
 
 ## Production settings
 
-The group "Studio: Produksi" of the managed settings (dashboard Pengaturan, tab Produksi) holds how Studio makes pictures, renders, and speaks. They live in the database only; an empty value uses the default.
+The group "Studio: Produksi" of the managed settings (dashboard Pengaturan: the Video, Suara and AI & Biaya pages) holds how Studio makes pictures, renders, and speaks. They live in the database only; an empty value uses the default.
 
 | Setting | Default | Where it applies |
 |---|---|---|
@@ -762,7 +762,7 @@ We set the default to `hyperframes` because its path for a bundle without clips 
 
 `GET /v1/owner/production-options` gives the dashboard this list, so the dropdown is not a second copy. The same engine and model are enforced on save. A stored legacy engine is shown as invalid and is not applied; choose Libra to recover. Worker tasks with historical non-Libra parameters fail with `tts.engine_unavailable` before synthesis and never fall back. Libra reports unsupported script languages as `tts.language_unsupported` with the rejected language in task details.
 
-**A stored value that no longer fits** (saved before these lists existed, for example the model of another engine) is not applied and not hidden: `voice_setting` is `invalid` (a model that is not the engine's) or `incomplete` (Libra without a voice), the Produksi tab of a Video says so, and Pengaturan, Produksi shows the value as "Tidak valid: <value>, pilih ulang". A claim or a package send never fails because of it: the base workflow's voice is used until the owner picks again.
+**A stored value that no longer fits** (saved before these lists existed, for example the model of another engine) is not applied and not hidden: `voice_setting` is `invalid` (a model that is not the engine's) or `incomplete` (Libra without a voice), the Produksi tab of a Video says so, and Pengaturan, Suara shows the value as "Tidak valid: <value>, pilih ulang". A claim or a package send never fails because of it: the base workflow's voice is used until the owner picks again.
 
 ## Telegram messages about Studio Videos
 

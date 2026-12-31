@@ -617,6 +617,32 @@ def test_settings_show_the_stored_the_environment_and_the_effective_value(
     assert rows["intake.workflow_key"]["effective"] is None
 
 
+def test_settings_carry_plain_presentation_and_the_login_length_applies_to_the_next_login(
+    client: TestClient, engine: Engine
+) -> None:
+    def rows() -> dict[str, Any]:
+        return {r["key"]: r for r in client.get("/v1/owner/managed-settings").json()}
+
+    shown = rows()
+    # Every key has a category and a title; an unlisted one is an advanced setting of its group.
+    categories = {"ai", "video", "suara", "penerbitan", "notifikasi", "sistem"}
+    assert all(r["category"] in categories and r["title"] for r in shown.values())
+    assert shown["studio.token.video_million"]["level"] == "basic"
+    assert shown["exec.lease_seconds"]["level"] == "advanced"
+    assert shown["exec.lease_seconds"]["category"] == "sistem"
+    login = shown[app_settings.SESSION_HOURS_KEY]
+    assert (login["source"], login["effective"]) == ("environment", "8")
+    path = f"/v1/owner/managed-settings/{app_settings.SESSION_HOURS_KEY}"
+    assert client.put(path, json={"value": "5"}, headers=WRITE).status_code == 422
+    assert client.put(path, json={"value": "24"}, headers=WRITE).status_code == 204
+    assert rows()[app_settings.SESSION_HOURS_KEY]["source"] == "ui"
+    with engine.connect() as conn:
+        assert app_settings.session_seconds(conn, 28800) == 86400
+    assert client.put(path, json={"value": None}, headers=WRITE).status_code == 204
+    with engine.connect() as conn:
+        assert app_settings.session_seconds(conn, 28800) == 28800
+
+
 def test_animation_setting_api_default_update_validate_and_reset(
     client: TestClient, engine: Engine
 ) -> None:

@@ -175,10 +175,11 @@ def owner_environment(request: Request) -> OwnerEnvironment:
     with request.app.state.engine.connect() as conn:
         methods = auth_state.enabled_methods(conn, settings)
         mode = auth_state.auth_mode(conn, settings)
+        session_seconds = app_settings.session_seconds(conn, settings.owner_session_seconds)
     return OwnerEnvironment(
         environment=settings.environment,
         production=settings.production,
-        session_seconds=settings.owner_session_seconds,
+        session_seconds=session_seconds,
         auth_mode=mode,
         auth_methods=methods,
         password_enabled="password" in methods,
