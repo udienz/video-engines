@@ -9,13 +9,19 @@ Bisa untuk video pendek tegak maupun video panjang mendatar, dalam bahasa Indone
 | Kebutuhan | Keterangan |
 |---|---|
 | Komputer | Linux 64-bit (x86-64) dengan RAM minimal 8 GB, nyaman di 16 GB, dan ruang kosong minimal 20 GB. [Windows, Mac, dan ARM](docs/install-windows-mac.md) sudah disiapkan tetapi belum dicoba orang |
-| Program | Docker Engine 24 ke atas dengan Compose, `make`, `git`, dan Python 3.11 ke atas |
+| Program | Docker Engine 24 ke atas dengan Compose, dan `git`. Tidak perlu `make` atau Python |
 | Akun AI | Kunci dari penyedia AI untuk menulis naskah. Pemakaiannya dibayar ke penyedia itu. Kunci untuk gambar AI tidak wajib |
 | Kanal | Akun YouTube, Instagram, atau TikTok, hanya bila ingin menerbitkan dari sini |
 
 ## Mulai
 
-1. [Pasang di komputer Anda](INSTALL.md) (panduan berbahasa Inggris).
+1. Pasang dengan satu perintah, runner pembuat video ikut terpasang ([langkah lengkap](docs/panduan/pasang.md)):
+
+   ```bash
+   git clone https://github.com/udienz/video-engines.git && cd video-engines && ./install.sh
+   ```
+
+   Untuk server produksi dengan disk khusus, lihat [panduan produksi](INSTALL.md) (berbahasa Inggris).
 2. [Buat video pertama](docs/panduan/video-pertama.md).
 3. [Terbitkan video](docs/panduan/terbitkan.md).
 
