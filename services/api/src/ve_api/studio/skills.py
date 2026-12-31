@@ -50,9 +50,12 @@ def catalogue(settings: Any, conn: Connection | None = None) -> list[SkillMeta]:
     )
     if conn is None:
         return system
-    names = {meta.name for meta in system}
-    custom = [meta for meta in custom_metas(conn) if meta.user_invocable and meta.name not in names]
-    return sorted(system + custom, key=lambda meta: meta.name)
+    # An enabled, validated custom skill replaces the bundle skill of the same name; when it is
+    # disabled or fails validation the bundle skill is listed again.
+    custom = [meta for meta in custom_metas(conn) if meta.user_invocable]
+    replaced = {meta.name for meta in custom}
+    kept = [meta for meta in system if meta.name not in replaced]
+    return sorted(kept + custom, key=lambda meta: meta.name)
 
 
 def selectable(meta: SkillMeta) -> bool:

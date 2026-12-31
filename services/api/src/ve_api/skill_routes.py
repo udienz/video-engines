@@ -142,14 +142,21 @@ class SkillDetail(SkillSummary):
 
 
 def _system_names(request: Request) -> set[str]:
+    """Bundle skill names no custom skill has replaced (a synced skill may replace one)."""
     settings = request.app.state.settings
-    return {
+    names = {
         meta.name
         for meta in bundle_skills.skill_index(
             Path(str(settings.studio_skills_dir)),
             Path(str(settings.studio_skills_provenance)),
         )
     }
+    with request.app.state.engine.connect() as conn:
+        replaced = conn.scalars(
+            text("SELECT name FROM studio_skill WHERE removed_at IS NULL AND name = ANY(:n)"),
+            {"n": sorted(names)},
+        ).all()
+    return names - set(replaced)
 
 
 def _system_summaries(request: Request) -> list[SkillSummary]:
@@ -331,6 +338,35 @@ def list_skills(request: Request, who: CurrentOwner) -> list[SkillSummary]:
     return _system_summaries(request) + [_summary(row) for row in rows]
 
 
+@router.get("/sync/status")
+def sync_status(request: Request, who: CurrentOwner) -> dict[str, Any]:
+    """The skills repository setting and the result of its last check."""
+    from ve_api import skill_sync
+
+    setting = skill_sync.configured(request.app)
+    state = getattr(request.app.state, "skill_sync", None) or {}
+    return {
+        "enabled": setting is not None,
+        "url": setting[0] if setting else None,
+        "ref": setting[1] if setting else None,
+        "last": state.get("report"),
+    }
+
+
+@router.post("/sync")
+def sync_now(request: Request, who: CurrentOwner) -> dict[str, Any]:
+    """Check the skills repository now instead of waiting for the next interval."""
+    from ve_api import skill_sync
+
+    if skill_sync.configured(request.app) is None:
+        raise UnprocessableError(
+            "The skills repository is turned off in Settings", code="skill.sync_not_configured"
+        )
+    request.app.state.__dict__.setdefault("skill_sync", {"at": 0.0, "report": None})["at"] = 0.0
+    skill_sync.run_if_due(request.app)
+    return {"last": request.app.state.skill_sync["report"]}
+
+
 @router.get("/{name}")
 def read_skill(request: Request, name: str, who: CurrentOwner) -> SkillDetail:
     return _detail(request, name)
@@ -400,12 +436,13 @@ def _write(
     source: dict[str, Any],
     actor: audit.Actor,
     create: bool,
+    replace_system: bool = False,
 ) -> SkillDetail:
     if not lifecycle.SKILL_NAME.fullmatch(name):
         raise UnprocessableError(
             "The skill name is not a safe identifier", code="skill.name_invalid"
         )
-    reserved = frozenset(_system_names(request))
+    reserved = frozenset() if replace_system else frozenset(_system_names(request))
     if create and name in reserved:
         raise ConflictError("A system skill has this name", code="skill.name_reserved")
     original = dict(files)
@@ -596,6 +633,22 @@ def _fetch(url: str) -> tuple[dict[str, bytes], dict[str, Any]]:
             branch = ref or "main"
             archive = f"https://codeload.github.com/{owner}/{name}/zip/refs/heads/{branch}"
             url = archive
+    data = _download(url)
+    if data[:4] == b"PK\x03\x04":
+        return lifecycle.files_from_zip(data), {"kind": "url", "url": source_url}
+    return {"SKILL.md": data}, {"kind": "url", "url": source_url}
+
+
+def fetch_repo(owner_repo_url: str, ref: str) -> bytes:
+    """The ZIP of one branch of a public GitHub repository."""
+    match = GITHUB.match(owner_repo_url)
+    if not match:
+        raise UnprocessableError("Not a GitHub repository address", code="skill.source_invalid")
+    owner, name = match.group(1), match.group(2)
+    return _download(f"https://codeload.github.com/{owner}/{name}/zip/refs/heads/{ref}")
+
+
+def _download(url: str) -> bytes:
     _public(url)
     request = urllib.request.Request(  # noqa: S310 - scheme checked above
         url, headers={"User-Agent": "video-engines-skill-import/1.0"}
@@ -603,7 +656,7 @@ def _fetch(url: str) -> tuple[dict[str, bytes], dict[str, Any]]:
     try:
         with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310
             _public(response.url)  # a redirect may point somewhere private
-            data = response.read(MAX_FETCH_BYTES + 1)
+            data = bytes(response.read(MAX_FETCH_BYTES + 1))
             if len(data) > MAX_FETCH_BYTES:
                 raise UnprocessableError("The source is too large", code="skill.package_too_large")
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
@@ -611,9 +664,7 @@ def _fetch(url: str) -> tuple[dict[str, bytes], dict[str, Any]]:
             f"The source could not be fetched: {type(exc).__name__}",
             code="skill.source_unreachable",
         ) from exc
-    if data[:4] == b"PK\x03\x04":
-        return lifecycle.files_from_zip(data), {"kind": "url", "url": source_url}
-    return {"SKILL.md": data}, {"kind": "url", "url": source_url}
+    return data
 
 
 @router.post("/import", status_code=201)

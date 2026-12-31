@@ -781,3 +781,63 @@ def test_skill_readiness_reports_live_worker_evidence_and_recovers(
     # Enabling again requires the dependency to be proven right now.
     assert client.post(f"{PREFIX}/globe/disable", headers=HEADERS).status_code == 200
     assert client.post(f"{PREFIX}/globe/enable", headers=HEADERS).status_code == 422
+
+
+def _repo_zip(skills: dict[str, str]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("repo-main/README.md", "readme")
+        for name, body in skills.items():
+            archive.writestr(f"repo-main/skills/{name}/SKILL.md", body)
+    return buffer.getvalue()
+
+
+def test_skills_repository_sync_replaces_a_system_skill_and_keeps_the_last_good_version(
+    skill_api: tuple[TestClient, Engine], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ve_api import skill_routes
+
+    client, engine = skill_api
+    assert client.get(f"{PREFIX}/sync/status", headers=HEADERS).json()["enabled"]  # on by default
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO app_setting (key, value, updated_by) VALUES "
+                "('studio.skills.repo_url', to_jsonb(''::text), 'test')"
+            )
+        )
+    assert client.post(f"{PREFIX}/sync", headers=HEADERS).status_code == 422  # turned off
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE app_setting SET value = to_jsonb(CAST(:u AS text)) "
+                "WHERE key = 'studio.skills.repo_url'"
+            ),
+            {"u": "https://github.com/acme/skills"},
+        )
+    pack = {
+        "video-write": skill_md("video-write", "From the repository."),
+        "fresh-one": skill_md("fresh-one"),
+    }
+    monkeypatch.setattr(skill_routes, "fetch_repo", lambda url, ref: _repo_zip(pack))
+
+    first = client.post(f"{PREFIX}/sync", headers=HEADERS).json()["last"]
+    assert first["ok"] and sorted(first["installed"]) == ["fresh-one", "video-write"]
+    listed = {item["name"]: item for item in client.get(PREFIX, headers=HEADERS).json()}
+    assert listed["video-write"]["origin"] == "custom"  # the repository skill replaced the bundle
+    again = client.post(f"{PREFIX}/sync", headers=HEADERS).json()["last"]
+    assert again["installed"] == [] and sorted(again["unchanged"]) == ["fresh-one", "video-write"]
+
+    pack["video-write"] = "---\nname: video-write\n---\n"  # no description: fails validation
+    broken = client.post(f"{PREFIX}/sync", headers=HEADERS).json()["last"]
+    detail = client.get(f"{PREFIX}/video-write", headers=HEADERS).json()
+    assert detail["enabled"] and "From the repository." in detail["files"][0]["content"]
+    assert broken["ok"]
+
+    def offline(url: str, ref: str) -> bytes:
+        raise skill_routes.UnprocessableError("down", code="skill.source_unreachable")
+
+    monkeypatch.setattr(skill_routes, "fetch_repo", offline)
+    failed = client.post(f"{PREFIX}/sync", headers=HEADERS).json()["last"]
+    assert not failed["ok"] and failed["error"] == "skill.source_unreachable"
+    assert client.get(f"{PREFIX}/video-write", headers=HEADERS).json()["enabled"]

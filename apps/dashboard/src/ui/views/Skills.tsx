@@ -401,6 +401,46 @@ function Detail({ name }: { name: string }) {
   );
 }
 
+/** Check the skills repository now; the server also checks on its own every few minutes. */
+function SyncNow({ reload }: { reload: () => void }) {
+  const t = useT();
+  const status = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/skills/sync/status")), []),
+    false,
+  );
+  const { busy, error, run } = useAct(() => {
+    status.reload();
+    reload();
+  });
+  return (
+    <Loaded resource={status} what={t("status sinkron skill")}>
+      {(info: { enabled?: unknown; url?: unknown; last?: unknown }) =>
+        info.enabled ? (
+          <div className="flex flex-wrap items-baseline gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() =>
+                void run(() => unwrap(api.POST("/v1/owner/skills/sync")))
+              }
+            >
+              {t("Sinkronkan sekarang")}
+            </Button>
+            <span className="muted text-sm">
+              {t("Diperbarui otomatis dari")} <Code>{String(info.url)}</Code>
+              {(info.last as { ok?: boolean } | null)?.ok === false
+                ? ` ${t("(cek terakhir gagal, versi lama tetap dipakai)")}`
+                : ""}
+            </span>
+            {error && <Failure error={error} />}
+          </div>
+        ) : null
+      }
+    </Loaded>
+  );
+}
+
 export function Skills() {
   const t = useT();
   const list = useResource(
@@ -446,6 +486,7 @@ export function Skills() {
           </div>
         )}
       </Loaded>
+      <SyncNow reload={list.reload} />
       <CreateOrImport reload={list.reload} />
     </SectionCard>
   );
