@@ -49,7 +49,7 @@ ASSET = re.compile(
 IMAGE_COST_LOG = ".studio/image-costs.jsonl"
 IMAGE_PROVENANCE_LOG = ".studio/image-provenance.jsonl"
 PRODUCTION = ".studio/production.json"
-PHOTO_LOOKS = ".studio/photo-looks.json"  # what somebody else put on a photo, by file name
+PHOTO_LOOKS = ".studio/photo-looks.json"  # why a photo should be replaced, by file name
 IMAGE_KEY_FILE = "image-key"
 FALLBACK_IMAGE_KEY_FILE = "image-fallback-key"
 SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
@@ -320,8 +320,25 @@ def cmd_image_env(args: argparse.Namespace) -> int:
     return 0
 
 
+def wanted_of(photo: Path) -> list[str]:
+    """What a photo must show: the search terms of the scenes that show it, or nothing known."""
+    try:
+        manifest = (photo.parent / "ASSET-MANIFEST.md").read_text(encoding="utf-8")
+        scenes = json.loads((photo.parent.parent / "scenes.json").read_text(encoding="utf-8"))["scenes"]
+        refs = re.findall(rf"^\| (\S+) \| `{re.escape(photo.name)}` \|", manifest, re.M)
+        terms = [
+            " ".join(term.split())[:80]
+            for scene in scenes
+            if set(refs) & set(scene.get("assets") or [])
+            for term in (scene.get("visual") or {}).get("search_terms") or []
+        ]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
+    return list(dict.fromkeys(terms))[:10]
+
+
 def cmd_photo_looks(args: argparse.Namespace) -> int:
-    """Ask Studio to look at the photos of a package, so one with foreign text can be replaced."""
+    """Ask Studio to look at the photos of a package, so an unfit one can be replaced."""
     claim = load_claim(args.claim)
     problems = {}
     for item in claim["materialize"]:
@@ -331,7 +348,10 @@ def cmd_photo_looks(args: argparse.Namespace) -> int:
         look = call_json(
             "POST",
             f"/attempts/{claim['attempt_id']}/photo-looks/{item['sha256']}",
-            {"generation": claim["generation"]},
+            {
+                "generation": claim["generation"],
+                "wanted": wanted_of(Path(args.workdir) / item["path"]),
+            },
         )
         if not look["checked"]:
             print("photos not looked at: no picture reader answered", file=sys.stderr)
@@ -684,7 +704,7 @@ def parser() -> argparse.ArgumentParser:
     e.add_argument("claim")
     e.add_argument("scratch")
     e.set_defaults(run=cmd_image_env)
-    o = sub.add_parser("photo-looks", help="which photos of a package carry foreign text")
+    o = sub.add_parser("photo-looks", help="which photos of a package carry foreign text or show another thing")
     o.add_argument("claim")
     o.add_argument("workdir")
     o.set_defaults(run=cmd_photo_looks)

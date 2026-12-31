@@ -58,9 +58,11 @@ def credit(item: dict) -> str:
 
 
 def prompt_for(scene: dict) -> str:
-    """The picture prompt of one scene: `visual.picture`, else its on-screen text or narration."""
+    """The picture prompt of one scene: `visual.picture`, else what its photo was to show, its
+    on-screen text or narration."""
     visual = scene.get("visual")
-    picture = visual.get("picture") if isinstance(visual, dict) else None
+    choice = visual if isinstance(visual, dict) else {}
+    picture = choice.get("picture") or ", ".join(choice.get("search_terms") or [])
     text = str(picture or scene.get("screen_text") or scene.get("narration") or "").strip()
     return " ".join(text.split())[:600] or scene["id"]
 

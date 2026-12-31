@@ -324,6 +324,16 @@ def test_a_package_can_ask_whether_a_photo_carries_foreign_text(flow: Flow) -> N
     assert seen == [b"jpeg"]
     assert look(claim["generation"] + 1).status_code == 409
 
+    # A stone found under "ice" is refused too, in the same question.
+    def stone(step: str, payload: dict[str, Any], picture: bytes | None) -> dict[str, Any]:
+        assert payload == {"wanted": ["ice cube"]}
+        return {"foreign_text": False, "what": "", "other_object": True, "shows": "a grey stone"}
+
+    flow.api.app.state.look_router = stone  # type: ignore[attr-defined]
+    asked = {"generation": claim["generation"], "wanted": ["ice cube"]}
+    answer = flow.api.post(url, headers=flow.runner, json=asked)
+    assert answer.json() == {"checked": True, "problem": "a grey stone instead of ice cube"}
+
 
 def test_a_narration_that_differs_from_the_deliverable_is_refused(flow: Flow) -> None:
     flow.request()

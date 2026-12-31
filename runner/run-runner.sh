@@ -213,7 +213,7 @@ if [ "$KIND" = "package" ]; then
     [ -z "${EDITOR_USER:-}" ] \
       || setfacl -R -m "u:$EDITOR_USER:rX" "$WORKDIR/.studio/kept-pictures" 2>/dev/null
   fi
-  # A photo with a news caption or a watermark is replaced by the build; without this answer it stays.
+  # A photo with a news caption, or of another object, is replaced by the build; without this answer it stays.
   client photo-looks "$CLAIM" "$WORKDIR" 2>> "$RUN_DIR/session.err" || true
   [ -z "${EDITOR_USER:-}" ] || setfacl -m "u:$EDITOR_USER:r" "$WORKDIR/.studio/photo-looks.json" 2>/dev/null
   # umask 022: sudo keeps our 077, and files the other user writes would be unreadable to collect.
