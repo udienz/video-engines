@@ -179,9 +179,11 @@ async def run_recovery_loop(app: Any, stop: asyncio.Event, interval: float = 60.
     while not stop.is_set():
         try:
             from ve_api.skill_routes import recover_dependencies
+            from ve_api.skill_sync import run_if_due as run_skill_sync
 
             await asyncio.to_thread(recovery_pass, app.state.engine, utcnow())
             await asyncio.to_thread(recover_dependencies, app)
+            await asyncio.to_thread(run_skill_sync, app)
         except Exception:
             log.exception("Studio recovery loop pass failed")
         try:

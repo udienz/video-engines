@@ -74,6 +74,11 @@ LABELS: dict[str, Label] = {
         "Dipakai untuk memperkirakan biaya sesi penulisan.",
         "rupiah",
     ),
+    "studio.skills.repo_url": Label(
+        "ai", A, "Repositori skill", "Skill di folder skills/ dipasang dan diperbarui otomatis."
+    ),
+    "studio.skills.repo_ref": Label("ai", A, "Branch repositori skill"),
+    "studio.skills.sync_minutes": Label("ai", A, "Jeda cek repositori skill", "", "menit"),
     "studio.cost.video_usd": Label("ai", A, "Batas biaya per video", "Kosong: tanpa batas.", "USD"),
     "studio.cost.daily_usd": Label("ai", A, "Batas biaya per hari", "Kosong: tanpa batas.", "USD"),
     "studio.cost.preset_daily_usd": Label(

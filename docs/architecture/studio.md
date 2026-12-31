@@ -124,6 +124,17 @@ bundle provides it, pinned like an explicit choice; a bundle without it sends no
 independent of the visual style; preflight refuses a skill whose frontmatter `styles` does not
 include the chosen style, an unknown, disabled, removed or internal skill, and an unverified
 skill with `studio.visual_conflict`, never replacing the choice with another skill.
+
+**Skills repository.** With `studio.skills.repo_url` (Pengaturan; default `https://github.com/udienz/video-skills` outside a development stack, empty turns sync off), the Studio
+recovery loop fetches `skills/<name>/` of that GitHub repository every `studio.skills.sync_minutes`
+(15) and installs each skill like an import: validated, pinned, enabled when it passes. The source is
+`{"kind": "repo", ...}` with a content hash, so an unchanged folder is skipped. An enabled repository
+skill replaces the bundle skill of the same name in the catalogue and in the skills list; removing or
+disabling it brings the bundle skill back. A folder that fails validation, or an unreachable repository,
+leaves the previous version running; `GET /v1/owner/skills/sync/status` shows the last result and
+`POST /v1/owner/skills/sync` checks now. Skills marked `user-invocable: false` are skipped (the runner
+bundle carries the workflow skills). A change reaches the next task without a video-engines deploy; a
+task already queued keeps the digest it pinned.
 A chosen skill is pinned by its `SKILL.md` digest in
 `input.visual_plan.skill`/`skill_digest` (plus `skill_version` for a custom skill) and
 stored on `studio_video.production_skill`, `production_skill_digest` and

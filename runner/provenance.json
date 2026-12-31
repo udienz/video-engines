@@ -10,6 +10,7 @@
     "config/studio-owned.txt": "59a61bb9af9764c958c08916c9dbed03bca27e304968b5f9b19aff4b80d85f3e",
     "config/visual-planner.json": "9e0e977eecdc5974def4efa257d9f8b1dd555fede1434c4cfe02395614652c32",
     "content/.claude/agents/video-footage-judge.md": "78614a2003b619d01a54ea0d13010e0cc4b7da2e64a242a65aca5ab4fc7713dc",
+    "content/.claude/skills/ve-explainer-studio/SKILL.md": "72d8a779614293745ac2fc114e76b0700ec7afa673e12cbf86a936d775ecf36f",
     "content/.claude/skills/ve-explainer/SKILL.md": "bdbf9ccdb3ecbacbe93f11281a53103a37b9c1f0f4b248ec9cd5913a98e8fb3d",
     "content/.claude/skills/ve-explainer/examples/lever_plan.expected.json": "e5efce019429cd07d7eafd8bc2444be4dac1c11252c96921047599a3f3bd2b7c",
     "content/.claude/skills/ve-explainer/examples/lever_plan.input.json": "685dd5422aec39a22639cc84117e202ac0136538c38ec7e9e2b33e07cdf60567",

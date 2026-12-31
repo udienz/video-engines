@@ -64,8 +64,12 @@ class Package:
     source: dict[str, Any]
 
 
-def files_from_zip(data: bytes) -> dict[str, bytes]:
-    """The regular text files of a ZIP, with one wrapping directory removed."""
+def files_from_zip(data: bytes, *, whole: bool = False) -> dict[str, bytes]:
+    """The regular text files of a ZIP, with one wrapping directory removed.
+
+    ``whole`` returns every file of a repository ZIP, without the one-skill limits: the caller
+    splits it into packages and bounds each of them.
+    """
     if len(data) > MAX_IMPORT_BYTES:
         raise UnprocessableError("The package is too large", code="skill.package_too_large")
     try:
@@ -95,6 +99,11 @@ def files_from_zip(data: bytes) -> dict[str, bytes]:
             if info.file_size > MAX_FILE_BYTES:
                 raise UnprocessableError(f"{raw_name} is too large", code="skill.package_too_large")
             found[raw_name] = archive.read(info)
+    if whole:
+        top = {path.split("/", 1)[0] for path in found}
+        if len(top) == 1:
+            found = {path.split("/", 1)[1]: data for path, data in found.items() if "/" in path}
+        return found
     return _normalise(found)
 
 
