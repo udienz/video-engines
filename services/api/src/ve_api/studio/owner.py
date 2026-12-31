@@ -264,6 +264,22 @@ class CostReached(BaseModel):
     unit: Literal["usd", "tokens"]
 
 
+class UsualUse(BaseModel):
+    """What one finished AI task usually takes; a value nobody reported is null."""
+
+    kind: str
+    format: str | None
+    samples: int
+    # Tasks that needed more than one attempt.
+    retried: int
+    tokens: float
+    # Nine in ten tasks stay below this.
+    tokens_high: float
+    steps: float | None
+    seconds: float | None
+    estimated_idr: float | None
+
+
 class CostSummary(BaseModel):
     today_usd: float
     today_tokens: float
@@ -271,6 +287,7 @@ class CostSummary(BaseModel):
     days: list[CostDay]
     presets: list[CostPreset]
     limits: CostLimits
+    usual: list[UsualUse]
 
 
 @router.get("/costs")

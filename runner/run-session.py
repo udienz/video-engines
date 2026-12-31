@@ -23,9 +23,10 @@ def opencode_step(part):
     """Tokens and cost of one finished opencode step, from its ``step_finish`` event.
 
     The CLI reports the provider's per-step usage in its own shape (input, output, reasoning,
-    cache.read, cache.write). Prompt tokens are all the model read (input and both cache
-    counts) and generated tokens are output plus reasoning. Only a positive cost is a reported
-    amount: a zero or missing cost stays unknown instead of calling the session free.
+    cache.read, cache.write). It is stored under Claude's names, where ``input_tokens`` leaves
+    out both cache counts, so sessions of any engine compare. Generated tokens are output plus
+    reasoning. Only a positive cost is a reported amount: a zero or missing cost stays unknown
+    instead of calling the session free.
     """
     tokens = {}
     if isinstance(part, dict) and isinstance(part.get("tokens"), dict):
@@ -37,17 +38,13 @@ def opencode_step(part):
 
         if any(key in raw for key in ("input", "output", "reasoning")):
             tokens = {
-                "input_tokens": count(raw.get("input"))
-                + count(cache.get("read"))
-                + count(cache.get("write")),
+                "input_tokens": count(raw.get("input")),
+                "cache_read_input_tokens": count(cache.get("read")),
+                "cache_creation_input_tokens": count(cache.get("write")),
                 "output_tokens": count(raw.get("output")) + count(raw.get("reasoning")),
             }
     charged = part.get("cost") if isinstance(part, dict) else None
-    cost = (
-        float(charged)
-        if type(charged) in (int, float) and 0 < charged <= 1000
-        else None
-    )
+    cost = float(charged) if type(charged) in (int, float) and 0 < charged <= 1000 else None
     return tokens, cost
 
 
@@ -70,6 +67,7 @@ def decode(output, status):
             started = True
             report["tool_events"] = report.get("tool_events", 0) + 1
         elif event.get("type") == "step_finish":
+            report["num_turns"] = report.get("num_turns", 0) + 1
             counted, charged = opencode_step(event.get("part"))
             for key, value in counted.items():
                 tokens[key] = tokens.get(key, 0) + value
@@ -96,9 +94,7 @@ def decode(output, status):
                 report["timed_out"] = True
             if status_code is not None:
                 error = (
-                    str(status_code)
-                    if status_code in (429, 500, 502, 503, 504, 529)
-                    else "refused"
+                    str(status_code) if status_code in (429, 500, 502, 503, 504, 529) else "refused"
                 )
             else:
                 error = message or "unknown"
@@ -152,7 +148,7 @@ CLOSING_BRIEF = (
     "configuration's editorial_instructions, category and language.\n"
     "2. The pages found so far are .studio/facts/*.json (title, url, text). List their titles, then "
     "take the topic they support best that fits the configuration and is not in existing_titles. "
-    "`python3 scripts/find_facts.py --find \"<words>\"` shows passages from all of them.\n"
+    '`python3 scripts/find_facts.py --find "<words>"` shows passages from all of them.\n'
     "3. Leave exactly one file in research/briefs/, named <YYYY-MM-DD>-<slug>.md; finish one that is "
     "already there. It starts with front matter holding `title: <the title>`, then the angle, why "
     "it is new, and the sources with their addresses. Use only claims those pages support. That is "
@@ -186,7 +182,7 @@ def main():
     if authoring:
         instructions += (
             '\nWrite visual-requirements.json as {"schema_version":1,"requirements":[...]}. '
-            'The contract name visual-requirements@1 is not a JSON field.'
+            "The contract name visual-requirements@1 is not a JSON field."
         )
     if authoring and (claim.get("input") or {}).get("local_visuals"):
         instructions += (
@@ -261,6 +257,7 @@ def main():
     env = {key: value for key, value in os.environ.items() if not key.startswith("VE_STUDIO_")}
     history = []
     cost = None
+    steps = 0
     writing = False
     binary = os.getenv("OPENCODE_BIN") or "opencode"
     while attempts:
@@ -268,7 +265,9 @@ def main():
         route = routes[route_index]
         # The key is read from a file by the agent's own user; it never appears in argv.
         keyfile = str(root / "secrets" / f"chat-key-{route_index}")
-        if subprocess.run(["timeout", "10s", *prefix, "test", "-r", keyfile], check=False).returncode:
+        if subprocess.run(
+            ["timeout", "10s", *prefix, "test", "-r", keyfile], check=False
+        ).returncode:
             print("engine=opencode outcome=key_unavailable", flush=True)
             last = history[-1]["outcome"] if history else "key_unavailable"
             raise SystemExit(f"opencode.{last}")
@@ -348,15 +347,17 @@ def main():
                 stderr=err,
                 input="",
             )
-        if proc.returncode == 124:
-            reason, report = "timeout", {}
-        elif proc.returncode == 126 and proc.stdout == "studio.cli_missing":
+        if proc.returncode == 126 and proc.stdout == "studio.cli_missing":
             reason, report = "missing_cli", {}
         else:
             try:
                 reason, report = decode(proc.stdout, proc.returncode)
             except (ValueError, KeyError, TypeError, AttributeError):
                 reason, report = "invalid_result", {}
+        if proc.returncode == 124:
+            # What it used before it was stopped still counts; its events decide nothing else.
+            kept = ("usage", "num_turns", "total_cost_usd")
+            reason, report = "timeout", {k: report[k] for k in kept if k in report}
         tokens = report.get("usage") or {}
         # A session stopped after it wrote its result is finished work, not a lost attempt.
         finished = reason == "completed" or (
@@ -371,6 +372,9 @@ def main():
             }
         )
         print(f"engine=opencode outcome={reason}", flush=True)
+        steps += report.get("num_turns", 0)
+        if steps:
+            report["num_turns"] = steps
         if "total_cost_usd" in report:
             cost = (cost or 0) + report["total_cost_usd"]
         if cost is not None:

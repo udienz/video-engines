@@ -215,7 +215,7 @@ def _session(
         key: [n for report in reports if (n := _int(report.get(key))) is not None]
         for key in ("input_tokens", "output_tokens")
     }
-    # Claude counts what it read from or wrote to its cache apart; the others include it.
+    # The cache is counted apart; OpenCode reports from before 2026-12-31 include it in the input.
     cached = [
         _int(report.get(f"cache_{kind}_input_tokens")) or 0
         for report in reports

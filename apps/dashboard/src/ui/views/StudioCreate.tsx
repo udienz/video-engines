@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { api, unwrap, type Schemas } from "../../api/client";
+import { elapsed, millionTokens, rupiah } from "../format";
 import { useResource } from "../hooks";
 import { SetupNotice } from "../panels/SetupNotice";
 import { translate } from "../i18n";
@@ -53,6 +54,9 @@ function Form({ presets }: { presets: Preset[] }) {
   );
   // A failed answer never blocks: only a part the server knows was never installed does.
   const setup = useResource(useCallback(() => unwrap(api.GET("/v1/owner/studio/setup")), []));
+  // Only a hint: when it cannot be read the form works without it.
+  const costs = useResource(useCallback(() => unwrap(api.GET("/v1/owner/studio/costs")), []), false);
+  const usual = costs.data?.usual.find((item) => item.kind === "develop" && item.format === preset?.format);
   const impossible = setup.data?.can_create === false;
   const languages = options.data?.languages ?? [];
   const skillItems: ProductionSkill[] = skills.data ?? [];
@@ -357,6 +361,18 @@ function Form({ presets }: { presets: Preset[] }) {
         </section>
       )}
       {error && <Failure error={error} />}
+      {usual && (
+        <p className="muted">
+          {translate("Menulis naskah biasanya memakai {use}.", {
+            use: [
+              millionTokens(usual.tokens),
+              usual.estimated_idr !== null && translate("sekitar {amount}", { amount: rupiah(usual.estimated_idr) }),
+              usual.seconds !== null && elapsed(usual.seconds),
+            ].filter(Boolean).join(", "),
+          })}{" "}
+          {translate("Dihitung dari {n} naskah berformat sama dalam 30 hari terakhir. Gambar, suara, dan render belum termasuk.", { n: usual.samples })}
+        </p>
+      )}
       <div className="actions">
         <Button type="submit" disabled={sending || !presetKey || conflict || impossible}>
           {sending ? translate("Memproses…") : translate("Buat Video")}

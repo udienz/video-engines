@@ -126,6 +126,7 @@ ViewId = Literal[
     "studio_production",
     "studio_cost_days",
     "studio_cost_presets",
+    "studio_cost_usual",
 ]
 PageSize = Literal[25, 50, 100]
 PAGE_SIZES: tuple[int, ...] = (25, 50, 100)

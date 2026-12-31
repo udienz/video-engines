@@ -28,7 +28,8 @@ DAILY_TOKENS = app_settings.DAILY_TOKENS_KEY
 VIDEO_TOKENS = app_settings.VIDEO_TOKENS_KEY
 MILLION = 1_000_000
 # The tokens of attempt ``a``, as production_view._session counts them: the sessions in ``agents``
-# when there are any, otherwise the report itself. Claude counts its cache apart.
+# when there are any, otherwise the report itself. The cache is counted apart from the input, except
+# in OpenCode reports from before 2026-12-31, whose input includes it.
 TOKENS_SQL = """(
 SELECT COALESCE(sum(greatest((n.value #>> '{}')::numeric, 0)), 0)
 FROM jsonb_array_elements(CASE
@@ -47,6 +48,41 @@ BASES = ("actual", "estimated", "unknown")
 # How far back a measured per-engine average is trusted, and how many samples it needs.
 MEASURED_DAYS = 30
 MEASURED_SAMPLES = 3
+
+
+def _number_sql(key: str) -> str:
+    """The number attempt ``a`` reported under ``key``, or NULL."""
+    return (
+        f"CASE WHEN jsonb_typeof(a.usage -> '{key}') = 'number' "
+        f"THEN (a.usage ->> '{key}')::numeric END"
+    )
+
+
+# What one finished AI task of each kind and format usually takes. Only a succeeded attempt reports
+# its use, so a task has one row here; one that reported no tokens is unknown, not free.
+_USUAL = text(
+    f"""
+    WITH used AS (
+        SELECT t.kind, v.format, t.attempts, {TOKENS_SQL} AS tokens,
+            {_number_sql("num_turns")} AS steps, {_number_sql("duration_ms")} AS ms,
+            COALESCE({_number_sql("total_cost_usd")}, 0) > 0 AS priced
+        FROM studio_task_attempt a
+        JOIN studio_task t USING (task_id)
+        LEFT JOIN studio_video v USING (video_id)
+        WHERE a.outcome = 'succeeded' AND t.kind = ANY(:ai) AND t.updated_at >= :since
+    )
+    SELECT kind, format, count(*) AS samples,
+        count(*) FILTER (WHERE attempts > 1) AS retried,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY tokens) AS tokens,
+        percentile_cont(0.9) WITHIN GROUP (ORDER BY tokens) AS tokens_high,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY steps) AS steps,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY ms) / 1000 AS seconds,
+        bool_or(priced) AS priced
+    FROM used WHERE tokens > 0
+    GROUP BY kind, format HAVING count(*) >= :samples
+    ORDER BY kind, format
+    """  # noqa: S608 - static
+)
 ENGINES = ("claude", "codex", "opencode")
 
 
@@ -257,6 +293,37 @@ def budget(conn: Connection, now: datetime) -> dict[str, Any]:
     }
 
 
+def usual(conn: Connection, now: datetime) -> list[dict[str, Any]]:
+    """Median (and 90th percentile) use per task kind and Video format, from this ledger.
+
+    ``estimated_idr`` follows the rule of the Production tab: only for sessions whose provider
+    reports no price, and only while the owner's price per token is set.
+    """
+    price = app_settings.token_price_idr(conn)
+    rows = conn.execute(
+        _USUAL,
+        {
+            "ai": list(AI_KINDS),
+            "since": now - timedelta(days=MEASURED_DAYS),
+            "samples": MEASURED_SAMPLES,
+        },
+    ).all()
+    return [
+        {
+            "kind": r.kind,
+            "format": r.format,
+            "samples": r.samples,
+            "retried": r.retried,
+            "tokens": float(r.tokens),
+            "tokens_high": float(r.tokens_high),
+            "steps": None if r.steps is None else float(r.steps),
+            "seconds": None if r.seconds is None else float(r.seconds),
+            "estimated_idr": float(r.tokens) * price / MILLION if price and not r.priced else None,
+        }
+        for r in rows
+    ]
+
+
 def summary(conn: Connection, now: datetime, days: int = 7) -> dict[str, Any]:
     """Cost per day, per preset today, and the limits; for the owner's screen."""
     day = _day_start(now)
@@ -288,4 +355,5 @@ def summary(conn: Connection, now: datetime, days: int = 7) -> dict[str, Any]:
         },
         "today_tokens": tokens_today(conn, now),
         "reached": reached(conn, now),
+        "usual": usual(conn, now),
     }
