@@ -4793,6 +4793,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/studio/runner/attempts/{attempt_id}/photo-looks/{sha256}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look At Photo
+         * @description Look at one photo of the claim for text or marks somebody else put on it.
+         *
+         *     The session chose it by its source text. An unreachable picture reader refuses nothing.
+         */
+        post: operations["look_at_photo_v1_studio_runner_attempts__attempt_id__photo_looks__sha256__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/studio/runner/claim": {
         parameters: {
             query?: never;
@@ -7924,6 +7946,16 @@ export interface components {
         PasswordReset: {
             /** Password */
             password: string;
+        };
+        /**
+         * PhotoLookView
+         * @description ``checked`` is false when no picture reader answered; then nothing is known of the photo.
+         */
+        PhotoLookView: {
+            /** Checked */
+            checked: boolean;
+            /** Problem */
+            problem?: string | null;
         };
         /**
          * PinnedAssetView
@@ -22111,6 +22143,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HeartbeatView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    look_at_photo_v1_studio_runner_attempts__attempt_id__photo_looks__sha256__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                attempt_id: string;
+                sha256: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HeartbeatBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoLookView"];
                 };
             };
             /** @description Validation Error */

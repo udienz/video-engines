@@ -37,7 +37,7 @@ import visual_plan as vp  # noqa: E402
 from full_3d import visual_choice  # noqa: E402
 from judge_footage import probe_candidate  # noqa: E402
 from plan_visuals import PlanError, search_terms  # noqa: E402
-from scene_images import MANIFEST_HEADER, PICTURE_KEYS, rewrite_storyboard  # noqa: E402
+from scene_images import MANIFEST_HEADER, PICTURE_KEYS, credit, rewrite_storyboard  # noqa: E402
 
 KEEP = 3  # candidates the session looks at per scene
 TRIES = 8  # downloads attempted per scene
@@ -180,11 +180,6 @@ def library(root: Path, terms: list[str], size: tuple[int, int]) -> list[dict[st
             "folder": str(path.parent), "file": path.name, "width": width, "height": height,
         }))  # fmt: skip
     return [entry[2] for entry in sorted(ranked, key=lambda entry: entry[:2])][:KEEP]
-
-
-def credit(item: dict) -> str:
-    who = item.get("attribution") or item.get("holder") or "pembuat tidak diketahui"
-    return f"Foto: {who} ({item.get('license') or 'lisensi tidak disebutkan'}), {item['source_url']}"
 
 
 def years(text: str) -> set[int]:

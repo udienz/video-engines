@@ -22,7 +22,9 @@ import json
 import os
 
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import sys
+import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -39,6 +41,7 @@ LOOKS = {
 }
 # The provider refused the account, not this picture: no balance, or a key it does not accept.
 PROVIDER_REFUSED = {401, 402, 403}
+PARALLEL = 3  # pictures asked for at the same time
 CINEMATIC = (
     " Cinematic 3D animated feature film still, volumetric light, soft shadows, detailed textures. "
     "An illustration, not a photograph."
@@ -46,6 +49,12 @@ CINEMATIC = (
 MANIFEST_HEADER = (
     "| Ref | File | Bytes | SHA-256 | Kredit | Jenis | Adegan |\n|---|---|---|---|---|---|---|\n"
 )
+
+
+def credit(item: dict) -> str:
+    """The line of ``publish.description`` that names a photo's maker and source."""
+    who = item.get("attribution") or item.get("holder") or "pembuat tidak diketahui"
+    return f"Foto: {who} ({item.get('license') or 'lisensi tidak disebutkan'}), {item['source_url']}"
 
 
 def prompt_for(scene: dict) -> str:
@@ -214,21 +223,28 @@ def main(argv: list[str] | None = None) -> int:
         gi.log_provenance(data, kept["model"], kept["shows"], "library")
         scene["assets"] = [refs[scene["id"]]]
     reused = len(refs)
-    for index, scene in enumerate(scenes):
-        if not sources or not wants_ai_picture(scene):
+    todo = []
+    for scene in scenes if sources else []:
+        if not wants_ai_picture(scene):
             continue
-        scene_id = scene["id"]
-        name = scene_id.lower()
         prompt = prompt_for(scene) + look
-        if made := kept_picture(root, name, prompt):
+        if made := kept_picture(root, scene["id"].lower(), prompt):
             data, provenance = made
-            refs[scene_id] = gi.record(manifest, name, data, args.factuality, scene_id, provenance)
+            refs[scene["id"]] = gi.record(
+                manifest, scene["id"].lower(), data, args.factuality, scene["id"], provenance
+            )
             gi.log_provenance(data, str(provenance.get("model")), prompt, "kept")
-            scene["assets"] = [refs[scene_id]]
+            scene["assets"] = [refs[scene["id"]]]
             save()
-            continue
-        errors: list[str] = [f"{provider}: {why}" for provider, why in refused.items()]
-        quota = False
+        else:
+            todo.append((scene, prompt))
+    spent = threading.Event()  # a quota or rate limit: no new picture is asked for
+
+    def ask(prompt: str) -> tuple[bytes, dict[str, str]] | list[str] | None:
+        """The picture, the reasons there is none, or None when nobody was asked any more."""
+        if spent.is_set():
+            return None
+        errors = [f"{provider}: {why}" for provider, why in list(refused.items())]
         for source in sources:
             if source["provider"] in refused:
                 continue
@@ -237,7 +253,6 @@ def main(argv: list[str] | None = None) -> int:
                 raw = gi.request_image(
                     source["url"], source["model"], source["key"], prompt, width, height, size
                 )
-                data = gi.to_jpeg(raw, width, height)
                 provenance = {
                     "model": source["model"],
                     "tanggal": gi.datetime.date.today().isoformat(),
@@ -247,36 +262,52 @@ def main(argv: list[str] | None = None) -> int:
                     provenance["size"] = size
                 if source["provider"] != "primary":
                     provenance["provider"] = source["provider"]
-                refs[scene_id] = gi.record(
-                    manifest, name, data, args.factuality, scene_id, provenance
-                )
-                if source["provider"] == "primary":
-                    gi.log_cost(os.environ.get("VE_IMAGE_COST_USD"), refs[scene_id])
-                gi.log_provenance(data, source["model"], prompt, source["provider"])
-                scene["assets"] = [refs[scene_id]]
-                save()
-                errors = []
-                break
+                return gi.to_jpeg(raw, width, height), provenance
             except (OSError, KeyError, IndexError, ValueError) as exc:
                 errors.append(f"{source['provider']}: {exc}")
                 if getattr(exc, "status", None) in PROVIDER_REFUSED:
                     refused[source["provider"]] = str(exc)
                 if "429" in str(exc) or "quota" in str(exc).lower():
-                    quota = True
-        if errors:
-            print(f"{scene_id}: gambar tidak dibuat: " + "; ".join(errors), file=sys.stderr)
+                    spent.set()
+        return errors
+
+    skipped: list[str] = []
+
+    def keep(scene: dict, prompt: str, answer: tuple[bytes, dict[str, str]] | list[str] | None) -> None:
+        scene_id = scene["id"]
+        if answer is None:
+            skipped.append(scene_id)
             failed.append(scene_id)
-            reasons[scene_id] = "; ".join(errors)[:300]
-            if quota:
-                skipped = [late["id"] for late in scenes[index + 1 :] if wants_ai_picture(late)]
-                failed.extend(skipped)
-                reasons.update({late: "image provider quota or rate limit reached" for late in skipped})
-                print(
-                    "kuota atau batas laju router gambar habis; adegan tersisa belum bergambar: "
-                    + ", ".join(skipped),
-                    file=sys.stderr,
-                )
-                break
+            reasons[scene_id] = "image provider quota or rate limit reached"
+        elif isinstance(answer, list):
+            print(f"{scene_id}: gambar tidak dibuat: " + "; ".join(answer), file=sys.stderr)
+            failed.append(scene_id)
+            reasons[scene_id] = "; ".join(answer)[:300]
+        else:
+            data, provenance = answer
+            provider = provenance.get("provider", "primary")
+            refs[scene_id] = gi.record(
+                manifest, scene_id.lower(), data, args.factuality, scene_id, provenance
+            )
+            if provider == "primary":
+                gi.log_cost(os.environ.get("VE_IMAGE_COST_USD"), refs[scene_id])
+            gi.log_provenance(data, provenance["model"], prompt, provider)
+            scene["assets"] = [refs[scene_id]]
+            save()
+
+    # The first picture runs alone: a provider that refuses is then asked once, not once per worker.
+    for scene, prompt in todo[:1]:
+        keep(scene, prompt, ask(prompt))
+    with ThreadPoolExecutor(PARALLEL) as pool:
+        asked = {pool.submit(ask, prompt): (scene, prompt) for scene, prompt in todo[1:]}
+        for done in as_completed(asked):  # files are written here only, one at a time
+            keep(*asked[done], done.result())
+    if skipped:
+        print(
+            "kuota atau batas laju router gambar habis; adegan tersisa belum bergambar: "
+            + ", ".join(skipped),
+            file=sys.stderr,
+        )
     if refs:
         save()
         rewrite_storyboard(folder / "storyboard.json", refs)

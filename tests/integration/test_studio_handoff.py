@@ -297,6 +297,34 @@ def test_a_package_intake_refuses_is_held_with_the_contract_issues(flow: Flow) -
     assert "owner_recovery" in report
 
 
+def test_a_package_can_ask_whether_a_photo_carries_foreign_text(flow: Flow) -> None:
+    """The writer chooses a photo by its source text, so somebody has to look at the picture."""
+    flow.request()
+    claim = flow.claim("develop")
+    path = f"videos/{VIDEO}/assets/photo-1.jpg"
+    flow.upload(claim, path, b"jpeg")
+    photo = {"path": path, "sha256": _sha(b"jpeg"), "media_type": "image/jpeg"}
+    assert flow.complete(claim, [*develop_files(), photo]).status_code == 200
+    claim = flow.claim("package")
+    url = f"/v1/studio/runner/attempts/{claim['attempt_id']}/photo-looks/{_sha(b'jpeg')}"
+
+    def look(generation: int = claim["generation"]) -> Any:
+        return flow.api.post(url, headers=flow.runner, json={"generation": generation})
+
+    # Without a picture reader nothing is known, and nothing is refused.
+    assert look().json() == {"checked": False, "problem": None}
+    seen: list[bytes | None] = []
+
+    def reader(step: str, payload: dict[str, Any], picture: bytes | None) -> dict[str, Any]:
+        seen.append(picture)
+        return {"foreign_text": True, "what": "a news caption cut off at both edges"}
+
+    flow.api.app.state.look_router = reader  # type: ignore[attr-defined]
+    assert look().json() == {"checked": True, "problem": "a news caption cut off at both edges"}
+    assert seen == [b"jpeg"]
+    assert look(claim["generation"] + 1).status_code == 409
+
+
 def test_a_narration_that_differs_from_the_deliverable_is_refused(flow: Flow) -> None:
     flow.request()
     files = develop_files()

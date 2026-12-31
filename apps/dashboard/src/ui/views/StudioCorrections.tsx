@@ -56,7 +56,7 @@ export function Corrections({ videoId, onChanged }: { videoId: string; onChanged
           <div className="scene-actions">
             <h3>{translate("Gaya dan tujuan Video ini")}</h3>
             {act.error && <Failure error={act.error} />}
-            {!info.editable && <p className="muted">{info.locked_because}</p>}
+            {!info.editable && <p className="muted">{translate(info.locked_because ?? "")}</p>}
             <label htmlFor={styleId}>{translate("Gaya visual")}</label>
             <NativeSelect
               id={styleId}
