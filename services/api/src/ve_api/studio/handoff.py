@@ -235,7 +235,7 @@ def _target_recovery(paths: list[str]) -> str | None:
     allowed = ", ".join(get_args(TargetPlatform))
     return (
         f"Target platform tidak valid. ID adapter yang valid: {allowed}. "
-        "Periksa tujuan di Pengaturan > Publikasi; koreksi metadata paket, lalu susun ulang. "
+        "Periksa tujuan di Pengaturan > Penerbitan; koreksi metadata paket, lalu susun ulang. "
         "Jangan memilih kanal lain tanpa persetujuan."
     )
 
@@ -414,7 +414,7 @@ def send(
                     online_only=True,
                 )
             recovery = (
-                "Buka Pengaturan > Produksi; aktifkan Animasi 2D setelah acceptance, "
+                "Buka Pengaturan > Video; aktifkan Animasi 2D setelah acceptance, "
                 "lalu Susun ulang paket."
             )
             if available_25d:

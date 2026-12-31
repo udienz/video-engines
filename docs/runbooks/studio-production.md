@@ -112,7 +112,7 @@ A missing or misrouted workflow yields `studio.animation_workflow_unavailable`.
 Publish the verified definition and retry. The universal render worker still
 validates the complete bundle against its supported story contract.
 
-The owner can manage `studio.animation.2d_enabled` in Settings > Production.
+The owner can manage `studio.animation.2d_enabled` in Settings > Video.
 It accepts only boolean true/false; reset restores the host value of
 `VE_STUDIO_ANIMATION_2D_ENABLED` (true if unset; `0` switches it off). Request, schedule and handoff read this same
 value; the actual online worker capability is still required. The independent
@@ -122,6 +122,6 @@ For a held 2D package, restore the setting/capability and use Susun ulang paket.
 
 Older runner reports with target_platforms [""] are treated as no target. An
 explicit invalid platform is not silently substituted. Studio reports the adapter
-IDs accepted by its contract and points to Settings > Publication and package
+IDs accepted by its contract and points to Settings > Publishing and package
 correction; an automatic target is selected only under the existing single
 opted-in destination rule.

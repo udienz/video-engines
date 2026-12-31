@@ -604,7 +604,7 @@ def _studio_message(kind: str, payload: dict[str, Any], base: str | None) -> str
         if payload.get("platform"):
             lines.append(f"Platform: {payload['platform']} ({payload.get('brand_id') or '-'})")
         lines.append(
-            "Lengkapi tujuan di Pengaturan > Publikasi. Video tetap dirender dan menunggu "
+            "Lengkapi tujuan di Pengaturan > Penerbitan. Video tetap dirender dan menunggu "
             "persetujuan Anda sebelum terbit."
         )
         return "\n".join([*lines, *_studio_link(base, payload.get("video_id"))])

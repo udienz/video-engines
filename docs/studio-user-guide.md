@@ -11,7 +11,7 @@ Open **Studio**, then **Create a Video**.
 | Field | What it does |
 |---|---|
 | Input type | **Video brief**: an idea or question. **Raw script**: a narration you already wrote, which Studio splits into scenes. Your wording is kept |
-| Preset | Sets the brand and the format (short: 15 to 180 seconds; long: 60 seconds up to the limit in **Settings > Production**, 15 minutes at first). The form opens on the preset you used last, and on a short one the first time |
+| Preset | Sets the brand and the format (short: 15 to 180 seconds; long: 60 seconds up to the limit in **Settings > Video**, 15 minutes at first). The form opens on the preset you used last, and on a short one the first time |
 | Editorial profile (optional) | Fills category, style, duration, language and production skill from a saved profile. Every filled field stays editable |
 | Language | Empty follows the preset |
 | Mode | **Automatic**: script and handoff pass by themselves. **Assisted**: you approve the script. **Manual**: you approve the script and the handoff. In every mode publishing waits for you |
@@ -65,7 +65,7 @@ says what happens now and who has to act.
 
 The summary tab also shows what the Video cost so far: the AI tokens read and written, and the
 amount. When the provider reports no price, the amount is an estimate in rupiah: those tokens
-times **Price per 1 million AI tokens** under **Settings > Production**. A new price also changes
+times **Price of a million tokens** under **Settings > AI & Cost**. A new price also changes
 the estimates of older Videos, and 0 hides them. Attempts that recorded neither tokens nor a price
 are counted apart. **Studio > Production** lists the same for every Video.
 

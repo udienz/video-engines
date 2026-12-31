@@ -353,7 +353,7 @@ function TargetPlan({
           ) && (
             <p className="m-0">
               {translate("Perbaiki akun atau izin TikTok di")}{" "}
-              <a href="#/pengaturan/publikasi">{translate("Pengaturan → Publikasi")}</a>.
+              <a href="#/pengaturan/publikasi">{translate("Pengaturan → Penerbitan")}</a>.
             </p>
           )}
         </div>

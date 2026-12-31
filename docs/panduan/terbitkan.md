@@ -4,7 +4,7 @@ Video tidak diterbitkan tanpa keputusan Anda. Satu-satunya pengecualian adalah u
 
 ## Sekali saja: siapkan logo
 
-Setiap video diberi logo sebelum terbit. Buka **Pengaturan**, **Proteksi video**, lalu unggah logo berformat PNG transparan atau SVG. Tanpa logo, video tetap dirender tetapi belum bisa disetujui.
+Setiap video diberi logo sebelum terbit. Buka **Pengaturan**, **Video**, kartu **Proteksi video**, lalu unggah logo berformat PNG transparan atau SVG. Tanpa logo, video tetap dirender tetapi belum bisa disetujui.
 
 ## Sekali saja: sambungkan YouTube
 
@@ -21,10 +21,10 @@ Google meminta setiap pemasangan memakai "aplikasi" miliknya sendiri. Menyiapkan
 
    Bila dashboard dibuka di alamat lain, ganti bagian depannya dengan alamat itu.
 5. Salin **Client ID** dan **Client secret**. Secret hanya ditampilkan sekali.
-6. Di dashboard buka **Pengaturan**, **Publikasi**, lalu isi kedua nilai itu. Tambahkan tujuan untuk kanal Anda, tekan **Sambungkan**, dan pilih kanalnya di halaman Google. Google memperingatkan bahwa aplikasi belum diverifikasi. Itu aplikasi yang baru saja Anda buat sendiri.
+6. Di dashboard buka **Pengaturan**, **Penerbitan**, lalu isi kedua nilai itu. Tambahkan tujuan untuk kanal Anda, tekan **Sambungkan**, dan pilih kanalnya di halaman Google. Google memperingatkan bahwa aplikasi belum diverifikasi. Itu aplikasi yang baru saja Anda buat sendiri.
 7. Di bagian **Footer deskripsi**, isi alamat kanal Anda.
 
-Video yang diunggah ke YouTube berstatus privat sampai Anda mengubah siapa yang boleh melihatnya di **Pengaturan**, **Publikasi**.
+Video yang diunggah ke YouTube berstatus privat sampai Anda mengubah siapa yang boleh melihatnya di **Pengaturan**, **Penerbitan**.
 
 Untuk kanal lain ada panduan [Instagram](../runbooks/instagram-setup.md) dan [TikTok](../runbooks/tiktok-setup.md), berbahasa Inggris.
 

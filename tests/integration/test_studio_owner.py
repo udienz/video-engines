@@ -682,9 +682,9 @@ def test_invalid_explicit_target_is_not_silently_replaced(flow: Flow) -> None:
     gate = next(g for g in shown["gates"] if g["gate"] == "pre_handoff")
     assert gate["reason"] == "intake.rejected"
     assert any("package.target_platforms.0" in problem for problem in gate["problems"])
-    assert any("Pengaturan > Publikasi" in problem for problem in gate["problems"])
+    assert any("Pengaturan > Penerbitan" in problem for problem in gate["problems"])
     payload = flow.one("SELECT payload FROM notification WHERE kind='studio.video_failed'")
-    assert "youtube" in payload["recovery"] and "Pengaturan > Publikasi" in payload["recovery"]
+    assert "youtube" in payload["recovery"] and "Pengaturan > Penerbitan" in payload["recovery"]
     assert owner_post(flow, f"/videos/{VIDEO}/tasks", {"kind": "package"}).status_code == 200
     assert (
         send_package(flow, platforms=["youtube"]).json()["video_status"] == "approved_for_handoff"

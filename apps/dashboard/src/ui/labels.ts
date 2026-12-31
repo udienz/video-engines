@@ -81,7 +81,7 @@ const REASONS: Record<string, string> = {
   "publish.artifact_unreadable": "Berkas video tidak bisa dibaca",
   "publish.schedule_passed": "Waktu tayang yang dipilih sudah lewat; ulangi dengan waktu baru",
   "publish.scope_insufficient":
-    "Izin YouTube belum cukup untuk mengubah metadata; sambungkan ulang tujuan di Pengaturan > Publikasi",
+    "Izin YouTube belum cukup untuk mengubah metadata; sambungkan ulang tujuan di Pengaturan > Penerbitan",
   "publish.video_not_found": "Video tidak ditemukan di kanal; mungkin sudah dihapus",
   "publish.thumbnail_not_ready": "Video belum selesai diproses, thumbnail belum bisa dipasang",
   "publish.thumbnail_forbidden":
@@ -106,7 +106,7 @@ const REASONS: Record<string, string> = {
   "approval.override_reason_required": "Isi alasan untuk override QC",
   "approval.qc_override_invalid": "Override QC hanya berlaku untuk persetujuan",
   "approval.qc_override_unneeded": "QC sudah lolos; override tidak diperlukan",
-  "render.too_long": "Narasi lebih panjang dari batas render. Naikkan batas durasi video panjang di Pengaturan > Produksi, lalu pakai Render ulang di tab Produksi Video; mengulang task ini tetap memakai batas lama.",
+  "render.too_long": "Narasi lebih panjang dari batas render. Naikkan batas durasi video panjang di Pengaturan > Video, lalu pakai Render ulang di tab Produksi Video; mengulang task ini tetap memakai batas lama.",
   "tts.engine_unavailable": "Mesin selain Libra tidak didukung. Pilih Libra; pastikan kapabilitas worker TTS tervalidasi sebelum mengulang task narasi.",
   "tts.language_unsupported": "Bahasa naskah tidak didukung model Libra. Pilih bahasa dari model yang terpasang (termasuk id atau en), periksa log worker, lalu ulangi task narasi.",
   "tts.model_mismatch": "Model task tidak cocok dengan worker Libra. Atur model ke Libra-TTS dan terbitkan versi workflow yang diperbarui sebelum mencoba lagi.",

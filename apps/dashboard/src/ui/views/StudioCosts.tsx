@@ -60,7 +60,7 @@ export function StudioCosts() {
                 </div>
               )}
               <p>
-                <a href="#/pengaturan/lanjutan">{translate("Ubah batas di Pengaturan")}</a>
+                <a href="#/pengaturan/ai">{translate("Ubah batas di Pengaturan")}</a>
               </p>
               <p className="muted">
                 {data.limits.preset_daily_usd !== null &&

@@ -36,7 +36,7 @@ Publishing only to accounts of people who have a role on the app is normally pos
 
 ## 3. The dashboard
 
-Open the dashboard on the public address (not a LAN address: the login returns there). Go to **Pengaturan > Publikasi** and press **Isi** on each of the three fields:
+Open the dashboard on the public address (not a LAN address: the login returns there). Go to **Pengaturan > Penerbitan** and press **Isi** on each of the three fields:
 
 | Field | Value |
 |---|---|

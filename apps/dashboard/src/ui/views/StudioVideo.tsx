@@ -414,7 +414,7 @@ function Tasks({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }
       task.over_limit ? (
         <span key="limit">
           {translate("Menunggu karena batas biaya atau token AI tercapai.")}{" "}
-          <a href="#/pengaturan/lanjutan">{translate("Ubah batas di Pengaturan")}</a>
+          <a href="#/pengaturan/ai">{translate("Ubah batas di Pengaturan")}</a>
         </span>
       ) : task.status === "failed"
         ? `${task.hold_reason || translate("Penyebab tidak tercatat.")} ${translate("Task sudah berakhir. Ikuti langkah pemulihan Video untuk membuat task baru.")}`
@@ -592,13 +592,13 @@ function Made({ videoId }: { videoId: string }) {
             )}
             {voice_setting === "incomplete" && (
               <small className="block text-warn">
-                {translate("Suara di Pengaturan, Produksi belum lengkap (Libra butuh suara), jadi belum dipakai.")}
+                {translate("Suara di Pengaturan, Suara belum lengkap (Libra butuh suara), jadi belum dipakai.")}
               </small>
             )}
             {voice_setting === "invalid" && (
               <small className="block text-warn">
                 {translate(
-                  "Suara di Pengaturan, Produksi berisi nilai yang tidak valid (mesin atau model), jadi belum dipakai. Pilih ulang di sana.",
+                  "Suara di Pengaturan, Suara berisi nilai yang tidak valid (mesin atau model), jadi belum dipakai. Pilih ulang di sana.",
                 )}
               </small>
             )}
@@ -945,14 +945,14 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
         {has("approve_handoff") && <HandoffGate video={video} act={act} />}
         {has("open_production_settings") && (
           <Button asChild variant="outline" className="no-underline">
-            <a href="#/pengaturan/produksi">{translate("Buka Pengaturan Produksi")}</a>
+            <a href="#/pengaturan/video">{translate("Buka Pengaturan Video")}</a>
           </Button>
         )}
         {has("open_corrections") && go("produksi", "Buka gaya dan tujuan")}
         {has("open_documents") && go("produksi", "Buka berkas editorial")}
         {has("open_publication_settings") && (
           <Button asChild variant="outline" className="no-underline">
-            <a href="#/pengaturan/publikasi">{translate("Buka Pengaturan Publikasi")}</a>
+            <a href="#/pengaturan/penerbitan">{translate("Buka Pengaturan Penerbitan")}</a>
           </Button>
         )}
         {has("repackage") && <Repackage video={video} act={act} />}

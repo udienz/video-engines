@@ -226,10 +226,10 @@ The owner sees the same list in Settings > Intake, with a link to each Video. Pu
 
 ## Limits
 
-- A package may be 1.5 MiB, without its pictures. The owner changes it with `studio.submission.max_kib` (256 to 1920 KiB) in Settings > Production; the edge proxy stops at 2 MiB. One picture may be 8 MiB, the most the renderer takes; the edge proxy needs its own rule for that route ([example](../../infrastructure/networking/nginx-intake.conf.example)). Over either: 413 `studio.submission_too_large`.
+- A package may be 1.5 MiB, without its pictures. The owner changes it with `studio.submission.max_kib` (256 to 1920 KiB) in Settings > System; the edge proxy stops at 2 MiB. One picture may be 8 MiB, the most the renderer takes; the edge proxy needs its own rule for that route ([example](../../infrastructure/networking/nginx-intake.conf.example)). Over either: 413 `studio.submission_too_large`.
 - At most 64 files, all Markdown or JSON, and 50,000 characters in `request.input_text`.
 - At most 40 pictures and 100 MiB of them in one Video (a file shown in two scenes counts once), JPEG or PNG, 64 to 8192 pixels on each side and 40 megapixels in all. `capabilities.limits` has the current numbers.
-- A target length of 15 to 180 seconds for a short preset, and 60 seconds up to the owner's long limit (Settings > Production) for a long one; `capabilities` gives both. The real length follows from the narration. The check estimates it from the word count and refuses, as `check.scenes`, a narration more than 10% past what the render accepts (600 seconds for a short format).
+- A target length of 15 to 180 seconds for a short preset, and 60 seconds up to the owner's long limit (Settings > Video) for a long one; `capabilities` gives both. The real length follows from the narration. The check estimates it from the word count and refuses, as `check.scenes`, a narration more than 10% past what the render accepts (600 seconds for a short format).
 - Two checks run at a time per API process, each for at most 60 seconds.
 
 ## Answers that are not 2xx
