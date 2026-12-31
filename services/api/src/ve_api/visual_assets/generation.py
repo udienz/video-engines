@@ -71,6 +71,7 @@ REVIEWED: dict[str, tuple[str, ...]] = {
     "ice_core.sculta": ("ice core", "inti es"),
     "seismogram.sculta": ("seismogram",),
     "sea_level_station.sculta": ("sea level station", "stasiun muka laut", "tide gauge station"),
+    "egg.sculta": ("egg", "chicken egg", "hen egg", "telur", "telur ayam"),
 }
 
 LICENSE_ID = "LicenseRef-VideoEngines-Generated"

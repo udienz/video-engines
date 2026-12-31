@@ -170,6 +170,22 @@ def _open(conn: Connection, reasons: tuple[str, ...], limit: int = BATCH) -> lis
     )
 
 
+def _rough(conn: Connection, row: Any, found: Any, known: list[str]) -> bool:
+    """Whether a library model is only low-poly and a reviewed recipe makes a smoother one.
+
+    The recipe costs no model call and builds in a second, so a rough model of the same object is
+    not kept when the better one can simply be made. The made model has the same name and is
+    preferred by its look; one that is itself a reviewed recipe never asks for another.
+    """
+    if found is None or (getattr(found.row, "look", None) or {}).get("detail") != "low_poly":
+        return False
+    if (found.row.manifest or {}).get("procedural", {}).get("reviewed_recipe"):
+        return False
+    if row.actions or row.factuality == "documentary" or not _generates(conn):
+        return False
+    return generation.reviewed_recipe([row.concept, *known]) is not None
+
+
 def _reuse(conn: Connection, row: Any, search: dict[str, Any], now: datetime) -> bool:
     """Whether an approved model may be this object; the demand is then satisfied or checked.
 
@@ -179,6 +195,9 @@ def _reuse(conn: Connection, row: Any, search: dict[str, Any], now: datetime) ->
     """
     spec = visuals.spec_of(row)
     found = visuals.find_reusable(conn, spec)
+    if _rough(conn, row, found, search.get("names", [])):
+        search["rough"] = True
+        return False
     if found is not None and not visuals.unproven_details(spec, found.row):
         visuals.satisfy(conn, row.id, found.row.version_id, ACTOR, now, "found in the library")
         return True
@@ -191,6 +210,9 @@ def _reuse(conn: Connection, row: Any, search: dict[str, Any], now: datetime) ->
     ).scalars()
     found = visuals.find_reusable(conn, spec, search["names"], refused)
     if found is None:
+        return False
+    if _rough(conn, row, found, search["names"]):
+        search["rough"] = True
         return False
     version_id = found.row.version_id
     visuals.attach_candidate(conn, row.id, version_id, ACTOR, now, "found in the library")
@@ -334,6 +356,10 @@ def search_one(deps: Any, now: datetime) -> bool:
         if not search["single_object"] and search.get("form") != "terrain":
             _move(conn, row.id, NOT_AN_OBJECT, search, now)
             return True
+    if search.pop("rough", False):
+        with deps.engine.begin() as conn:  # the reviewed recipe is made, no catalog is asked
+            _after_search(conn, row, search, now)
+        return True
     tried = search.setdefault("tried", [])
     found = None
     with deps.engine.connect() as conn:
