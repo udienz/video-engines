@@ -174,7 +174,42 @@ def check(root: Path) -> Report:
         if doc not in archive_listed:
             report.add(f"{doc}: archived document missing from {ARCHIVE_INDEX}")
 
+    check_notices(root, report)
     return report
+
+
+# Dockerfile build arguments that pin a bundled program, and the name the notices list it under.
+_NOTICE_PINS = {
+    "SCULTA_VERSION": "Sculta",
+    "HULLYEAH_VERSION": "Hullyeah",
+    "BONEDRY_VERSION": "BoneDry",
+    "CLIPEN_VERSION": "Clipen",
+    "ROOTCAUSE_COMMIT": "RootCause",
+    "JOLTEON_COMMIT": "Jolteon",
+}
+
+
+def check_notices(root: Path, report: Report) -> None:
+    """Every program the API image bundles must be listed in THIRD_PARTY_NOTICES.md at its pin."""
+    dockerfile = root / "infrastructure/docker/python-service.Dockerfile"
+    notices = root / "THIRD_PARTY_NOTICES.md"
+    if not dockerfile.exists() or not notices.exists():
+        return
+    rows = {
+        line.split("|")[1].strip(): line
+        for line in notices.read_text(encoding="utf-8").splitlines()
+        if line.startswith("| ") and line.count("|") >= 3
+    }
+    for match in re.finditer(r"^ARG (\w+)=(\S+)", dockerfile.read_text(encoding="utf-8"), re.M):
+        arg, value = match.groups()
+        name = _NOTICE_PINS.get(arg)
+        if name is None:
+            continue
+        row = rows.get(name)
+        if row is None:
+            report.add(f"THIRD_PARTY_NOTICES.md: {name} ({arg}) is bundled but not listed")
+        elif value[:12] not in row:
+            report.add(f"THIRD_PARTY_NOTICES.md: {name} is listed at another version than {value}")
 
 
 def main(argv: list[str]) -> int:
