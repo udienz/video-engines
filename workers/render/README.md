@@ -25,6 +25,17 @@ This task never speaks. It refuses audio spoken from other text than the bundle'
 | `render.invalid_parameters`, `task.contract_mismatch`, `render.bundle_invalid`, `render.narration_mismatch`, `render.renderer_unavailable` (the bundle names a renderer this worker does not offer), `render.capability_gap` (the bundle names HyperFrames for a feature the page does not draw; `detail.gaps` names it), `render.animation_story_required` (the isolated animation worker received a bundle without a supported animation template), `render.too_long`, `render.failed`, `render.output_invalid`, `render.music_failed` (the mix of a version 4 music track did not finish) | fatal |
 | `render.killed` (stopped by a signal, for example the memory limit), `storage.scratch_full`, `storage.unavailable` | transient |
 
+## Map zoom clip
+
+[`map_zoom.py`](src/ve_worker_render/map_zoom.py) makes a camera move from a wide region down to one place, for example Indonesia, then East Java, then the Bromo crater, as an H.264 clip without audio. It uses open data only and needs no key: Sentinel-2 true colour (10 m) from the public `sentinel-cogs` bucket, Copernicus DEM GLO-30 near the place, and Terrarium tiles for the wide levels. Google Maps and Earth are not used.
+
+- The scene date is picked automatically: the newest scene that covers the 12 km around the place completely and has at most 0.5% cloud, shadow or cirrus in 40 km, looked for up to 14 months back. `map.no_scene` means no scene qualified.
+- `credits()` returns the credit lines for the video description ("Contains modified Copernicus Sentinel data <year>", the Copernicus DEM credit, and the Terrarium sources); the clip also carries a short credit line.
+- A failure raises `MapZoomError` with a stable reason (`map.no_scene`, `map.scene_list_failed`, `map.data_unavailable`, `map.libraries_missing`, `map.encode_failed`). The caller shows the scene's picture instead, so a missing map never holds a video.
+- The images need `numpy`, `rasterio`, `opencv-python-headless` and `Pillow` in the worker image; `map_zoom.available()` says whether they import. Downloaded tiles are cached in `VE_MAP_CACHE`.
+- Do not use the EOX Sentinel-2 cloudless layers from 2018 on: they are CC BY-NC-SA 4.0, non-commercial only.
+- Not wired yet: choosing a map scene in the planner, the bundle clip path (version 3 crops clips to the picture area), and the image dependencies. Checked on 2026-12-31: a 9 s, 1080×1920 sample for Bromo renders in about 2.5 minutes on a 4-core container.
+
 The workflow [`production-render`](../../config/workflows/production-render.json) runs `narrate` (`media.tts`), then this task, then `media.qc`. It has no transcode step: the renderer already writes H.264 and AAC at the delivery size.
 
 The isolated `worker-render-3d` deployment sets `VE_RENDER_3D_ONLY=1`. It advertises only `media.render.3d`, rejects bundles without a production 3D template, and requires the pinned Remotion, Three.js, React Three Fiber, and reviewed template manifests (`phone_mockup@1`, `city_blocks@1`, `wave_field@1`, `orbit_object@1`, `exploded_assembly@1`, `phyllotaxis@1`, and `solar_system@1`). The Sun–Earth template is schematic, not to scale. Its workflow is [`production-render-3d`](../../config/workflows/production-render-3d.json): 1920×1080, H.264/AAC, up to 600 seconds. Give this worker its own Gateway identity and scratch directory; do not reuse the ordinary render worker token or mount.
