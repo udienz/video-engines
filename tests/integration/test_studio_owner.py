@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 import logging
@@ -31,13 +32,11 @@ from test_studio_handoff import (
     develop_files,
     package_reports,
 )
-from test_studio_legacy import video as git_video
-from test_studio_legacy import write
 from test_studio_requests import PRESET, _write_presets
 from test_worker_gateway import client as gateway_client  # noqa: F401
 
 from ve_api import workflows
-from ve_api.studio import legacy, production, progress, voice_preview
+from ve_api.studio import production, progress, voice_preview
 from ve_api.studio.presets import sync_presets
 from ve_orchestrator import app_settings, destinations
 from ve_orchestrator.errors import ConflictError
@@ -2124,13 +2123,10 @@ def test_the_voice_profile_becomes_a_copy_of_the_render_workflow(flow: Flow) -> 
     assert changed["parameters"] == {"max_seconds": 900, "scale": 0.5}
 
 
-def test_git_draft_rejects_studio_writes_until_adoption(flow: Flow, tmp_path: Path) -> None:
-    repo = tmp_path / "editorial"
-    assert git_video(repo, status="DRAFT") == VIDEO
-    state = flow.api.app.state  # type: ignore[attr-defined]
-    legacy.import_repo(flow.engine, state.store, state.storage, repo, "a" * 40, dry_run=False)
-    image = flow.one("SELECT artifact_id FROM studio_asset")
-    assert image is not None
+def test_git_owned_video_rejects_studio_writes(flow: Flow) -> None:
+    create(flow, "manual")
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_video SET owner = 'git', editorial_status = 'draft'"))
     preset = flow.api.put(
         f"{PREFIX}/videos/{VIDEO}/preset",
         json={"preset_key": PRESET["preset_key"]},
@@ -2140,40 +2136,6 @@ def test_git_draft_rejects_studio_writes_until_adoption(flow: Flow, tmp_path: Pa
     denied = owner_post(flow, f"/videos/{VIDEO}/abandon")
     assert denied.status_code == 409 and denied.json()["error"]["code"] == "studio.git_owned"
     assert flow.one("SELECT owner || ':' || editorial_status FROM studio_video") == "git:draft"
-
-    deliverable = DELIVERABLE + NARRATION
-    write(repo, f"videos/{VIDEO}/deliverable.md", deliverable)
-    write(repo, f"videos/{VIDEO}/scenes.json", json.dumps(SCENES))
-    write(repo, f"videos/{VIDEO}/handoff.md", handoff_doc())
-    write(repo, f"videos/{VIDEO}/handoffs/reviews/{VIDEO}-r1.0.md", review_doc())
-    legacy.adopt(flow.engine, state.store, state.storage, repo, "b" * 40, VIDEO)
-    assert flow.one("SELECT artifact_id FROM studio_asset") == image
-    assert (
-        flow.one("SELECT body FROM studio_document WHERE kind='deliverable' AND version=2")
-        == deliverable
-    )
-    gate = f"/videos/{VIDEO}/gates/script_review"
-    assert owner_post(flow, gate, {"decision": "approve"}).status_code == 200
-    claim = flow.claim("package")
-    failed = flow.api.post(
-        f"/v1/studio/runner/attempts/{claim['attempt_id']}/fail",
-        headers=flow.runner,
-        json={
-            "generation": claim["generation"],
-            "failure_class": "fatal",
-            "reason_code": "runner.error",
-        },
-    )
-    assert failed.json()["status"] == "hold"
-    task = failed.json()["task_id"]
-    assert (
-        owner_post(flow, f"/tasks/{task}/retry", {"reason": "Runner restored"}).status_code == 200
-    )
-    result = send_package(flow)
-    assert result.json().get("video_status") == "approved_for_handoff", result.text
-    assert flow.one("SELECT package_revision FROM intake_record") == "2.1"
-    assert flow.one("SELECT count(*) FROM studio_task") == 1
-    assert flow.one("SELECT count(*) FROM studio_task_attempt WHERE outcome='failed'") == 1
 
 
 def test_chase_preview_needs_dev_libra_and_dedicated_worker(flow: Flow, tmp_path: Path) -> None:
@@ -2246,13 +2208,21 @@ def review_doc() -> str:
     )
 
 
-def adopt_incomplete_video(flow: Flow, tmp_path: Path) -> None:
-    repo = tmp_path / "editorial"
-    assert git_video(repo, status="DRAFT") == VIDEO
-    write(repo, f"videos/{VIDEO}/scenes.json", json.dumps(SCENES))
-    state = flow.api.app.state  # type: ignore[attr-defined]
-    legacy.import_repo(flow.engine, state.store, state.storage, repo, "a" * 40, dry_run=False)
-    legacy.adopt(flow.engine, state.store, state.storage, repo, "b" * 40, VIDEO)
+def incomplete_video(flow: Flow) -> None:
+    """A Studio Video in review that lost its handoff and QA note and keeps a bare script."""
+    create(flow, "assisted")
+    bare = "# Naskah\n"
+    with flow.engine.begin() as conn:
+        # Documents are append-only; the trigger is off only inside this transaction.
+        conn.execute(text("ALTER TABLE studio_document DISABLE TRIGGER USER"))
+        conn.execute(text("DELETE FROM studio_document WHERE kind IN ('handoff', 'qa_note')"))
+        conn.execute(
+            text(
+                "UPDATE studio_document SET body = :b, body_sha256 = :h WHERE kind = 'deliverable'"
+            ),
+            {"b": bare, "h": hashlib.sha256(bare.encode()).hexdigest()},
+        )
+        conn.execute(text("ALTER TABLE studio_document ENABLE TRIGGER USER"))
     assert (
         owner_post(
             flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"}
@@ -2261,9 +2231,9 @@ def adopt_incomplete_video(flow: Flow, tmp_path: Path) -> None:
     )
 
 
-def test_documents_name_what_a_held_video_is_missing(flow: Flow, tmp_path: Path) -> None:
+def test_documents_name_what_a_held_video_is_missing(flow: Flow) -> None:
     """R1: the lifecycle is read from the stored documents, and each gap says who fills it."""
-    adopt_incomplete_video(flow, tmp_path)
+    incomplete_video(flow)
     held = flow.complete(flow.claim("package"), [], reports=package_reports("HOLD"))
     assert held.status_code == 200
     shown = flow.api.get(f"{PREFIX}/videos/{VIDEO}/documents")
@@ -2288,9 +2258,9 @@ def gap_reason(inventory: dict[str, Any], path: str) -> str | None:
     return next(item["problem"] for item in inventory["items"] if item["path"] == path)
 
 
-def test_writing_the_documents_packages_the_held_video_again(flow: Flow, tmp_path: Path) -> None:
+def test_writing_the_documents_packages_the_held_video_again(flow: Flow) -> None:
     """R1: the owner supplies what only they can decide, and the Video moves by itself."""
-    adopt_incomplete_video(flow, tmp_path)
+    incomplete_video(flow)
     assert (
         flow.complete(flow.claim("package"), [], reports=package_reports("HOLD")).status_code == 200
     )
@@ -2349,9 +2319,9 @@ def test_writing_the_documents_packages_the_held_video_again(flow: Flow, tmp_pat
     assert flow.one("SELECT package_id FROM intake_record") == VIDEO
 
 
-def test_autofix_repairs_what_it_can_and_names_what_is_left(flow: Flow, tmp_path: Path) -> None:
+def test_autofix_repairs_what_it_can_and_names_what_is_left(flow: Flow) -> None:
     """No dead end: the one-click fix derives what is derivable and lists the owner's gaps."""
-    adopt_incomplete_video(flow, tmp_path)
+    incomplete_video(flow)
     assert (
         flow.complete(flow.claim("package"), [], reports=package_reports("HOLD")).status_code == 200
     )

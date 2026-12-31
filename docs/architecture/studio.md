@@ -501,7 +501,7 @@ Each manual request in the calendar also carries the `task_status` of its newest
 
 Studio links to the editorial source and opens a GitHub issue form to request adoption. Opening the form leaves ownership unchanged. Studio checks ownership under a row lock before editing the Video and returns 409 `studio.git_owned` for Git records.
 
-The Videos of the old video-editorial catalogue were imported once with `owner = git` and stay a read-only archive; Studio refuses changes to them (`studio.git_owned`). The import and adoption commands were removed. `ve_api.studio.legacy` remains as the code that wrote those rows, and the tests use it to build such Videos.
+The Videos of the old video-editorial catalogue were imported once with `owner = git` and stay a read-only archive; Studio refuses changes to them (`studio.git_owned`). The import and adoption code (`ve_api.studio.legacy`) was removed on 2026-12-31, after we confirmed it was no longer used.
 
 ## Built in S8: scene-level pictures
 
