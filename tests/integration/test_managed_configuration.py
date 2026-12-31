@@ -21,7 +21,14 @@ from test_publication_gate import CFG, report, running_check
 from ve_api import submitters
 from ve_api.app import create_app
 from ve_contracts.narration import LIBRA_LANGUAGES
-from ve_orchestrator import app_settings, credential_tool, credentials, destinations, publication
+from ve_orchestrator import (
+    app_settings,
+    credential_tool,
+    credentials,
+    destinations,
+    publication,
+    switches,
+)
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution.dispatch import dispatch_ready
@@ -641,6 +648,33 @@ def test_settings_carry_plain_presentation_and_the_login_length_applies_to_the_n
     assert client.put(path, json={"value": None}, headers=WRITE).status_code == 204
     with engine.connect() as conn:
         assert app_settings.session_seconds(conn, 28800) == 28800
+
+
+def test_the_owner_can_pause_uploads_but_never_turn_on_what_the_host_switched_off(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    key = app_settings.PUBLISHING_SWITCH_KEY
+    path = f"/v1/owner/managed-settings/{key}"
+
+    def row() -> Any:
+        return next(r for r in client.get("/v1/owner/managed-settings").json() if r["key"] == key)
+
+    def enabled() -> bool:
+        switches._expires = 0.0  # the stored values are cached for a few seconds
+        return publication.publishing_enabled()
+
+    assert (row()["source"], enabled()) == ("environment", True)
+    assert client.put(path, json={"value": "maybe"}, headers=WRITE).status_code == 422
+    assert client.put(path, json={"value": "false"}, headers=WRITE).status_code == 204
+    assert (row()["source"], enabled()) == ("ui", False)
+    assert client.put(path, json={"value": "true"}, headers=WRITE).status_code == 204
+    assert enabled() is True
+    # A host that switched uploads off keeps them off, whatever the dashboard says.
+    monkeypatch.setenv("VE_PUBLISHING_ENABLED", "0")
+    assert (row()["environment"], enabled()) == ("false", False)
+    monkeypatch.delenv("VE_PUBLISHING_ENABLED")
+    assert client.put(path, json={"value": None}, headers=WRITE).status_code == 204
+    assert enabled() is True
 
 
 def test_animation_setting_api_default_update_validate_and_reset(

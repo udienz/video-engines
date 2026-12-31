@@ -103,6 +103,15 @@ def effective(conn: Connection, settings: VisualAssetSettings) -> VisualAssetSet
         )
         if key in stored
     }
+    for name, key, unit in (
+        ("acquire_max_tokens", app_settings.ACQUIRE_TOKENS_KEY, 1),
+        ("acquire_max_active_seconds", app_settings.ACQUIRE_MINUTES_KEY, 60),
+        ("acquire_max_download_bytes", app_settings.ACQUIRE_DOWNLOAD_KEY, MIB),
+        ("min_available_memory_bytes", app_settings.GATE_MEMORY_KEY, 1024 * MIB),
+        ("min_free_disk_bytes", app_settings.GATE_DISK_KEY, 1024 * MIB),
+    ):
+        if key in stored:
+            changes[name] = stored[key] * unit
     if app_settings.IMPORT_FILE_KEY in stored:
         changes["max_item_bytes"] = stored[app_settings.IMPORT_FILE_KEY] * MIB
     if app_settings.PREVIEW_SIZE_KEY in stored:

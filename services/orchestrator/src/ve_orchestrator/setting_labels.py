@@ -99,6 +99,17 @@ LABELS: dict[str, Label] = {
     "visual.acquire.enabled": Label(
         "ai", A, "Cari model 3D dengan AI", "Mati: hanya jalur pabrik yang dipakai."
     ),
+    "visual.acquire.max_tokens": Label(
+        "ai",
+        A,
+        "Batas token per pencarian model 3D",
+        "Pencarian berhenti bila melewati batas ini. Tidak bisa melebihi batas bawaan.",
+        "token",
+    ),
+    "visual.acquire.max_minutes": Label("ai", A, "Batas waktu per pencarian model 3D", "", "menit"),
+    "visual.acquire.max_download_mb": Label(
+        "ai", A, "File model terbesar yang diunduh pencarian", "", "MB"
+    ),
     "visual.acquire.router_base_url": Label("ai", A, "Alamat penyedia pencarian model"),
     "visual.acquire.router_model": Label("ai", A, "Model pencarian model 3D"),
     # Video
@@ -210,6 +221,13 @@ LABELS: dict[str, Label] = {
     ),
     "exec.hold_reminder_seconds": Label("notifikasi", A, "Pengingat tugas tertahan", "", "detik"),
     # Sistem
+    "features.publishing": Label(
+        "penerbitan",
+        B,
+        "Unggah ke tujuan",
+        "Mati: tidak ada video yang dikirim ke tujuan mana pun, sampai Anda menyalakannya lagi. "
+        "Video publik tetap butuh persetujuan Anda.",
+    ),
     "system.session_hours": Label(
         "sistem",
         B,
