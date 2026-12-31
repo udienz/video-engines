@@ -1,0 +1,59 @@
+name: publish images
+
+# Prebuilt images for the one-computer install, so ./install.sh and ./update.sh download them
+# instead of compiling for 20 to 40 minutes. Runs on a release tag, after the same tag starts the
+# full validation; nothing is installed from these images unless that run is green (see
+# docs/runbooks/deployment.md). install.sh falls back to a local build for any version without
+# images, so a failed or missing publish never blocks an install.
+# The packages are created private by GitHub: make each public once (Package settings > Change
+# visibility) so a computer with no login can download them. Listing: docs/panduan/pasang.md.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: build with the solo overlay and push to GitHub Container Registry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build every image of the one-computer stack
+        run: |
+          source scripts/solo-lib.sh
+          SHA="$(current_tag)"
+          env_set VE_IMAGE_TAG "$SHA"
+          env_set COMPOSE_PROFILES "media,render"
+          echo "SHA=$SHA" >> "$GITHUB_ENV"
+          dc build
+
+      - name: Log in to GitHub Container Registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Push each image under the commit and the release tag
+        run: |
+          source scripts/solo-lib.sh
+          release="${GITHUB_REF_NAME}"
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          VE_IMAGE_TAG="$SHA" dc config --images | sort -u | grep "^video-engines/.*:$SHA\$" |
+            while read -r image; do
+              name="${image%%:*}"
+              for tag in "$SHA" "$release"; do
+                docker tag "$image" "$registry/$name:$tag"
+                docker push -q "$registry/$name:$tag"
+              done
+              echo "pushed $registry/$name ($SHA, $release)"
+            done

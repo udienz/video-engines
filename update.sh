@@ -35,7 +35,7 @@ NEW="$(current_tag)"
 say "Running $PREVIOUS, updating to $NEW."
 
 step "Building the new version (the current one keeps running)"
-VE_IMAGE_TAG="$NEW" dc build
+get_images "$NEW"
 make_secrets "$NEW"   # creates only secrets a newer version added; none is overwritten
 
 if ensure_key_backup "$NEW"; then
