@@ -273,7 +273,11 @@ DRAWING_PROMPT = (
     "thin line to it, never over another label, a line or a shape edge. "
     'An arrow is a line with stroke(..., arrow_end="triangle"). '
     "Keep everything that matters between 22% and 70% of the height, where no headline or "
-    "caption covers it."
+    "caption covers it. "
+    "Draw exactly the state the description names (cut open, cooked, frozen, side view or "
+    "cross-section), never a look-alike state: a boiled egg cut in half shows white around a "
+    "solid yolk, not a fried egg. A label names only what the picture shows. "
+    "Never write a backslash character anywhere in the script."
 )
 
 MOVING_DRAWING_PROMPT = (
@@ -310,7 +314,9 @@ MOVING_DRAWING_PROMPT = (
     "dx, dy, turn, scale, opacity of a layer: the state it starts in, as pixels away from where it "
     "is drawn, degrees clockwise, a factor and 0 to 1. 0, 0, 0, 1, 1 is as drawn. Something that "
     "only appears later starts with opacity 0.\n"
-    "motions: for every beat (counted from 1) one entry per layer that moves in it. dx, dy, turn, "
+    "motions: for every beat (counted from 1, never above the number of beats) at most one entry "
+    "per layer: a layer that moves in a beat has one entry for it, so give two movements of one "
+    "layer to two different beats. dx, dy, turn, "
     "scale and opacity are the state the layer has reached at the end of the beat, all five, "
     "measured the same way; it stays like that until a later beat moves it. times 0 goes there "
     "once; times 1 to 12 goes there and back that often and ends where it began, for a wave, a "
