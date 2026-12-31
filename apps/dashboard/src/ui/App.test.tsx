@@ -304,7 +304,7 @@ describe("dashboard", () => {
     render(<App />);
 
     // A signed-out browser has no account choice yet, so it gets the deployment default (English).
-    const link = await screen.findByRole("link", { name: "Sign in through auth.udienz.web.id" });
+    const link = await screen.findByRole("link", { name: "Sign in with single sign-on (SSO)" });
     expect(link.getAttribute("href")).toBe("/api/v1/owner/login");
     expect(screen.queryByText("https://example.org/untrusted")).toBeNull();
     sessionStorage.removeItem("ve.returnTo");
@@ -1349,6 +1349,14 @@ describe("navigation and the owner", () => {
     // The jsdom of Vitest 5 answers matchMedia as a 1024px screen, which starts the sidebar folded.
     stubWidth(1440);
     const first = render(<App />);
+    // What only an operator needs sits in one closed group, which its own pages open.
+    const group = (await screen.findByText("Teknis")).closest("details") as HTMLDetailsElement;
+    expect(group.open).toBe(false);
+    expect(within(group).getByRole("link", { name: "Worker" })).toBeTruthy();
+    expect(within(group).queryByRole("link", { name: "Studio" })).toBeNull();
+    window.location.hash = "#/workers";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await waitFor(() => expect(group.open).toBe(true));
     fireEvent.click(await screen.findByRole("button", { name: "Ciutkan sidebar" }));
 
     expect(shell(first.container).classList.contains("folded")).toBe(true);

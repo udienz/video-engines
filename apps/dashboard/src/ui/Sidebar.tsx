@@ -12,7 +12,7 @@ import type { Schemas } from "../api/client";
 import { initials } from "./format";
 import { useT } from "./i18n";
 import { Icon, TelegramMark, YouTubeMark } from "./icons";
-import { SECTIONS } from "./sections";
+import { SECTIONS, TECHNICAL } from "./sections";
 
 /** Shortcuts into the settings tab that holds each outside service. */
 const INTEGRATIONS = [
@@ -175,6 +175,19 @@ export function SidebarBody({
   environment?: Schemas["OwnerEnvironment"];
 }) {
   const t = useT();
+  const shown = SECTIONS.filter(([id]) => !hidden?.has(id));
+  const links = (sections: typeof shown) =>
+    sections.map(([id, label, icon]) => (
+      <NavLink
+        key={id}
+        href={`#/${id}`}
+        label={t(label)}
+        icon={<Icon name={icon} size={20} />}
+        folded={folded}
+        current={selected === id}
+      />
+    ));
+  const technical = shown.filter(([id]) => TECHNICAL.has(id));
   return (
     <div className={cn("flex min-h-full flex-col gap-1", folded && "items-center")}>
       <div className="mb-3 flex items-center justify-between gap-1">
@@ -182,16 +195,16 @@ export function SidebarBody({
         {corner}
       </div>
       <nav aria-label={t("Menu utama")} className="flex flex-col gap-0.5">
-        {SECTIONS.filter(([id]) => !hidden?.has(id)).map(([id, label, icon]) => (
-          <NavLink
-            key={id}
-            href={`#/${id}`}
-            label={t(label)}
-            icon={<Icon name={icon} size={20} />}
-            folded={folded}
-            current={selected === id}
-          />
-        ))}
+        {links(shown.filter(([id]) => !TECHNICAL.has(id)))}
+        {folded || technical.length === 0 ? (
+          links(technical)
+        ) : (
+          // Opens on its own pages; the reader can open or close it elsewhere.
+          <details open={TECHNICAL.has(selected)}>
+            <summary className="rounded-lg px-4 font-medium hover:bg-white/10">{t("Teknis")}</summary>
+            {links(technical)}
+          </details>
+        )}
       </nav>
       <hr className={cn("my-3 border-sidebar-border", folded ? "w-10" : "mx-3")} />
       {!folded && (

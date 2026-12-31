@@ -459,7 +459,7 @@ function SignIn({ error }: { error?: Error }) {
           <p className="m-0">
             <Button asChild className="min-h-12 no-underline">
               <a href="/api/v1/owner/login" onClick={rememberWhereToReturn}>
-                {t("Masuk lewat auth.udienz.web.id")}
+                {t("Masuk dengan akun tunggal (SSO)")}
               </a>
             </Button>
           </p>
