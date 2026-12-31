@@ -561,6 +561,11 @@ def _upsert_requirement(
             "VALUES (:v, :r, :k, :concept, :category, :scenes, :shots, :required, :projection, "
             ":style, :features, :actions, :factuality, :formats, :continuity, :source, :n, :n) "
             "ON CONFLICT (video_id, video_revision, requirement_key) DO UPDATE SET "
+            # New words for the same key (a revised picture) are resolved again, not kept.
+            "resolved_version_id = CASE WHEN visual_requirement.concept = EXCLUDED.concept "
+            "THEN visual_requirement.resolved_version_id END, "
+            "demand_id = CASE WHEN visual_requirement.concept = EXCLUDED.concept "
+            "THEN visual_requirement.demand_id END, "
             "concept = EXCLUDED.concept, category = EXCLUDED.category, "
             "scene_ids = EXCLUDED.scene_ids, shot_ids = EXCLUDED.shot_ids, "
             "required = EXCLUDED.required, projection = EXCLUDED.projection, "
@@ -661,7 +666,9 @@ def _release_replaced(conn: Connection, video_id: str, revision: int) -> None:
             "LEFT JOIN visual_requirement r ON r.video_id = b.video_id "
             "AND r.video_revision = b.video_revision AND r.requirement_key = b.requirement_key "
             "WHERE b.video_id = :v AND b.video_revision = :r "
-            "AND (r.resolved_version_id <> b.version_id OR x.status <> 'approved')) o "
+            "AND ((r.requirement_key IS NOT NULL "
+            "AND r.resolved_version_id IS DISTINCT FROM b.version_id) "
+            "OR x.status <> 'approved')) o "
             "WHERE d.id = o.id RETURNING d.requirement_key, d.version_id, o.resolved_version_id"
         ),
         {"v": video_id, "r": revision},
