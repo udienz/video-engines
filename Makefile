@@ -20,6 +20,9 @@ export VE_DEV_SECRETS_DIR := $(abspath $(SECRETS_DIR))
 # The Telegram override is added only when its token file exists, so a host without one still starts.
 TELEGRAM = $(if $(wildcard $(VE_DEV_SECRETS_DIR)/ve_notify_telegram_bot_token),-f infrastructure/compose/compose.telegram.yaml)
 OIDC = $(if $(wildcard $(VE_DEV_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
+# The services drop every capability, so a one-off container that writes a file into the host's
+# secrets directory and gives it to the caller needs these two back.
+AS_ROOT = --user 0:0 --cap-add DAC_OVERRIDE --cap-add CHOWN
 COMPOSE = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml $(TELEGRAM) $(OIDC)
 COMPOSE_SOLO = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.solo.yaml
 COMPOSE_PROD = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.production.yaml $(TELEGRAM) $(OIDC)
@@ -209,7 +212,7 @@ preprod-bootstrap: env-preprod ## Publish the workflow definitions into PREPROD
 
 preprod-submitter: env-preprod ## Write the PREPROD intake token the acceptance fixture sends with
 	VE_DEV_SECRETS_DIR=$(abspath $(PREPROD_SECRETS_DIR)) $(COMPOSE_PREPROD) \
-		run --rm --no-deps -T --user 0:0 -v "$(abspath $(PREPROD_SECRETS_DIR)):/out" api \
+		run --rm --no-deps -T $(AS_ROOT) -v "$(abspath $(PREPROD_SECRETS_DIR)):/out" api \
 		python -m ve_api.submitters enroll --name preprod-acceptance \
 		--token-file /out/ve_submitter_token --owner-uid $$(id -u)
 
@@ -355,48 +358,48 @@ publish-workflow-production: ## Publish config/workflows/$(WORKFLOW).json to the
 		< config/workflows/$(WORKFLOW).json
 
 submitter: ## Write the intake service token for a system that sends finished packages to the secrets directory (dev topology)
-	$(COMPOSE) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
+	$(COMPOSE) run --rm --no-deps $(AS_ROOT) -v "$(VE_DEV_SECRETS_DIR):/out" api \
 		python -m ve_api.submitters enroll --name video-editorial \
 		--token-file /out/ve_submitter_token --owner-uid $$(id -u)
 
 studio-runner: ## Write the Studio runner token to the secrets directory (dev topology)
-	$(COMPOSE) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
+	$(COMPOSE) run --rm --no-deps $(AS_ROOT) -v "$(VE_DEV_SECRETS_DIR):/out" api \
 		python -m ve_api.studio.credentials enroll --name studio-runner --scope runner \
 		--token-file /out/ve_studio_runner_token --owner-uid $$(id -u)
 
 studio-credentials: ## Create the submitter and inventory credentials named studio (dev topology)
-	$(COMPOSE) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
+	$(COMPOSE) run --rm --no-deps $(AS_ROOT) -v "$(VE_DEV_SECRETS_DIR):/out" api \
 		python -m ve_api.submitters enroll --name studio \
 		--token-file /out/ve_studio_submitter_token --owner-uid $$(id -u)
-	$(COMPOSE) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
+	$(COMPOSE) run --rm --no-deps $(AS_ROOT) -v "$(VE_DEV_SECRETS_DIR):/out" api \
 		python -m ve_api.inventory_producers enroll --producer studio \
 		--token-file /out/ve_studio_inventory_token --owner-uid $$(id -u)
 
 studio-runner-production: ## Write the Studio runner token to the production secrets directory (move it to /etc/ve-studio-runner, see the Studio runbook)
-	$(COMPOSE_PROD) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
+	$(COMPOSE_PROD) run --rm --no-deps $(AS_ROOT) -v "$(VE_DEV_SECRETS_DIR):/out" api \
 		python -m ve_api.studio.credentials enroll --name studio-runner --scope runner \
 		--token-file /out/ve_studio_runner_token --owner-uid $$(id -u)
 
 studio-credentials-production: ## Register the submitter and inventory producer named studio in production (Studio sends in process; the tokens are not used)
-	$(COMPOSE_PROD) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
+	$(COMPOSE_PROD) run --rm --no-deps $(AS_ROOT) -v "$(VE_DEV_SECRETS_DIR):/out" api \
 		python -m ve_api.submitters enroll --name studio \
 		--token-file /out/ve_studio_submitter_token --owner-uid $$(id -u)
-	$(COMPOSE_PROD) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
+	$(COMPOSE_PROD) run --rm --no-deps $(AS_ROOT) -v "$(VE_DEV_SECRETS_DIR):/out" api \
 		python -m ve_api.inventory_producers enroll --producer studio \
 		--token-file /out/ve_studio_inventory_token --owner-uid $$(id -u)
 
 submitter-production: ## Write the intake service token for a system that sends finished packages to production secrets
-	$(COMPOSE_PROD) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
+	$(COMPOSE_PROD) run --rm --no-deps $(AS_ROOT) -v "$(VE_DEV_SECRETS_DIR):/out" api \
 		python -m ve_api.submitters enroll --name video-editorial \
 		--token-file /out/ve_submitter_token --owner-uid $$(id -u)
 
 restic-password: ## Write the restic password entered in the dashboard to the file the backup scripts read (dev topology)
-	$(COMPOSE) run --rm --no-deps --user 0:0 -v "$(RESTIC_PASSWORD_DIR):/out" api \
+	$(COMPOSE) run --rm --no-deps $(AS_ROOT) -v "$(RESTIC_PASSWORD_DIR):/out" api \
 		python -m ve_orchestrator.credential_tool export backup.restic_password \
 		--file /out/restic-password --owner-uid $$(id -u)
 
 restic-password-production: ## Export the production Restic password to the production secrets directory
-	$(COMPOSE_PROD) run --rm --no-deps --user 0:0 -v "$(RESTIC_PASSWORD_DIR):/out" api \
+	$(COMPOSE_PROD) run --rm --no-deps $(AS_ROOT) -v "$(RESTIC_PASSWORD_DIR):/out" api \
 		python -m ve_orchestrator.credential_tool export backup.restic_password \
 		--file /out/restic-password --owner-uid $$(id -u)
 
