@@ -24,8 +24,8 @@ SHORT_BOUNDS = (15, 180)
 LONG_MIN_SECONDS = 60
 # Where the owner changes the upper bound, in Indonesian and English.
 LONG_LIMIT_HELP = (
-    "Batas video panjang diatur di Pengaturan > Produksi.",
-    "The long video limit is in Settings > Production.",
+    "Batas video panjang diatur di Pengaturan > Video.",
+    "The long video limit is in Settings > Video.",
 )
 
 

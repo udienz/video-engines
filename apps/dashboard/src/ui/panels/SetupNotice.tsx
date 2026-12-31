@@ -14,8 +14,8 @@ const PARTS: Record<Item["key"], { name: string; why: string; href: string; acti
   voice: { name: "Pembaca narasi", why: "membuat suara", href: WORKERS, action: "Buka panduan worker suara" },
   render: { name: "Perender video", why: "menggambar video", href: WORKERS, action: "Buka panduan worker render" },
   qc: { name: "Pemeriksa mutu", why: "memeriksa hasil sebelum terbit", href: WORKERS, action: "Buka panduan worker QC" },
-  chat: { name: "AI penulis", why: "menulis naskah; abaikan bila runner memakai pengaturannya sendiri", href: "#/pengaturan/produksi", action: "Atur AI penulis" },
-  images: { name: "Gambar AI", why: "membuat gambar bila tidak ada foto yang cocok", href: "#/pengaturan/produksi", action: "Atur gambar AI" },
+  chat: { name: "AI penulis", why: "menulis naskah; abaikan bila runner memakai pengaturannya sendiri", href: "#/pengaturan/ai", action: "Atur AI penulis" },
+  images: { name: "Gambar AI", why: "membuat gambar bila tidak ada foto yang cocok", href: "#/pengaturan/ai", action: "Atur gambar AI" },
 };
 
 const STATES: Record<Exclude<Item["state"], "ready">, [string, string]> = {

@@ -11,7 +11,7 @@ sql() { dc exec -T postgres psql -U video_engines -d video_engines -At -F ' | ' 
 
 ## 0. Ask for the report
 
-The owner opens Settings, Advanced, **Problem report** (Pengaturan, Lanjutan, **Laporan masalah**) and pastes the text. It lists the parts, workers, task counts, last 20 failures with their codes and task IDs, and changed settings. It holds no scripts, names, addresses or keys, so hold texts and logs still come from the commands below. When the dashboard itself does not open, start at step 1.
+The owner opens Settings, System, **Problem report** (Pengaturan, Sistem, **Laporan masalah**) and pastes the text. It lists the parts, workers, task counts, last 20 failures with their codes and task IDs, and changed settings. It holds no scripts, names, addresses or keys, so hold texts and logs still come from the commands below. When the dashboard itself does not open, start at step 1.
 
 ## 1. Is every part up
 
@@ -47,7 +47,7 @@ journalctl -u ve-studio-runner --since -2h --no-pager | tail -50
 | Symptom or code | Check | Cause | Fix | Proof |
 |---|---|---|---|---|
 | Studio stays on "menulis" | `systemctl list-timers ve-studio-runner.timer` | The runner is not installed, stopped, or has no token | [Runner section](../runbooks/studio-production.md#4-the-runner-with-two-users) | The queued task gets an attempt |
-| `opencode.route_unconfigured` | Settings, Production, chat routes | No AI model saved | The owner adds a route in the dashboard, then **Coba lagi** | The next attempt runs longer than a few seconds |
+| `opencode.route_unconfigured` | Settings, AI & Cost, text AI (chat) | No AI model saved | The owner adds a route in the dashboard, then **Coba lagi** | The next attempt runs longer than a few seconds |
 | `opencode.budget_exhausted` | Same place | The provider's balance or quota is used up | The owner tops up or puts another model first | Same |
 | `package.picture_missing` | The hold text names the scenes | A scene has no picture and must not borrow one, for example a photo that serves as evidence | Add a picture or approve a model on the Video, then **Coba lagi** | The package task succeeds |
 | `package.invalid` | The hold text names the field | A document of the Video is incomplete or contradicts itself | Ask for a revision with that text | Same |

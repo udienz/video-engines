@@ -59,7 +59,7 @@ export function VoiceChoice({
                         engine: translate(ENGINE_LABEL[tts_override.engine ?? ""] ?? tts_override.engine ?? ""),
                         voice: tts_override.voice ?? "",
                       })
-                    : translate("Belum dipilih: Video ini memakai pengaturan suara umum (Pengaturan, Produksi).")}
+                    : translate("Belum dipilih: Video ini memakai pengaturan suara umum (Pengaturan, Suara).")}
                 </p>
                 <label htmlFor={engineId}>{translate("Mesin suara")}</label>
                 <NativeSelect id={engineId} value={current} onChange={(event) => { setEngine(event.target.value); setVoice(undefined); }}>

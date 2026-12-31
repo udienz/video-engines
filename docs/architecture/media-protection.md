@@ -34,7 +34,7 @@ Without a logo, production still renders the master. The video waits as "waiting
 
 ## Fingerprint and suspect check
 
-Each protected file has its SHA-256 and a `dhash256-center-1fps` v1 fingerprint: one difference hash per second of the middle band of the picture. Settings, Video protection compares a suspect file with every protected output and answers exact, candidate or no match. The file is not kept.
+Each protected file has its SHA-256 and a `dhash256-center-1fps` v1 fingerprint: one difference hash per second of the middle band of the picture. Settings, Video, Video protection compares a suspect file with every protected output and answers exact, candidate or no match. The file is not kept.
 
 Measured on 20 produced videos: re-encoded, resized and trimmed copies and copies with another logo matched fully; a 6 percent crop on each edge scored 0.47, below the 0.6 needed; unrelated videos scored at most 0.38. Mirroring, rotation and picture-in-picture are not found. A match says two videos look alike; it is not proof of ownership.
 

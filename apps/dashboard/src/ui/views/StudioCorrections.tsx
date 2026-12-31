@@ -79,7 +79,7 @@ export function Corrections({ videoId, onChanged }: { videoId: string; onChanged
               <legend>{translate("Tujuan publikasi")}</legend>
               {info.target_platforms_options.length === 0 ? (
                 <p className="muted">
-                  {translate("Brand Video ini belum punya tujuan. Lengkapi di Pengaturan, Publikasi lebih dulu.")}
+                  {translate("Brand Video ini belum punya tujuan. Lengkapi di Pengaturan, Penerbitan lebih dulu.")}
                 </p>
               ) : (
                 info.target_platforms_options.map((option) => (

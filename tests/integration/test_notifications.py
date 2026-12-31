@@ -182,7 +182,7 @@ def test_a_rate_limited_sender_decides_when_the_next_attempt_happens(engine: Eng
     ("kind", "fields", "action"),
     [
         ("studio.video_failed", {"source": "task", "task_kind": "develop"}, "Coba lagi"),
-        ("studio.destination_pending", {"package_revision": "1.1"}, "Pengaturan > Publikasi"),
+        ("studio.destination_pending", {"package_revision": "1.1"}, "Pengaturan > Penerbitan"),
         ("studio.ready_to_publish", {"title": "Review"}, "tab Terbit"),
     ],
 )

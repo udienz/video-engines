@@ -520,7 +520,7 @@ def test_a_verified_skill_is_stored_and_a_long_preset_takes_long_durations(
     refused = _profile(flow, longer)
     assert refused.status_code == 422
     assert "60 sampai 900" in refused.json()["error"]["message"]
-    assert "Pengaturan > Produksi" in refused.json()["error"]["message"]
+    assert "Pengaturan > Video" in refused.json()["error"]["message"]
     with flow.engine.begin() as conn:
         app_settings.put(
             conn, app_settings.LONG_LIMIT_KEY, "20", actor=audit.Actor("user", "owner-sub")

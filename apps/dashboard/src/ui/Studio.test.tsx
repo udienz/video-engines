@@ -185,7 +185,7 @@ describe("Buat Video", () => {
     expect(within(notice).getByText(/Penulis video/)).toBeTruthy();
     expect(within(notice).getByText(/Pembaca narasi/)).toBeTruthy();
     expect(within(notice).queryByText(/Perender video/)).toBeNull();
-    expect(within(notice).getByRole("link", { name: "Atur gambar AI" }).getAttribute("href")).toBe("#/pengaturan/produksi");
+    expect(within(notice).getByRole("link", { name: "Atur gambar AI" }).getAttribute("href")).toBe("#/pengaturan/ai");
     expect((screen.getByRole("button", { name: "Buat Video" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -735,7 +735,7 @@ describe("Biaya", () => {
     render(<App />);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain(`${VIDEO}: 12,6 juta token dari batas 12 juta token`);
-    expect(screen.getByRole("link", { name: "Ubah batas di Pengaturan" }).getAttribute("href")).toBe("#/pengaturan/lanjutan");
+    expect(screen.getByRole("link", { name: "Ubah batas di Pengaturan" }).getAttribute("href")).toBe("#/pengaturan/ai");
     cleanup();
     replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({
       editorial_status: "revision_required",
