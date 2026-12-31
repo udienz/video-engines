@@ -660,11 +660,12 @@ def owner_settings(request: Request, who: CurrentOwner) -> OwnerSettings:
         intake_key = app_settings.effective(
             conn, "intake.workflow_key", settings.intake_workflow_key
         )
+        session_seconds = app_settings.session_seconds(conn, settings.owner_session_seconds)
     return OwnerSettings(
         intake_workflow_key=intake_key,
         storage_provider=storage.provider,
         max_artifact_bytes=storage.max_artifact_bytes,
-        session_seconds=settings.owner_session_seconds,
+        session_seconds=session_seconds,
         heartbeat_interval_seconds=execution.heartbeat_interval_seconds,
         lease_seconds=execution.lease_seconds,
         max_executions=execution.max_executions,

@@ -28,6 +28,7 @@ from ve_contracts.narration import ENGINES, LIBRA_VOICES, VOICE_MODELS
 from ve_contracts.render_limits import DEFAULT_SECONDS
 from ve_orchestrator.errors import UnprocessableError
 from ve_orchestrator.execution.settings import ExecutionSettings
+from ve_orchestrator.setting_labels import GROUP_CATEGORY, LABELS, Label
 from ve_persistence import audit
 from ve_persistence.schema import app_setting
 
@@ -218,6 +219,7 @@ NOTIFY_DEFAULTS: dict[str, bool | str | int] = {
     "notify.weekday": "Monday",
 }
 
+SYSTEM_GROUP = "Sistem"
 PRODUCTION_GROUP = "Studio: Produksi"
 SKILL_REPAIR_KEY = "studio.skill.repair_attempts"
 SKILL_REPAIR_DEFAULT = 2
@@ -227,6 +229,9 @@ SESSION_LIMIT_KEY = "studio.session.limit_minutes"
 SESSION_LIMIT_DEFAULT = 60
 # The runner unit stops a pass after two hours, which caps the largest choice.
 SESSION_LIMIT_OPTIONS = (30, 45, 60, 90)
+# How long an owner login lasts (hours). The API's own ceiling is one day.
+SESSION_HOURS_KEY = "system.session_hours"
+SESSION_HOURS_OPTIONS = (4, 8, 12, 24)
 # Longest narration of a long video. The largest choice keeps its narration inside the default
 # time limit of the tts task class (measured: about 3.6 seconds of work per second of speech).
 LONG_LIMIT_KEY = "studio.render.long_limit_minutes"
@@ -602,6 +607,15 @@ def _definitions() -> dict[str, Definition]:
             allowed_values=tuple(map(str, SESSION_LIMIT_OPTIONS)),
         ),
         Definition(
+            SESSION_HOURS_KEY,
+            "Hours an owner login lasts before the password is asked again",
+            lambda value: type(value) is int and value in SESSION_HOURS_OPTIONS,
+            "Choose a listed number of hours; applies to the next login",
+            SYSTEM_GROUP,
+            "integer",
+            allowed_values=tuple(map(str, SESSION_HOURS_OPTIONS)),
+        ),
+        Definition(
             LONG_LIMIT_KEY,
             "Longest long video a render accepts, in minutes of narration",
             lambda value: type(value) is int and value in LONG_LIMIT_OPTIONS,
@@ -862,6 +876,21 @@ def animation_2d_enabled(conn: Connection, environment_default: bool) -> bool:
 def token_price_idr(conn: Connection) -> float:
     """Rupiah for a million tokens; 0 means the owner wants no estimate."""
     return float(stored(conn).get(AI_PRICE_KEY, AI_PRICE_DEFAULT))
+
+
+def session_seconds(conn: Connection, environment_seconds: int) -> int:
+    """How long a new owner login lasts: the owner's choice, else the host's value."""
+    hours = stored(conn).get(SESSION_HOURS_KEY)
+    return int(hours) * 3600 if hours else environment_seconds
+
+
+def label(key: str) -> Label:
+    """How the dashboard presents a key; an unlisted one is an advanced setting of its group."""
+    found = LABELS.get(key)
+    if found:
+        return found
+    d = DEFINITIONS[key]
+    return Label(GROUP_CATEGORY.get(d.group, "sistem"), "advanced", d.description)
 
 
 def long_limit_seconds(conn: Connection) -> int:

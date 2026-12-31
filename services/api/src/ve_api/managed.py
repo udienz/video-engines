@@ -166,6 +166,14 @@ class ManagedSetting(BaseModel):
     required: bool = False
     scope: list[str] = ["read", "write", "reset"]
     recovery: str | None = None
+    # How the dashboard presents it (``setting_labels``): where, how prominent, in plain words.
+    category: str
+    level: str
+    title: str
+    help: str = ""
+    unit: str = ""
+    # Where the effective value comes from: the owner's choice, the environment, or the default.
+    source: str
 
 
 class ManagedSettingIn(BaseModel):
@@ -378,6 +386,7 @@ def environment_values(request: Request) -> dict[str, str | None]:
         "studio.publish.privacy": app_settings.STUDIO_PUBLISH_PRIVACY,
         app_settings.SKILL_REPAIR_KEY: str(app_settings.SKILL_REPAIR_DEFAULT),
         app_settings.SESSION_LIMIT_KEY: str(app_settings.SESSION_LIMIT_DEFAULT),
+        app_settings.SESSION_HOURS_KEY: str(settings.owner_session_seconds // 3600),
         app_settings.LONG_LIMIT_KEY: str(app_settings.LONG_LIMIT_DEFAULT),
         app_settings.SUBMISSION_LIMIT_KEY: str(app_settings.SUBMISSION_LIMIT_DEFAULT),
         app_settings.AI_PRICE_KEY: str(app_settings.AI_PRICE_DEFAULT),
@@ -427,13 +436,16 @@ def list_managed_settings(request: Request, who: CurrentOwner) -> list[ManagedSe
     env = environment_values(request)
     with request.app.state.engine.connect() as conn:
         stored = app_settings.stored(conn)
-    return [
-        ManagedSetting(
+
+    def present(key: str, d: app_settings.Definition) -> ManagedSetting:
+        shown = app_settings.label(key)
+        value = app_settings.text_of(stored.get(key))
+        return ManagedSetting(
             key=key,
             group=d.group,
             description=d.description,
             hint=d.hint,
-            stored=app_settings.text_of(stored.get(key)),
+            stored=value,
             environment=env.get(key),
             effective=app_settings.text_of(stored.get(key, env.get(key))),
             allowed_values=list(d.allowed_values) if d.allowed_values is not None else None,
@@ -443,7 +455,16 @@ def list_managed_settings(request: Request, who: CurrentOwner) -> list[ManagedSe
             required=d.required,
             scope=list(d.scope),
             recovery=d.recovery,
+            category=shown.category,
+            level=shown.level,
+            title=shown.title,
+            help=shown.help,
+            unit=shown.unit,
+            source="ui" if value is not None else "environment" if env.get(key) else "default",
         )
+
+    return [
+        present(key, d)
         for key, d in DEFINITIONS.items()
         if d.group != app_settings.HUMANOID_GROUP  # /visual-assets/humanoids reads and writes these
     ]

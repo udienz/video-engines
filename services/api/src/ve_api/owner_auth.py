@@ -23,6 +23,7 @@ from sqlalchemy import Connection, Engine, delete, select, text, update
 from ve_api import auth_state
 from ve_api.config import ApiSettings
 from ve_api.passwords import hash_password, needs_rehash, verify_password
+from ve_orchestrator import app_settings
 from ve_persistence import audit
 from ve_persistence.schema import (
     app_invitation,
@@ -248,6 +249,13 @@ def verify_access_assertion(token: str, jwks: dict[str, Any], issuer: str, audie
         )
     except (jwt.PyJWTError, KeyError, StopIteration, ValueError):
         raise OwnerAuthError("Cloudflare Access assertion is invalid") from None
+
+
+def with_owner_choice(engine: Engine, settings: ApiSettings) -> ApiSettings:
+    """The settings with the login length the owner chose in the dashboard, read at each login."""
+    with engine.connect() as conn:
+        seconds = app_settings.session_seconds(conn, settings.owner_session_seconds)
+    return settings.model_copy(update={"owner_session_seconds": seconds})
 
 
 def _session_seconds(settings: ApiSettings) -> int:
@@ -527,6 +535,7 @@ async def callback(request: Request, code: str, state: str) -> RedirectResponse:
             entity_id=member["subject"],
             reason_code="auth.oidc",
         )
+    settings = with_owner_choice(request.app.state.engine, settings)
     session_token, csrf = start_session(
         request.app.state.engine,
         settings,
@@ -626,6 +635,7 @@ def password_login(request: Request, login: str, password: str) -> Response:
             entity_id=user["subject"],
             reason_code="auth.password",
         )
+    settings = with_owner_choice(request.app.state.engine, settings)
     token, csrf = start_session(
         request.app.state.engine,
         settings,
