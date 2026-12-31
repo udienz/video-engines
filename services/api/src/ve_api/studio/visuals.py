@@ -829,10 +829,51 @@ def _score(spec: Spec, asset: Any, version: Any, position: int) -> Candidate:
     score += round(50 * len(name & set(normal(spec.concept).split())) / max(1, len(name)))
     # Among models of the same object the better looking one is shown (visual_assets.looks).
     score += {"detailed": 30, "low_poly": -30}.get(_look(version).get("detail", ""), 0)
+    # A person reviewed the recipe that made this model, which is more than a catalog entry has.
+    if _reviewed_by(version):
+        score += 30
     exact = all(
         contains({normal(tag) for tag in asset.tags or []}, feature) for feature in spec.features
     )
     return Candidate(version, score, exact)
+
+
+def _reviewed_by(version: Any) -> str:
+    """The reviewed recipe file a generated model was built from, or an empty string."""
+    made = (getattr(version, "manifest", None) or {}).get("procedural") or {}
+    return str(made.get("reviewed_recipe") or "")
+
+
+def replaceable(conn: Connection, spec: Spec, row: Any) -> bool:
+    """Whether a reviewed recipe should make this object instead of this library model.
+
+    True for a model of an object that has a reviewed recipe, when nobody saw it as detailed (a
+    low-poly look, or no look at all: a model of a curated import was never looked at). False once
+    a model from that recipe is approved in the library, whatever the look said of it, so that a
+    refused one is not made again for every Video.
+    """
+    from ve_api.visual_assets import generation  # imports this module
+
+    if (
+        row.format != "glb"
+        or spec.actions
+        or spec.factuality == "documentary"
+        or _look(row).get("detail") == "detailed"
+        or _reviewed_by(row)
+        or not app_settings.model3d(app_settings.stored(conn)).generate
+    ):
+        return False
+    file = generation.reviewed_recipe([spec.concept, row.name])
+    return (
+        file is not None
+        and not conn.execute(
+            text(
+                "SELECT 1 FROM visual_asset_version WHERE status = 'approved' "
+                "AND manifest -> 'procedural' ->> 'reviewed_recipe' = :file LIMIT 1"
+            ),
+            {"file": file},
+        ).scalar()
+    )
 
 
 def _look(version: Any) -> dict[str, Any]:
@@ -1215,12 +1256,17 @@ def resolve_requirement(
             still is not None
             and _incompatible(spec, still, still, named=True) is None
             and not _failing_validation(conn, still.version_id)
+            and not (row.required and all(flags()) and replaceable(conn, spec, still))
         ):
             return str(row.resolution)
     found = find_reusable(conn, spec)
     # A required need whose detail only a look can settle goes to the demand search, which looks.
+    # So does one that a model from a reviewed recipe can serve better than the model found.
     look_first = bool(
-        found is not None and row.required and all(flags()) and unproven_details(spec, found.row)
+        found is not None
+        and row.required
+        and all(flags())
+        and (unproven_details(spec, found.row) or replaceable(conn, spec, found.row))
     )
     if found is not None and not look_first:
         conn.execute(

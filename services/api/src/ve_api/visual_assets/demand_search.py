@@ -170,20 +170,14 @@ def _open(conn: Connection, reasons: tuple[str, ...], limit: int = BATCH) -> lis
     )
 
 
-def _rough(conn: Connection, row: Any, found: Any, known: list[str]) -> bool:
-    """Whether a library model is only low-poly and a reviewed recipe makes a smoother one.
+def _rough(conn: Connection, row: Any, found: Any) -> bool:
+    """Whether the library model found is one a reviewed recipe makes better.
 
-    The recipe costs no model call and builds in a second, so a rough model of the same object is
-    not kept when the better one can simply be made. The made model has the same name and is
-    preferred by its look; one that is itself a reviewed recipe never asks for another.
+    The recipe costs no model call and builds in a second, so a rough or never looked at model of
+    the object is not kept when the better one can simply be made (``visuals.replaceable``). The
+    made model outranks it, and one from a reviewed recipe never asks for another.
     """
-    if found is None or (getattr(found.row, "look", None) or {}).get("detail") != "low_poly":
-        return False
-    if (found.row.manifest or {}).get("procedural", {}).get("reviewed_recipe"):
-        return False
-    if row.actions or row.factuality == "documentary" or not _generates(conn):
-        return False
-    return generation.reviewed_recipe([row.concept, *known]) is not None
+    return found is not None and visuals.replaceable(conn, visuals.spec_of(row), found.row)
 
 
 def _reuse(conn: Connection, row: Any, search: dict[str, Any], now: datetime) -> bool:
@@ -195,7 +189,7 @@ def _reuse(conn: Connection, row: Any, search: dict[str, Any], now: datetime) ->
     """
     spec = visuals.spec_of(row)
     found = visuals.find_reusable(conn, spec)
-    if _rough(conn, row, found, search.get("names", [])):
+    if _rough(conn, row, found):
         search["rough"] = True
         return False
     if found is not None and not visuals.unproven_details(spec, found.row):
@@ -211,7 +205,7 @@ def _reuse(conn: Connection, row: Any, search: dict[str, Any], now: datetime) ->
     found = visuals.find_reusable(conn, spec, search["names"], refused)
     if found is None:
         return False
-    if _rough(conn, row, found, search["names"]):
+    if _rough(conn, row, found):
         search["rough"] = True
         return False
     version_id = found.row.version_id
