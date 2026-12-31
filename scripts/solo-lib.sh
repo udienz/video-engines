@@ -20,7 +20,7 @@ dc() {
 }
 
 # The value of KEY in .env, empty when absent.
-env_get() { sed -n "s/^$1=//p" "$ENV_FILE" 2>/dev/null | tail -n 1; }
+env_get() { { sed -n "s/^$1=//p" "$ENV_FILE" 2>/dev/null || true; } | tail -n 1; }
 
 # Set KEY=value in .env, replacing an existing line.
 env_set() {
