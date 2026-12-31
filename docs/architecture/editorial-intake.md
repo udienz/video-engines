@@ -4,7 +4,7 @@
 - Code: [`ve_api.intake`](../../services/api/src/ve_api/intake.py), [`ve_api.routes`](../../services/api/src/ve_api/routes.py), contracts [`intake-request` v1 and v2 and `intake-result` v1](../../packages/contracts/README.md)
 - Decision: [MVP Editorial Intake](../decisions/mvp-editorial-intake.md). Boundary: [Editorial Integration Boundary](editorial-integration-boundary.md)
 
-A pipeline in `video-editorial` registers a package's assets and then submits the package. The engine checks the decision record and the assets, and starts one production for each accepted package revision. It never publishes.
+Studio, or another system that makes packages, registers a package's assets and then submits the package. The engine checks the decision record and the assets, and starts one production for each accepted package revision. It never publishes.
 
 ## Choices in this design
 
@@ -30,9 +30,9 @@ The paths above go through the [ingress](ingress.md); the API itself serves them
 Every request carries `Authorization: Bearer <token>`. The token starts with `ves_`, is 32 random bytes, and only its SHA-256 is in `submitter_credential`. It grants asset registration and intake and nothing else. A worker token does not work here, and a submitter token does not work on the Worker Gateway.
 
 ```bash
-python -m ve_api.submitters enroll --name video-editorial --token-file <path>
-python -m ve_api.submitters enroll --name video-editorial --token-file <path> --rotate
-python -m ve_api.submitters revoke --name video-editorial
+python -m ve_api.submitters enroll --name <sender> --token-file <path>
+python -m ve_api.submitters enroll --name <sender> --token-file <path> --rotate
+python -m ve_api.submitters revoke --name <sender>
 ```
 
 `enroll` writes the token with mode `0400`, prints only names, and changes nothing when the file already holds a live token. In development, `make submitter` writes `secrets/ve_submitter_token`.
@@ -122,7 +122,7 @@ Reads derive the winner from this order as well, so a database that predates the
 
 An asset may state a `role` (an identifier such as `master`), which a workflow can select by. The `artifact_type` chosen at upload must match the declaration that reads the asset, for example `media.video`.
 
-The engine does not run the editorial policy again. Scores, reviewer independence, and human review for religious content belong to `video-editorial`, which states the result in the decision record.
+The engine does not run the editorial policy again. Scores, reviewer independence, and human review for religious content belong to the sender, which states the result in the decision record.
 
 ## Answers and retries
 
@@ -185,7 +185,6 @@ The engine gives every request an `X-Request-ID` (or keeps the caller's) and rec
 
 - Rights and provenance strings are stored, not validated.
 - The engine has no rate limit on uploads or intake; a host that [opens intake](../decisions/mvp-public-intake.md) limits both in nginx.
-- The sending side is tracked in [udienz/video-editorial#4](https://github.com/udienz/video-editorial/issues/4).
 - Publishing needs the engine's own [approval gate](qc-and-approval.md).
 
 ## Render fingerprint

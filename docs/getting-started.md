@@ -22,7 +22,7 @@ Platform tidak dibatasi untuk video pendek. Setiap pekerjaan dapat menentukan du
 
 Video Engines menyediakan Studio sebagai katalog editorial sekaligus jalur produksi untuk Video dengan `owner = studio`. Studio tidak memerlukan checkout atau layanan repositori eksternal untuk membuat dan menjalankan produksi.
 
-Untuk Video dengan `owner = git`, repositori [Video Editorial](https://github.com/udienz/video-editorial) menjadi katalog sumber. Video Engines dapat menerima paketnya melalui kontrak intake. Satu Video hanya dimiliki salah satu katalog; jangan membuat duplikat lintas jalur.
+Tidak ada repositori lain yang perlu dipasang. Video dengan `owner = git` hanya arsip lama yang tidak bisa diubah; pemasangan baru tidak memilikinya. Sistem lain tetap boleh mengirim paket jadi melalui [kontrak intake](architecture/editorial-intake.md).
 
 ## 3. Istilah dasar
 

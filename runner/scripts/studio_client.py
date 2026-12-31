@@ -36,7 +36,7 @@ import build_bundle
 
 RETRY_STATUS = (502, 503, 504)
 ATTEMPTS = 5
-USER_AGENT = "video-editorial-studio/1.0"
+USER_AGENT = "video-engines-studio/1.0"
 WATCHED = ("videos/", "families/", "topics/", "research/", "concepts/", "story-treatments/")
 SNAPSHOT = "materialized.json"  # runner-owned, beside the claim and outside the editor workspace
 RESULT = ".studio/result.json"

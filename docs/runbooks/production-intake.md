@@ -53,18 +53,17 @@ package for the renderer its shots name.
 
 ## 4. Prove it with a sample package
 
-With the `production-master` workflow, send one short video from a checkout of `video-editorial`, as its [sending guide](https://github.com/udienz/video-editorial/blob/main/docs/workflows/kirim-intake.md) describes. Replace `PH-DEMO-001` with an existing handoff ID and `sample.mp4` with the master file. Transfer the submitter token and ingress CA certificate to the editorial runtime through a secure channel; do not commit either file:
+With the `production-master` workflow, send one short video with `runner/scripts/send_handoff.py`, from the directory that holds the handoff. This is only for a system that sends finished packages; Studio sends its own. Replace `PH-DEMO-001` with an existing handoff ID and `sample.mp4` with the master file. Transfer the submitter token and ingress CA certificate to the sending machine through a secure channel; do not commit either file:
 
 ```bash
-cd /path/to/video-editorial
-python3 scripts/send_handoff.py PH-DEMO-001 --master sample.mp4 \
+python3 <video-engines checkout>/runner/scripts/send_handoff.py PH-DEMO-001 --master sample.mp4 \
   --url https://HOST:8443/api \
-  --ca-file /etc/video-editorial/video-engines-root.crt \
-  --token-file /etc/video-editorial/ve_submitter_token \
+  --ca-file /etc/video-engines-sender/video-engines-root.crt \
+  --token-file /etc/video-engines-sender/ve_submitter_token \
   --root .
 ```
 
-Expect 201, then a production that reaches `SUCCEEDED` and appears under reviews with a passing check. Record the result in [the roadmap](../implementation-roadmap.md#milestone-9-hands-off-production). The current editorial scheduler sends a master MP4 through `send_handoff.py --master`, so `production-master` is the workflow to publish for the MVP. Publish `production-render` only for a package that contains role `render-bundle`; that path requires the render worker (`make up-production-render SECRETS_MODE=`) and a separately tested editorial handoff.
+Expect 201, then a production that reaches `SUCCEEDED` and appears under reviews with a passing check. Record the result in [the roadmap](../implementation-roadmap.md#milestone-9-hands-off-production). `send_handoff.py --master` sends a master MP4 and needs the workflow `production-master`. Publish `production-render` only for a package that contains role `render-bundle`; that path requires the render worker (`make up-production-render SECRETS_MODE=`) and a separately tested handoff.
 
 ## 5. Let the cloud scheduler reach intake
 

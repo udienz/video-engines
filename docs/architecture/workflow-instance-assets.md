@@ -88,5 +88,5 @@ Version 1 definitions stay stored as published. The step `workflow-definition-1-
 
 | Choice | Default |
 |---|---|
-| Where `role` comes from | The engine reads an optional `role` (an identifier) on package assets. The pinned editorial schema allows extra asset fields but does not define it; formalizing it belongs in `video-editorial` |
+| Where `role` comes from | The engine reads an optional `role` (an identifier) on package assets. The pinned editorial schema allows extra asset fields but does not define it; formalizing it belongs in `runner/schemas/` |
 | Contract versions of uploaded assets | The declaration asserts compatibility. Artifacts do not record a contract version, so the engine cannot check the bytes against it |

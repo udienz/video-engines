@@ -22,7 +22,7 @@ ELIGIBLE = ("AUTO_ACCEPT", "AUTHORIZED_OVERRIDE")
 RETRY_STATUS = (502, 503, 504)
 ATTEMPTS = 5
 # The default Python-urllib agent is blocked (403, Cloudflare 1010) in front of the intake.
-USER_AGENT = "video-editorial-submit/1.0"
+USER_AGENT = "video-engines-submit/1.0"
 TIMEOUT_SECONDS = 600
 
 
