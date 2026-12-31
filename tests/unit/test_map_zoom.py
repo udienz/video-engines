@@ -48,7 +48,7 @@ def test_pick_scene_skips_partial_and_cloudy_scenes_and_takes_the_clearest() -> 
         "S2B_49MGM_20261120_0_L2A": (1.0, 0.001),
     }
     scene = mz.pick_scene(
-        BROMO, date(2026, 12, 31), lister=_ids, probe=lambda sid, _s: results[sid]
+        BROMO, date(2026, 12, 31), lister=_ids, probe=lambda _t, sid, _s: results[sid]
     )
     assert scene.scene_id == "S2B_49MGM_20261120_0_L2A"
     assert scene.on == date(2026, 11, 20)
@@ -151,3 +151,29 @@ def test_credits_are_written_once(tmp_path: Path) -> None:
     for _ in range(2):
         scene_maps.add_credits(path, ["Contains modified Copernicus Sentinel data 2025."])
     assert path.read_text().count("Copernicus Sentinel data") == 1
+
+
+def test_place_on_a_tile_edge_takes_the_neighbour_that_holds_the_whole_window() -> None:
+    fundy = mz.Site(-66.0, 45.3)  # the UTM zone border of the Bay of Fundy
+    tiles = mz.candidate_tiles(fundy)
+    assert tiles[0] == mz.mgrs_tile(fundy.lon, fundy.lat) and len(tiles) > 1
+    whole = tiles[1]
+
+    def probe(tile: tuple[int, str, str], _sid: str, _site: mz.Site) -> tuple[float, float]:
+        return (1.0, 0.0) if tile == whole else (0.4, 0.0)
+
+    scene = mz.pick_scene(
+        fundy, date(2026, 8, 31), lister=lambda t, *_a: ["S2A_X_20260810_0_L2A"], probe=probe
+    )
+    assert f"/{whole[0]}/{whole[1]}/{whole[2]}/" in scene.tci_url
+
+
+def test_unreadable_data_is_not_reported_as_a_place_without_imagery() -> None:
+    def broken(*_a: object) -> tuple[float, float]:
+        raise mz.MapZoomError("map.data_unavailable", "offline")
+
+    with pytest.raises(mz.MapZoomError) as raised:
+        mz.pick_scene(
+            BROMO, date(2026, 12, 31), lister=lambda *_a: ["S2A_X_20261201_0_L2A"], probe=broken
+        )
+    assert raised.value.reason == "map.data_unavailable"
