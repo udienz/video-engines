@@ -35,7 +35,7 @@ export function SetupNotice({ setup }: { setup: Schemas["Setup"] | undefined }) 
       note={
         setup.can_create
           ? translate("Video tetap bisa dibuat. Bagian di bawah ini belum siap.")
-          : translate("Video belum bisa selesai di pemasangan ini, jadi tombol Buat Video dimatikan supaya token AI tidak terbuang.")
+          : translate("Video belum bisa selesai di pemasangan ini. Buat Video dimatikan dan jadwal otomatis berhenti dulu supaya token AI tidak terbuang.")
       }
     >
       <ul>

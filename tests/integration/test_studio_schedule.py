@@ -23,7 +23,33 @@ from ve_persistence import audit
 pytestmark = pytest.mark.integration
 
 
-def schedule(flow: Flow, **kwargs: object) -> None:
+def install_workers(flow: Flow, *capabilities: str) -> None:
+    """Workers that reported once and are off now: known to the installation, not available."""
+    with flow.engine.begin() as conn:
+        node = conn.execute(
+            text(
+                "INSERT INTO node (name) VALUES ('kit') "
+                "ON CONFLICT (name) DO UPDATE SET name = excluded.name RETURNING id"
+            )
+        ).scalar_one()
+        for capability in capabilities:
+            conn.execute(
+                text(
+                    "WITH w AS (INSERT INTO worker (node_id, name, state, max_concurrency) "
+                    "VALUES (:n, :c, 'OFFLINE', 1) ON CONFLICT DO NOTHING RETURNING id) "
+                    "INSERT INTO worker_capability (worker_id, capability, status, "
+                    "validated_at) "
+                    "SELECT id, :c, 'validated', now() FROM w"
+                ),
+                {"n": node, "c": capability},
+            )
+
+
+WORKERS = ("media.tts", "media.render", "media.qc")
+
+
+def schedule(flow: Flow, *, workers: tuple[str, ...] = WORKERS, **kwargs: object) -> None:
+    install_workers(flow, *workers)
     settings = {
         "key": "daily",
         "expression": "0 3 * * *",
@@ -177,6 +203,19 @@ def test_resume_first_no_longer_freezes_the_schedule_on_an_open_video(
         conn.execute(text("UPDATE studio_video SET editorial_status = :s"), {"s": status})
         conn.execute(text("UPDATE studio_schedule SET next_fire_at = now() - interval '1 minute'"))
         assert fire_due(conn, utcnow()) == 1  # nobody is working: the schedule discovers again
+
+
+def test_a_schedule_buys_no_topic_while_a_needed_part_was_never_installed(flow: Flow) -> None:
+    """A worker that is only off lets it fire; one that never reported cannot finish the Video."""
+    schedule(flow, workers=("media.tts", "media.render"))
+    with flow.engine.begin() as conn:
+        assert fire_due(conn, utcnow()) == 0
+    assert flow.one("SELECT count(*) FROM studio_task") == 0
+    assert flow.one("SELECT next_fire_at > now() FROM studio_schedule") is True
+    install_workers(flow, "media.qc")
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_schedule SET next_fire_at = now() - interval '1 minute'"))
+        assert fire_due(conn, utcnow()) == 1
 
 
 def test_a_running_task_still_holds_the_next_occurrence_back(flow: Flow) -> None:

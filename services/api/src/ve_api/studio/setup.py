@@ -3,7 +3,7 @@
 Three answers per part, from recorded rows only. ``missing``: it never reported to this
 installation, so a Video cannot be finished. ``offline``: it worked here before and may come back,
 so a request simply waits in the queue. ``unknown``: the runner may have its own setting, which
-the server cannot see. Only ``missing`` stops the create form.
+the server cannot see. Only ``missing`` stops the create form and the schedules.
 """
 
 from typing import Literal
@@ -50,6 +50,11 @@ def _worker(conn: Connection, capability: str, lease_seconds: float) -> State:
         {"c": capability},
     )
     return "offline" if known else "missing"
+
+
+def missing_workers(conn: Connection) -> list[str]:
+    """Workers a Video needs that never reported here. The caller is a runner, so that part is."""
+    return [key for key, name in CAPABILITIES.items() if _worker(conn, name, 0) == "missing"]
 
 
 def _chat(conn: Connection) -> State:

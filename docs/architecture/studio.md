@@ -361,6 +361,11 @@ when empty) is the most Videos one schedule leaves open before it stops starting
 skip logs `studio.schedule.backlog_full`. It counts everything of that schedule that has not
 reached intake and is not closed, so a Video waiting for the owner occupies a slot until the owner
 finishes or abandons it.
+A schedule also starts nothing while a worker every Video needs (voice, render or QC) never
+reported to this installation: the topic and script would cost tokens for a Video that cannot be
+finished. The skip logs `studio.schedule.setup_missing` with the missing parts, and the schedule
+page names each part with a link to its guide. A worker that is only off does not stop it. The next
+occurrence fires once the part has reported.
 After intake accepts the package, production continues through the ordinary Video Engines
 jobs while the scheduler may start another topic at its next occurrence. No content PR or
 Git sender is involved; Git remains the source for runner code, prompts and policy.

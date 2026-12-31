@@ -24,7 +24,7 @@ from test_studio_handoff import (
     package_reports,
 )
 from test_studio_owner import PREFIX, flow, owner_post  # noqa: F401
-from test_studio_schedule import schedule
+from test_studio_schedule import WORKERS, install_workers, schedule
 
 from ve_api.studio import queue
 from ve_api.studio.schedule import fire_due, set_schedule
@@ -442,6 +442,7 @@ def test_the_threshold_is_configurable_and_an_inactive_schedule_is_ignored(engin
 
 def test_a_claim_that_fires_the_schedule_ends_the_missed_state(flow: Flow) -> None:
     # A daily cron created yesterday can be only minutes late just after 03:00 WIB.
+    install_workers(flow, *WORKERS)
     late_schedule(flow.engine, 45)
     assert missed(flow.engine) == 1
     flow.claim("discover")
