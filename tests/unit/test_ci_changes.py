@@ -135,6 +135,7 @@ def test_the_script_prints_every_output_line(capsys: pytest.CaptureFixture[str])
         "images=true",
         "compose=true",
         "render=false",
+        "integration=all",
     ]
     assert "unknown" in captured.err
 
@@ -222,6 +223,28 @@ def test_the_render_images_are_built_alone_only_when_nothing_else_can_change(
         result.compose,
         result.render,
     ) == expected
+
+
+# A pull request runs the integration tests it changes; the whole suite runs on a release tag.
+@pytest.mark.parametrize(
+    ("paths", "expected"),
+    [
+        (["services/api/src/ve_api/owner.py"], ""),
+        (
+            ["tests/integration/test_b.py", "README.md", "tests/integration/test_a.py"],
+            "tests/integration/test_a.py tests/integration/test_b.py",
+        ),
+        # A shared fixture can break any of them.
+        (["tests/integration/conftest.py", "tests/integration/test_a.py"], "all"),
+        (["tests/integration/test_a.py;id.py"], "all"),  # reaches a shell: never passed through
+        (["newtopdir/thing.txt"], "all"),
+        (None, "all"),
+    ],
+)
+def test_a_pull_request_runs_only_the_integration_tests_it_changes(
+    paths: list[str] | None, expected: str
+) -> None:
+    assert ci.classify(paths).integration == expected
 
 
 def test_an_unknown_change_turns_every_job_on() -> None:

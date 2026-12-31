@@ -18,6 +18,7 @@ For all agents:
 - Work on a branch and open a pull request. Do not commit or push directly to `main`.
 - Claude Code may merge its own pull request once the checks pass and the pull request is mergeable and clean. We decided this on 2026-11-21 for the whole workspace and confirmed it for this repository on 2026-12-08.
 - It does not merge pull requests opened by others or by Dependabot, and it does not merge one whose checks failed or are still running.
+- Production is installed only from a `v*` tag whose full CI run and release validation are green ([release tag](docs/runbooks/deployment.md#release-tag)); a green pull request does not prove the full suite.
 
 ### PREPROD changes do not wait for a pull request (2026-12-17)
 
@@ -172,7 +173,7 @@ The Studio module (`ve_api.studio`) is the single editorial catalog for Videos w
 3. For multi-file or architectural changes, present a short plan before implementation.
 4. Make the smallest coherent change and preserve public contracts unless a versioned change is intended.
 5. Add or update tests for behavior changes. Fix or extend an existing test first; add a new test file or function only for behavior no existing test covers and for mutation checks of safety guards, and say why in the pull request (we decided this on 2026-12-12).
-6. Run relevant checks and report exact commands/results. Locally run `make lint typecheck` and only the test files related to your change. Never run the full suite locally except between 01:00 and 05:00 WIB; CI runs the full suite for each pull request, so do not run it twice (we decided this on 2026-12-12). More cores are fine for tests: `make test*` uses `PYTEST_WORKERS` pytest-xdist workers (default: cores minus one; CI sets 4; `0` runs serially). Run `make test-integration` (it includes the FFmpeg tests, which CI does not run) before a deploy or when you change code that FFmpeg tests cover: `test_media_transcode.py`, `test_media_qc.py`, `test_end_to_end.py`, `test_media_pipeline.py`.
+6. Run relevant checks and report exact commands/results. Locally run `make lint typecheck` and only the test files related to your change. Never run the full suite locally except between 01:00 and 05:00 WIB; CI runs the full suite only on a `v*` tag, and a pull request runs the quick checks and the integration test files it changes (we decided this on 2026-12-31), so run the integration tests your change can affect before you open it. More cores are fine for tests: `make test*` uses `PYTEST_WORKERS` pytest-xdist workers (default: cores minus one; CI sets 4; `0` runs serially). Run `make test-integration` (it includes the FFmpeg tests, which CI does not run) before a deploy or when you change code that FFmpeg tests cover: `test_media_transcode.py`, `test_media_qc.py`, `test_end_to_end.py`, `test_media_pipeline.py`.
 7. Update docs and examples in the same change, and run `make docs-check` (see Documentation rules).
 
 ## Test governance (mandatory, 2026-12-30)

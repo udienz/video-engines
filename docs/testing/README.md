@@ -14,13 +14,13 @@ Every profile is an existing `make` target; nothing here is a second test runner
 | Profile | Command | Contents | Needs |
 |---|---|---|---|
 | Fast | `make test-fast` | ruff, mypy, unit and contract tests | nothing but the workspace |
-| Integration | `make test-integration-ci` | the integration tests a pull request runs: no `ffmpeg`, no `maintenance` | PostgreSQL and Redis (`VE_TEST_*`) |
+| Integration | `make test-integration-ci` | the integration tests of a release tag: no `ffmpeg`, no `maintenance` | PostgreSQL and Redis (`VE_TEST_*`) |
 | Integration, complete | `make test-integration` | every integration test, FFmpeg ones included | PostgreSQL, Redis, FFmpeg |
 | Acceptance | `release-validation.yml`, or `make up` then `make smoke` on a host | the real topology, render, ingress, worker boundaries | Docker, and for the host variant a machine |
 | Maintenance | `make test-maintenance` | legacy import, backfill, and Studio history (marker `maintenance`) | PostgreSQL and Redis (`VE_TEST_*`) |
 
-Ordinary pull requests run Fast and Integration. Release validation runs Acceptance and
-Maintenance. A test moved to Maintenance is kept, not deleted: the behavior still has a regression
+Ordinary pull requests run Fast, the migrations, and the integration test files they change. A
+`v*` tag runs all of Integration, Acceptance and Maintenance. A test moved to Maintenance is kept, not deleted: the behavior still has a regression
 test, it just no longer costs every pull request minutes of database work.
 
 ## Markers

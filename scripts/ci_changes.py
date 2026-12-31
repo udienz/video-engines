@@ -17,6 +17,9 @@ CI calls this with the two commits to compare and appends the printed lines to
                    Compose configuration
     render=true    every image input that changed belongs to the render family:
                    build the render and TTS images only, not the whole topology
+    integration=   the integration tests to run: "all" (a release tag, a run by
+                   hand, an unknown change, or a shared fixture), the changed test
+                   files, or nothing
 
 The rule is deliberately conservative. A path that matches no known prefix counts
 as unknown, and an unknown change turns every job on, so a new directory can never
@@ -43,6 +46,8 @@ DOCUMENTATION_PATTERNS = (
 # Test files are not copied into any image (see .dockerignore), so a change that touches only
 # these and documentation cannot change what the images build.
 IMAGE_NEUTRAL_PREFIXES = ("tests/",)
+INTEGRATION_PREFIX = "tests/integration/"
+INTEGRATION_TEST = re.compile(r"tests/integration/test_\w+\.py")
 NULL_SHA = "0" * 40
 SHA = re.compile(r"[0-9a-f]{7,64}")
 
@@ -121,7 +126,7 @@ def _known(path: str) -> bool:
 class Classification:
     """What the changed paths need. Unknown paths turn every flag on."""
 
-    __slots__ = ("api", "backend", "compose", "frontend", "images", "render")
+    __slots__ = ("api", "backend", "compose", "frontend", "images", "integration", "render")
 
     def __init__(
         self,
@@ -132,6 +137,7 @@ class Classification:
         images: bool,
         compose: bool,
         render: bool = False,
+        integration: str = "",
     ) -> None:
         self.backend = backend
         self.frontend = frontend
@@ -140,6 +146,7 @@ class Classification:
         self.compose = compose
         # images with render=True needs only the render worker and the TTS worker.
         self.render = render
+        self.integration = integration
 
     @property
     def full(self) -> bool:
@@ -155,6 +162,7 @@ class Classification:
             f"images={_flag(self.images)}",
             f"compose={_flag(self.compose)}",
             f"render={_flag(self.render)}",
+            f"integration={self.integration}",
         ]
 
 
@@ -162,18 +170,30 @@ def _flag(value: bool) -> str:
     return "true" if value else "false"
 
 
+def _everything() -> Classification:
+    return Classification(
+        backend=True, frontend=True, api=True, images=True, compose=True, integration="all"
+    )
+
+
+def _integration(changed: Iterable[str]) -> str:
+    """The changed test files, or "all" when something they share changed."""
+    found = sorted(p for p in changed if p.startswith(INTEGRATION_PREFIX))
+    return " ".join(found) if all(INTEGRATION_TEST.fullmatch(p) for p in found) else "all"
+
+
 def classify(paths: Iterable[str] | None) -> Classification:
     """Classify the changed paths. Unknown or empty means every job runs."""
     if paths is None:
-        return Classification(backend=True, frontend=True, api=True, images=True, compose=True)
+        return _everything()
     changed = [p for p in paths if p]
     if not changed:
-        return Classification(backend=True, frontend=True, api=True, images=True, compose=True)
+        return _everything()
     if all(is_documentation(p) for p in changed):
         return Classification(backend=False, frontend=False, api=False, images=False, compose=False)
     unknown = [p for p in changed if not _known(p)]
     if unknown:
-        return Classification(backend=True, frontend=True, api=True, images=True, compose=True)
+        return _everything()
     images = any(
         _matches(p, IMAGE_PREFIXES, IMAGE_FILES) or p.startswith(COMPOSE_PREFIXES) for p in changed
     )
@@ -190,6 +210,7 @@ def classify(paths: Iterable[str] | None) -> Classification:
             or _matches(p, RENDER_PREFIXES, RENDER_FILES)
             for p in changed
         ),
+        integration=_integration(changed),
     )
 
 
