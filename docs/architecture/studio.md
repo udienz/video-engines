@@ -29,6 +29,8 @@ is automatic:
    An illustration an AI drew is also judged as a stranger would see it, without its labels. One that
    is not recognisable, or could be taken for something indecent, goes back to its author
    (`model.misread`), at most three times like every refused recipe.
+   A drawing that moves is judged on all its states side by side, because the wanted picture also
+   names what is there before the movement.
 2. Packaging fills and judges each scene on its own ([rules](#visual-coverage-of-a-scene)).
    `library_models.py` then places each frozen GLB: size and camera from the model's own outline (the camera starts wide and pushes in, the model never turns, and a slab such as terrain is seen from higher up), clear
    of the headline and the caption, lit and with a shadow in front of the blurred scene picture. A

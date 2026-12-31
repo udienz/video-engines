@@ -807,6 +807,7 @@ export const en: Record<string, string> = {
   "Minta administrator menyiapkan semua tujuan publikasi, lalu muat ulang halaman. Jika target keliru, kirim revisi paket dengan tujuan yang benar.": "Ask the administrator to prepare every publishing destination, then reload the page. If the target is wrong, send a package revision with the right destination.",
   "Ulangi": "Retry",
   "Batalkan": "Cancel",
+  "Bagian pengaturan": "Settings sections",
   "Platform {value}. ": "Platform {value}. ",
   "Brand {value}. ": "Brand {value}. ",
 

@@ -819,7 +819,14 @@ def test_a_choreographed_drawing_is_made_in_layers_or_stays_a_still(
         world.asked.append(payload)
         return answer, world.writer
 
-    world.deps = dataclasses.replace(world.deps, recipe_router=write)
+    shapes: dict[str, list[float]] = {}
+
+    def look(step: str, payload: dict[str, Any], picture: bytes | None) -> dict[str, Any]:
+        with Image.open(io.BytesIO(picture or b"")) as image:
+            shapes.setdefault(step, []).append(image.width / image.height)
+        return world.see(step, payload, picture)
+
+    world.deps = dataclasses.replace(world.deps, recipe_router=write, look_router=look)
     demand = world.video_need(picture, "vector")
     world.run(10)
     # Either way the scene has its drawing; only one that was seen to move says that it does.
@@ -829,6 +836,8 @@ def test_a_choreographed_drawing_is_made_in_layers_or_stays_a_still(
     files = _files(world)
     if works:
         assert made.manifest["actions"] == ["seafloor jumps up"] and len(world.asked) == 1
+        # The description names the state before too, so the last look sees every state.
+        assert shapes["look_at_recipe"] == shapes["look_at_motion"]
         assert {"motion.json", "layers/00-water.png", "layers/01-floor.png"} <= files
         pictures = [f for f in files if f.endswith(".png") and not f.startswith("layers/")]
         assert len(pictures) == 1, "a compose@2 scene takes the one finished picture"

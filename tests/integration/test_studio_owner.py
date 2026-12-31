@@ -2424,11 +2424,14 @@ def test_progress_follows_a_video_from_the_request_to_the_render(flow: Flow) -> 
     with flow.engine.begin() as conn:
         conn.execute(
             text(
-                "UPDATE task_instance SET state = 'RUNNING', phase = 'speak', task_class = 'tts' "
+                "UPDATE task_instance SET state = 'RUNNING', phase = 'speak', task_class = 'tts', "
+                "state_changed_at = now() - interval '5 minutes', progress_updated_at = now() "
                 "WHERE id = (SELECT id FROM task_instance LIMIT 1)"
             )
         )
     assert (listed()["state"], listed()["phase"]) == ("working", "speak")
+    # A progress report does not start the clock again.
+    assert 300 <= listed()["elapsed_seconds"] < 360
 
 
 def test_a_finished_video_the_owner_refused_is_not_a_qc_failure() -> None:

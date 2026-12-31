@@ -700,7 +700,7 @@ export function Output({
             )}
             {p.thumbnail_state === "FAILED" && (
               <ReasonAction
-                label="Ulangi thumbnail"
+                label={translate("Ulangi thumbnail")}
                 subject={p.destination}
                 required={false}
                 run={(reason) =>
@@ -725,7 +725,7 @@ export function Output({
                   {translate("Kirim ulang dinonaktifkan selama hasil belum pasti.")}
                 </p>
                 <ReasonAction
-                  label="Tidak ada di kanal"
+                  label={translate("Tidak ada di kanal")}
                   subject={p.destination}
                   required={false}
                   run={(reason) =>
@@ -739,7 +739,7 @@ export function Output({
                   done={done}
                 />{" "}
                 <ReasonAction
-                  label="Sudah ada di kanal"
+                  label={translate("Sudah ada di kanal")}
                   subject={p.destination}
                   required={false}
                   detail={{
@@ -761,7 +761,7 @@ export function Output({
             )}
             {p.upload_state === "FAILED" && (
               <ReasonAction
-                label="Ulangi upload"
+                label={translate("Ulangi upload")}
                 subject={p.destination}
                 required={false}
                 run={(reason) =>

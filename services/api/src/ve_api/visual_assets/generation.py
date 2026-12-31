@@ -738,8 +738,9 @@ def _moving(
 
 
 def _moving_drawing(deps: Any, claim: Any, row: Any, source: str, last: bool) -> tuple[Made, bytes]:
-    """A layered drawing with its motion, after a look at it, and the still that stands for it.
+    """A layered drawing with its motion, after a look at it, and the picture to look at next.
 
+    That picture shows every state: the wanted one names what is there before the movement too.
     ``BuildError`` sends it back. On the ``last`` try a drawing that is sound but whose motion is
     not is kept as a still that says so: a scene never loses its drawing over its motion.
     """
@@ -754,10 +755,12 @@ def _moving_drawing(deps: Any, claim: Any, row: Any, source: str, last: bool) ->
     facts: dict[str, Any] = {"width": width, "height": height, "layers": len(layers)}
     refused: str | None = None
     drawing: dict[str, Any] = {}
+    sheet: bytes | None = None
     try:
         drawing = choreography.check_drawing(
             answer, width=width, height=height, count=len(row.actions)
         ) | {"width": width, "height": height}
+        sheet = engines.drawing_sheet(layers, drawing)
         with deps.engine.connect() as conn:
             beats, narration = _beats(conn, row), _narration(conn, row.id)
         _extend_lease(deps, claim, looks.TIMEOUT_SECONDS * 2 + 60)
@@ -767,7 +770,7 @@ def _moving_drawing(deps: Any, claim: Any, row: Any, source: str, last: bool) ->
             looks.DRAWING_MOTION_PROMPT,
             {"beats": beats, "narration": narration},
             looks.Motion,
-            engines.drawing_sheet(layers, drawing),
+            sheet,
         )
         if not seen.usable:
             refused = "; ".join(["the movement was refused", *seen.problems])
@@ -799,7 +802,7 @@ def _moving_drawing(deps: Any, claim: Any, row: Any, source: str, last: bool) ->
             ),
             ("document", "motion.json", json.dumps(document).encode(), "application/json"),
         ]
-    return made, picture
+    return made, sheet or picture
 
 
 def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: str) -> Step:
