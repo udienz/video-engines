@@ -527,11 +527,13 @@ def _brief(
 
 
 def _tidy_script(script: str) -> str:
-    """Two slips that stop a whole script and have one reading each.
+    """Three slips that stop a whole script and have one reading each.
 
     The language reference gives ``arrow_end`` no type, so a plain true is written. A hyphen in the
-    name of a line reads as a minus.
+    name of a line reads as a minus. A backslash that ends a line, to carry a long line on, is a
+    parse error (six refused drawings of one week), and the line simply goes on.
     """
+    script = re.sub(r"[ \t]*\\[ \t]*\r?\n[ \t]*", " ", script)
     for name in set(HYPHENATED.findall(script)):
         script = re.sub(rf'(?<![\w"-]){name}(?![\w"-])', name.replace("-", "_"), script)
     return ARROW.sub(lambda m: f'{m[1]}="{"triangle" if m[2] == "true" else "none"}"', script)
