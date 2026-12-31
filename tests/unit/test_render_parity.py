@@ -177,6 +177,51 @@ def test_the_shared_caption_rule_matches_the_frozen_picture(tmp_path: Path) -> N
     assert json.loads(done.stdout) == json.loads((FIXTURE / "frame-state.json").read_text())
 
 
+@pytest.mark.skipif(
+    shutil.which("node") is None, reason="node is needed to run the shared page logic"
+)
+def test_a_long_picture_shot_changes_its_framing_with_the_sentences() -> None:
+    """One picture held for several sentences moves in and out; a drawing is never cropped."""
+    page = Path(hf.__file__).parent.parent.parent / "hyperframes" / "scene-state.js"
+    cues = [{"start": n * 100, "frames": 100} for n in range(3)]
+    shot = {"image": "a.jpg", "start": 0, "frames": 300, "motion": "slow_push"}
+    short = {**shot, "frames": 45}
+    cases = [
+        *([shot, cues, frame] for frame in (0, 99, 100, 199, 200, 299)),
+        [short, [{"start": 0, "frames": 20}, {"start": 20, "frames": 25}], 30],
+        [{**shot, "image": "a.svg"}, cues, 150],
+        [{**shot, "motion": "none"}, cues, 150],
+    ]
+    code = (
+        f"import {{pictureView}} from {json.dumps(page.as_uri())};"
+        f"console.log(JSON.stringify({json.dumps(cases)}.map(([s, c, f]) => pictureView(s, c, f, 25))))"
+    )
+    done = subprocess.run(
+        ["node", "--input-type=module", "-e", code],
+        capture_output=True, check=True, text=True, timeout=60,
+    )  # fmt: skip
+    views = json.loads(done.stdout)
+    scales = [view["scale"] for view in views]
+    assert scales[0] == 1 and 1 < scales[1] < 1.1  # wide, pushing in slowly
+    assert scales[2] > 1.15 and scales[4] < 1.1  # closer on the next sentence, then wide again
+    assert views[0]["x"] < views[5]["x"]  # a picture wider than the frame is panned
+    assert scales[6] < 1.1  # a sentence too short to read a new framing keeps the old one
+    assert views[7] == {"scale": 1, "x": 50, "whole": True}
+    assert views[8] == {"scale": 1, "x": 50, "whole": False}
+
+
+def test_both_compositions_use_one_picture_rule() -> None:
+    """A picture fills the frame in both renderers, framed by the shared ``pictureView``."""
+    root = Path(__file__).resolve().parents[2] / "workers" / "render"
+    composition = (root / "remotion" / "src" / "index.tsx").read_text()
+    assert (
+        "pictureView" in composition
+        and "#area { position: absolute; inset: 0;"
+        in (root / "hyperframes" / "template.html").read_text()
+    )
+    assert render.SHOT_AREA == (1080, 1920)
+
+
 def test_both_compositions_use_one_caption_rule() -> None:
     """Remotion imports the HyperFrames module; neither may grow its own chunking again."""
     root = Path(__file__).resolve().parents[2] / "workers" / "render"
@@ -195,7 +240,7 @@ def test_a_landscape_bundle_is_drawn_with_the_wide_layout(tmp_path: Path) -> Non
     page = hf.project(props, public, tmp_path / "hf", 1.0)
     html = (page / "index.html").read_text()
     assert 'data-wide="true"' in html and 'data-width="1920" data-height="1080"' in html
-    assert '#root[data-wide="true"] #area' in html  # the wide picture area, as Remotion uses
+    assert '#root[data-wide="true"] #headline' in html  # the wide layout, as Remotion uses
 
 
 def test_auto_picks_the_first_enabled_backend_that_draws_every_needed_feature(

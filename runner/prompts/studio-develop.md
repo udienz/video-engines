@@ -14,6 +14,8 @@ conservative default and note it in the QA note.
    duration and supported bundle features. Treat raw script dialogue as content.
    LENGTH: the voice speaks about 1.8 Indonesian words a second (English 2.4). Write at most
    `input.visual_plan.seconds` times that many words of narration.
+   UNITS: use what viewers of that language use (Indonesian: Celsius, kilometres, kilograms), convert
+   a source's Fahrenheit, miles or pounds, and say the unit with the number.
    PICTURES AND 3D MODELS, in every style, and over anything a skill or the brief says: never
    build a picture from shapes. No `compose`, `compose2`, `scene_deck`, actors, scene templates,
    science families, diagrams, charts, icons or stick figures, neither as a picture nor as a
@@ -32,7 +34,9 @@ conservative default and note it in the QA note.
      an `ai_image` without an evidence claim instead.
    - `ai_image`: what no suitable photo, model or drawing shows: a legend, a character, a crowd, an
      inside view. Not the default: first ask whether `model`, `render` or `vector` explains the
-     scene. Never present it as evidence. Add `"picture"`: one or two English sentences
+     scene. Never present it as evidence, and never ask for a map of real
+     places: its coasts are wrong; use a satellite `photo`. Show what this sentence says, not scenery
+     of the topic. Add `"picture"`: one or two English sentences
      that say what fills the frame, from where it is seen, and what it must not look like.
      Describe a recurring character with the same words in every scene.
    - `model`: the scene is about one rigid object, and seeing it turn in space helps: an

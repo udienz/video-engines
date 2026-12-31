@@ -88,7 +88,7 @@ MAX_CLIP_SECONDS = 20.0  # longest piece used after trimming
 MAX_CLIP_SIDE = 4096  # widest or tallest source accepted, in pixels
 MAX_CLIP_START_MS = 300_000
 CLIP_SUFFIXES = (".mp4",)
-SHOT_AREA = (1080, 1180)  # the picture area of a scene, the size a clip is cropped to
+SHOT_AREA = (1080, 1920)  # a clip fills the portrait frame, as a picture does
 CLIP_TIMEOUT_SECONDS = 120
 
 # Turns one clip into the bounded format: (source, target, start_ms, fps) -> frames in the target.

@@ -8,12 +8,20 @@
      picture, not a crop: the same rule the Remotion composition gets from renderScale. */
   #root { position: relative; width: __WIDTH__px; height: __HEIGHT__px; zoom: __SCALE__; overflow: hidden; background: #0b1020; color: #e8ecf6;
           font-family: "DejaVu Sans", "Noto Sans", sans-serif; }
-  #headline { position: absolute; top: 150px; left: 60px; right: 60px; font-size: 40px; text-align: center; }
-  #area { position: absolute; top: 300px; left: 0; width: __WIDTH__px; height: 1180px; overflow: hidden; }
+  /* A picture fills the frame, so the headline is written over it, on a dark fade. */
+  #headline { position: absolute; top: 150px; left: 60px; right: 60px; font-size: 40px; font-weight: 600; text-align: center;
+              z-index: 1; text-shadow: 0 0 14px #000, 0 2px 4px #000; }
+  #area { position: absolute; inset: 0; overflow: hidden; }
+  #area::after { content: ""; position: absolute; inset: 0 0 auto; height: 22%;
+                 background: linear-gradient(rgba(5,10,22,.7), rgba(5,10,22,0)); }
   #area .layer { position: absolute; inset: 0; overflow: hidden; }
   #area img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  /* A drawing is shown whole, over a blurred copy of itself where its shape differs. */
+  #area .whole img { position: absolute; inset: 0; object-fit: contain; }
+  /* A drawing shorter than the frame keeps clear of the caption below it. */
+  #area .whole .behind { object-fit: cover; filter: blur(40px) brightness(.55); transform: scale(1.15); }
   /* A template shot is drawn by the 3D layer: a compose shot over the whole frame, a catalogue
-     template in the picture area, as `usePicture()` hands it to the composition. */
+     template in its own box, as `useTemplateBox()` hands it to the composition. */
   #three { position: absolute; inset: 0; display: none; }
   /* A template drawn as SVG or CSS (the deck, the 2D story) is the same full frame Remotion draws:
      `ChaseBundle.tsx` puts a 360x640 stage at the composition's top left and scales it by 3, and the
@@ -37,7 +45,6 @@
   #caption .keyword { border-radius: .28em; padding: .04em .1em; }
   #root[data-wide="true"] { container-type: size; }
   #root[data-wide="true"] #headline { top: 2.5%; font-size: 4cqh; }
-  #root[data-wide="true"] #area { top: 12%; left: 15%; width: 70%; height: 70%; }
   #root[data-wide="true"] #caption { top: 84%; font-size: 4.3cqh; }
 </style>
 <script type="importmap">
@@ -97,6 +104,10 @@
     }));
   const make = (src) => {
     const layer = document.createElement('div'); layer.className = 'layer'; layer.style.opacity = 0;
+    if (src.toLowerCase().endsWith('.svg')) {
+      layer.classList.add('whole');
+      const behind = document.createElement('img'); behind.className = 'behind'; behind.src = 'assets/' + src; layer.appendChild(behind);
+    }
     const img = document.createElement('img'); img.src = 'assets/' + src; layer.appendChild(img); area.appendChild(layer);
     return { layer, img };
   };
@@ -218,6 +229,7 @@
         layer.layer.style.opacity = s.opacity;
         const picture = layer.img ?? layer.video;
         picture.style.transform = 'scale(' + s.scale + ')';
+        picture.style.objectPosition = s.x + '% ' + (layer.layer.classList.contains('whole') ? 40 : 50) + '%';
         if (s.clip) seeks.push(seekClip(layer, s));
       });
       state.images.forEach((s, i) => { layers.images[i].layer.style.opacity = s.opacity; });
@@ -250,8 +262,8 @@
     } else if (shot) {
       canvas.style.transform = zoom;
       canvas.style.transformOrigin = 'top left';
-      // The picture area a template shot gets, as `usePicture()` hands it to the composition: a
-      // compose shot takes the whole frame, a catalogue template the picture box.
+      // The area a template shot gets, as `useTemplateBox()` hands it to the composition: a compose
+      // shot takes the whole frame, a catalogue template a box between headline and caption.
       const wide = document.getElementById('root').dataset.wide === 'true';
       const picture = wide
         ? {top: props.height * 0.12, left: props.width * 0.15, width: props.width * 0.7, height: props.height * 0.7}
@@ -270,10 +282,6 @@
         }));
     }
     headline.textContent = state.headline;
-    // A model on its stage fills the frame, so its headline is written over it.
-    const over = !!shot?.params?.stage;
-    headline.style.zIndex = over ? 1 : '';
-    headline.style.textShadow = over ? '0 0 14px #000, 0 2px 4px #000' : '';
     const line = document.createElement('span'); line.className = 'line';
     state.captionWords.forEach((c, index) => {
       const span = document.createElement('span'); span.textContent = c.word;

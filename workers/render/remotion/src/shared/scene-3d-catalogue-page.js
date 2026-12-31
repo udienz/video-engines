@@ -195,7 +195,7 @@ export const buildCatalogue = (nodes) => {
  * `delayRender`, so a screenshot never catches the frame without them.
  */
 export const paintCatalogue = async (app, { shot, progress = 0, ms = 0, box }) => {
-    // The shot's picture box, as `usePicture()` gives the composition: portrait keeps the 1180px
+    // The shot's picture box, as `useTemplateBox()` gives the composition: portrait keeps the 1180px
     // picture area, landscape the 70% box.
     const width = Math.round(box.width);
     const height = Math.round(box.height);

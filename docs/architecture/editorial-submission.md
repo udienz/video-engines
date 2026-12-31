@@ -177,7 +177,7 @@ What Studio does with them:
 - It adds one line per photo to `publish.description`, such as `Foto: Budi / Wikimedia Commons (CC BY-SA 4.0), https://…`. An AI picture sets `publish.contains_synthetic_media` to `true` instead.
 - It keeps credit, licence and source with the picture. Nothing checks that you may use it: that is the sender's job.
 
-Several pictures for one scene share its time in the order of the list. A portrait Video shows a picture in an area of 1080×1180 pixels between the screen text and the caption, and crops what does not fit, so send about that shape and at least 1080 pixels wide. A long Video is 16:9, so send landscape pictures of at least 1920×1080.
+Several pictures for one scene share its time in the order of the list. A portrait Video fills the 1080×1920 frame with the picture and crops what does not fit. The screen text covers the top 15% and the caption the band from 78% to 85% of the height, so keep the subject between them and send about 9:16, at least 1080 pixels wide. A long Video is 16:9, so send landscape pictures of at least 1920×1080.
 
 Pictures work with the visual styles `auto` and `full-3d`. The owner can replace a picture on the Video page afterwards. An uploaded picture that no package uses stays in storage; no other sender can list it.
 

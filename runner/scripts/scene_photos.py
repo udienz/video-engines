@@ -47,7 +47,8 @@ SUFFIXES = {"image/jpeg": ".jpg", "image/png": ".png"}
 
 
 def picture_area(width: int, height: int) -> tuple[float, float]:
-    """The box the renderer crops a picture to (``usePicture`` in the Remotion composition)."""
+    """The shape a photo is judged against. A photo fills the frame and is panned when it is wider
+    (``pictureView``); the full 9:16 shape here would refuse every ordinary landscape photo."""
     return (width * 0.7, height * 0.7) if width > height else (1080, 1180)
 
 
