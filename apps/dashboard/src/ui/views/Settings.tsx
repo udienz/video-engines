@@ -729,7 +729,7 @@ export function Settings() {
           onChange={(event) => setQuery(event.target.value)}
         />
       </div>
-      <nav aria-label="Bagian pengaturan" className="panel flex flex-wrap gap-x-2 p-0 px-3">
+      <nav aria-label={translate("Bagian pengaturan")} className="panel flex flex-wrap gap-x-2 p-0 px-3">
         {TABS.map(([id, label, icon]) => (
           <a
             key={id}

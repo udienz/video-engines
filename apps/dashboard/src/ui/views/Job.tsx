@@ -59,7 +59,7 @@ export function Job({ id }: { id: string }) {
             </dl>
             {can_cancel && (
               <ReasonAction
-                label="Batalkan"
+                label={translate("Batalkan")}
                 subject={translate("job ini")}
                 required={false}
                 done={detail.reload}

@@ -690,4 +690,4 @@ const EVENT_KINDS: Record<string, string> = {
 };
 
 /** Unknown kinds keep their code, so a producer's new kind is visible before it has a label. */
-export const eventKindLabel = (kind: string) => EVENT_KINDS[kind] ?? kind;
+export const eventKindLabel = (kind: string) => translate(EVENT_KINDS[kind] ?? kind);

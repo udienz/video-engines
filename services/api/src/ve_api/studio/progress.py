@@ -181,7 +181,7 @@ def read(conn: Connection, video_ids: list[str]) -> dict[str, Progress]:
         for row in conn.execute(
             text(
                 "SELECT workflow_instance_id AS wid, "  # noqa: S608 - static SQL only
-                f"{_since('max(greatest(state_changed_at, progress_updated_at))')}, "
+                f"{_since('max(state_changed_at)')}, "
                 "max(phase) FILTER (WHERE state = 'RUNNING' "
                 "AND task_class = ANY(CAST(:classes AS text[]))) AS phase "
                 "FROM task_instance WHERE workflow_instance_id = ANY(CAST(:w AS uuid[])) "
