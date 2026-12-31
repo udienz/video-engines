@@ -59,8 +59,8 @@ if [ -n "$ADDRESS" ]; then
 fi
 say "Settings are in .env (version $TAG)."
 
-step "Building the images (the first time takes 20 to 40 minutes; later runs take seconds)"
-VE_IMAGE_TAG="$TAG" dc build
+step "Getting the images (prebuilt when published; a local build takes 20 to 40 minutes the first time)"
+get_images "$TAG"
 
 step "Generating secrets"
 make_secrets "$TAG"

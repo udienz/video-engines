@@ -828,6 +828,11 @@ def test_skills_repository_sync_replaces_a_system_skill_and_keeps_the_last_good_
     again = client.post(f"{PREFIX}/sync", headers=HEADERS).json()["last"]
     assert again["installed"] == [] and sorted(again["unchanged"]) == ["fresh-one", "video-write"]
 
+    assert client.delete(f"{PREFIX}/fresh-one", headers=HEADERS).status_code == 200
+    pack["fresh-one"] = skill_md("fresh-one", "Changed upstream.")
+    gone = client.post(f"{PREFIX}/sync", headers=HEADERS).json()["last"]
+    assert gone["removed"] == ["fresh-one"]  # a removal by the owner is not undone by a sync
+
     pack["video-write"] = "---\nname: video-write\n---\n"  # no description: fails validation
     broken = client.post(f"{PREFIX}/sync", headers=HEADERS).json()["last"]
     detail = client.get(f"{PREFIX}/video-write", headers=HEADERS).json()

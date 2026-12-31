@@ -15,7 +15,7 @@ cd video-engines
 ./install.sh
 ```
 
-Pertama kali, semua bagian dibangun dari sumbernya: sekitar 20 sampai 40 menit, tergantung komputer dan jaringan. Setelah itu skrip:
+Skrip lebih dulu mengunduh image jadi untuk versi yang terpasang dari `ghcr.io/udienz` (diterbitkan tiap rilis oleh `.github/workflows/publish-images.yml`). Kalau versi itu belum punya image jadi, atau paketnya belum publik, semua bagian dibangun dari sumbernya: sekitar 20 sampai 40 menit, tergantung komputer dan jaringan. Setelah itu skrip:
 
 1. memeriksa Docker, memori, dan disk, dan menyebut apa yang kurang;
 2. membuat semua kata sandi dan kunci sendiri (folder `secrets/`, tidak pernah ditampilkan);

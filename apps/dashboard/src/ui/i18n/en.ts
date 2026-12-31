@@ -2367,6 +2367,8 @@ export const en: Record<string, string> = {
   "{count} dependensi tercatat.": "{count} dependencies recorded.",
   "Skill": "Skills",
   "Skill agen": "Agent skills",
+  "Remotion, yang menggambar video, gratis untuk perorangan dan perusahaan kecil; perusahaan besar perlu lisensi sendiri.": "Remotion, which draws the videos, is free for individuals and small companies; a larger company needs its own licence.",
+  "Daftar lisensi komponen pihak ketiga": "Third-party component licences",
   "status sinkron skill": "skill sync status",
   "Sinkronkan sekarang": "Sync now",
   "Diperbarui otomatis dari": "Updated automatically from",

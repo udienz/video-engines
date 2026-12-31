@@ -243,6 +243,16 @@ function ServerValues() {
           </dl>
         )}
       </Loaded>
+      <p className="muted text-sm">
+        {t("Remotion, yang menggambar video, gratis untuk perorangan dan perusahaan kecil; perusahaan besar perlu lisensi sendiri.")}{" "}
+        <a
+          href="https://github.com/udienz/video-engines/blob/main/THIRD_PARTY_NOTICES.md"
+          target="_blank"
+          rel="noreferrer"
+        >
+          {t("Daftar lisensi komponen pihak ketiga")}
+        </a>
+      </p>
     </SectionCard>
   );
 }

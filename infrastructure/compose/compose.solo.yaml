@@ -7,11 +7,22 @@
 #   - the services run as production (VE_ENVIRONMENT=prod), so a real publication may leave them;
 #   - images carry the version (VE_IMAGE_TAG), so an update can go back to the previous one;
 #   - the artifact store is the named volumes of compose.dev.yaml: no dedicated disk is needed;
+#   - the orchestrator, footage, gateway and dispatch services have a read-only root filesystem and a scratch /tmp (SEC-04);
 #   - the echo worker stays off; the FFmpeg, render and voice workers are on;
 #   - the Studio runner and a daily local database backup are added.
 name: video-engines
 
 services:
+  # The database and the broker are reached by name on the control network, so a one-computer
+  # install does not publish them. Their development ports (55432, 56379) sit in the range
+  # Windows hands out dynamically and often reserves, which made `install.sh` fail on a real
+  # Windows laptop ("ports are not available").
+  postgres:
+    ports: !reset []
+
+  redis:
+    ports: !reset []
+
   migrate:
     image: video-engines/api:${VE_IMAGE_TAG:-local}
     environment:
@@ -28,16 +39,22 @@ services:
 
   orchestrator:
     image: video-engines/orchestrator:${VE_IMAGE_TAG:-local}
+    read_only: true
+    tmpfs: [/tmp]
     environment:
       VE_ENVIRONMENT: prod
 
   footage:
     image: video-engines/footage:${VE_IMAGE_TAG:-local}
+    read_only: true
+    tmpfs: [/tmp]
     environment:
       VE_ENVIRONMENT: prod
 
   worker-gateway:
     image: video-engines/worker-gateway:${VE_IMAGE_TAG:-local}
+    read_only: true
+    tmpfs: [/tmp]
     environment:
       VE_ENVIRONMENT: prod
 
@@ -49,6 +66,8 @@ services:
 
   dispatch-agent:
     image: video-engines/dispatch-agent:${VE_IMAGE_TAG:-local}
+    read_only: true
+    tmpfs: [/tmp]
     environment:
       VE_ENVIRONMENT: prod
 

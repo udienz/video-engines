@@ -72,6 +72,7 @@ def sync(app: Any, *, url: str, ref: str) -> dict[str, Any]:
         "ref": ref,
         "installed": [],
         "unchanged": [],
+        "removed": [],
         "failed": {},
     }
     files = lifecycle.files_from_zip(skill_routes.fetch_repo(url, ref), whole=True)
@@ -85,7 +86,10 @@ def sync(app: Any, *, url: str, ref: str) -> dict[str, Any]:
             row = conn.execute(
                 text("SELECT source, removed_at FROM studio_skill WHERE name = :n"), {"n": name}
             ).one_or_none()
-        if row is not None and row.removed_at is None and (row.source or {}).get("sha") == sha:
+        if row is not None and row.removed_at is not None:
+            report["removed"].append(name)  # the owner removed it: it stays removed
+            continue
+        if row is not None and (row.source or {}).get("sha") == sha:
             report["unchanged"].append(name)
             continue
         try:
@@ -95,7 +99,7 @@ def sync(app: Any, *, url: str, ref: str) -> dict[str, Any]:
                 files=package,
                 source=source,
                 actor=ACTOR,
-                create=row is None or row.removed_at is not None,
+                create=row is None,
                 replace_system=True,
             )
             report["installed"].append(name)

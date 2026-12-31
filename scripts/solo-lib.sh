@@ -45,6 +45,35 @@ env_set() {
 # Version tag of the images: the first 12 characters of the checked-out commit.
 current_tag() { git -C "$ROOT" rev-parse --short=12 HEAD 2>/dev/null || echo local; }
 
+# Where release images are published (.github/workflows/publish-images.yml).
+RELEASE_REGISTRY="${VE_RELEASE_REGISTRY:-ghcr.io/udienz}"
+
+# Download this version's images instead of building them. Succeeds only when the registry has
+# every project image of the stack; a missing one leaves the caller to build.
+pull_release_images() {
+  local tag="$1" image pulled=()
+  while read -r image; do
+    case "$image" in
+      video-engines/*:"$tag")
+        docker pull -q "$RELEASE_REGISTRY/$image" >/dev/null 2>&1 || return 1
+        pulled+=("$image") ;;
+    esac
+  done < <(VE_IMAGE_TAG="$tag" dc config --images | sort -u)
+  [ "${#pulled[@]}" -gt 0 ] || return 1
+  for image in "${pulled[@]}"; do docker tag "$RELEASE_REGISTRY/$image" "$image"; done
+}
+
+# Prebuilt images when the registry has this version, a local build when it does not.
+get_images() {
+  local tag="$1"
+  if pull_release_images "$tag"; then
+    say "Downloaded the prebuilt images of version $tag."
+  else
+    say "No prebuilt images for $tag; building them here."
+    VE_IMAGE_TAG="$tag" dc build
+  fi
+}
+
 require_docker() {
   command -v docker >/dev/null 2>&1 \
     || die "Docker is not installed. Install Docker (https://docs.docker.com/get-docker/), then run this again."
