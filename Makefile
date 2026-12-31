@@ -55,7 +55,7 @@ test: ## Unit tests (PYTEST_WORKERS=0 for a serial run)
 test-integration: ## All integration tests, FFmpeg ones included: run before a pull request (needs VE_TEST_* variables and FFmpeg)
 	$(UV) run --locked pytest $(PYTEST_PARALLEL) -m integration
 
-test-integration-ci: ## The integration tests a pull request runs: no FFmpeg, no maintenance suite (needs VE_TEST_* variables)
+test-integration-ci: ## The integration tests of a release tag: no FFmpeg, no maintenance suite (needs VE_TEST_* variables)
 	$(UV) run --locked pytest $(PYTEST_PARALLEL) -m "integration and not ffmpeg and not maintenance"
 
 test-fast: ## lint + typecheck + unit and contract tests: the fast profile, no database

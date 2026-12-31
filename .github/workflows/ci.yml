@@ -1,10 +1,14 @@
 name: ci
 
+# A pull request runs the quick checks and the integration tests it changes. A release tag runs
+# everything, and production is installed only from a tag that passed. A push to main runs nothing:
+# main accepts changes only through a pull request, which has just run the same checks.
 on:
   push:
-    branches: [main]
+    tags: ["v*"]
   pull_request:
-  # Run by hand on a branch whose commits skip CI, such as a Dependabot pull request.
+  # Run by hand to get the full run without a tag, or on a branch whose commits skip CI, such as a
+  # Dependabot pull request.
   workflow_dispatch:
 
 permissions:
@@ -36,13 +40,15 @@ jobs:
       images: ${{ steps.classify.outputs.images }}
       compose: ${{ steps.classify.outputs.compose }}
       render: ${{ steps.classify.outputs.render }}
+      integration: ${{ steps.classify.outputs.integration }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: classify
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          # No base on a tag or a run by hand: the change is unknown, so everything runs.
+          BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python3 scripts/ci_changes.py --base "$BASE" --head "$HEAD" >> "$GITHUB_OUTPUT"
       - name: Test impact (advisory)
@@ -74,10 +80,10 @@ jobs:
           fetch-depth: 0
       - name: Scan the new commits
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          # Without a base (a run by hand) the whole history is scanned.
+          # Without a base (a tag or a run by hand) the whole history is scanned.
           range="${BASE:+$BASE..}$HEAD"
           docker run --rm --volume "$PWD:/repo:ro" \
             zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
@@ -165,7 +171,19 @@ jobs:
       # request, so CI does not install FFmpeg. A test that needs it but lacks the marker fails here.
       # The maintenance suite (legacy import, backfill) runs in release validation.
       - name: Integration tests (PostgreSQL, Redis)
+        if: needs.changes.outputs.integration == 'all'
         run: make test-integration-ci
+      - name: The integration tests this pull request changes
+        if: needs.changes.outputs.integration != 'all' && needs.changes.outputs.integration != ''
+        env:
+          CHANGED: ${{ needs.changes.outputs.integration }}
+        run: |
+          files=()
+          for file in $CHANGED; do [ ! -f "$file" ] || files+=("$file"); done  # a deleted one is gone
+          [ "${#files[@]}" -gt 0 ] || exit 0
+          # Exit code 5: every test in these files needs FFmpeg or is maintenance, so none was selected.
+          uv run --locked pytest -n "$PYTEST_WORKERS" --dist loadfile \
+            -m "integration and not ffmpeg and not maintenance" "${files[@]}" || [ $? -eq 5 ]
 
   dashboard:
     name: dashboard lint, types, tests, and build
