@@ -798,7 +798,7 @@ def test_skills_repository_sync_replaces_a_system_skill_and_keeps_the_last_good_
     from ve_api import skill_routes
 
     client, engine = skill_api
-    assert client.get(f"{PREFIX}/sync/status", headers=HEADERS).json()["enabled"]  # on by default
+    assert not client.get(f"{PREFIX}/sync/status", headers=HEADERS).json()["enabled"]  # dev: off
     with engine.begin() as conn:
         conn.execute(
             text(
