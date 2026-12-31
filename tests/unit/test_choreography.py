@@ -183,6 +183,9 @@ def test_the_spelling_of_a_drawing_costs_the_router_no_attempt() -> None:
     assert generation._tidy_script(named) == (
         'left_block = circle((1,1), 2)\nb = group(left_block) | fill("#left-block")'
     )
+    assert generation._tidy_script('a = circle((1,1), 2) \\\n  | fill("#fff")') == (
+        'a = circle((1,1), 2) | fill("#fff")'
+    )
     tidy = generation._tidy(answer, 2)
     assert [found["name"] for found in tidy["layers"]] == ["blok-kiri", "blok-kiri-2", "layer-3"]
     assert 'arrow_end="triangle", arrow_start="none"' in tidy["layers"][0]["script"]
