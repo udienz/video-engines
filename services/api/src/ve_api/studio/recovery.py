@@ -88,6 +88,7 @@ def automatic_repair_allowed(reason_code: str | None) -> bool:
 REPAIR_KINDS = frozenset({"develop", "revise"})
 REPAIR_REASONS = frozenset({"scenes.invalid", "result.invalid", "claim.unsourced"})
 REPAIR_DETAIL_LIMIT = 1500
+REPAIR_FILES_LIMIT = 400_000  # characters of rejected documents kept for a repair run
 
 
 def repair_for(

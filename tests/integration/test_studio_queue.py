@@ -15,7 +15,7 @@ from sqlalchemy import Engine, text
 from test_owner_api import _settings
 
 from ve_api.app import create_app
-from ve_api.studio import queue
+from ve_api.studio import materialize, queue
 from ve_api.studio.credentials import enroll
 from ve_artifacts import FilesystemStore
 from ve_orchestrator.artifacts import StorageSettings
@@ -141,13 +141,18 @@ def test_an_invalid_authoring_result_gets_one_repair_with_its_errors(
             return queue.fail(
                 conn, attempt, failure_class="input", reason_code=reason,
                 detail=detail, now=utcnow(),
+                files={f"videos/{VIDEO}/scenes.json": "{}", ASSET: "not kept"},
             )  # fmt: skip
 
     assert fail_once("scene s3: narration is empty") == "queued"
     with engine.begin() as conn:
         repair = conn.execute(text("SELECT input -> 'repair' FROM studio_task")).scalar_one()
         conn.execute(text("UPDATE studio_task SET not_before = NULL"))
+        task_id = conn.execute(text("SELECT task_id FROM studio_task")).scalar_one()
+        manifest = {f.path: f.kind for f in materialize.build_manifest(conn, task_id)}
     assert repair == {"reason_code": reason, "errors": "scene s3: narration is empty"}
+    # The refused documents come back in the repair run's workspace; an asset is not kept.
+    assert manifest[f"videos/{VIDEO}/scenes.json"] == "repair" and ASSET not in manifest
     # The same reason again is not repaired a second time: the owner gets the hold.
     assert fail_once("scene s3: narration is empty") == "hold"
 

@@ -221,6 +221,7 @@ def cmd_materialize(args: argparse.Namespace) -> int:
     claim = load_claim(args.claim)
     workdir = Path(args.workdir)
     snapshot = {}
+    repaired: set[str] = set()
     for item in claim["materialize"]:
         status, data = call(
             "GET",
@@ -234,11 +235,16 @@ def cmd_materialize(args: argparse.Namespace) -> int:
         target.parent.mkdir(parents=True, exist_ok=True)
         reject_symlinks(workdir, item["path"])
         write_file(target, data)
-        snapshot[item["path"]] = item["sha256"]
+        if item["kind"] == "repair":
+            repaired.add(item["path"])  # not a baseline: the session's fix must upload it
+        else:
+            snapshot[item["path"]] = item["sha256"]
     (workdir / ".studio").mkdir(exist_ok=True)
     # Files that came with the checkout (existing topics, research) are the baseline too.
     for path, data in regular_files(workdir):
-        snapshot.setdefault(path.relative_to(workdir).as_posix(), sha256(data))
+        rel = path.relative_to(workdir).as_posix()
+        if rel not in repaired:
+            snapshot.setdefault(rel, sha256(data))
     Path(args.claim).with_name(SNAPSHOT).write_text(json.dumps(snapshot, sort_keys=True))
     production = public_production(claim)
     if production:
@@ -433,7 +439,30 @@ def package_reports(workdir: Path, claim: dict) -> dict:
     return reports
 
 
-def cmd_fail(args: argparse.Namespace) -> int:
+REJECTED_LIMIT = 400_000  # bytes of text a failed attempt may hand back for its repair run
+
+
+def rejected_documents(workdir: Path, files: list[tuple[Path, bytes]]) -> dict[str, str]:
+    """The text documents of a rejected attempt, so its repair run corrects them, not rewrites."""
+    kept: dict[str, str] = {}
+    total = 0
+    for path, data in files:
+        rel = path.relative_to(workdir).as_posix()
+        if ASSET.match(rel) or PACKAGE_FILE.match(rel):
+            continue
+        try:
+            body = data.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        total += len(data)
+        if total > REJECTED_LIMIT:
+            return {}
+        kept[rel] = body
+    return kept
+
+
+def cmd_fail(args: argparse.Namespace, rejected: dict[str, str] | None = None) -> int:
+    """Report a failed attempt; ``rejected`` is the text of the documents Studio refused."""
     claim = load_claim(args.claim)
     reply = call_json(
         "POST",
@@ -443,6 +472,7 @@ def cmd_fail(args: argparse.Namespace) -> int:
             "failure_class": args.failure_class,
             "reason_code": args.reason,
             **({"detail": args.detail[:2000]} if args.detail else {}),
+            **({"files": rejected} if rejected else {}),
         },
     )
     print(f"failed: task is now {reply.get('status')}")
@@ -490,7 +520,7 @@ def cmd_collect(args: argparse.Namespace) -> int:
         validate_local(workdir, files)
     except StudioError as exc:
         args.failure_class, args.reason, args.detail = "input", "scenes.invalid", str(exc)
-        return cmd_fail(args)
+        return cmd_fail(args, rejected_documents(workdir, files))
     entries = []
     for path, data in files:
         rel = path.relative_to(workdir).as_posix()

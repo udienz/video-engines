@@ -21,7 +21,7 @@ from sqlalchemy import Connection, Engine, text
 from ve_api.studio import costs, recovery, schedule
 from ve_orchestrator import app_settings, notifications
 from ve_orchestrator.current_tasks import SUPERSEDED_SQL as SUPERSEDED_SQL
-from ve_orchestrator.errors import ConflictError, NotFoundError
+from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
 
@@ -347,8 +347,27 @@ def complete(conn: Connection, attempt: Attempt, *, usage: dict[str, Any], now: 
     )
 
 
+def _repair_files(files: dict[str, str] | None) -> dict[str, str]:
+    """The refused documents a repair run starts from: text documents of the Video's own folders."""
+    from ve_api.studio import ingest
+
+    kept: dict[str, str] = {}
+    for path, body in (files or {}).items():
+        try:
+            placed = ingest.place(path)
+        except UnprocessableError:  # an unplaceable path is simply not kept
+            continue
+        if not placed.is_asset and "/package/" not in path:
+            kept[path] = body
+    return kept
+
+
 def _grant_repair(
-    conn: Connection, attempt: Attempt, reason_code: str, detail: str | None
+    conn: Connection,
+    attempt: Attempt,
+    reason_code: str,
+    detail: str | None,
+    files: dict[str, str] | None = None,
 ) -> dict[str, Any] | None:
     """Give a failed authoring attempt one short repair run, with the errors in its input."""
     task = conn.execute(
@@ -367,6 +386,15 @@ def _grant_repair(
         ),
         {"t": attempt.task_id, "r": json.dumps(repair)},
     )
+    kept = _repair_files(files)
+    if kept:
+        conn.execute(
+            text(
+                "UPDATE studio_task SET input = jsonb_set(input, '{repair_files}', "
+                "CAST(:f AS jsonb)) WHERE task_id = :t"
+            ),
+            {"t": attempt.task_id, "f": json.dumps(kept)},
+        )
     audit.record(
         conn,
         actor=SYSTEM,
@@ -387,8 +415,9 @@ def fail(
     reason_code: str,
     detail: str | None,
     now: datetime,
+    files: dict[str, str] | None = None,
 ) -> str:
-    repair = _grant_repair(conn, attempt, reason_code, detail)
+    repair = _grant_repair(conn, attempt, reason_code, detail, files)
     if repair is not None:
         failure_class = "retryable"
     conn.execute(
