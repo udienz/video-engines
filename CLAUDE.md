@@ -39,6 +39,8 @@ This engine must support many kinds of video: short, mid-length, long-form, vert
 It owns dashboard/API, orchestration, operational records, node and worker management, media processing, artifact storage, QC, publishing workflows, deployment, and operations.
 
 ## Read first
+To install, operate or repair an installation instead of changing code, read [the guide for agents](docs/agents/README.md) and skip the list below.
+
 At the start of a new or resumed session, if `HANDOVER.md` exists, read it first and continue its highest-priority unfinished task before taking unrelated work. A quota interruption does not reset task priority or justify repeating completed reconnaissance.
 
 Before substantive work, read:

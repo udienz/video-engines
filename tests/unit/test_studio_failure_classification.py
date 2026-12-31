@@ -16,6 +16,8 @@ from ve_api.studio import recovery
         ("input", "studio.documents_incomplete", recovery.REPAIRABLE),
         ("input", "needs_human", recovery.HUMAN),
         ("input", "package.not_allowed", recovery.PERMANENT),
+        ("retryable", "package.timeout", recovery.TRANSIENT),
+        ("input", "package.picture_missing", recovery.HUMAN),
         (None, "render.renderer_unavailable", recovery.DEPENDENCY),
         (None, "render.bundle_invalid", recovery.REPAIRABLE),
         (None, "storage.scratch_full", recovery.TRANSIENT),

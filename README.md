@@ -5,7 +5,7 @@ Video Engines adalah platform operasional untuk mengelola siklus produksi video:
 Repositori ini **bukan renderer khusus YouTube Shorts**. Platform dirancang agar dapat menangani berbagai durasi, rasio aspek, format konten, mesin render, dan kanal distribusi. Durasi, resolusi, codec, rasio aspek, bahasa, dan tujuan distribusi ditentukan pada tingkat deliverable/job.
 
 Kode milik repositori ini berlisensi MIT; komponen pihak ketiga tetap memakai lisensinya
-masing-masing. Rincian dan hasil audit ada di [Licence of This Repository](docs/decisions/public-licence.md).
+masing-masing. Daftarnya ada di [Third-Party Notices](THIRD_PARTY_NOTICES.md); alasan dan hasil audit di [Licence of This Repository](docs/decisions/public-licence.md).
 
 > **Status repositori (23 Desember 2026):** produksi berjalan dari `main` (`b448a5a`, skema `0038`), termasuk Studio. Di GitHub hanya M8 (validasi end-to-end dan rilis MVP) yang masih terbuka dari milestone implementasi. Lihat [Implementation Roadmap](docs/implementation-roadmap.md) untuk bukti dan yang belum dibuktikan.
 

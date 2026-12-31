@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -396,7 +397,9 @@ def test_packaging_follows_the_handoff_revision() -> None:
     assert built["video"]["video_revision"] == 1
 
 
-def test_packaging_lends_a_picture_only_to_a_scene_about_the_same_thing(tmp_path: Path) -> None:
+def test_packaging_lends_a_picture_only_to_a_scene_about_the_same_thing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A requirement names the object two scenes share; a 3D template plan is dropped."""
     folder = tmp_path / "videos" / "v"
     folder.mkdir(parents=True)
@@ -430,6 +433,11 @@ def test_packaging_lends_a_picture_only_to_a_scene_about_the_same_thing(tmp_path
     with pytest.raises(studio_package.build_bundle.BundleError) as refused:
         studio_package.pictures_and_models(tmp_path, "v")
     assert "no visual for S3: " in str(refused.value) and "S1:" not in str(refused.value)
+    # The runner tells a missing picture from a broken document by the exit code.
+    assert isinstance(refused.value, studio_package.MissingPictureError)
+    for error, code in ((refused.value, 3), (ValueError("scenes: not a list"), 4)):
+        monkeypatch.setattr(studio_package, "build", Mock(side_effect=error))
+        assert studio_package.main([str(tmp_path), "v"]) == code
     assert not (folder / "package/borrowed.json").exists()  # no report of an earlier build
     (tmp_path / ".studio/production.json").unlink()
 

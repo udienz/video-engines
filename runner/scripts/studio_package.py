@@ -43,6 +43,10 @@ FAILURES = ".studio/picture-failures.json"  # why scene_images.py made no pictur
 REQUIREMENTS = "visual-requirements.json"
 
 
+class MissingPictureError(build_bundle.BundleError):
+    """A scene has no picture of its own and may not borrow one."""
+
+
 def production_settings(root: Path) -> dict:
     path = root / PRODUCTION
     if path.is_symlink() or not path.is_file():
@@ -296,7 +300,7 @@ def pictures_and_models(root: Path, video_id: str) -> None:
         else:
             uncovered.append(why_uncovered(root, scene, failures))
     if uncovered:
-        raise build_bundle.BundleError(
+        raise MissingPictureError(
             "no visual for " + " | ".join(uncovered)
             + ". Add a picture to the scene or approve a model for it in Studio, or restore an image "
             "provider, then retry the package"
@@ -391,6 +395,8 @@ def build(root: Path, video_id: str) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """0 built, 3 a scene has no picture, 4 the Video's documents cannot be packaged. The runner
+    turns these into reason codes; anything else is a fault of this program."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("workdir", type=Path)
     parser.add_argument("video_id")
@@ -399,7 +405,9 @@ def main(argv: list[str] | None = None) -> int:
         gates = build(args.workdir, args.video_id)
     except (build_bundle.BundleError, send_handoff.submit_handoff.SubmitError, OSError, ValueError, KeyError) as exc:
         print(f"studio_package: {exc}", file=sys.stderr)
-        return 1
+        if isinstance(exc, OSError):
+            return 1
+        return 3 if isinstance(exc, MissingPictureError) else 4
     print(f"gates: {gates['outcome']}")
     return 0
 
