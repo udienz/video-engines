@@ -68,6 +68,29 @@ const dipOpacity = (frame, shots) =>
     return Math.max(most, o);
   }, 0);
 
+// How one picture shot is framed `f` frames into its scene; Remotion imports this too. The picture
+// fills the frame. A shot that lasts several sentences alternates a wide and a closer framing at
+// the sentence starts, so one picture does not stand still; every framing pushes in slowly, and a
+// picture wider than the frame is panned (`x`, its object-position in percent). A drawing (SVG) is
+// shown whole: its labels must not be cropped.
+const VIEW_SECONDS = 2.5;
+export const pictureView = (shot, cues, f, fps) => {
+  const whole = String(shot.image ?? "").toLowerCase().endsWith(".svg");
+  if (whole || shot.motion !== "slow_push") return { scale: 1, x: 50, whole };
+  const least = VIEW_SECONDS * fps, end = shot.start + shot.frames;
+  const starts = [shot.start];
+  for (const cue of cues ?? []) {
+    if (cue.start - starts.at(-1) >= least && end - cue.start >= least) starts.push(cue.start);
+  }
+  const n = Math.max(0, starts.findLastIndex((start) => f >= start));
+  const from = starts[n], to = starts[n + 1] ?? end;
+  return {
+    scale: (n % 2 ? 1.2 : 1) + lerp(f, from, to, 0, 0.06),
+    x: lerp(f, shot.start, end, 40, 60),
+    whole,
+  };
+};
+
 export function frameState(props, frame) {
   // The scene on screen, and where it starts. Past the end, the last scene holds its last frame.
   let from = 0;
@@ -101,16 +124,18 @@ export function frameState(props, frame) {
     // Every shot of the scene, whether it shows an image or a clip. A clip names its file and the
     // frame of itself to show: past its end the last frame is held, as Remotion's ClipPlayer freezes.
     shots: shots.map((s) => {
-      const shot = { image: s.image, clip: s.clip, opacity: 0, scale: 1, playhead: 0 };
+      const shot = { image: s.image, clip: s.clip, opacity: 0, scale: 1, x: 50, playhead: 0 };
       if (s.clip) {
         shot.playhead = Math.min(Math.max(0, f - s.start), Math.max(0, (s.clipFrames ?? 1) - 1)) / props.fps;
       }
       if (f < s.start) return shot;
       const o = f - s.start;
+      const view = s.image ? pictureView(s, scene.cues, f, props.fps) : null;
       return {
         ...shot,
         opacity: s.transition === "crossfade" && s.fade > 0 ? lerp(o, 0, s.fade, 0, 1) : 1,
-        scale: s.motion === "slow_push" ? lerp(o, 0, s.frames, 1, 1.06) : 1,
+        scale: view ? view.scale : s.motion === "slow_push" ? lerp(o, 0, s.frames, 1, 1.06) : 1,
+        x: view ? view.x : 50,
       };
     }),
     dip: shots.length ? dipOpacity(f, shots) : 0,

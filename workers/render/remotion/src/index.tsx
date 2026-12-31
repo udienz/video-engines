@@ -2,7 +2,7 @@ import React from "react";
 import {ThreeShot} from "./three/ThreeShot";
 import {Caption} from "../../local/remotion/src/Caption";
 import {AbsoluteFill, Audio, Composition, Freeze, Img, OffthreadVideo, Sequence, interpolate, registerRoot, staticFile, useCurrentFrame, useVideoConfig} from "remotion";
-import {captionAt, chunkAt} from "../../hyperframes/scene-state.js";
+import {captionAt, chunkAt, pictureView} from "../../hyperframes/scene-state.js";
 
 type Cue = {text: string; start: number; frames: number};
 // Versi 2: shot terikat ke kata narasi. `start` dan `frames` dihitung dari awal adegan; `fade` dalam frame.
@@ -27,22 +27,34 @@ const ClipPlayer: React.FC<{src: string; frames: number}> = ({src, frames}) => {
   );
 };
 
+// Gambar dan klip memenuhi layar; hanya template katalog 3D yang memakai kotak di antara judul dan subtitle.
 // Gambar satu shot. `crossfade` memudar masuk di atas shot sebelumnya; `dip` diatur oleh lapisan hitam
-// (lihat dipOpacity). `slow_push` memperbesar pelan selama shot.
-const usePicture = () => {
+// (lihat dipOpacity). `slow_push` membingkai gambar lewat `pictureView`, aturan yang juga dipakai HyperFrames.
+const useTemplateBox = () => {
   const {width, height} = useVideoConfig();
   return width > height
     ? {top: height * 0.12, left: width * 0.15, width: width * 0.7, height: height * 0.7}
     : {top: 300, left: 0, width, height: 1180};
 };
 
+// Gambar SVG tampil utuh di atas salinan buramnya, sedikit di atas tengah supaya tidak tertutup subtitle.
+const Picture: React.FC<{src: string; view: {scale: number; x: number; whole: boolean}}> = ({src, view}) => {
+  const fill: React.CSSProperties = {position: "absolute", inset: 0, width: "100%", height: "100%"};
+  return (
+    <>
+      {view.whole && <Img src={staticFile(src)} style={{...fill, objectFit: "cover", filter: "blur(40px) brightness(.55)", transform: "scale(1.15)"}} />}
+      <Img src={staticFile(src)} style={{...fill, objectFit: view.whole ? "contain" : "cover", objectPosition: `${view.x}% ${view.whole ? 40 : 50}%`, transform: `scale(${view.scale})`}} />
+    </>
+  );
+};
+
 const ShotView: React.FC<{shot: Shot; cues?: Cue[]}> = ({shot, cues}) => {
   const frame = useCurrentFrame();
   const {fps, width, height} = useVideoConfig();
-  const standardPicture = usePicture();
-  const picture = ["compose@1", "compose@2"].includes(shot.template ?? "")
+  const box = useTemplateBox();
+  const picture = !shot.template || ["compose@1", "compose@2"].includes(shot.template)
     ? {top: 0, left: 0, width, height}
-    : standardPicture;
+    : box;
   if (frame < shot.start) return null;
   const into = frame - shot.start;
   const opacity = shot.transition === "crossfade" && shot.fade > 0 ? interpolate(into, [0, shot.fade], [0, 1], {extrapolateRight: "clamp"}) : 1;
@@ -72,7 +84,7 @@ const ShotView: React.FC<{shot: Shot; cues?: Cue[]}> = ({shot, cues}) => {
           </Sequence>
         </div>
       ) : (
-        <Img src={staticFile(shot.image ?? "")} style={{width: "100%", height: "100%", objectFit: "cover", transform: `scale(${scale})`}} />
+        <Picture src={shot.image ?? ""} view={pictureView(shot, cues, frame, fps)} />
       )}
     </div>
   );
@@ -89,14 +101,13 @@ const dipOpacity = (frame: number, shots: Shot[]) =>
 
 const SceneView: React.FC<{scene: Scene}> = ({scene}) => {
   const frame = useCurrentFrame();
-  const picture = usePicture();
-  const {width, height} = useVideoConfig();
+  const {width, height, fps} = useVideoConfig();
   const wide = width > height;
   const each = scene.frames / Math.max(1, scene.images.length);
   const shot = scene.shots?.find((s) => frame < s.start + s.frames) ?? scene.shots?.[scene.shots.length - 1];
   const screenText = shot?.screenText ?? scene.screenText;
-  // A model on its stage fills the frame, so its headline is written over it.
-  const over = shot?.params?.stage ? {zIndex: 1, textShadow: "0 0 14px #000, 0 2px 4px #000"} : {};
+  // Pictures and models fill the frame, so the headline is written over them, on a dark fade over a picture.
+  const over = {zIndex: 1, textShadow: "0 0 14px #000, 0 2px 4px #000"};
   const cue = scene.cues?.find((c) => frame < c.start + c.frames) ?? scene.cues?.[scene.cues.length - 1];
   const text = cue?.text ?? scene.narration;
   const span = cue?.frames ?? scene.frames;
@@ -106,13 +117,14 @@ const SceneView: React.FC<{scene: Scene}> = ({scene}) => {
   const captionWords = captionAt(caption, progress);
   return (
     <AbsoluteFill style={{backgroundColor: "#0b1020", color: "#e8ecf6", fontFamily: font}}>
-      <div style={{position: "absolute", top: wide ? height * 0.025 : 150, left: 60, right: 60, fontSize: wide ? height * 0.04 : 40, textAlign: "center", ...over}}>{screenText}</div>
+      <div style={{position: "absolute", top: wide ? height * 0.025 : 150, left: 60, right: 60, fontSize: wide ? height * 0.04 : 40, fontWeight: 600, textAlign: "center", ...over}}>{screenText}</div>
       {scene.shots?.map((s, i) => <ShotView key={i} shot={s} cues={scene.cues} />)}
       {scene.shots ? <AbsoluteFill style={{backgroundColor: "#000", opacity: dipOpacity(frame, scene.shots)}} /> : null}
       {scene.images.map((image, i) => {
         const opacity = i === 0 ? 1 : interpolate(frame, [i * each - 8, i * each + 8], [0, 1], {extrapolateLeft: "clamp", extrapolateRight: "clamp"});
-        return <Img key={i} src={staticFile(image)} style={{position: "absolute", ...picture, opacity}} />;
+        return <AbsoluteFill key={i} style={{opacity, overflow: "hidden"}}><Picture src={image} view={pictureView({image, start: 0, frames: scene.frames, motion: "none"}, [], frame, fps)} /></AbsoluteFill>;
       })}
+      {!shot?.template && <div style={{position: "absolute", inset: "0 0 auto", height: "22%", background: "linear-gradient(rgba(5,10,22,.7), rgba(5,10,22,0))"}} />}
       <div style={{position: "absolute", top: wide ? height * 0.84 : height * 0.78, left: "6%", right: "6%", textAlign: "center"}}>
         <Caption words={captionWords} fontSize={wide ? height * 0.043 : 46} />
       </div>

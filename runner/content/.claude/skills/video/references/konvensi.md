@@ -141,7 +141,7 @@ Checked at commit `de1056c` (2026-12-12), issue
 - The bundle format fixes what a photo must be: `.jpg`, `.png`, or `.svg` (`.jpeg`
   is refused), at most 8 MiB, and keep the base name unique (the zip path is
   `assets/<base name>`, so two files with one name in different folders collide).
-  Cropped derivatives of the scene size (1080x1180) stay far below the limit.
+  Cropped derivatives of the scene size (1080x1920) stay far below the limit.
 - Nothing is fetched from Artifact Storage or from the source URL at render time,
   so there is no registration step at handoff time for a photo. Do not rely on one.
   The source URL and the original's SHA-256 in the manifest are provenance for

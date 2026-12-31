@@ -93,7 +93,7 @@ Fetching by ID or SHA-256 from Artifact Storage, with a fallback to the source U
 | Claim | Evidence | Level |
 |---|---|---|
 | A `.png` or `.jpg` in a bundle is extracted under a generated name and handed to Remotion | `tests/unit/test_render_bundle.py:580` (a PNG is extracted as `image0.png`, with placeholder bytes) and the code above | Tested, unit |
-| Photos of several aspect ratios are cropped to the picture area, not stretched | `render-bundle.md`, implementation status step 2: a command-line render on a development host, 2026-12-05 | Development validated, not through the worker |
+| Photos of several aspect ratios are cropped to the frame, not stretched | `render-bundle.md`, implementation status step 2: a command-line render on a development host, 2026-12-05 | Development validated, not through the worker |
 | A photo chosen by editorial (Wikimedia, NASA) renders through the worker in the stack on the target host | Nothing in the repository | Not proven. Needs one bundle with a real `.jpg` rendered by `worker-render` on the Dell |
 | Intake accepts a package whose bundle holds such a photo | The bundle is one opaque asset to intake (`intake.py:226`) | Follows from the code, not run with a photo |
 
