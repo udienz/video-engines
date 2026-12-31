@@ -49,13 +49,13 @@ Bawaannya, WSL2 dan Docker Desktop di Mac hanya memakai separuh memori komputer.
 git clone https://github.com/udienz/video-engines.git
 cd video-engines
 make env
-make up                         # pertama kali lama: semua bagian dibangun dulu
+make up                         # pertama kali lama: semua bagian dibangun dulu; di akhir muncul tautan akun pertama
 make up-render                  # suara Libra dan pembuat video
 python3 scripts/preflight.py    # yang bertanda FAIL harus dibereskan
-docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml exec api python -m ve_api.bootstrap init
+make setup-link                 # tautan baru untuk membuat akun pertama
 ```
 
-Perintah terakhir membuat akun pertama Anda. Setelah itu buka `https://127.0.0.1:8443`. Browser memperingatkan soal sertifikat karena sertifikatnya dibuat di komputer Anda sendiri.
+Buka tautan dari perintah terakhir, lalu isi nama dan passphrase untuk membuat akun pertama. Tautan berlaku satu kali selama satu jam. Setelah itu dashboard ada di `https://127.0.0.1:8443`. Browser memperingatkan soal sertifikat karena sertifikatnya dibuat di komputer Anda sendiri.
 
 ## Yang berbeda di Apple Silicon dan ARM64
 

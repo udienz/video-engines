@@ -11,7 +11,12 @@ from sqlalchemy import Engine, text
 
 from ve_api import auth_state, seed
 from ve_api.app import create_app
-from ve_api.bootstrap import BootstrapError, bootstrap_owner, recover_owner
+from ve_api.bootstrap import (
+    BootstrapError,
+    bootstrap_owner,
+    issue_setup_token,
+    recover_owner,
+)
 from ve_api.bootstrap import main as bootstrap_main
 from ve_api.config import ApiSettings
 from ve_api.owner_auth import OwnerAuthError, resolve_oidc_membership
@@ -70,6 +75,55 @@ def test_bootstrap_is_single_use_and_password_login_opens_a_session(
         assert client.get("/v1/owner/session").status_code == 401
         assert _login(client, "owner", GOOD_PASSWORD).status_code == 401
         assert _login(client, "owner", "silver-harbor-lantern-42").status_code == 204
+
+
+def test_setup_link_makes_the_first_owner_once_and_only_with_its_token(
+    fresh_database_url: str, engine: Engine, tmp_path
+) -> None:
+    settings = _password_settings(fresh_database_url)
+    app = create_app(settings, StorageSettings(dir=tmp_path))
+    with TestClient(app, base_url=BASE) as client:
+
+        def create(token: str, password: str = GOOD_PASSWORD, login: str = "mahesa"):
+            return client.post(
+                "/v1/setup/owner",
+                json={
+                    "token": token,
+                    "login": login,
+                    "display_name": "Mahesa",
+                    "password": password,
+                },
+            )
+
+        def refused(reply, status: int, code: str) -> None:
+            assert (reply.status_code, reply.json()["error"]["code"]) == (status, code), reply.text
+
+        # Nobody who only reaches the page can take the installation over.
+        refused(create("guess"), 403, "auth.setup_link_invalid")
+        old = issue_setup_token(engine)
+        token = issue_setup_token(engine)
+        refused(create(old), 403, "auth.setup_link_invalid")  # a new link ends the one before
+        with engine.begin() as conn:
+            stored = conn.execute(
+                text("SELECT value::text FROM app_setting WHERE key = 'auth.setup_link'")
+            ).scalar_one()
+            assert token not in stored
+            late = "UPDATE app_setting SET value = jsonb_set(value, '{expires_at}', to_jsonb(CAST(:at AS text))) WHERE key = 'auth.setup_link'"
+            conn.execute(text(late), {"at": "2020-01-01T00:00:00+00:00"})
+        refused(create(token), 403, "auth.setup_link_invalid")
+
+        token = issue_setup_token(engine)
+        refused(
+            create(token, password="short"), 400, "auth.password_policy"
+        )  # the link still works
+        made = create(token)
+        assert made.status_code == 204, made.text
+        session = client.get("/v1/owner/session").json()
+        assert (session["login"], session["role"]) == ("mahesa", "owner")
+
+        refused(create(token, login="second"), 409, "auth.setup_closed")
+    with pytest.raises(BootstrapError):
+        issue_setup_token(engine)
 
 
 def test_password_login_is_refused_when_the_method_is_disabled(

@@ -19,6 +19,7 @@ import { AccountMenu, Brand, SidebarBody, SidebarButton } from "./Sidebar";
 import { ThemeToggle } from "./ThemeToggle";
 import { useTheme } from "./theme";
 import { Artifacts } from "./views/Artifacts";
+import { FirstOwner } from "./FirstOwner";
 import { Audit } from "./views/Audit";
 import { VisualAssets } from "./visual-assets/VisualAssets";
 import { Graph } from "./views/Graph";
@@ -378,6 +379,12 @@ function SignIn({ error }: { error?: Error }) {
   const passwordOn = methods.includes("password");
   const oidcOn = methods.includes("oidc");
 
+  // The link the server printed; it means nothing once an account exists.
+  const setupToken =
+    environment.data && methods.length === 0 && parseHash(window.location.hash).path[0] === "mulai"
+      ? query.get("token")
+      : null;
+
   async function passwordSignIn(event: React.FormEvent) {
     event.preventDefault();
     if (busy) return;
@@ -405,10 +412,11 @@ function SignIn({ error }: { error?: Error }) {
           </strong>
         </p>
         <EnvironmentBadge environment={environment.data} />
-        <h1 className="m-0">{t("Masuk ke dashboard")}</h1>
-        {environment.data && methods.length === 0 && (
-          <p className="failure m-0" role="alert">
-            {t("Belum ada cara masuk yang aktif di server ini. Jalankan bootstrap pemilik di host, lalu muat ulang halaman ini.")}
+        <h1 className="m-0">{setupToken ? t("Selamat datang") : t("Masuk ke dashboard")}</h1>
+        {setupToken && <FirstOwner token={setupToken} />}
+        {environment.data && methods.length === 0 && !setupToken && (
+          <p className="m-0" role="alert">
+            {t("Belum ada akun di pemasangan ini. Di komputer server, jalankan make setup-link di folder video-engines, lalu buka tautan yang muncul.")}
           </p>
         )}
         {failed && (
@@ -421,10 +429,10 @@ function SignIn({ error }: { error?: Error }) {
             {t("Setelah masuk, Anda kembali ke")} <Code>{remembered}</Code>.
           </p>
         )}
-        {hours !== undefined && (
+        {hours !== undefined && methods.length > 0 && (
           <p className="m-0 muted">{t("Sesi berlaku sekitar {hours} jam; setelah itu Anda masuk lagi.", { hours })}</p>
         )}
-        {unauthenticated ? null : <Failure error={error} />}
+        {unauthenticated || methods.length === 0 ? null : <Failure error={error} />}
         {passwordOn && (
           <form className="stack" onSubmit={passwordSignIn}>
             <div className="field">
@@ -472,7 +480,7 @@ function SignIn({ error }: { error?: Error }) {
 /** Keeps the page the owner asked for, so signing in returns them to it (a notification link). */
 function rememberWhereToReturn() {
   const { path } = parseHash(window.location.hash);
-  if (path.length === 0 || path[0] === "masuk") return;
+  if (path.length === 0 || path[0] === "masuk" || path[0] === "mulai") return;
   try {
     sessionStorage.setItem(RETURN_KEY, window.location.hash);
   } catch {
@@ -535,7 +543,7 @@ export function App() {
     if (!session.data) return;
     const { path } = parseHash(window.location.hash);
     const target = takeWhereToReturn();
-    if (path[0] === "masuk") window.location.replace(target ?? "#/ringkasan");
+    if (path[0] === "masuk" || path[0] === "mulai") window.location.replace(target ?? "#/ringkasan");
     else if (target) window.location.replace(target);
   }, [session.data]);
 

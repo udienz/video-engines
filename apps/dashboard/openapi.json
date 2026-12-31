@@ -5137,6 +5137,41 @@
         "title": "FamilyVideo",
         "type": "object"
       },
+      "FirstOwner": {
+        "properties": {
+          "display_name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "login": {
+            "pattern": "^[A-Za-z0-9._@-]{1,64}$",
+            "title": "Login",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "login",
+          "display_name",
+          "password"
+        ],
+        "title": "FirstOwner",
+        "type": "object"
+      },
       "FootageCredit": {
         "properties": {
           "author": {
@@ -45992,6 +46027,41 @@
         "summary": "Zernio Status",
         "tags": [
           "owner-zernio-profiles"
+        ]
+      }
+    },
+    "/v1/setup/owner": {
+      "post": {
+        "description": "Create the first owner with the one-time link the host printed, and sign them in.",
+        "operationId": "create_first_owner_v1_setup_owner_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirstOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create First Owner",
+        "tags": [
+          "owner-auth"
         ]
       }
     },

@@ -94,7 +94,7 @@ def _any_method_configured(request: Request, settings: ApiSettings) -> bool:
         return False
 
 
-def _rate_limit(request: Request, name: str, limit: int, *, per_ip: bool = True) -> None:
+def rate_limit(request: Request, name: str, limit: int, *, per_ip: bool = True) -> None:
     forwarded_ip = request.headers.get("x-ve-client-ip")
     try:
         ip = ipaddress.ip_address(forwarded_ip).compressed if forwarded_ip else None
@@ -411,7 +411,7 @@ async def login(request: Request) -> RedirectResponse:
     settings = _settings(request)
     _require_oidc_settings(settings)
     _require_remote_access(request, settings)
-    _rate_limit(request, "login", 10)
+    rate_limit(request, "login", 10)
     metadata, _ = await _oidc(settings)
     state, nonce = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     verifier = _b64(secrets.token_bytes(32)) + _b64(secrets.token_bytes(16))
@@ -465,7 +465,7 @@ async def callback(request: Request, code: str, state: str) -> RedirectResponse:
     settings = _settings(request)
     _require_oidc_settings(settings)
     _require_remote_access(request, settings)
-    _rate_limit(request, "callback", 20)
+    rate_limit(request, "callback", 20)
     if not code or not state:
         raise OwnerAuthError("Missing authorization response")
     browser_state = request.cookies.get("ve_owner_login_state")
@@ -581,8 +581,8 @@ def password_login(request: Request, login: str, password: str) -> Response:
                 code="auth.password_disabled",
                 http_status=403,
             )
-    _rate_limit(request, "password", 10)
-    _rate_limit(request, "password-account", 20, per_ip=False)
+    rate_limit(request, "password", 10)
+    rate_limit(request, "password-account", 20, per_ip=False)
     key = login.strip().lower()
     with request.app.state.engine.connect() as conn:
         user = (

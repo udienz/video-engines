@@ -27,7 +27,7 @@ COMPOSE_PROD = docker compose --env-file .env -f infrastructure/compose/compose.
 COMPOSE_PREPROD = docker compose --env-file .env.preprod -p video-engines-preprod -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.preprod.yaml $(if $(wildcard $(PREPROD_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-fast test-integration test-integration-ci test-maintenance docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production images-build images-build-render compose-config compose-production-config secrets up up-media up-render up-render-ci up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production studio-runner studio-credentials studio-runner-production studio-credentials-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu preprod-up preprod-down preprod-isolate preprod-unisolate preprod-config preprod-secrets preprod-probe preprod-bootstrap preprod-submitter preprod-fixture env-visual-lab visual-lab-secrets visual-lab-config visual-lab-network visual-lab-up visual-lab-stop visual-lab-down visual-lab-isolate visual-lab-unisolate visual-lab-status visual-lab-bootstrap visual-lab-backup visual-lab-restore-check ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
+.PHONY: help setup lint format typecheck test test-fast test-integration test-integration-ci test-maintenance docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production images-build images-build-render compose-config compose-production-config secrets up up-media up-render up-render-ci up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production studio-runner studio-credentials studio-runner-production studio-credentials-production restic-password restic-password-production storage-init-production setup-link setup-link-production smoke smoke-production probe probe-production probe-igpu preprod-up preprod-down preprod-isolate preprod-unisolate preprod-config preprod-secrets preprod-probe preprod-bootstrap preprod-submitter preprod-fixture env-visual-lab visual-lab-secrets visual-lab-config visual-lab-network visual-lab-up visual-lab-stop visual-lab-down visual-lab-isolate visual-lab-unisolate visual-lab-status visual-lab-bootstrap visual-lab-backup visual-lab-restore-check ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -430,6 +430,15 @@ images-build-render: env ## Build only the render and TTS worker images
 
 up: env secrets ## Build and start the dev topology, wait until healthy
 	$(COMPOSE) up --detach --build --wait
+	-@$(COMPOSE) exec -T api python -m ve_api.bootstrap link --if-needed --origin "$(SETUP_ORIGIN)"
+
+# The dashboard's address on this machine, for the link that creates the first account.
+SETUP_ORIGIN ?= https://127.0.0.1:$(or $(shell sed -n 's/^VE_DEV_HTTPS_PORT=//p' .env 2>/dev/null | tail -n 1),8443)
+setup-link: ## Print a one-time link that creates the first account in the browser
+	@$(COMPOSE) exec -T api python -m ve_api.bootstrap link --origin "$(SETUP_ORIGIN)"
+
+setup-link-production: ## The same link for the production topology; set SETUP_ORIGIN to the dashboard's address
+	@$(COMPOSE_PROD) exec -T api python -m ve_api.bootstrap link --origin "$(SETUP_ORIGIN)"
 
 down: ## Stop the dev topology (keeps the database volume)
 	$(COMPOSE) --profile media --profile render down
