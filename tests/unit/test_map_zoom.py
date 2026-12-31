@@ -12,6 +12,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runner/scripts"))
 import map_zoom as mz
 import scene_maps
+import studio_client
 
 BROMO = mz.Site(112.953, -7.942, start_lon=118, start_lat=-3)
 
@@ -116,6 +117,27 @@ def test_map_scene_becomes_a_clip_shot_and_credits_follow(tmp_path: Path) -> Non
     assert "Contains modified Copernicus Sentinel data 2025." in credits
     scene_maps.show(scenes, _document()[1], dict(files), tmp_path, render)  # same map again
     assert len(made) == 1  # the clip made before is reused
+
+
+def test_map_clip_cache_is_not_collected(tmp_path: Path) -> None:
+    """The clip is already in the render bundle; Studio refuses its cache as a document."""
+    workdir = tmp_path / "work"
+    scenes, document, files = _document()
+
+    def render(site: mz.Site, out: Path, **kwargs: Any) -> mz.Scene:
+        out.write_bytes(b"\x00\xff clip")
+        return mz.Scene("S2A_49MGM_20250923_0_L2A", "", 0.0, date(2025, 9, 23))
+
+    scene_maps.show(scenes, document, files, workdir / "videos/v1/package/maps", render)
+    (workdir / "videos/v1/package/gates.json").write_text("{}")
+    snapshot = tmp_path / "materialized.json"
+    snapshot.write_text("{}")
+
+    found = [
+        p.relative_to(workdir).as_posix() for p, _ in studio_client.changed_files(workdir, snapshot)
+    ]
+
+    assert found == ["videos/v1/package/gates.json"]
 
 
 def test_failed_map_keeps_the_picture_and_says_why(tmp_path: Path) -> None:

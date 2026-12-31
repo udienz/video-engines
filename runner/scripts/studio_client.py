@@ -42,6 +42,8 @@ SNAPSHOT = "materialized.json"  # runner-owned, beside the claim and outside the
 RESULT = ".studio/result.json"
 NO_TASK = 3
 PACKAGE_FILE = re.compile(r"^videos/[^/]+/package/")
+# Map zoom clips kept for reuse (scene_maps.py): the render bundle already holds them.
+MAP_CACHE = re.compile(r"^videos/[^/]+/package/maps/")
 ASSET = re.compile(
     r"^(videos|families)/[^/]+/assets/(?!ASSET-MANIFEST\.md$)(?!src/).+"
     r"|^videos/[^/]+/package/(render-bundle\.zip|narration-script\.json|thumbnail\.jpg)$"
@@ -396,13 +398,13 @@ def regular_files(workdir: Path) -> list[tuple[Path, bytes]]:
 def changed_files(workdir: Path, snapshot_path: Path) -> list[tuple[Path, bytes]]:
     """Files that are new or differ from the baseline written by ``materialize``."""
     snapshot = json.loads(snapshot_path.read_text())
-    return [
-        (path, data)
-        for path, data in regular_files(workdir)
+    changed = []
+    for path, data in regular_files(workdir):
+        rel = path.relative_to(workdir).as_posix()
         # Engines skips directory markers in completion; never upload them as assets.
-        if path.name != ".gitkeep"
-        and snapshot.get(path.relative_to(workdir).as_posix()) != sha256(data)
-    ]
+        if path.name != ".gitkeep" and not MAP_CACHE.match(rel) and snapshot.get(rel) != sha256(data):
+            changed.append((path, data))
+    return changed
 
 
 def validate_local(workdir: Path, files: list[tuple[Path, bytes]]) -> None:
