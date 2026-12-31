@@ -127,9 +127,11 @@ Urutannya: pustaka yang sudah disetujui, katalog gratis bawaan (`sources.py`), l
 | `model_generating` | Resep ditulis, dibangun, dan diperiksa |
 | `not_a_single_object`, `no_catalog_model`, `catalog_search_failed` | Selesai tanpa model; scene memakai gambarnya |
 | `needs_documentary_source` | Kebutuhan dokumenter; model skematis tidak dipakai |
-| `movement_not_possible` | Tanaman, batu, atau bentang alam yang harus bergerak; RootCause hanya membuat model diam, jadi scene memakai gambarnya |
+| `movement_not_possible` | Tanaman atau batu yang harus bergerak; RootCause hanya membuat model diam, jadi scene memakai gambarnya. Bentang alam yang harus bergerak (air naik) tidak termasuk: Sculta membuat balok skematik dengan bagian air bernama, dan BoneDry menggerakkannya |
 | `model_generation_failed`, `generation_router_unconfigured`, `generation_engine_unavailable` | Pembuatan berhenti; diulang sehari kemudian bila diminta lagi, atau lewat tombol "Cari atau buat lagi" |
 | `candidate_waits_for_review` | Router yang membaca gambar tidak menjawab tiga kali; pemilik meninjau kandidatnya |
+
+Dalam scene `model` dengan beberapa objek (bumi dan bulan), tiap beat koreografi diberikan ke objek yang namanya disebut di `moves` (kata sama dengan konsep, kunci, atau ciri kebutuhan). Beat yang tidak menyebut satu objek pun, atau menyebut dua sama kuat, tidak ditambahkan ke objek mana pun. Sebelumnya scene seperti itu tidak memberi gerak ke objek mana pun, jadi model diam dari pustaka dipakai.
 
 **Sketchfab** adalah katalog terakhir. Hanya model downloadable berlisensi CC0 atau CC BY, dalam batas
 segitiga render, yang ditawarkan. Cari bersifat publik; unduh memakai token pemilik

@@ -45,6 +45,9 @@ NOT_AN_OBJECT = "not_a_single_object"
 DOCUMENTARY = "needs_documentary_source"
 NO_MOVEMENT = "movement_not_possible"
 NATURE = ("plant", "rock", "terrain")
+# RootCause models stand still. A landform whose water moves is built by Sculta instead, as a
+# schematic block of ground and a water part that BoneDry moves.
+STILL = ("plant", "rock")
 GENERATION_FAILED = "model_generation_failed"
 # Why a generate job ended without a model; anything else is ``GENERATION_FAILED``.
 GENERATION_ENDS = {
@@ -239,7 +242,7 @@ def _after_search(conn: Connection, row: Any, search: dict[str, Any], now: datet
         _move(conn, row.id, NONE_FOUND, search, now)
     elif row.factuality == "documentary":  # a generated model is schematic, never evidence
         _move(conn, row.id, DOCUMENTARY, search, now)
-    elif row.actions and search.get("form") in NATURE:  # RootCause makes models that stand still
+    elif row.actions and search.get("form") in STILL:  # RootCause makes models that stand still
         _move(conn, row.id, NO_MOVEMENT, search, now)
     else:
         _queue_generation(conn, row, search, now)
@@ -256,7 +259,8 @@ def _queue_generation(
     if row.category.startswith(visuals.VECTOR):
         engine = "clipen"
     else:
-        engine = "rootcause" if search.get("form") in NATURE else "sculta"
+        still = search.get("form") in NATURE and not (row.actions and search["form"] == "terrain")
+        engine = "rootcause" if still else "sculta"
     round_ = int(search.get("round") or 0) + (1 if history is None else 0)
     minutes = app_settings.model3d(app_settings.stored(conn)).generate_minutes
     search = {k: v for k, v in search.items() if k not in ("version", "checks", "generation")}
