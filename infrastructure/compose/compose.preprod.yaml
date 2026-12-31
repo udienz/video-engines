@@ -177,8 +177,16 @@ services:
       VE_ENVIRONMENT: preprod
       VE_RENDER_UNIVERSAL: "1"
 
+  # Its own build, because its tag and its Libra weights differ from worker-render's.
   worker-tts:
     image: video-engines/worker-render:${VE_RENDER_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/worker-render.Dockerfile
+      target: universal
+      args:
+        WITH_HYPERFRAMES: ${VE_RENDER_WITH_HYPERFRAMES:-0}
+        WITH_LIBRA: ${VE_RENDER_WITH_LIBRA:-1}
     environment:
       VE_ENVIRONMENT: preprod
 

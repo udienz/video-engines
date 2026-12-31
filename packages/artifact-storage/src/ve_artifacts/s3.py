@@ -65,7 +65,7 @@ _SLOT = re.compile(r"[a-z][a-z0-9_-]{0,62}")
 
 @dataclass(frozen=True)
 class S3Config:
-    endpoint: str  # for example http://10.77.0.2:9000
+    endpoint: str  # for example http://store.internal:9000
     bucket: str
     access_key: str
     secret_key: str

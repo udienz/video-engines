@@ -1,6 +1,6 @@
 # S3-compatible object store for the Video Engines artifact store (RustFS), on the Dell's dedicated disk.
-# Data lives on /srv/ve-artifacts (ext4 on /dev/sda). S3 API on the WireGuard address and on loopback;
-# the console stays on loopback. Credentials come from files, not from this file.
+# Data lives on /srv/ve-artifacts (ext4 on /dev/sda). The control plane reaches the S3 API over the
+# Docker network ve-store; the S3 API and the console are published on loopback only. Credentials come from files, not from this file.
 name: video-engines-store
 services:
   rustfs:
@@ -13,11 +13,17 @@ services:
       RUSTFS_ADDRESS: ":9000"
       RUSTFS_CONSOLE_ENABLE: "true"
     ports:
-      - "10.77.0.2:9000:9000"
       - "127.0.0.1:9000:9000"
       - "127.0.0.1:9001:9001"
+    networks:
+      default: {}
+      ve-store:
+        aliases: [ve-store-rustfs]
     volumes:
       - /srv/ve-artifacts/rustfs:/data
       - /srv/ve-artifacts/rustfs-logs:/logs
       - /etc/rustfs/access_key:/run/secrets/access_key:ro
       - /etc/rustfs/secret_key:/run/secrets/secret_key:ro
+networks:
+  ve-store:
+    external: true

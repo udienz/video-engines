@@ -331,6 +331,18 @@ export function gateText(gate: Status["gate"]): [string, string] {
     return [translate("Status resource belum diketahui; pekerjaan ditunda"), "warn"];
   if (code === "resource.production_busy")
     return [translate("Produksi sedang berjalan; pekerjaan ditunda"), "warn"];
+  if (code === "resource.memory_low") {
+    const gib = (key: string) => (Number((gate.detail as Record<string, unknown>)?.[key] ?? 0) / 1024 ** 3).toFixed(1);
+    return [
+      translate(
+        "Memori komputer sedang penuh: tersedia {free} GiB, perlu {need} GiB. Pekerjaan berjalan lagi sendiri setelah memori longgar",
+        { free: gib("mem_available_bytes"), need: gib("mem_required_bytes") },
+      ),
+      "warn",
+    ];
+  }
+  if (code === "resource.disk_low")
+    return [translate("Ruang disk hampir habis; pekerjaan ditunda sampai ada ruang kosong"), "warn"];
   return [code ? translate("Ditahan: {code}", { code }) : translate("Ditahan"), "bad"];
 }
 

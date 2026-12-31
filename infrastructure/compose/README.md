@@ -11,8 +11,10 @@ Project names are fixed so volumes and networks keep their names:
 
 | Target | Project | Files |
 |---|---|---|
-| `prod` | `video-engines-prod` | `compose.dev.yaml`, `compose.oidc.yaml`, `compose.production.yaml`, `compose.s3.yaml`, `compose.dell.yaml` (env from `~/ve-prod/.env`) |
+| `prod` | `video-engines-prod` | `compose.dev.yaml`, `compose.oidc.yaml`, `compose.production.yaml`, `compose.s3.yaml`, `compose.dell.yaml`, and `compose.dell-wireguard.yaml` or `compose.dell-edge.yaml` by `VE_DELL_EDGE` (env from `~/ve-prod/.env`) |
 | `node` | `video-engines-node` | `compose.dell-node.yaml` (workers; secrets under `/etc/video-engines-node`) |
 | `store` | `video-engines-store` | `compose.rustfs.yaml` (RustFS, data on `/srv/ve-artifacts`) |
+
+The projects talk over the external Docker networks `ve-store` and `ve-gateway`, not over a host address, so production does not stop when WireGuard is down. How to move a running host, and how the edge nginx follows: [Dell network runbook](../../docs/runbooks/dell-network.md).
 
 The review stack `video-engines-dev` stays separate (`compose.dev.yaml` alone).

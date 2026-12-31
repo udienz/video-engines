@@ -7,7 +7,7 @@ How Video Studio was put on the production control plane on the Dell (2026-12-12
 1. Pause the old sender: `sudo systemctl stop video-editorial-sender.timer`.
 2. Back up: `pg_dump --format=custom` of the production database to a file you keep, and a copy of `.env`. The scheduled restic backup also works, but if its repository holds a stale lock the job fails after saving the dump (`restic unlock` once you know no backup runs).
 3. Check out the release commit in the production checkout and set `VE_IMAGE_TAG` in `.env` to its first 12 characters.
-4. Build and start with the compose files the running project uses (on the Dell: `compose.dev.yaml`, `compose.oidc.yaml`, `compose.production.yaml`, `compose.s3.yaml`, `compose.dell.yaml`; `make up-production` does not include the last two): `docker compose --env-file .env <files> build migrate worker-gateway footage api ingress orchestrator dispatch-agent`, then `up --detach --wait`. The `migrate` service applies the schema; PostgreSQL and Redis keep running.
+4. Build and start with the compose files the running project uses (on the Dell: `compose.dev.yaml`, `compose.oidc.yaml`, `compose.production.yaml`, `compose.s3.yaml`, `compose.dell.yaml` and the edge overlay that `scripts/dell-stack.sh` picks; `make up-production` does not include the last three): `docker compose --env-file .env <files> build migrate worker-gateway footage api ingress orchestrator dispatch-agent`, then `up --detach --wait`. The `migrate` service applies the schema; PostgreSQL and Redis keep running.
 5. Check: `select version_num from alembic_version`, the intake record count is unchanged, `/readyz` answers 200, and every container is healthy.
 
 ### Record the release manifest

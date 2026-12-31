@@ -175,6 +175,25 @@ def test_without_a_configured_status_file_only_memory_and_disk_are_checked() -> 
     assert jobs.check_gate(full).code == "resource.disk_low"
 
 
+@pytest.mark.parametrize(
+    ("total_gib", "free_gib", "code"),
+    [
+        (8, 2.5, "resource.ok"),  # a small machine works with what it has
+        (8, 1.5, "resource.memory_low"),
+        (4, 1.4, "resource.memory_low"),  # never below what one build may take
+        (31, 7, "resource.memory_low"),
+        (128, 9, "resource.ok"),  # a large one does not keep 32 GiB idle
+    ],
+)
+def test_the_memory_kept_free_follows_the_size_of_the_machine(
+    monkeypatch: pytest.MonkeyPatch, total_gib: float, free_gib: float, code: str
+) -> None:
+    sizes = {"MemTotal": int(total_gib * 1024**3), "MemAvailable": int(free_gib * 1024**3)}
+    monkeypatch.setattr(jobs, "_meminfo", sizes.get)
+    settings = _enforced(None).model_copy(update={"min_available_memory_bytes": None})
+    assert jobs.check_gate(settings).code == code
+
+
 def test_a_configured_status_file_that_is_missing_or_broken_still_waits(tmp_path: Path) -> None:
     status = tmp_path / "status.json"
     assert jobs.check_gate(_enforced(status)).code == "resource.unknown"

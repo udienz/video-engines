@@ -1,0 +1,2 @@
+# A checkout on Windows must not turn line ends into CRLF: the scripts and Dockerfiles run on Linux.
+* text=auto eol=lf

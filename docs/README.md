@@ -27,6 +27,7 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
 
 ## Referensi arsitektur yang lebih rinci
 
+- [Memasang di Windows, Mac, dan ARM](install-windows-mac.md): langkah persiapan, belum diuji di komputer sungguhan.
 - [Arsitektur](architecture/): desain sistem dan batas domain.
   - [Akuisisi aset visual (F01–F02)](architecture/visual-acquire.md)
   - [Scientific visual library](architecture/science-library.md)

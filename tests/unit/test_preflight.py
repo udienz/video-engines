@@ -113,6 +113,29 @@ def test_low_disk_fails_and_low_memory_warns(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    ("info", "memory", "architecture"),
+    [
+        ("16500000000 x86_64\n", "OK", "OK"),
+        ("4100000000 aarch64\n", "WARN", "WARN"),  # Docker Desktop with its default share
+        (None, "WARN", None),
+    ],
+)
+def test_docker_says_how_much_memory_and_which_processor_it_has(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    info: str | None,
+    memory: str,
+    architecture: str | None,
+) -> None:
+    make_secrets(tmp_path / "secrets")
+    monkeypatch.setattr(PRE, "run", lambda command: info)
+    monkeypatch.setattr(PRE, "memory_total_mib", lambda: None)
+    result = statuses(run(tmp_path, env_text="VE_ENVIRONMENT=dev\n", memory_mib=None))
+    assert result["memory"] == memory
+    assert result.get("processor") == architecture
+
+
+@pytest.mark.parametrize(
     ("text", "expected"),
     [("Docker version 27.3.1, build x", (27, 3, 1)), ("v2.29", (2, 29)), ("none", None)],
 )

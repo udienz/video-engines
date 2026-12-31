@@ -1,0 +1,15 @@
+# The edge nginx, a container on this host, shares the network ve-edge with the API and the ingress and
+# forwards to ve-prod-api:8000 and ve-prod-ingress:8080. No host address is involved, so access over
+# ethernet does not depend on WireGuard (docs/runbooks/dell-network.md).
+services:
+  api:
+    networks:
+      ve-edge:
+        aliases: [ve-prod-api]
+  ingress:
+    networks:
+      ve-edge:
+        aliases: [ve-prod-ingress]
+networks:
+  ve-edge:
+    external: true

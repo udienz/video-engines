@@ -25,14 +25,14 @@ Moves the footage downloads off the development VM. Decision: [MVP Footage Worke
    worker-footage:
      image: video-engines/worker-footage:dev
      restart: unless-stopped
-     networks: [uplink]
+     networks: [uplink, ve-gateway]
      mem_limit: 256m
      cpus: 1
      environment:
        VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
        VE_SECRETS_DIR: /run/worker-token
        VE_TRANSPORT: gateway
-       VE_GATEWAY_URL: http://10.77.0.1:8100
+       VE_GATEWAY_URL: http://ve-prod-gateway:8100
        VE_SCRATCH_DIR: /var/lib/ve-scratch
        VE_HEALTH_FILE: /tmp/worker-alive
      volumes:

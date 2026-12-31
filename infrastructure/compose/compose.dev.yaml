@@ -38,6 +38,9 @@ x-service-env: &service-env
   VE_LOG_FORMAT: json
   VE_SECRETS_DIR: /run/secrets
 
+# Each image is built by one service: api, worker-gateway, worker-media, worker-render, ... The other
+# services that run the same image only name it. Two builds that write one tag at the same time fail
+# on Docker's containerd image store ("already exists"), the default of a new Docker 29.
 services:
   postgres:
     image: postgres:19.0-bookworm
@@ -81,14 +84,6 @@ services:
       retries: 20
 
   migrate:
-    build:
-      context: ../..
-      dockerfile: infrastructure/docker/python-service.Dockerfile
-      args:
-        SERVICE_PACKAGE: ve-api
-        SERVICE_MODULE: ve_api
-        # The same image as api: whichever of the builds tags it last must carry ffmpeg too.
-        EXTRA_APT_PACKAGES: ffmpeg
     image: video-engines/api:dev
     command: ["python", "-m", "ve_persistence.migrate", "upgrade"]
     restart: "no"
@@ -102,14 +97,6 @@ services:
         condition: service_healthy
 
   storage-init:
-    build:
-      context: ../..
-      dockerfile: infrastructure/docker/python-service.Dockerfile
-      args:
-        SERVICE_PACKAGE: ve-api
-        SERVICE_MODULE: ve_api
-        # The same image as api: whichever of the builds tags it last must carry ffmpeg too.
-        EXTRA_APT_PACKAGES: ffmpeg
     image: video-engines/api:dev
     command: ["python", "-m", "ve_artifacts", "init"]
     restart: "no"
@@ -293,12 +280,6 @@ services:
   # Creates the dev worker and writes its token (mode 0400, owned by uid 10001) to a volume.
   # Safe to run on every start: a token that is still valid is kept.
   enroll-worker:
-    build:
-      context: ../..
-      dockerfile: infrastructure/docker/python-service.Dockerfile
-      args:
-        SERVICE_PACKAGE: ve-worker-gateway
-        SERVICE_MODULE: ve_worker_gateway
     image: video-engines/worker-gateway:dev
     user: "0:0"
     command:
@@ -401,9 +382,6 @@ services:
   # (`make probe`, or `make probe-igpu` with compose.igpu.yaml) and joins no network.
   media-probe:
     profiles: [media]
-    build:
-      context: ../..
-      dockerfile: infrastructure/docker/worker-media.Dockerfile
     image: video-engines/worker-media:dev
     restart: "no"
     network_mode: none
@@ -414,12 +392,6 @@ services:
   # The FFmpeg worker (`make up-media`). It shares dev-node with the echo worker.
   enroll-media-worker:
     profiles: [media]
-    build:
-      context: ../..
-      dockerfile: infrastructure/docker/python-service.Dockerfile
-      args:
-        SERVICE_PACKAGE: ve-worker-gateway
-        SERVICE_MODULE: ve_worker_gateway
     image: video-engines/worker-gateway:dev
     user: "0:0"
     command:
@@ -492,12 +464,6 @@ services:
   # The render worker (`make up-render`). It shares dev-node with the other workers.
   enroll-render-worker:
     profiles: [render]
-    build:
-      context: ../..
-      dockerfile: infrastructure/docker/python-service.Dockerfile
-      args:
-        SERVICE_PACKAGE: ve-worker-gateway
-        SERVICE_MODULE: ve_worker_gateway
     image: video-engines/worker-gateway:dev
     user: "0:0"
     command:
@@ -533,7 +499,7 @@ services:
       target: universal
       args:
         WITH_HYPERFRAMES: ${VE_RENDER_WITH_HYPERFRAMES:-0}
-        # One image for both workers, so both services build it with the same arguments.
+        # worker-tts runs this image too.
         WITH_LIBRA: ${VE_RENDER_WITH_LIBRA:-1}
     image: video-engines/worker-render:dev
     command: ["python", "-m", "ve_worker_render"]
@@ -584,12 +550,6 @@ services:
   # capability does not overwrite the render worker's.
   enroll-tts-worker:
     profiles: [render]
-    build:
-      context: ../..
-      dockerfile: infrastructure/docker/python-service.Dockerfile
-      args:
-        SERVICE_PACKAGE: ve-worker-gateway
-        SERVICE_MODULE: ve_worker_gateway
     image: video-engines/worker-gateway:dev
     user: "0:0"
     command:
@@ -619,13 +579,6 @@ services:
 
   worker-tts:
     profiles: [render]
-    build:
-      context: ../..
-      dockerfile: infrastructure/docker/worker-render.Dockerfile
-      target: universal
-      args:
-        WITH_HYPERFRAMES: ${VE_RENDER_WITH_HYPERFRAMES:-0}
-        WITH_LIBRA: ${VE_RENDER_WITH_LIBRA:-1}
     image: video-engines/worker-render:dev
     command: ["python", "-m", "ve_worker_render"]
     restart: unless-stopped

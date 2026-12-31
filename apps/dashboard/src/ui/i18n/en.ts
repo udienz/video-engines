@@ -1251,6 +1251,10 @@ export const en: Record<string, string> = {
   "Preflight…": "Preflight…",
   "Prioritas": "Priority",
   "Produksi sedang berjalan; pekerjaan ditunda": "Production is running; work is postponed",
+  "Memori komputer sedang penuh: tersedia {free} GiB, perlu {need} GiB. Pekerjaan berjalan lagi sendiri setelah memori longgar":
+    "The computer is short of memory: {free} GiB available, {need} GiB needed. Work resumes by itself once memory frees up",
+  "Ruang disk hampir habis; pekerjaan ditunda sampai ada ruang kosong":
+    "The disk is almost full; work is postponed until there is free space",
   "Progres batch": "Batch progress",
   "Proyeksi": "Projection",
   "Proyeksi {value}, bukan yang diminta": "Projection {value}, not the one requested",
