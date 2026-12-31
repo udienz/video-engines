@@ -200,6 +200,9 @@ AUTHOR_PROMPT = (
     "the whole clip; for parts that move one after another (a valve that opens on the way up and "
     "another on the way down) write one clip per step, each with its own animate(..., loop=false) "
     "and every joint actuated in it, and end with clip = transition(first, second, duration=0.1). "
+    "transition takes exactly two clips and one duration and cannot be nested: for three or more "
+    "movements, make two clips and let the longer one actuate its movements one after another "
+    "with their own joints, or show them in one clip. "
     "Meshed gears and linked "
     "parts keep their real ratio (gear_couple). Parts that must touch while one moves (an axle in "
     'its bearing, a pestle in its mortar) are named with | contact_exclude("a", "b") on the rig, '
@@ -683,7 +686,16 @@ def _moving(
     """
     if not script.strip():
         raise sculta.BuildError("motion.missing", "required_movement needs a motion script")
-    moving, collisions = engines.animate(body, script)
+    try:
+        moving, collisions = engines.animate(body, script)
+    except sculta.BuildError as exc:
+        if "call to 'transition'" in exc.detail:
+            raise sculta.BuildError(
+                exc.code,
+                f"{exc.detail}; transition takes exactly two clips and one duration and cannot "
+                "be nested: use transition(first, second, duration=0.1) once, or one clip",
+            ) from None
+        raise
     crash = (
         f"these parts pass through each other: {', '.join(collisions)}. Move them clear, join "
         'what moves together with joint(type="fixed"), or, only where touching is how it '
