@@ -26,6 +26,9 @@ is automatic:
    A model the need itself names is taken; one that only a synonym names, or whose words do not show a
    detail the need asks for, is looked at first, as every catalog model is
    ([details](visual-acquire.md#pencarian-otomatis-untuk-permintaan)).
+   An illustration an AI drew is also judged as a stranger would see it, without its labels. One that
+   is not recognisable, or could be taken for something indecent, goes back to its author
+   (`model.misread`), at most three times like every refused recipe.
 2. Packaging fills and judges each scene on its own ([rules](#visual-coverage-of-a-scene)).
    `library_models.py` then places each frozen GLB: size and camera from the model's own outline, clear
    of the headline and the caption, lit and with a shadow in front of the blurred scene picture. A
