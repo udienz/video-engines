@@ -472,6 +472,29 @@ def test_a_model_no_catalog_has_is_generated_and_then_reused(
     assert len(world.models()) == 1 and len(world.asked) == 1
 
 
+def test_a_rough_library_model_is_replaced_by_a_reviewed_recipe(world: World) -> None:
+    """A low-poly egg stood for every egg until a smooth one could be made without a model call."""
+    world.generation(False)
+    world.catalog = {"egg": {"name": "Egg"}}
+    world.look = {**GOOD, "detail": "low_poly"}
+    first = world.need("Egg")
+    world.run(4)
+    assert world.reason(first)[0] == "satisfied" and len(world.models()) == 1
+    world.generation(True)
+    world.catalog = {}
+    world.look = GOOD
+    world.names |= {"names": ["egg", "chicken egg"]}
+    world.build = glb(2)
+    second = world.need("A boiled chicken egg", category="science.biology")
+    world.run(6)
+    assert world.reason(second) == ("satisfied", None)
+    _rough, smooth = world.models()
+    assert smooth.manifest["procedural"]["reviewed_recipe"] == "egg.sculta" and not world.asked
+    third = world.need("Egg", category="science.biology")
+    world.run(3)
+    assert world.reason(third)[0] == "satisfied" and len(world.models()) == 2
+
+
 def test_three_refused_recipes_end_it_and_the_owner_may_try_again(world: World) -> None:
     world.preview = {**GOOD, "detail": "primitive", "problems": ["no tubes"]}
     demand = world.video_need("A bamboo angklung")  # one a Video still needs when reopened

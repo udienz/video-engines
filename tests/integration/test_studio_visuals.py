@@ -299,6 +299,39 @@ def test_an_approved_exact_version_satisfies_without_a_demand(
     assert requirements(conn)[0].resolved_version_id is None
 
 
+def test_a_need_resolved_to_a_model_nobody_saw_goes_to_the_reviewed_recipe(
+    conn: Connection,
+) -> None:
+    """A 44-triangle egg of a curated import was chosen for every egg, and chosen again later."""
+    asset(conn, "egg", category="prop", tags=["egg"], size=44)
+    sidecar(
+        conn,
+        VIDEO,
+        [
+            {
+                "requirement_key": "telur",
+                "concept": "A whole boiled egg",
+                "category": "prop",
+                "scene_ids": ["S1"],
+                "required": True,
+                "features": [],
+            }
+        ],
+    )
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    (row,) = requirements(conn)
+    assert (row.resolution, row.resolved_version_id) == ("demand", None)
+    # Once a model from the recipe is approved it is the one chosen, and nothing asks again.
+    _, smooth = asset(
+        conn, "egg-smooth", category="prop", tags=["egg"], size=45,
+        manifest={"procedural": {"reviewed_recipe": "egg.sculta"}},
+    )  # fmt: skip
+    conn.execute(text("UPDATE visual_asset SET name = 'Egg' WHERE slug = 'egg-smooth'"))
+    visuals.resolve_requirement(conn, row.id, utcnow())
+    (row,) = requirements(conn)
+    assert (row.resolution, row.resolved_version_id) == ("reusable", smooth)
+
+
 def test_the_planning_shortlist_stays_bounded_and_ranks_what_the_brief_names(
     conn: Connection,
 ) -> None:

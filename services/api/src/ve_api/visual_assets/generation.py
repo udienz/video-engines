@@ -71,6 +71,7 @@ REVIEWED: dict[str, tuple[str, ...]] = {
     "ice_core.sculta": ("ice core", "inti es"),
     "seismogram.sculta": ("seismogram",),
     "sea_level_station.sculta": ("sea level station", "stasiun muka laut", "tide gauge station"),
+    "egg.sculta": ("egg", "chicken egg", "hen egg", "telur", "telur ayam"),
 }
 
 LICENSE_ID = "LicenseRef-VideoEngines-Generated"
@@ -536,11 +537,29 @@ def _tidy_script(script: str) -> str:
     return ARROW.sub(lambda m: f'{m[1]}="{"triangle" if m[2] == "true" else "none"}"', script)
 
 
-def _tidy(answer: MovingDrawing) -> dict[str, Any]:
+def _tidy_motions(motions: list[dict[str, Any]], count: int) -> list[dict[str, Any]]:
+    """The motions in the order of the beats, one per layer and beat, inside the beats there are.
+
+    Counting from 0 is the usual slip, so beats that start at 0 move up by one. A beat past either
+    end goes to the nearest one, and a layer listed twice in a beat keeps its last state: neither
+    is worth another attempt. What a beat shows is still judged by the check and by the look.
+    """
+    first = min((int(m["beat"]) for m in motions), default=1)
+    last = max((int(m["beat"]) for m in motions), default=1)
+    shift = 1 if first < 1 and last < count else 0
+    merged: dict[tuple[int, str], dict[str, Any]] = {}
+    for motion in motions:
+        beat = min(max(int(motion["beat"]) + shift, 1), count)
+        merged[(beat, motion["layer"])] = motion | {"beat": beat}
+    return sorted(merged.values(), key=lambda motion: motion["beat"])
+
+
+def _tidy(answer: MovingDrawing, count: int = 0) -> dict[str, Any]:
     """The layered answer with the spelling put right that is ours to put right.
 
     A layer name only ties a motion to its layer, so it never costs an attempt. Two layers that
     share a name keep sharing it: nobody can tell which one a motion means, and the check says so.
+    ``count`` is the number of beats; with it the motions are put in order too (``_tidy_motions``).
     """
     drawing = answer.model_dump(exclude={"suitable"})
     names: dict[str, str] = {}
@@ -554,6 +573,8 @@ def _tidy(answer: MovingDrawing) -> dict[str, Any]:
         layer["script"] = _tidy_script(layer["script"])
     for motion in drawing["motions"]:
         motion["layer"] = names.get(motion["layer"], motion["layer"])
+    if count:
+        drawing["motions"] = _tidy_motions(drawing["motions"], count)
     return drawing
 
 
@@ -613,7 +634,7 @@ def _author(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine:
     if not answer.suitable:
         return Step(code="generate.not_suitable", checkpoint=checkpoint)
     if isinstance(answer, MovingDrawing):
-        checkpoint["recipe"] = json.dumps(_tidy(answer))
+        checkpoint["recipe"] = json.dumps(_tidy(answer, len(row.actions)))
     elif isinstance(answer, Drawing):
         checkpoint["recipe"] = _tidy_script(answer.script)
     else:
