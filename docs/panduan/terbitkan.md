@@ -30,7 +30,7 @@ Untuk kanal lain ada panduan [Instagram](../runbooks/instagram-setup.md) dan [Ti
 
 ## Setiap video
 
-1. Buka videonya dari **Ringkasan** atau **Studio**, lalu pilih tab **Terbit**.
+1. Buka videonya dari **Ringkasan** atau **Studio**, lalu pilih tab **Terbitkan**.
 2. Tonton sampai selesai. Periksa fakta, ejaan, suara, dan gambarnya. Pemeriksaan otomatis hanya menilai hal teknis seperti ukuran gambar dan suara.
 3. Lihat tujuan yang akan menerima video. Judul, deskripsi, dan tag sudah terisi. Bila ingin mengubahnya atau mengatur jadwal tayang, buka **Metadata untuk platform dan jadwal tayang**.
 4. Baca baris di atas tombol: di situ tertulis siapa yang bisa menonton videonya di YouTube, misalnya **Privat: hanya Anda** atau **Publik: semua orang bisa menonton**. Bila tidak sesuai, tekan **Ubah siapa yang bisa menonton** dulu.
