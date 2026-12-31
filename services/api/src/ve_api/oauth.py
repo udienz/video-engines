@@ -6,9 +6,10 @@ and the refresh token goes straight into the vault as the destination's credenti
 never sees it. The flow uses a state value and PKCE, is single use, and expires after ten minutes.
 Meta documents no PKCE for this login, so there the state value and the app secret protect it.
 
-Google accepts only a public address as redirect, and the owner session cookie belongs to the host
-that serves the dashboard, so the flow must start from the public origin. Whether that origin is
-behind Cloudflare Access or a plain reverse proxy makes no difference here.
+The owner session cookie belongs to the host that serves the dashboard, so the flow returns to the
+address it started from: the public origin when one is configured, otherwise the open address.
+Google accepts an HTTPS name or this computer (localhost), never another IP address. Whether the
+origin is behind Cloudflare Access or a plain reverse proxy makes no difference here.
 """
 
 from __future__ import annotations
@@ -18,7 +19,9 @@ import hashlib
 import secrets
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from ipaddress import ip_address
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, Request
@@ -76,16 +79,34 @@ def http_client(request: Request) -> httpx.Client:
     return factory()
 
 
+def _named_or_local(origin: str) -> bool:
+    """Whether a platform can take ``origin`` as a return address: this computer, or a name."""
+    parts = urlsplit(origin)
+    host = parts.hostname or ""
+    try:
+        return ip_address(host).is_loopback
+    except ValueError:
+        return host == "localhost" or parts.scheme == "https"
+
+
 def _public_origin(request: Request) -> str:
+    """Where the platform sends the browser back: the configured address, else the open one."""
     settings = request.app.state.settings
     public = (settings.owner_public_origin or "").rstrip("/")
     # CurrentOwner already checked the Origin of this write against the allowed ones.
-    if not public or request.headers.get("origin") != public:
+    origin = request.headers.get("origin") or ""
+    if public and origin != public:
         raise ConflictError(
             "Connect from the public address: the platform accepts only that as its return address",
             code="oauth.use_public_origin",
         )
-    return str(public)
+    if not _named_or_local(origin):
+        raise ConflictError(
+            f"The platform does not accept {origin} as its return address. Open the dashboard on "
+            "the computer it runs on, at https://127.0.0.1 with the same port, and connect there",
+            code="oauth.address_refused",
+        )
+    return origin
 
 
 def _start(
