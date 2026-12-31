@@ -325,6 +325,10 @@ export function describeEvent(event: Event): { text: string; icon: string; tone:
       return { text: translate("Artifact terdaftar"), icon: "layers", tone: "plain" };
     case "artifact.handed_off":
       return { text: translate("Artifact diserahkan ke publikasi"), icon: "check", tone: "good" };
+    case "protection.completed":
+      return { text: translate("Logo dan perlindungan video terpasang"), icon: "shield", tone: "good" };
+    case "workflow_instance.state":
+      return { text: translate("Status job menjadi: {state}", { state: stateLabel(String(after.state)) }), icon: "layers", tone: "plain" };
     case "owner.preference.updated":
       return { text: translate("Preferensi pemilik diperbarui"), icon: "user", tone: "plain" };
     case "setting.changed":

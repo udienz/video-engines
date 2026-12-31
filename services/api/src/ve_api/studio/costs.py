@@ -325,27 +325,41 @@ def usual(conn: Connection, now: datetime) -> list[dict[str, Any]]:
 
 
 def summary(conn: Connection, now: datetime, days: int = 7) -> dict[str, Any]:
-    """Cost per day, per preset today, and the limits; for the owner's screen."""
+    """Cost per day, per preset today, and the limits; for the owner's screen.
+
+    ``estimated_idr`` is what the sessions without a price from their provider cost at the owner's
+    price per token; it stands beside the reported dollars.
+    """
     day = _day_start(now)
+    price = app_settings.token_price_idr(conn)
+    unpriced = (
+        f"COALESCE(sum({TOKENS_SQL}) FILTER (WHERE c.source = 'session' AND c.usd = 0), 0) "
+        "AS unpriced FROM studio_cost c LEFT JOIN studio_task_attempt a USING (attempt_id) "
+    )
     per_day = conn.execute(
         text(
-            "SELECT date_trunc('day', created_at)::date AS day, sum(usd) AS usd FROM studio_cost "
-            "WHERE created_at >= :s GROUP BY 1 ORDER BY 1 DESC"
+            f"SELECT date_trunc('day', c.created_at)::date AS day, sum(c.usd) AS usd, {unpriced}"
+            "WHERE c.created_at >= :s GROUP BY 1 ORDER BY 1 DESC"
         ),
         {"s": day - timedelta(days=days - 1)},
     ).all()
     per_preset = conn.execute(
         text(
-            "SELECT COALESCE(preset_key, '') AS preset_key, sum(usd) AS usd FROM studio_cost "
-            "WHERE created_at >= :d GROUP BY 1 ORDER BY 2 DESC"
+            f"SELECT COALESCE(c.preset_key, '') AS preset_key, sum(c.usd) AS usd, {unpriced}"
+            "WHERE c.created_at >= :d GROUP BY 1 ORDER BY 2 DESC"
         ),
         {"d": day},
     ).all()
+
+    def spent(row: Any) -> dict[str, float | None]:
+        estimate = float(row.unpriced) * price / MILLION if price and row.unpriced else None
+        return {"usd": float(row.usd), "estimated_idr": estimate}
+
     found = limits(conn)
     return {
         "today_usd": float(sum(r.usd for r in per_day if r.day == day.date())),
-        "days": [{"day": r.day.isoformat(), "usd": float(r.usd)} for r in per_day],
-        "presets": [{"preset_key": r.preset_key, "usd": float(r.usd)} for r in per_preset],
+        "days": [{"day": r.day.isoformat(), **spent(r)} for r in per_day],
+        "presets": [{"preset_key": r.preset_key, **spent(r)} for r in per_preset],
         "limits": {
             "daily_usd": found[DAILY],
             "preset_daily_usd": found[PRESET_DAILY],

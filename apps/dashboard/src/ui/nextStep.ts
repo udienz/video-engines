@@ -359,7 +359,7 @@ function baseStep(video: VideoState): NextStep {
         actions: ["repackage"],
       };
     case "approved_for_handoff":
-      return production(video.engine, translate("tab Terbit"), video);
+      return production(video.engine, translate("tab Terbitkan"), video);
     default:
       return { now: translate("Status editorial: {status}.", { status: status ?? translate("belum ada") }), waiting: "none", actions: [] };
   }

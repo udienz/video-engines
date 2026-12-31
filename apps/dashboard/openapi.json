@@ -3379,6 +3379,17 @@
             "title": "Day",
             "type": "string"
           },
+          "estimated_idr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Idr"
+          },
           "usd": {
             "title": "Usd",
             "type": "number"
@@ -3386,7 +3397,8 @@
         },
         "required": [
           "day",
-          "usd"
+          "usd",
+          "estimated_idr"
         ],
         "title": "CostDay",
         "type": "object"
@@ -3461,6 +3473,17 @@
       },
       "CostPreset": {
         "properties": {
+          "estimated_idr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Idr"
+          },
           "preset_key": {
             "title": "Preset Key",
             "type": "string"
@@ -3472,7 +3495,8 @@
         },
         "required": [
           "preset_key",
-          "usd"
+          "usd",
+          "estimated_idr"
         ],
         "title": "CostPreset",
         "type": "object"

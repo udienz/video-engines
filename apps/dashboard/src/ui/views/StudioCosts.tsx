@@ -1,16 +1,26 @@
 import { useCallback } from "react";
 import { api, unwrap } from "../../api/client";
-import { count, dollars, elapsed, millionTokens } from "../format";
+import { count, dollars, elapsed, millionTokens, rupiah } from "../format";
 import { useResource } from "../hooks";
 import { translate } from "../i18n";
 import { DataTable } from "../DataTable";
 import { Loaded } from "../parts";
 import { kindLabel } from "../studioLabels";
 
-/** Fixed decimals, so amounts sort by size. */
-const sortable = (usd: number) => usd.toFixed(6);
+/** Fixed decimals, so amounts sort by size: dollars first, then the estimate. */
+const sortable = (row: { usd: number; estimated_idr: number | null }) =>
+  (row.usd + (row.estimated_idr ?? 0) / 1e9).toFixed(9);
 
 const amount = (value: number, unit: "usd" | "tokens") => (unit === "usd" ? dollars(value) : millionTokens(value));
+
+/** Dollars the provider reported, and the estimate for sessions it gave no price for. */
+const spent = (day: { usd: number; estimated_idr: number | null }) =>
+  [
+    day.usd > 0 || !day.estimated_idr ? dollars(day.usd) : "",
+    day.estimated_idr ? translate("perkiraan {amount}", { amount: rupiah(day.estimated_idr) }) : "",
+  ]
+    .filter(Boolean)
+    .join(" + ");
 
 /** What a limit covers: the whole day, one preset, or one Video (with a link to it). */
 function scopeName(scope: string) {
@@ -29,11 +39,13 @@ export function StudioCosts() {
         {(data) => {
           const limit = data.limits.daily_usd;
           const over = limit !== null && data.today_usd >= limit;
+          const estimate = data.days.find((d) => d.day === new Date().toISOString().slice(0, 10))?.estimated_idr;
           const tokenLimit = data.limits.daily_tokens_million;
           return (
             <>
               <p role={over ? "alert" : undefined}>
                 {translate("Hari ini (UTC):")} <strong>{dollars(data.today_usd)}</strong>
+                {estimate && translate(" dilaporkan penyedia, perkiraan {amount} dari token", { amount: rupiah(estimate) })}
                 {limit !== null
                   ? translate(" dari batas {limit}", { limit: dollars(limit) })
                   : translate(", tanpa batas harian")}
@@ -78,7 +90,7 @@ export function StudioCosts() {
                 columns={[{ key: "day", label: translate("Hari") }, { key: "usd", label: translate("Biaya") }]}
                 first={{ key: "day", order: "desc" }}
                 empty={translate("Belum ada biaya tercatat.")}
-                rows={data.days.map((d) => ({ key: d.day, cells: [d.day, dollars(d.usd)], values: [d.day, sortable(d.usd)] }))}
+                rows={data.days.map((d) => ({ key: d.day, cells: [d.day, spent(d)], values: [d.day, sortable(d)] }))}
               />
               {data.usual.length > 0 && (
                 <>
@@ -133,7 +145,7 @@ export function StudioCosts() {
                     empty=""
                     rows={data.presets.map((p) => {
                       const preset = p.preset_key || translate("tanpa format");
-                      return { key: p.preset_key || "-", cells: [preset, dollars(p.usd)], values: [preset, sortable(p.usd)] };
+                      return { key: p.preset_key || "-", cells: [preset, spent(p)], values: [preset, sortable(p)] };
                     })}
                   />
                 </>

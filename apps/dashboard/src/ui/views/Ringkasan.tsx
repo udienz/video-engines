@@ -1,4 +1,3 @@
-import { stateLabel } from "../labels";
 import { useCallback } from "react";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { translate } from "../i18n";
@@ -181,14 +180,14 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
           href="#/qc"
           icon="shield"
           tone={toneOf("waiting", counts?.awaiting_review)}
-          label={translate("Menunggu QC")}
+          label={translate("Perlu keputusan")}
           value={show(counts?.awaiting_review)}
         />
         <Kpi
           href={counts?.held_tasks === 0 && studioHoldTotal > 0 ? "#/studio" : "#/jobs"}
           icon="pause"
           tone={toneOf("hold", holdTotal)}
-          label={stateLabel("HOLD")}
+          label={translate("Tertahan")}
           value={show(holdTotal)}
         />
         <Kpi

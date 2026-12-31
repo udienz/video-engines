@@ -6035,6 +6035,8 @@ export interface components {
         CostDay: {
             /** Day */
             day: string;
+            /** Estimated Idr */
+            estimated_idr: number | null;
             /** Usd */
             usd: number;
         };
@@ -6053,6 +6055,8 @@ export interface components {
         };
         /** CostPreset */
         CostPreset: {
+            /** Estimated Idr */
+            estimated_idr: number | null;
             /** Preset Key */
             preset_key: string;
             /** Usd */

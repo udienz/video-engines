@@ -95,11 +95,11 @@ function View({ route, summary }: { route: string[]; summary: Resource<Schemas["
 /** The control plane is healthy only when everything the API can see says so. */
 function health(summary: Resource<Schemas["Summary"]>): [string, "good" | "warn" | "bad" | "neutral"] {
   if (summary.error) return [translate("API tidak terjangkau"), "bad"];
-  if (!summary.data) return [translate("Memeriksa Control Plane"), "neutral"];
+  if (!summary.data) return [translate("Memeriksa sistem"), "neutral"];
   const { orchestrator_active, storage_ready } = summary.data;
   return orchestrator_active && storage_ready
-    ? [translate("Control Plane sehat"), "good"]
-    : [translate("Control Plane bermasalah"), "warn"];
+    ? [translate("Sistem sehat"), "good"]
+    : [translate("Sistem bermasalah"), "warn"];
 }
 
 const SIDEBAR_KEY = "ve.sidebar";
