@@ -213,6 +213,38 @@ def test_two_videos_with_the_same_need_share_one_demand(conn: Connection) -> Non
     assert (ready, blocked[0]["requirement_key"]) == (False, "timun")
 
 
+def test_new_words_for_the_same_need_are_resolved_again(conn: Connection) -> None:
+    """A revised picture keeps no version chosen for its old words; the same words keep theirs."""
+    _, version = asset(conn, "timun-mas", tags=["green dress"], manifest={"actions": ["run"]})
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    conn.execute(text("UPDATE visual_requirement SET resolved_version_id = :v"), {"v": version})
+
+    def pinned(concept: str) -> Any:
+        keep = conn.execute(text("SELECT * FROM visual_requirement")).one()
+        fact = {
+            "requirement_key": keep.requirement_key,
+            "concept": concept,
+            "category": keep.category,
+            "scene_ids": keep.scene_ids,
+            "shot_ids": keep.shot_ids,
+            "required": keep.required,
+            "projection": keep.projection,
+            "style": keep.style,
+            "features": keep.features,
+            "actions": keep.actions,
+            "factuality": keep.factuality,
+            "preferred_formats": keep.preferred_formats,
+            "continuity_key": keep.continuity_key,
+            "source": keep.source,
+        }
+        visuals._upsert_requirement(conn, VIDEO, 1, fact, utcnow())
+        return conn.execute(text("SELECT resolved_version_id FROM visual_requirement")).scalar_one()
+
+    assert pinned("Timun Mas escaping the giant") == version
+    assert pinned("A hard-boiled egg cut in half") is None
+
+
 @pytest.mark.parametrize("named", [False, True])
 def test_an_approved_exact_version_satisfies_without_a_demand(
     conn: Connection, named: bool
