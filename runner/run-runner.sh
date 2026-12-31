@@ -218,8 +218,20 @@ if [ "$KIND" = "package" ]; then
   ${RUN_AS:-} env -i PATH="/usr/bin:/bin" LC_ALL=C.UTF-8 PYTHONPATH="$DEPS_PATH" \
     "${IMAGE_ENV[@]}" sh -c 'umask 022; exec "$@"' sh timeout "$TIMEOUT" \
     "$PYTHON_BIN" "$TRUSTED/scripts/studio_package.py" "$WORKDIR" "$VIDEO_ID" \
-    2> "$RUN_DIR/package.err" \
-    || { keep_pictures; fail fatal package.error "$(tail_detail "$RUN_DIR/package.err" "studio_package.py failed")"; exit 0; }
+    2> "$RUN_DIR/package.err"
+  code=$?
+  if [ "$code" -ne 0 ]; then
+    keep_pictures
+    detail="$(tail_detail "$RUN_DIR/package.err" "studio_package.py failed")"
+    case "$code" in
+      3) fail input package.picture_missing "$detail" ;;
+      4) fail input package.invalid "$detail" ;;
+      # The pictures made so far are kept, so the next attempt has less to do.
+      124) fail retryable package.timeout "The package was not ready after $TIMEOUT seconds. $detail" ;;
+      *) fail fatal package.error "$detail" ;;
+    esac
+    exit 0
+  fi
   printf '{"outcome":"done","reason":"package built"}\n' > "$WORKDIR/.studio/result.json"
   if client collect "$WORKDIR" "$CLAIM" 2> "$RUN_DIR/collect.err"; then
     rm -rf "${KEPT_ROOT:?}/$VIDEO_ID"

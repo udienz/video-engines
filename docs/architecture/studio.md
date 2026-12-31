@@ -930,5 +930,12 @@ reading, state the assumption, and finish; `needs_human` stays for an unsourced 
 unsafe input, or a policy violation, with a one-click fix named in its reason.
 
 The runner reports why `collect` or the package build failed: the last lines of the captured stderr
-(secrets masked, at most 1500 characters) travel as the attempt's `detail`, so `collect.error` and
-`package.error` no longer arrive without a cause.
+(secrets masked, at most 1500 characters) travel as the attempt's `detail`. A package attempt ends
+with one of these codes:
+
+| Code | Meaning | What happens next |
+|---|---|---|
+| `package.picture_missing` | A scene has no picture and may not borrow one | Held. Add a picture or approve a model, then retry |
+| `package.invalid` | The Video's documents cannot be packaged; the detail names the field | Held. Correct the document or ask for a revision |
+| `package.timeout` | The build ran out of time | Tried again by itself; pictures already made are kept |
+| `package.error` | A fault of the build program | Held. Retry once, then report it with the detail |
