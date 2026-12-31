@@ -70,3 +70,7 @@ Pemeriksaan otomatis [`platforms.yml`](../.github/workflows/platforms.yml) berja
 | Linux ARM64 | Membangun semua bagian utama dan pembuat video, menyalakannya, menjalankan satu tugas percobaan | Membuat video sungguhan |
 | Windows dengan WSL2 | Memasang Docker di Ubuntu, menyalakan semua bagian utama, menjalankan satu tugas percobaan | Docker Desktop, pembuat video |
 | Mac Apple Silicon | Menyiapkan pengaturan dan berkas rahasia, membaca berkas Docker | Docker Desktop dan menjalankan apa pun, karena komputer GitHub itu tidak bisa menjalankan Docker |
+
+## Lisensi
+
+Remotion, yang menggambar videonya, gratis untuk perorangan dan perusahaan kecil. Perusahaan di atas batas lisensinya perlu membeli lisensi sendiri. Daftar lengkap: [Third-Party Notices](../THIRD_PARTY_NOTICES.md).

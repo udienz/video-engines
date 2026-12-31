@@ -15,6 +15,8 @@ authors.
 
 ## Inventory, measured on 2026-12-17
 
+The current list, with the 3D engines added since, is [Third-Party Notices](../../THIRD_PARTY_NOTICES.md).
+
 The Python list comes from the running `api` image (`importlib.metadata`, 39 distributions); the
 Node and model entries from the render node image.
 
@@ -30,7 +32,7 @@ Node and model entries from the render node image.
 | Libra-TTS (code) | Apache-2.0 | `ekambrar100/Libra-TTS`, pinned commit |
 | Libra-TTS (weights) | Apache-2.0 | `Ekam/Libra-TTS`, pinned revision, checksummed |
 | Qwen3-TTS base model | Apache-2.0 | the model Libra is built on |
-| Piper voice `id_ID-news_tts-medium` | MIT | local draft voice, not in the production image |
+| Piper voice `id_ID-news_tts-medium` | MIT | copied into the render image, not used for new narration |
 
 LGPL and MPL dependencies are compatible with an MIT repository: they are separate, unmodified
 packages, and the images carry their licence files.
