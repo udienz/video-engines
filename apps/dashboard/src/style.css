@@ -26,6 +26,7 @@
   --side-line: #33426b;
   --side-text: #e8edfb;
   --side-muted: #b3bedc;
+  --side-warn: #fbc443; /* the sidebar is dark in both themes */
   --good: #5fdc9c;
   --good-bg: #0f2f2a;
   --good-line: #1f8a63;
@@ -119,6 +120,7 @@
   --color-sidebar: var(--side);
   --color-sidebar-foreground: var(--side-text);
   --color-sidebar-muted: var(--side-muted);
+  --color-sidebar-warn: var(--side-warn);
   --color-sidebar-border: var(--side-line);
   --color-good: var(--good);
   --color-good-surface: var(--good-bg);

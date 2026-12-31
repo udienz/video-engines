@@ -33,8 +33,9 @@ not contain, so an exhausted client retry never received the job-level delayed r
 ## Consequences
 
 An automatic pass cannot revive cancelled, superseded, paused or human-decision tasks, and
-provider quota outages defer instead of multiplying AI calls. `render.bundle_invalid` stays
-owner-repaired for now, because the current automatic path only knows the Studio queue's
-retryable reasons; a package gate hold is still cleared by the deterministic repackage when
-no document is missing. A retry budget that is exhausted still requires the owner's manual
+provider quota outages defer instead of multiplying AI calls. `render.bundle_invalid` was
+owner-repaired when this was decided; it is now repaired automatically too, by rebuilding the
+bundle from the stored scenes within the same limit (`STUDIO_REPAIRABLE` in
+`ve_api.studio.recovery`). A package gate hold is still cleared by the deterministic repackage
+when no document is missing. A retry budget that is exhausted still requires the owner's manual
 retry.

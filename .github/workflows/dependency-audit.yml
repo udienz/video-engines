@@ -1,0 +1,61 @@
+name: dependency audit
+
+# Once a week: does a locked dependency have a published vulnerability? Dependabot proposes newer
+# versions; this also reports a vulnerability that has no fixed version yet. It reads the lock
+# files, installs nothing of the workspace and changes nothing. A finding fails the run.
+on:
+  schedule:
+    - cron: "23 4 * * 1" # Monday 04:23 UTC, 11:23 Asia/Jakarta
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.10"
+
+jobs:
+  python:
+    name: Python packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+      # Accepted findings, each with its reason and a review date (docs/development.md):
+      # CVE-2026-137940: Pillow ImageMath; this repository never imports it. Review 2027-03-31.
+      - name: Audit uv.lock
+        run: |
+          uv export --locked --no-emit-workspace --quiet > "$RUNNER_TEMP/requirements.txt"
+          uvx pip-audit@2.10.1 --requirement "$RUNNER_TEMP/requirements.txt" --disable-pip \
+            --require-hashes --ignore-vuln CVE-2026-137940
+
+  node:
+    name: Node packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Audit the dashboard
+        run: pnpm audit --prod
+      - name: Audit the renderers
+        if: always()
+        run: |
+          status=0
+          for folder in workers/render/hyperframes workers/render/remotion; do
+            echo "== $folder"
+            (cd "$folder" && npm audit --omit=dev) || status=1
+          done
+          exit $status
