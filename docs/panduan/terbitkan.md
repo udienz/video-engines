@@ -24,7 +24,7 @@ Google meminta setiap pemasangan memakai "aplikasi" miliknya sendiri. Menyiapkan
 6. Di dashboard buka **Pengaturan**, **Penerbitan**, lalu isi kedua nilai itu. Tambahkan tujuan untuk kanal Anda, tekan **Sambungkan**, dan pilih kanalnya di halaman Google. Google memperingatkan bahwa aplikasi belum diverifikasi. Itu aplikasi yang baru saja Anda buat sendiri.
 7. Di bagian **Footer deskripsi**, isi alamat kanal Anda.
 
-Setelah menyambungkan YouTube, kartu tujuannya di **Pengaturan**, **Penerbitan** menawarkan dua pilihan: unggah otomatis sebagai privat begitu video lolos pemeriksaan, atau tunggu persetujuan Anda untuk tiap video. Pilihan awalnya menunggu persetujuan, dan bisa diubah kapan saja dengan tombol **Nyalakan unggah otomatis**.
+Setelah menyambungkan YouTube, kartu tujuannya di **Pengaturan**, **Penerbitan** menawarkan dua pilihan: unggah otomatis sebagai privat begitu video lolos pemeriksaan, atau tunggu persetujuan Anda untuk tiap video. Pilihan awalnya menunggu persetujuan, dan bisa diubah kapan saja dengan tombol **Nyalakan unggah otomatis**. Video yang dibuat di Studio tetap menunggu tombol terbitkan dari Anda, apa pun pilihannya.
 
 Video yang diunggah ke YouTube berstatus privat sampai Anda mengubah siapa yang boleh melihatnya di **Pengaturan**, **Penerbitan**.
 

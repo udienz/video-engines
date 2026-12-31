@@ -861,14 +861,14 @@ function DestinationCard({ item, reload }: { item: Destination; reload: () => vo
                 {item.platform === "youtube" && !item.auto_private && (
                   <p className="basis-full text-sm">
                     {translate(
-                      "Setelah video lolos pemeriksaan, pilih: unggah otomatis sebagai private (tekan Nyalakan unggah otomatis), atau tunggu persetujuan Anda untuk tiap video (pilihan sekarang). Anda bisa mengubahnya kapan saja.",
+                      "Setelah video lolos pemeriksaan, pilih: unggah otomatis sebagai private (tekan Nyalakan unggah otomatis), atau tunggu persetujuan Anda untuk tiap video (pilihan sekarang). Anda bisa mengubahnya kapan saja. Video buatan Studio tetap menunggu tombol terbitkan dari Anda.",
                     )}
                   </p>
                 )}
                 {item.auto_private && (
                   <p className="basis-full text-sm" role="note">
                     {translate(
-                      "Video yang lolos pemeriksaan diunggah otomatis sebagai private, tanpa persetujuan per video. Publik, tidak terdaftar, dan terjadwal tetap lewat persetujuan Anda.",
+                      "Video yang lolos pemeriksaan diunggah otomatis sebagai private, tanpa persetujuan per video. Publik, tidak terdaftar, dan terjadwal tetap lewat persetujuan Anda. Video buatan Studio tetap menunggu tombol terbitkan dari Anda.",
                     )}
                   </p>
                 )}
