@@ -85,7 +85,7 @@ jobs:
       - name: A new version that does not start goes back by itself
         run: |
           before="$(grep '^VE_IMAGE_TAG=' .env)"
-          echo 'raise SystemExit("ci: a release that does not start")' >> services/api/src/ve_api/__main__.py
+          sed -i '1i import sys; sys.exit("ci: a release that does not start")' services/api/src/ve_api/__main__.py
           git -c user.name=ci -c user.email=ci@example.invalid commit -qam "ci: break the api"
           if ./update.sh --no-pull; then echo "the broken update was accepted"; exit 1; fi
           test "$(grep '^VE_IMAGE_TAG=' .env)" = "$before"
