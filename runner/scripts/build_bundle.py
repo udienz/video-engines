@@ -1258,12 +1258,19 @@ def build(
             }]
     models: list = []
     moving: list = []
+    maps: list = []
     if not drawings:
         import library_models
         import moving_drawings
 
         moving = moving_drawings.show(root, scenes, document, files)
         models = library_models.show(root, scenes, document, files, moving)
+        import scene_maps
+
+        if where.video_dir is not None:
+            maps, map_credits = scene_maps.show(scenes, document, files, where.video_dir / "package" / "maps")
+            if where.scenes is not None:
+                scene_maps.add_credits(where.scenes, map_credits)
     if plan is None and not pictures_later:
         # A version 1/2 bundle carries its pictures per scene; a scene with neither images nor
         # shots is refused here (the render worker reports render.bundle_invalid after the claim).
@@ -1291,7 +1298,7 @@ def build(
     choose_renderer(document, renderer)
     casting.cast(root, document, files)
     _write_bundle(target, document, files)
-    return {**_bundle_result(root, scenes, front, passed, where, brief), "models": models, "moving": moving}
+    return {**_bundle_result(root, scenes, front, passed, where, brief), "models": models, "moving": moving, "maps": maps}
 
 
 def _bundle_result(

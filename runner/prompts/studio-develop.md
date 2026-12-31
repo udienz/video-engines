@@ -78,6 +78,18 @@ conservative default and note it in the QA note.
    "the wheel" when the model is a tipping beam. In the requirement's `concept`, after the plain
    name, list the parts, what holds, touches or fills what, and rough proportions, as the source
    gives them.
+   MAP ZOOM. A scene about where a real place lies, or how a landform sits in its region (a volcano
+   in its island, a fault in its country), can show a zoom from a wide map down to that place, made
+   from open satellite and elevation data. Add `"map"` inside `visual`, and give the scene the
+   picture it would have anyway: it stays as the fallback when the data cannot be reached.
+   `"map": {"lat": -7.942, "lon": 112.953, "labels": ["Indonesia", "Jawa Timur", "Gunung Bromo"]}`.
+   `lat` and `lon` are the place; `labels` are up to three names for the wide, middle and close
+   stage (one label names the place). Optional: `start_lat`, `start_lon` and `start_km` (the width of
+   the first picture, default 600; 5200 shows the whole of Indonesia from `"start_lat": -3,
+   "start_lon": 118`) and `end_km` (default 11). Use it for real places in geography, geology and
+   history, a few scenes per Video at most. Never for buildings or streets: the imagery is 10 m per
+   pixel. The packager makes the clip, adds the credit lines to `publish.description` itself, and
+   reports a scene it could not make in the package result; do not write credits for it.
    MOVEMENT. When the narration explains that something moves or changes (ground jumps up, water is
    pushed aside, a piston pumps, light falls on another side), the viewer must see that very thing
    happen while it is said. A moving camera, a zoom or a changing caption does not explain a
