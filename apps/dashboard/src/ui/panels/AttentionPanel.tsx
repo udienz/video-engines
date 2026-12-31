@@ -4,6 +4,7 @@ import { duration, short } from "../format";
 import { translate } from "../i18n";
 import { Icon } from "../icons";
 import { HOLD_ACTION, nodeLabel, reasonLabel, waiting } from "../labels";
+import { holdText } from "../nextStep";
 import { Code, Panel } from "../parts";
 import { TaskActions } from "../TaskActions";
 import { kindLabel } from "../studioLabels";
@@ -154,7 +155,7 @@ export function AttentionPanel({
                     {task.video_id ? ` (${task.video_id})` : ""}
                   </a>
                 </p>
-                <p className="muted">{task.hold_reason?.trim() || translate("Penyebab tidak tercatat.")}</p>
+                <p className="muted">{holdText(task.hold_help)}</p>
               </div>
             </li>
           ))}

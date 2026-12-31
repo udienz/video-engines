@@ -68,6 +68,13 @@ def stale() -> ConflictError:
     return ConflictError("This attempt is no longer current", code="attempt.stale")
 
 
+# The reason code of a task's newest attempt, for a query on ``studio_task t``.
+LAST_CODE_SQL = (
+    "(SELECT reason_code FROM studio_task_attempt a WHERE a.task_id = t.task_id "
+    "ORDER BY generation DESC LIMIT 1)"
+)
+
+
 def _settle(
     conn: Connection,
     task_id: UUID,

@@ -6,6 +6,11 @@ import { reasonText } from "./visual-assets/api";
 /** Studio still looks for the model; the owner has nothing to do. */
 const MODEL_ON_ITS_WAY = new Set(["no_compatible_asset", "catalog_model_importing", "model_optimizing", "model_checking", "model_generating"]);
 
+type HoldHelp = Schemas["HoldHelp"];
+
+/** What a held task means and what to do, in the owner's language. The server owns the words. */
+export const holdText = (help: HoldHelp) => `${translate(help.meaning)} ${translate(help.action)}`;
+
 /** Who the Video waits for now. */
 export type Waiting = "owner" | "runner" | "system" | "none";
 
@@ -35,6 +40,8 @@ export interface NextStep {
   now: string;
   waiting: Waiting;
   actions: Action[];
+  /** The page that solves the cause, when the server names one. */
+  link?: { href: string; label: string };
 }
 
 /** Where production stands, as intake reports it (same shape for Studio and the inventory). */
@@ -52,7 +59,7 @@ export interface VideoState {
   /** The gate of the current revision that waits for the owner, if any. */
   pendingGate: string | null;
   /** Newest task per kind decides the step; an earlier one a later task replaced is history. */
-  tasks: { kind: string; status: string; hold_reason?: string | null; over_limit?: boolean; superseded?: boolean }[];
+  tasks: { kind: string; status: string; hold_reason?: string | null; hold_help?: HoldHelp | null; over_limit?: boolean; superseded?: boolean }[];
   /** The latest package's production, or null before any package reached the engine. */
   engine: EngineState | null;
   /** Where the Video stops: "ready" (the owner publishes). "publish" only appears on Videos made before 2026-12-16; nothing uploads by itself. */
@@ -69,6 +76,8 @@ export interface VideoState {
   /** Editorial documents the failed pre-handoff gate named, so the owner knows what to supply. */
   documentGaps?: string[];
   missingFields?: string;
+  /** The server holds the package of an approved script until its drawings and models are made. */
+  makingVisuals?: boolean;
   /** Required visuals of the current revision that no approved asset satisfies yet. */
   visualWait?: { concept: string; reason: string; demandId: string | null }[];
 }
@@ -200,13 +209,17 @@ function baseStep(video: VideoState): NextStep {
   for (const task of video.tasks) newest.set(task.kind, task);
   const held = [...newest.values()].find((t) => t.status === "hold" && !t.superseded);
   if (held) {
+    const { hold_help: help, hold_reason: reason } = held;
+    const link = help?.link && help.link_label ? { href: help.link, label: translate(help.link_label) } : undefined;
     return {
-      now:
-        held.hold_reason?.trim()
-          ? translate('Task "{task}" tertahan: {reason}. Periksa input dan log penulis video di waktu kegagalan. Setelah penyebabnya teratasi, buka Task dan isi alasan untuk mencoba lagi.', { task: kindLabel(held.kind), reason: held.hold_reason })
-          : translate('Task "{task}" tertahan. Penyebab tidak tercatat. Periksa input dan log penulis video di waktu kegagalan. Setelah penyebabnya teratasi, buka Task dan isi alasan untuk mencoba lagi.', { task: kindLabel(held.kind) }),
+      now: [
+        translate('Task "{task}" tertahan.', { task: kindLabel(held.kind) }),
+        help ? holdText(help) : translate("Penyebab tidak tercatat."),
+        reason?.trim() ? translate("Rincian: {reason}", { reason: reason.trim() }) : "",
+      ].filter(Boolean).join(" "),
       waiting: "owner",
       actions: ["retry_task", "open_tasks"],
+      ...(link && { link }),
     };
   }
   if (status === "revision_required") {
@@ -290,6 +303,13 @@ function baseStep(video: VideoState): NextStep {
           : translate('"{task}" antre; penulis video akan mengambilnya.', { task: kindLabel(active.kind) }),
       waiting: "runner",
       actions: ["open_tasks"],
+    };
+  }
+  if (video.makingVisuals) {
+    return {
+      now: translate("Studio sedang menyiapkan gambar dan model untuk adegan. Paket disusun sendiri sesudahnya; Anda tidak perlu melakukan apa pun."),
+      waiting: "system",
+      actions: ["open_visuals"],
     };
   }
   switch (status) {
@@ -380,6 +400,7 @@ export function fromStudio(video: Detail): VideoState {
     documentGaps: rejected?.document_gaps ?? [],
     missingFields: rejected?.problems?.find((p) => p.startsWith("handoff_fields: "))?.slice("handoff_fields: ".length),
     studio: video.owner === "studio",
+    makingVisuals: video.progress?.step === "visual" && video.progress.state === "working",
     editorialStatus: video.editorial_status,
     shadow: video.shadow,
     pendingGate:
