@@ -309,14 +309,15 @@ compose-production-config: env-production ## Validate the production Compose con
 up-media: env secrets ## Also build and start the FFmpeg worker (after make up)
 	$(COMPOSE) --profile media up --detach --build --wait worker-media
 
-# The render worker may use at most 90% of the cores of the host, unless VE_RENDER_CPUS says otherwise.
-RENDER_CPUS ?= $(shell python3 -c "import os; print(round(os.cpu_count() * 0.9, 2))")
+# The render worker may use at most 90% of the cores Docker has (on Docker Desktop fewer than the
+# computer), unless VE_RENDER_CPUS says otherwise, in the environment or in .env.
+RENDER_CPUS ?= $(or $(VE_RENDER_CPUS),$(shell sed -n 's/^VE_RENDER_CPUS=//p' .env 2>/dev/null | tail -n 1),$(shell docker info --format '{{.NCPU}}' 2>/dev/null | python3 -c "print(round(int(input()) * 0.9, 2))" 2>/dev/null),1)
 
 up-render: env secrets ## Also build and start the render worker and Libra TTS worker (after make up)
-	VE_RENDER_CPUS=${VE_RENDER_CPUS:-$(RENDER_CPUS)} $(COMPOSE) --profile render up --detach --build --wait worker-render worker-tts
+	VE_RENDER_CPUS=$(RENDER_CPUS) $(COMPOSE) --profile render up --detach --build --wait worker-render worker-tts
 
 up-render-ci: env secrets ## Build only the render worker for CI (after make up)
-	VE_RENDER_CPUS=${VE_RENDER_CPUS:-$(RENDER_CPUS)} $(COMPOSE) --profile render up --detach --build --wait worker-render
+	VE_RENDER_CPUS=$(RENDER_CPUS) $(COMPOSE) --profile render up --detach --build --wait worker-render
 
 up-production: env-production ## Build and start the production control plane (requires strict secrets and mounted artifact disk)
 	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE= (strict permissions); generate secrets separately with sudo make secrets" && exit 2)

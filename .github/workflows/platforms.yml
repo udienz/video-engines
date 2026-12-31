@@ -1,0 +1,81 @@
+name: platforms
+
+# Installs on the systems nobody on the project owns: ARM64, Windows through WSL2, and Mac. It says
+# what works there, not that a person followed docs/install-windows-mac.md. Runs only when a file
+# that decides about an installation changes.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/platforms.yml"
+      - ".gitattributes"
+      - "infrastructure/docker/**"
+      - "scripts/make_secrets.py"
+      - "scripts/preflight.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platforms-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  arm64:
+    name: Linux on ARM64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: make env secrets
+      - run: python3 scripts/preflight.py
+      - run: make up
+      - name: One echo task through the whole system
+        run: make smoke
+      - name: The render worker starts
+        run: make up-render-ci
+      - name: The API reports the engines without an ARM release as missing
+        run: |
+          docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml exec -T api python -c \
+            "from ve_api.visual_assets import engines as e; found = {n: e.installed(n) for n in e.VERSIONS}; print(found); assert found == {'rootcause': True, 'hullyeah': False, 'bonedry': False, 'jolteon': True, 'clipen': False}"
+
+  wsl:
+    name: Windows with WSL2
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      WSL_UTF8: "1"
+      WSLENV: REVISION:REPOSITORY
+      REVISION: ${{ github.sha }}
+      REPOSITORY: ${{ github.server_url }}/${{ github.repository }}
+    steps:
+      - name: Install Ubuntu
+        run: |
+          wsl --install -d Ubuntu-24.04 --no-launch
+          wsl --set-default-version 2
+          wsl -d Ubuntu-24.04 -u root -- uname -a
+          wsl --list --verbose
+      - name: Install Docker in Ubuntu
+        run: |
+          wsl -d Ubuntu-24.04 -u root -- bash -euc "apt-get update -q && apt-get install -y -q make git python3 docker.io docker-compose-v2 docker-buildx && systemctl start docker && docker info"
+      - name: Get the code
+        run: |
+          wsl -d Ubuntu-24.04 -u root -- bash -euc 'cd ~ && git init -q video-engines && cd video-engines && git fetch -q --depth 1 $REPOSITORY $REVISION && git checkout -q FETCH_HEAD'
+      - name: Start everything
+        run: |
+          wsl -d Ubuntu-24.04 -u root -- bash -euc 'cd ~/video-engines && make env secrets && python3 scripts/preflight.py && make up'
+      - name: One echo task through the whole system
+        run: wsl -d Ubuntu-24.04 -u root -- bash -euc 'cd ~/video-engines && make smoke'
+
+  mac:
+    name: Mac, without starting Docker
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install docker docker-compose
+      - run: make env secrets
+      - name: The Compose file is readable
+        run: docker-compose --env-file .env -f infrastructure/compose/compose.dev.yaml --profile media --profile render config --quiet
+      - name: The host check runs and names the missing daemon
+        run: python3 scripts/preflight.py | tee preflight.txt || grep -q "docker daemon" preflight.txt

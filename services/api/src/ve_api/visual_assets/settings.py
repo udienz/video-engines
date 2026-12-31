@@ -60,7 +60,8 @@ class VisualAssetSettings(CommonSettings):
     # A status file older than this is not trusted: a publisher that stopped says nothing about
     # production, and the lab waits instead of guessing. The timer publishes every minute.
     resource_status_max_age_seconds: float = Field(default=300, gt=0)
-    min_available_memory_bytes: int = Field(default=8 * 1024 * MIB, gt=0)
+    # Unset: a quarter of this machine's memory, between 1.5 and 8 GiB (jobs.memory_floor).
+    min_available_memory_bytes: int | None = Field(default=None, gt=0)
     min_free_disk_bytes: int = Field(default=2 * 1024 * MIB, gt=0)
 
     # Preview contract (B02): a short silent clip and one still.

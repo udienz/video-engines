@@ -23,9 +23,9 @@ A `FAIL` stops the installation; a `WARN` needs to be read.
 
 | Requirement | Value | Source |
 |---|---|---|
-| Architecture | x86-64 Linux | — |
+| Architecture | x86-64 Linux. ARM64, Windows (WSL2) and Mac are prepared but not verified by a person: [Windows, Mac and ARM](docs/install-windows-mac.md) | `scripts/preflight.py` |
 | OS | Any Linux that runs Docker Engine. Images use Debian bookworm; CI uses Ubuntu 24.04 | `Dockerfile` |
-| RAM | At least 4 GB for the control plane and media/render workers; validate configured worker memory limits on the target host | [render README](workers/render/README.md) |
+| RAM | At least 8 GB, 16 GB is comfortable. The production containers used about 5 GB at one measurement, 2.2 GB of it the voice; a peak has not been measured | `scripts/preflight.py` |
 | Disk | At least 20 GiB free for pinned images, plus a dedicated artifacts disk | `scripts/preflight.py` |
 | Docker | Engine 24 or newer, Compose v2 2.17+ (needs `--wait`), run by a user who can reach the daemon | `scripts/preflight.py` |
 | Host tools | `make`, `git`, `python3` 3.11 or newer. `ffmpeg` only for `make test-integration` | [development.md](docs/development.md) |

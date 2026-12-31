@@ -35,7 +35,8 @@ INTERNAL_SECRETS = (
 NODE_SECRETS = ("ve_redis_url_{node}", "ve_node_token_{node}")
 MIN_DOCKER = (24, 0)
 MIN_DISK_GIB = 20
-MIN_MEMORY_MIB = 3500
+# What a machine sold with 8 GB reports. The production containers used about 5 GB when measured.
+MIN_MEMORY_MIB = 7400
 PLACEHOLDER = "change-me"
 
 
@@ -158,17 +159,39 @@ def check_resources(path: Path, memory_mib: int | None, disk_gib: float) -> list
         )
     ]
     if memory_mib is None:
-        checks.append(warn("memory", "could not read /proc/meminfo"))
+        checks.append(warn("memory", "neither Docker nor /proc/meminfo says how much there is"))
     elif memory_mib < MIN_MEMORY_MIB:
         checks.append(
             warn(
                 "memory",
-                f"{memory_mib} MiB; a render needs about 1.5 GiB more (workers/render/README.md)",
+                f"{memory_mib} MiB; voice and render need 8 GB, 16 GB is comfortable. "
+                "On Docker Desktop or WSL2, raise the share it may use",
             )
         )
     else:
         checks.append(ok("memory", f"{memory_mib} MiB total"))
     return checks
+
+
+def docker_host() -> tuple[int | None, str | None]:
+    """Memory in MiB and processor of the machine that runs the containers. On Docker Desktop and
+    WSL2 that is a virtual machine with less memory than the computer."""
+    memory, _, processor = (
+        (run(["docker", "info", "--format", "{{.MemTotal}} {{.Architecture}}"]) or "")
+        .strip()
+        .partition(" ")
+    )
+    return (int(memory) // 2**20 if memory.isdigit() else None), processor or None
+
+
+def check_processor(processor: str) -> Check:
+    if processor in ("x86_64", "amd64"):
+        return ok("processor", processor)
+    return warn(
+        "processor",
+        f"{processor}; not verified yet. Some 3D engines have no build for it, so their scenes "
+        "show a picture (docs/install-windows-mac.md)",
+    )
 
 
 def memory_total_mib() -> int | None:
@@ -212,9 +235,10 @@ def run_checks(
     checks += check_env_file(env_file, production=production)
     checks += check_secrets(secrets_dir, node, production=production)
     free = disk_gib if disk_gib is not None else shutil.disk_usage(REPOSITORY).free / 2**30
-    checks += check_resources(
-        REPOSITORY, memory_mib if memory_mib is not None else memory_total_mib(), free
-    )
+    docker_memory, processor = docker_host()
+    checks += check_resources(REPOSITORY, memory_mib or docker_memory or memory_total_mib(), free)
+    if processor:
+        checks.append(check_processor(processor))
     if render:
         checks += check_render()
     return checks

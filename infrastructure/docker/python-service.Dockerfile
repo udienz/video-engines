@@ -14,7 +14,8 @@ ARG RUST_IMAGE=rust:1.91-bookworm
 
 # The other engines the API makes assets with (ve_api.visual_assets.engines), all MIT: releases
 # pinned by SHA-256, and the two without a release built from a pinned commit. Every other service
-# gets an empty directory.
+# gets an empty directory. The releases are for x86-64 only; another processor goes without them and
+# the API then reports those engines as not installed.
 FROM ${RUST_IMAGE} AS engines
 ARG SERVICE_PACKAGE
 ARG ROOTCAUSE_COMMIT=3c993c50bb1ac86576d937660b1fc7a65131b9a1
@@ -29,12 +30,14 @@ RUN mkdir /opt/engines && if [ "${SERVICE_PACKAGE}" = "ve-api" ]; then \
         set -e; \
         base="https://github.com/wrong-nebula"; cd /tmp; \
         fetch() { curl -fsSL -o "$1.tgz" "$2" && echo "$3  $1.tgz" | sha256sum -c -; }; \
+        if [ "$(uname -m)" = "x86_64" ]; then \
         fetch hullyeah "$base/hullyeah/releases/download/v${HULLYEAH_VERSION}/hullyeah-v${HULLYEAH_VERSION}-linux-x86_64.tar.gz" "${HULLYEAH_SHA256}"; \
         tar -xzf hullyeah.tgz -C /opt/engines --strip-components=1 "hullyeah-v${HULLYEAH_VERSION}-linux-x86_64/hullyeah"; \
         fetch bonedry "$base/bonedry/releases/download/v${BONEDRY_VERSION}/bonedry-linux-x86_64.tar.gz" "${BONEDRY_SHA256}"; \
         tar -xzf bonedry.tgz -C /opt/engines bonedry; \
         fetch clipen "$base/clipen/releases/download/v${CLIPEN_VERSION}/clipen-linux-x86_64-musl.tar.gz" "${CLIPEN_SHA256}"; \
         tar -xzf clipen.tgz -C /opt/engines clipen; \
+        else echo "No release of hullyeah, bonedry and clipen for $(uname -m); left out"; fi; \
         for engine in "rootcause ${ROOTCAUSE_COMMIT} rootcause-cli" "jolteon ${JOLTEON_COMMIT} jolteon-cli"; do \
             set -- $engine; \
             git clone --quiet --filter=blob:none "$base/$1" "$1"; \
@@ -64,7 +67,7 @@ RUN test -n "${SERVICE_PACKAGE}" \
 # also checks the binary's digest before each use). Every other service gets an empty directory.
 ARG SCULTA_VERSION=0.5.1
 ARG SCULTA_SHA256=21dab1a66b001a521b266c1b82877d50501f5e684f0ff15185d5ae989104d10d
-RUN mkdir /opt/sculta && if [ "${SERVICE_PACKAGE}" = "ve-api" ]; then \
+RUN mkdir /opt/sculta && if [ "${SERVICE_PACKAGE}" = "ve-api" ] && [ "$(uname -m)" = "x86_64" ]; then \
         base="https://github.com/wrong-nebula/sculta" \
         && python -c 'import sys,urllib.request as u; u.urlretrieve(sys.argv[1], "/tmp/sculta.tgz")' \
             "$base/releases/download/v${SCULTA_VERSION}/sculta-linux-x86_64-musl.tar.gz" \

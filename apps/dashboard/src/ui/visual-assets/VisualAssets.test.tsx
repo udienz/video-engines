@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "../../api/client";
 import { setLocale } from "../preferences";
+import { gateText } from "./api";
 import { VisualAssets } from "./VisualAssets";
 
 const NOW = "2026-12-17T10:00:00Z";
@@ -90,6 +91,14 @@ describe("Visual Asset Studio", () => {
     expect(screen.getByText("Produksi sedang berjalan; pekerjaan ditunda")).toBeTruthy();
     const assets = screen.getByText("Aset").closest("li");
     expect(assets?.textContent).toBe("Aset7");
+  });
+
+  it("says how much memory is missing when the machine is short of it", () => {
+    const detail = { mem_available_bytes: 1.2 * 1024 ** 3, mem_required_bytes: 2 * 1024 ** 3 };
+    const [text, tone] = gateText({ ok: false, code: "resource.memory_low", detail });
+    expect(tone).toBe("warn");
+    expect(text).toContain("1.2 GiB");
+    expect(text).toContain("2.0 GiB");
   });
 
   it("names the asset that waits for review and forgets it after the decision", async () => {

@@ -44,7 +44,7 @@ from ve_api.visual_assets import (
     validation,
 )
 from ve_api.visual_assets.imports import Deps, Outcome
-from ve_api.visual_assets.settings import VisualAssetSettings
+from ve_api.visual_assets.settings import MIB, VisualAssetSettings
 from ve_orchestrator import app_settings
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_persistence import audit
@@ -88,14 +88,23 @@ class Gate:
         return {"ok": self.ok, "code": self.code, "detail": self.detail}
 
 
-def _mem_available() -> int | None:
+def _meminfo(name: str) -> int | None:
     try:
         for line in Path("/proc/meminfo").read_text().splitlines():
-            if line.startswith("MemAvailable:"):
+            if line.startswith(f"{name}:"):
                 return int(line.split()[1]) * 1024
     except (OSError, ValueError, IndexError):
         return None
     return None
+
+
+def memory_floor(settings: VisualAssetSettings) -> int:
+    """The memory that must be free before more work starts. By default it follows the machine: a
+    fixed amount would keep a small one waiting forever."""
+    if settings.min_available_memory_bytes is not None:
+        return settings.min_available_memory_bytes
+    total = _meminfo("MemTotal") or 0
+    return min(max(total // 4, 1536 * MIB), 8 * 1024 * MIB)
 
 
 def check_gate(settings: VisualAssetSettings, storage_dir: Path | None = None) -> Gate:
@@ -132,9 +141,10 @@ def _headroom(
 ) -> Gate:
     """Whether this host has the memory and the disk for more work."""
     status_file = settings.resource_status_file
-    available = _mem_available()
+    available, required = _meminfo("MemAvailable"), memory_floor(settings)
     detail["mem_available_bytes"] = available
-    if available is not None and available < settings.min_available_memory_bytes:
+    detail["mem_required_bytes"] = required
+    if available is not None and available < required:
         return Gate(False, "resource.memory_low", detail)
     target = storage_dir or (status_file.parent if status_file is not None else Path("/"))
     try:
