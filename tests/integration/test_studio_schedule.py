@@ -4,20 +4,24 @@ and a shadow Video stops at the script gate."""
 
 from __future__ import annotations
 
+import base64
 import json
 import threading
 from datetime import timedelta
 
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import text
 from test_studio_handoff import ORIGIN, VIDEO, Flow, _doc, api, develop_files  # noqa: F401
 from test_studio_owner import PREFIX, flow, owner_post, revised_files  # noqa: F401
 
+from ve_api import chat_routes
 from ve_api.studio import preflight
 from ve_api.studio.schedule import fire_due, set_schedule, set_shadow
 from ve_orchestrator import app_settings
 from ve_orchestrator.errors import ConflictError
 from ve_orchestrator.execution.transitions import utcnow
+from ve_orchestrator.vault import Vault
 from ve_persistence import audit
 
 pytestmark = pytest.mark.integration
@@ -48,8 +52,22 @@ def install_workers(flow: Flow, *capabilities: str) -> None:
 WORKERS = ("media.tts", "media.render", "media.qc")
 
 
-def schedule(flow: Flow, *, workers: tuple[str, ...] = WORKERS, **kwargs: object) -> None:
+def connect_ai(flow: Flow) -> None:
+    """Save an AI connection as the owner does in Settings; no test here opens it."""
+    vault = Vault(SecretStr(base64.urlsafe_b64encode(bytes([9]) * 32).decode()))
+    flow.api.app.state.vault = vault  # type: ignore[attr-defined]
+    route = {"base_url": "http://127.0.0.1:1/v1", "model": "m", "api_key": "k"}
+    with flow.engine.begin() as conn:
+        rows = [chat_routes.RouteInput.model_validate(route)]
+        chat_routes.save(conn, vault, None, rows, audit.Actor("user", "x"))
+
+
+def schedule(
+    flow: Flow, *, workers: tuple[str, ...] = WORKERS, ai: bool = True, **kwargs: object
+) -> None:
     install_workers(flow, *workers)
+    if ai:
+        connect_ai(flow)
     settings = {
         "key": "daily",
         "expression": "0 3 * * *",
@@ -207,14 +225,19 @@ def test_resume_first_no_longer_freezes_the_schedule_on_an_open_video(
 
 def test_a_schedule_buys_no_topic_while_a_needed_part_was_never_installed(flow: Flow) -> None:
     """A worker that is only off lets it fire; one that never reported cannot finish the Video."""
-    schedule(flow, workers=("media.tts", "media.render"))
+    schedule(flow, workers=("media.tts", "media.render"), ai=False)
     with flow.engine.begin() as conn:
         assert fire_due(conn, utcnow()) == 0
     assert flow.one("SELECT count(*) FROM studio_task") == 0
     assert flow.one("SELECT next_fire_at > now() FROM studio_schedule") is True
+    again = text("UPDATE studio_schedule SET next_fire_at = now() - interval '1 minute'")
     install_workers(flow, "media.qc")
+    with flow.engine.begin() as conn:  # no AI connection yet: the script would be held
+        conn.execute(again)
+        assert fire_due(conn, utcnow()) == 0
+    connect_ai(flow)
     with flow.engine.begin() as conn:
-        conn.execute(text("UPDATE studio_schedule SET next_fire_at = now() - interval '1 minute'"))
+        conn.execute(again)
         assert fire_due(conn, utcnow()) == 1
 
 

@@ -125,7 +125,7 @@ export function PublishFields({
           <>
             {" "}
             {translate("Thumbnail:")}{" "}
-            {hasThumbnail ? translate("ada di handoff.") : translate("tidak ada di handoff, jadi tidak dikirim.")}
+            {hasThumbnail ? translate("ada di kiriman ke produksi.") : translate("tidak ada di kiriman ke produksi, jadi tidak diterbitkan.")}
           </>
         )}
       </p>

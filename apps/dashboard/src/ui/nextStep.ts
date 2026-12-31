@@ -75,7 +75,7 @@ export interface VideoState {
 
 export const WAITING_LABEL: Record<Waiting, string> = {
   owner: "Anda",
-  runner: "Runner Studio",
+  runner: "Penulis video",
   system: "Video Engines",
   none: "Tidak ada",
 };
@@ -136,7 +136,7 @@ function production(engine: EngineState | null, place: string, video?: VideoStat
 }
 
 const HOLD_HELP: Record<string, string> = {
-  "studio.brand_mismatch": "Merek paket berbeda dari preset. Pilih preset yang sesuai di Ringkasan.",
+  "studio.brand_mismatch": "Merek paket berbeda dari format. Pilih format yang sesuai di Ringkasan.",
   "studio.package_assets_invalid": "Berkas paket tidak sesuai. Periksa aset dan naskah narasi.",
   "studio.animation_template_unavailable": "Worker animasi online belum mengiklankan template ini. Tunggu worker yang mendukung template tersebut, lalu susun ulang paket.",
   "studio.render_bundle_invalid": "Render bundle ditolak sebelum dikirim karena ada adegan yang tidak bisa digambar (lihat adegan yang disebut di rincian). Susun ulang paket; adegan tanpa gambar digambar dari storyboard compose.",
@@ -203,8 +203,8 @@ function baseStep(video: VideoState): NextStep {
     return {
       now:
         held.hold_reason?.trim()
-          ? translate('Task "{task}" ditahan: {reason}. Periksa input dan log runner di waktu kegagalan. Setelah penyebabnya teratasi, buka Task dan isi alasan untuk mencoba lagi.', { task: kindLabel(held.kind), reason: held.hold_reason })
-          : translate('Task "{task}" ditahan. Penyebab tidak tercatat. Periksa input dan log runner di waktu kegagalan. Setelah penyebabnya teratasi, buka Task dan isi alasan untuk mencoba lagi.', { task: kindLabel(held.kind) }),
+          ? translate('Task "{task}" tertahan: {reason}. Periksa input dan log penulis video di waktu kegagalan. Setelah penyebabnya teratasi, buka Task dan isi alasan untuk mencoba lagi.', { task: kindLabel(held.kind), reason: held.hold_reason })
+          : translate('Task "{task}" tertahan. Penyebab tidak tercatat. Periksa input dan log penulis video di waktu kegagalan. Setelah penyebabnya teratasi, buka Task dan isi alasan untuk mencoba lagi.', { task: kindLabel(held.kind) }),
       waiting: "owner",
       actions: ["retry_task", "open_tasks"],
     };
@@ -221,7 +221,7 @@ function baseStep(video: VideoState): NextStep {
     if (revision?.status === "failed") {
       return {
         now: translate("Revisi gagal. {reason} Kirim catatan perbaikan untuk membuat revisi baru.", {
-          reason: revision.hold_reason || translate("Periksa log runner."),
+          reason: revision.hold_reason || translate("Periksa log penulis video."),
         }),
         waiting: "owner",
         actions: ["request_changes", "open_tasks"],
@@ -286,8 +286,8 @@ function baseStep(video: VideoState): NextStep {
     return {
       now:
         active.status === "claimed"
-          ? translate('"{task}" sedang dikerjakan runner Studio.', { task: kindLabel(active.kind) })
-          : translate('"{task}" antre; runner Studio akan mengambilnya.', { task: kindLabel(active.kind) }),
+          ? translate('"{task}" sedang dikerjakan penulis video.', { task: kindLabel(active.kind) })
+          : translate('"{task}" antre; penulis video akan mengambilnya.', { task: kindLabel(active.kind) }),
       waiting: "runner",
       actions: ["open_tasks"],
     };

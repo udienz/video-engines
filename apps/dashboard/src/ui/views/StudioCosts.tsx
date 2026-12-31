@@ -16,7 +16,7 @@ const amount = (value: number, unit: "usd" | "tokens") => (unit === "usd" ? doll
 function scopeName(scope: string) {
   const [what, name = ""] = scope.split(/:(.*)/);
   if (what === "video") return <a href={`#/studio/${encodeURIComponent(name)}`}>{name}</a>;
-  return what === "preset" ? translate("Preset {name}, hari ini", { name }) : translate("Semua task AI hari ini (UTC)");
+  return what === "preset" ? translate("Format {name}, hari ini", { name }) : translate("Semua task AI hari ini (UTC)");
 }
 
 /** Today's AI spend against the limits, the last days, and today's spend per preset. */
@@ -64,7 +64,7 @@ export function StudioCosts() {
               </p>
               <p className="muted">
                 {data.limits.preset_daily_usd !== null &&
-                  translate(" Per preset: {amount} per hari.", { amount: dollars(data.limits.preset_daily_usd) })}
+                  translate(" Per format: {amount} per hari.", { amount: dollars(data.limits.preset_daily_usd) })}
                 {data.limits.video_usd !== null &&
                   translate(" Per Video: {amount}.", { amount: dollars(data.limits.video_usd) })}
                 {data.limits.video_tokens_million !== null &&
@@ -123,16 +123,16 @@ export function StudioCosts() {
               )}
               {data.presets.length > 0 && (
                 <>
-                  <h3>{translate("Biaya hari ini per preset")}</h3>
+                  <h3>{translate("Biaya hari ini per format")}</h3>
                   <DataTable
                     short
                     id="studio_cost_presets"
-                    name={translate("Biaya hari ini per preset")}
-                    columns={[{ key: "preset", label: translate("Preset") }, { key: "usd", label: translate("Biaya") }]}
+                    name={translate("Biaya hari ini per format")}
+                    columns={[{ key: "preset", label: translate("Format") }, { key: "usd", label: translate("Biaya") }]}
                     first={{ key: "usd", order: "desc" }}
                     empty=""
                     rows={data.presets.map((p) => {
-                      const preset = p.preset_key || translate("tanpa preset");
+                      const preset = p.preset_key || translate("tanpa format");
                       return { key: p.preset_key || "-", cells: [preset, dollars(p.usd)], values: [preset, sortable(p.usd)] };
                     })}
                   />

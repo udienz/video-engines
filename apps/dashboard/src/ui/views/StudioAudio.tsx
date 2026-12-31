@@ -12,7 +12,7 @@ import { parseLines, toLines } from "../studioLexicon";
 type Detail = Schemas["StudioVideoDetail"];
 function VoiceProfile({ voice }: { voice: Detail["voice"] }) {
   if (!voice)
-    return <p className="muted">{translate("Preset ini belum menetapkan profil suara; suara mengikuti workflow render.")}</p>;
+    return <p className="muted">{translate("Format ini belum menetapkan profil suara; suara mengikuti workflow render.")}</p>;
   const v = voice as { engine: string; model: string; voice?: string; nfe?: number };
   return (
     <dl className="facts">

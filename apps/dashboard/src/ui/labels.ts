@@ -197,7 +197,8 @@ export function capabilitySummary(
   const names = [...groups].map(([group, count]) => (count > 1 ? `${group} (${count})` : group));
   const shown = names.slice(0, max);
   const rest = names.length - shown.length;
-  return `${validated.length} kapabilitas: ${shown.join(" · ")}${rest > 0 ? ` · +${rest} lagi` : ""}`;
+  const more = rest > 0 ? translate(" · +{n} lagi", { n: rest }) : "";
+  return translate("{n} kapabilitas: {names}", { n: validated.length, names: shown.join(" · ") }) + more;
 }
 
 export const jobRef = (item: { package_id: string | null; id: string }) =>
@@ -233,7 +234,7 @@ export function describeEvent(event: Event): { text: string; icon: string; tone:
       }
       if (after.state === "HOLD") {
         return {
-          text: translate("Task {task} di-HOLD: {reason}", { task, reason: reasonLabel(event.reason_code) }),
+          text: translate("Task {task} tertahan: {reason}", { task, reason: reasonLabel(event.reason_code) }),
           icon: "pause",
           tone: "warn",
         };
@@ -301,7 +302,7 @@ export function describeEvent(event: Event): { text: string; icon: string; tone:
     case "studio.document.versioned":
       return { text: translate("Dokumen Studio tersimpan"), icon: "doc", tone: "plain" };
     case "studio.task.claimed":
-      return { text: translate("Task Studio diambil runner"), icon: "gear", tone: "plain" };
+      return { text: translate("Task Studio diambil penulis video"), icon: "gear", tone: "plain" };
     case "studio.task.succeeded":
       return { text: translate("Task Studio selesai"), icon: "check", tone: "good" };
     case "studio.task.failed":
@@ -442,7 +443,7 @@ const SETTING_TEXT: Record<string, [string, string]> = {
   ],
   "notify.critical": ["Gangguan kritis dan pemulihannya", "pilih nilai"],
   "notify.action": ["Keputusan yang perlu diambil", "pilih nilai"],
-  "notify.failure": ["Kegagalan dan HOLD tugas", "pilih nilai"],
+  "notify.failure": ["Tugas gagal atau tertahan", "pilih nilai"],
   "notify.publication": ["Hasil publikasi", "pilih nilai"],
   "notify.recovery": ["Pemulihan otomatis dalam ringkasan", "pilih nilai"],
   "notify.completion": ["Video selesai dalam ringkasan", "pilih nilai"],
@@ -485,7 +486,7 @@ const SETTING_TEXT: Record<string, [string, string]> = {
   "studio.image.price_usd": ["Harga satu gambar AI (USD)", "angka 0 sampai 100"],
   "studio.token.price_idr": ["Harga per 1 juta token AI (Rp)", "angka 0 sampai 10000000"],
   "studio.cost.daily_usd": ["Batas biaya AI per hari (USD)", "angka lebih dari 0"],
-  "studio.cost.preset_daily_usd": ["Batas biaya AI per preset per hari (USD)", "angka lebih dari 0"],
+  "studio.cost.preset_daily_usd": ["Batas biaya AI per format per hari (USD)", "angka lebih dari 0"],
   "studio.cost.video_usd": ["Batas biaya AI per video (USD)", "angka lebih dari 0"],
   "studio.token.daily_million": ["Batas token AI per hari (juta)", "angka 0 atau lebih"],
   "studio.token.video_million": ["Batas token AI per video (juta)", "angka 0 atau lebih"],
@@ -585,7 +586,7 @@ export function settingText(key: string, description: string, hint: string): [st
 }
 
 const CREDENTIAL_TEXT: Record<string, string> = {
-  "notify.telegram_bot_token": "Token bot Telegram (notifikasi HOLD)",
+  "notify.telegram_bot_token": "Token bot Telegram (notifikasi)",
   "notify.webhook_url": "URL webhook notifikasi",
   "backup.restic_password": "Password repository restic (backup)",
   "youtube.client_id": "Client ID OAuth Google (YouTube)",
@@ -606,7 +607,7 @@ export const EDITORIAL: Record<string, [string, Tone]> = {
   in_review: ["Direview", "warn"],
   revision_required: ["Perlu revisi", "warn"],
   approved: ["Disetujui", "good"],
-  approved_for_handoff: ["Siap handoff", "good"],
+  approved_for_handoff: ["Naskah selesai", "good"],
   on_hold: ["Ditunda", "warn"],
   rejected: ["Ditolak", "bad"],
   superseded: ["Digantikan", "plain"],

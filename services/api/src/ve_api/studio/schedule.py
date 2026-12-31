@@ -10,7 +10,7 @@ Resume-First holds an occurrence back only while this schedule has work a runner
 note, a retry — is logged as ``studio.schedule.owner_pending`` and never freezes later occurrences;
 ``studio.schedule.backlog_limit`` (default 3) stops a schedule that nobody watches from filling the
 backlog (``studio.schedule.backlog_full``). The queue resumes the existing tasks first. No
-topic is bought while a worker every Video needs was never installed
+topic is bought while a part every Video needs was never set up
 (``studio.schedule.setup_missing``).
 
     python -m ve_api.studio.schedule set --key daily --cron "35 3,9,15,21 * * *" \
@@ -107,7 +107,7 @@ def fire_due(conn: Connection, now: datetime) -> int:
     ).all()
     fired = 0
     limit = backlog_limit(conn)
-    missing = setup.missing_workers(conn) if rows else []
+    missing = setup.missing_parts(conn) if rows else []
     for row in rows:
         zone = ZoneInfo(row.configuration.get("timezone", cron.ZONE.key))
         following = cron.next_after(cron.parse(row.cron), now, zone)
@@ -139,7 +139,7 @@ def fire_due(conn: Connection, now: datetime) -> int:
             )
         elif missing:
             log.warning(
-                "A worker every Video needs was never installed; no topic is started",
+                "A part every Video needs was never set up; no topic is started",
                 extra={
                     "fields": {
                         "code": "studio.schedule.setup_missing",

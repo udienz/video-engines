@@ -30,7 +30,7 @@ export function PresetChoice({
       {(items) => (
         <span className="actions">
           <label className="sr-only" htmlFor={id}>
-            {translate("Preset")}
+            {translate("Format")}
           </label>
           <NativeSelect id={id} value={value} onChange={(event) => setChosen(event.target.value)}>
             {items.map((item) => (
@@ -54,7 +54,7 @@ export function PresetChoice({
               )
             }
           >
-            {translate("Simpan preset")}
+            {translate("Simpan format")}
           </Button>
         </span>
       )}

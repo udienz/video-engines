@@ -238,7 +238,7 @@ function Shell({
           className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:p-3"
           onClick={() => main.current?.focus()}
         >
-          Lewati ke konten
+          {translate("Lewati ke konten")}
         </button>
         {phone ? (
           <aside className="sidebar m-2.5 mb-0 flex items-center justify-between gap-2 rounded-2xl bg-sidebar p-2.5 text-sidebar-foreground">

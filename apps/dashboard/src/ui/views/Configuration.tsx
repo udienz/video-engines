@@ -279,7 +279,7 @@ function NewDestination({ done }: { done: () => void }) {
               value={form.brand_id}
               onChange={(e) => setForm({ ...form, brand_id: e.target.value })}
             >
-              <option value="">{translate("Semua preset")}</option>
+              <option value="">{translate("Semua format")}</option>
               {brands.map((brand) => (
                 <option key={brand} value={brand}>
                   {translate("Hanya brand {brand}", { brand })}
@@ -763,7 +763,7 @@ function DestinationCard({ item, reload }: { item: Destination; reload: () => vo
         note={
           <>
             {PLATFORMS[item.platform] ?? item.platform},{" "}
-            {item.serves_every_brand ? translate("semua preset") : <>{translate("brand")} <Code>{item.brand_id}</Code></>},{" "}
+            {item.serves_every_brand ? translate("semua format") : <>{translate("brand")} <Code>{item.brand_id}</Code></>},{" "}
             {translate("ID")} <Code>{item.id}</Code>
           </>
         }

@@ -11,6 +11,7 @@ from sqlalchemy import text
 from test_studio_handoff import VIDEO, Flow, _doc, api, develop_files  # noqa: F401
 from test_studio_owner import PREFIX, WRITE, create, flow, owner_post, send_package  # noqa: F401
 from test_studio_requests import BODY
+from test_studio_schedule import connect_ai
 
 from ve_orchestrator import app_settings
 from ve_persistence import audit
@@ -214,7 +215,7 @@ def test_setup_tells_a_part_never_installed_from_one_that_is_offline(flow: Flow)
         "voice": "missing",
         "render": "missing",
         "qc": "missing",
-        "chat": "unknown",
+        "chat": "missing",
         "images": "unknown",
     }
     assert states() == (False, nothing)
@@ -240,7 +241,10 @@ def test_setup_tells_a_part_never_installed_from_one_that_is_offline(flow: Flow)
             conn, "studio.image.base_url", "http://127.0.0.1:1/v1", actor=audit.Actor("user", "x")
         )
         app_settings.put(conn, "studio.image.model", "m", actor=audit.Actor("user", "x"))
-    ready = {**dict.fromkeys(nothing, "ready"), "chat": "unknown"}
+    # Without an AI connection every script is held, so nothing can be made yet.
+    ready = dict.fromkeys(nothing, "ready")
+    assert states() == (False, {**ready, "chat": "missing"})
+    connect_ai(flow)
     assert states() == (True, ready)
 
     # A worker or runner that stopped comes back: the request waits in the queue meanwhile.
@@ -249,10 +253,6 @@ def test_setup_tells_a_part_never_installed_from_one_that_is_offline(flow: Flow)
         conn.execute(text("UPDATE service_heartbeat SET beat_at = now() - interval '1 day'"))
     offline = dict.fromkeys(("runner", "voice", "render", "qc"), "offline")
     assert states() == (True, {**ready, **offline})
-
-    # A script that was written proves the runner reaches an AI, also with routes of its own.
-    create(flow, "automatic")
-    assert states()[1]["chat"] == "ready"
 
 
 def test_support_report_names_the_fault_and_never_what_the_owner_wrote(flow: Flow) -> None:  # noqa: F811

@@ -176,6 +176,7 @@ describe("Buat Video", () => {
       { key: "runner", state: "missing" },
       { key: "voice", state: "offline" },
       { key: "render", state: "ready" },
+      { key: "chat", state: "missing" },
       { key: "images", state: "unknown" },
     ];
     replies["GET /api/v1/owner/studio/setup"] = { can_create: false, items };
@@ -185,6 +186,7 @@ describe("Buat Video", () => {
     expect(within(notice).getByText(/Penulis video/)).toBeTruthy();
     expect(within(notice).getByText(/Pembaca narasi/)).toBeTruthy();
     expect(within(notice).queryByText(/Perender video/)).toBeNull();
+    expect(within(notice).getByText("Belum diatur")).toBeTruthy();
     expect(within(notice).getByRole("link", { name: "Atur gambar AI" }).getAttribute("href")).toBe("#/pengaturan/ai");
     expect((screen.getByRole("button", { name: "Buat Video" }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -197,7 +199,12 @@ describe("Buat Video", () => {
     ];
     window.location.hash = "#/studio/baru";
     render(<App />);
-    const preset = (await screen.findByLabelText("Preset")) as HTMLSelectElement;
+    const preset = (await screen.findByLabelText("Format")) as HTMLSelectElement;
+    // A first video needs an idea and a format; the rest has a default and stays out of the way.
+    const more = screen.getByText("Pengaturan lanjutan").closest("details") as HTMLElement;
+    expect(more.contains(preset)).toBe(false);
+    for (const name of ["Profil editorial (opsional)", "Mode", "Kategori konten (opsional)", "Skill produksi"])
+      expect(within(more).getByLabelText(name)).toBeTruthy();
     expect(preset.value).toBe("science-short");
     const length = screen.getByLabelText("Durasi target (detik)") as HTMLInputElement;
     expect([length.min, length.max]).toEqual(["15", "180"]);
@@ -312,7 +319,7 @@ describe("Detail Video", () => {
     render(<App />);
     expect(await screen.findByText(/Video arsip dari katalog Git lama/)).toBeTruthy();
     expect(screen.queryByText("Hentikan Video ini")).toBeNull();
-    expect(screen.queryByText("Simpan preset")).toBeNull();
+    expect(screen.queryByText("Simpan format")).toBeNull();
     expect(posts).toEqual([]);
   });
 
@@ -488,8 +495,8 @@ describe("Langkah berikutnya", () => {
     });
     window.location.hash = `#/studio/${VIDEO}`;
     render(<App />);
-    expect(await screen.findByText(/sedang dikerjakan runner Studio/)).toBeTruthy();
-    expect(screen.getByText("Runner Studio")).toBeTruthy();
+    expect(await screen.findByText(/sedang dikerjakan penulis video/)).toBeTruthy();
+    expect(screen.getByText("Penulis video")).toBeTruthy();
   });
 
   it("tells a finished package check apart from an accepted package", async () => {
@@ -642,7 +649,7 @@ describe("Task hold tanpa Video", () => {
     render(<App />);
 
     // A request no runner has taken is listed with a warning and can be cancelled.
-    expect(await screen.findByText(/Belum ada runner yang pernah mengambil pekerjaan/)).toBeTruthy();
+    expect(await screen.findByText(/Penulis video belum pernah mengambil pekerjaan/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Batalkan Kenapa langit biru?" })).toBeTruthy();
     // The Video tab says how many tasks are held; their table is one tab away.
     expect(screen.queryByText("Provider unavailable")).toBeNull();

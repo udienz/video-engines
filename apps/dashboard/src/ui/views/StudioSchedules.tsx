@@ -257,7 +257,7 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
             <option value="">{translate("Tanpa profil")}</option>
             {activeProfiles.map(p => (
               <option key={p.profile_key} value={p.profile_key} disabled={!p.preset_active}>
-                {p.title}{p.preset_active ? "" : translate(" (preset tidak aktif)")}
+                {p.title}{p.preset_active ? "" : translate(" (format tidak aktif)")}
               </option>
             ))}
             {item?.profile_key && !activeProfiles.some(p => p.profile_key === item.profile_key) && (
@@ -281,7 +281,7 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
           <label>{translate("Waktu")}<Input required type="time" value={time} onChange={e => setTime(e.target.value)} /></label>}
         {frequency === "weekly" && <label>{translate("Hari")}<NativeSelect value={weekday} onChange={e => setWeekday(e.target.value)}>{["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"].map((day,index) => <option key={day} value={index}>{translate(day)}</option>)}</NativeSelect></label>}
         <div className="field">
-          <label htmlFor={ids[2]}>{translate("Preset")}</label>
+          <label htmlFor={ids[2]}>{translate("Format")}</label>
           <NativeSelect
             id={ids[2]}
             value={chosenPreset}
@@ -301,7 +301,7 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
           <option value="">{translate("Otomatis")}</option>{Object.entries(preset.visual_styles).filter(([key]) => key !== "auto").map(([key,label]) => <option key={key} value={key} disabled={label.includes("belum tersedia") || !styleAllowedFor(chosenSkill, key)}>{styleLabel(label)}</option>)}
         </NativeSelect></label>}
         <label>{translate("Zona waktu")}<Input required name="timezone" defaultValue={cfg?.timezone ?? "Asia/Jakarta"}/></label>
-        <label>{translate("Bahasa")}<NativeSelect key={profileFormKey + "-language"} name="language" defaultValue={profileConfig.language}><option value="">{translate("Ikuti preset")}</option>{languages.map(code => <option key={code}>{code}</option>)}</NativeSelect></label>
+        <label>{translate("Bahasa")}<NativeSelect key={profileFormKey + "-language"} name="language" defaultValue={profileConfig.language}><option value="">{translate("Ikuti format")}</option>{languages.map(code => <option key={code}>{code}</option>)}</NativeSelect></label>
         <label>{translate("Durasi target (detik)")}<Input key={profileFormKey + "-duration"} type="number" name="duration" defaultValue={profileConfig.duration}/></label>
         <div className="field">
           <label htmlFor={ids[3]}>{translate("Mode")}</label>
