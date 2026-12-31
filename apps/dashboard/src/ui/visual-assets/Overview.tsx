@@ -146,7 +146,7 @@ export function Overview({ status }: { status: Resource<Status> }) {
       <Panel
         icon="list"
         title={translate("Halaman")}
-        note={translate("Setiap halaman bekerja langsung ke API; tidak ada data contoh.")}
+        note={translate("Pilih bagian yang ingin Anda buka.")}
       >
         <ul className="va-list">
           {PAGES.map(([href, title, note]) => (

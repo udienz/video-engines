@@ -76,7 +76,7 @@ function ReviewCard({ review }: { review: Review }) {
           {approved
             ? translate("Serahkan ke publikasi dari {place}.", {
                 place: review.studio_video_id
-                  ? translate("tab Terbit di Studio")
+                  ? translate("tab Terbitkan di Studio")
                   : translate("halaman QC & Approval"),
               })
             : translate("Video ini belum dapat dipublikasikan karena masih dalam tahap QC dan approval.")}

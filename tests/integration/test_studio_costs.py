@@ -224,7 +224,11 @@ def test_a_daily_token_limit_holds_ai_tasks_and_zero_means_no_limit(engine: Engi
     _add(engine, "translate")
     _set(engine, "studio.token.daily_million", 2.5)
     assert _claim(engine, ["translate"]) is None
+    # A provider without prices is an estimate for the day, never a day that cost nothing.
+    _set(engine, "studio.token.price_idr", 230)
     with engine.connect() as conn:
+        today = costs.summary(conn, utcnow())["days"][0]
+        assert (today["usd"], today["estimated_idr"]) == (0, 690)
         message = notifications.format_message(
             "studio.cost_limit",
             conn.execute(

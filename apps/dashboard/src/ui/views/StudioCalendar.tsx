@@ -89,20 +89,22 @@ function schedulesTab(data: Calendar, t: Translate) {
 }
 
 function firedTab(data: Calendar, t: Translate) {
+  const names = new Map(data.schedules.map((item) => [item.schedule_key, item.display_name ?? item.schedule_key]));
+  const nameOf = (item: Fired) => names.get(item.schedule_key) ?? item.schedule_key;
   return {
     columns: [{ key: "when", label: t("Kapan"), time: true }, { key: "schedule", label: t("Jadwal") }, { key: "topic", label: t("Topik") }, { key: "result", label: t("Hasil") }, { key: "status", label: t("Status produksi") }, { key: "video", label: t("Video") }],
     rows: data.fired.map((item: Fired) => ({
       key: `${item.schedule_key}/${item.slot}`,
       cells: [
         <>{localTime(item.fires_at, item.timezone)}{item.kind === "manual" ? <small className="block muted">{t("dijalankan manual")}</small> : null}</>,
-        <code translate="no">{item.schedule_key}</code>,
+        nameOf(item),
         <>{item.title ?? <span className="muted">{t("belum ditentukan")}</span>}{conflictNote(item.conflict, t)}</>,
         <>{taskStatusLabel(item.task_status)}{item.hold_reason ? <small className="block muted">{item.hold_reason}</small> : null}</>,
         <><Status status={item.editorial_status} />{revision(item.video_revision, t)}</>,
         item.video_id ? videoLink(item.video_id) : item.request_id ? <span className="muted">{t("permintaan dibuat, Video belum ada")}</span> : none,
       ],
-      values: [item.fires_at, item.schedule_key, item.title ?? "", taskStatusLabel(item.task_status), item.editorial_status ? editorialLabel(item.editorial_status) : "", item.video_id ?? ""],
-      also: `${localTime(item.fires_at, item.timezone)} ${item.hold_reason ?? ""}`,
+      values: [item.fires_at, nameOf(item), item.title ?? "", taskStatusLabel(item.task_status), item.editorial_status ? editorialLabel(item.editorial_status) : "", item.video_id ?? ""],
+      also: `${item.schedule_key} ${localTime(item.fires_at, item.timezone)} ${item.hold_reason ?? ""}`,
     })),
     first: { key: "when", order: "desc" as const },
     empty: t("Belum ada kejadian di rentang ini."),

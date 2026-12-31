@@ -1105,7 +1105,7 @@ function StudioWaiting() {
       <p className="m-0">
         <strong>
           {translate(
-            "{count} output Video Studio menunggu keputusan Anda di tab Terbit masing-masing:",
+            "{count} output Video Studio menunggu keputusan Anda di tab Terbitkan masing-masing:",
             { count: items.length },
           )}
         </strong>
@@ -1211,7 +1211,7 @@ export function Review({
                       "Belum ada yang perlu ditinjau. Output muncul di sini setelah produksinya selesai dan diperiksa QC.",
                     )}
                 {studio === false &&
-                  ` ${translate("Output Video Studio ditinjau di tab Terbit halaman Studio-nya.")}`}
+                  ` ${translate("Output Video Studio ditinjau di tab Terbitkan halaman Studio-nya.")}`}
               </p>
             )}
             {studio === false && <StudioWaiting />}

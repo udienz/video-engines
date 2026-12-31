@@ -385,7 +385,7 @@ describe("dashboard", () => {
     await waitFor(() => expect(within(numbers).getByText(String(summary.held_tasks + 2))).toBeTruthy());
     expect((await screen.findByRole("link", { name: "Studio: Menulis naskah" })).getAttribute("href")).toBe("#/studio?tab=tertahan");
     await waitFor(() => expect(within(numbers).getByText("3/4")).toBeTruthy());
-    expect(screen.getByText("Control Plane sehat")).toBeTruthy();
+    expect(screen.getByText("Sistem sehat")).toBeTruthy();
     // How often a Video gets ready without help, against the target, in words and not only colour.
     const readiness = await screen.findByRole("region", { name: "Siap terbit tanpa campur tangan" });
     expect(await within(readiness).findByText("50%")).toBeTruthy();
@@ -403,7 +403,7 @@ describe("dashboard", () => {
     replies["GET /api/v1/owner/summary"] = { ...summary, orchestrator_active: false };
     render(<App />);
 
-    expect(await screen.findByText("Control Plane bermasalah")).toBeTruthy();
+    expect(await screen.findByText("Sistem bermasalah")).toBeTruthy();
     expect(screen.getByText("Orchestrator diam")).toBeTruthy();
   });
 
@@ -2805,7 +2805,7 @@ describe("navigation behaviour", () => {
     );
     render(<App />);
 
-    const pill = (await screen.findByText("Memeriksa Control Plane")).closest("p");
+    const pill = (await screen.findByText("Memeriksa sistem")).closest("p");
     expect(pill?.className).toContain("text-muted-foreground");
     expect(pill?.className).not.toContain("text-warn");
   });

@@ -521,8 +521,18 @@ describe("Langkah berikutnya", () => {
     window.location.hash = `#/studio/${VIDEO}?tab=terbit`;
     render(<App />);
     expect(await screen.findByText(/Belum ada hasil render untuk Video ini/)).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Terbit" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "Terbitkan" }).getAttribute("aria-selected")).toBe("true");
     expect(urls.some((u) => u.includes("/owner/reviews?") && u.includes(`video_id=${VIDEO}`))).toBe(true);
+    cleanup();
+    // Once it is out, nothing on the tab asks for a decision.
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({
+      editorial_status: "approved_for_handoff",
+      gates: [],
+      production: { packages: [{ status: "done", stages: { publication: "published" } }] },
+    });
+    render(<App />);
+    expect(await screen.findByText(/Video sudah terbit/)).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Terbitkan" })).toBeTruthy();
   });
 
   it("names the voice and renderer on the Produksi tab and says the picture model is not recorded", async () => {
@@ -711,10 +721,14 @@ describe("Biaya", () => {
 
   it("says there is no limit when none is set, and shows a Video's tokens and cost", async () => {
     replies["GET /api/v1/owner/studio/videos"] = { items: [], total: 0, page: 1 };
-    replies["GET /api/v1/owner/studio/costs"] = costs(0.5, null);
+    const unpriced = { day: new Date().toISOString().slice(0, 10), usd: 0, estimated_idr: 2047 };
+    replies["GET /api/v1/owner/studio/costs"] = { ...costs(0, null), days: [unpriced] };
     window.location.hash = "#/studio?tab=biaya";
     render(<App />);
     expect(await screen.findAllByText(/tanpa batas harian/)).toHaveLength(2); // dollars and tokens
+    // A provider that reports no price does not make the day free.
+    expect(screen.getByText(/dilaporkan penyedia, perkiraan Rp2\.047 dari token/)).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "perkiraan Rp2.047" })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     cleanup();
     replies[`GET /api/v1/owner/studio/production/${VIDEO}`] = {
@@ -1023,7 +1037,9 @@ describe("Kalender konten", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "Kalender konten" })).toBeTruthy();
-    expect(await screen.findByText("daily")).toBeTruthy();
+    // The schedule goes by the name its owner gave it, not by its key.
+    expect((await screen.findAllByText("Setiap pagi")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("daily")).toBeNull();
     expect(screen.getAllByText("Kenapa api lilin bulat").length).toBeGreaterThan(0);
     // The fired occurrence points at the Video it reached, with its editorial status.
     expect(screen.getByRole("link", { name: "api-lilin_id_short_std" }).getAttribute("href")).toBe(

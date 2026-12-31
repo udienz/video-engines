@@ -755,7 +755,7 @@ const TABS = [
   ["suara", "Suara"],
   ["task", "Task"],
   ["produksi", "Produksi"],
-  ["terbit", "Terbit"],
+  ["terbit", "Terbitkan"],
 ] as const;
 type TabKey = (typeof TABS)[number][0];
 
@@ -866,7 +866,7 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
   const heldTasks = tasks.filter((task) => ["HOLD", "FAILED"].includes(task.status)).length;
   const marks: Partial<Record<TabKey, Mark>> = {
     naskah:
-      has("approve_script") || has("request_changes")
+      has("approve_script")
         ? { alert: true, label: translate("Menunggu keputusan Anda") }
         : undefined,
     aset: assets.length > 0 ? { count: assets.length, label: translate("{count} aset", { count: assets.length }) } : undefined,
@@ -892,7 +892,7 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
       has("open_documents") || has("open_corrections")
         ? { alert: true, label: translate("Menunggu keputusan Anda") }
         : undefined,
-    terbit: has("open_publish") ? { alert: true, label: translate("Menunggu keputusan Anda") } : undefined,
+    terbit: has("open_publish") && step.waiting === "owner" ? { alert: true, label: translate("Menunggu keputusan Anda") } : undefined,
   };
   return (
     <div className="panel">
@@ -960,7 +960,7 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
           <div className="actions">
             {has("open_visuals") && go("visual", "Buka tab Visual")}
             {(has("open_tasks") || has("retry_task")) && go("task", "Buka tab Task")}
-            {has("open_publish") && go("terbit", "Buka tab Terbit")}
+            {has("open_publish") && go("terbit", "Buka tab Terbitkan")}
             {has("open_job") && (
               <Button asChild variant="outline" className="no-underline">
                 <a href={`#/inventaris/video/${encodeURIComponent(video.video_id)}`}>{translate("Lihat job di Inventaris")}</a>

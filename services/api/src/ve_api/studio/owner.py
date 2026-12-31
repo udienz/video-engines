@@ -240,11 +240,13 @@ def _set_status(conn: Connection, video_id: str, status: str, now: datetime) -> 
 class CostDay(BaseModel):
     day: str
     usd: float
+    estimated_idr: float | None
 
 
 class CostPreset(BaseModel):
     preset_key: str
     usd: float
+    estimated_idr: float | None
 
 
 class CostLimits(BaseModel):
