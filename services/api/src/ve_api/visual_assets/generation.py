@@ -83,7 +83,14 @@ REVIEWED_MOVING: dict[str, tuple[str, ...]] = {
         "earth moon tides",
         "sistem bumi bulan",
     ),
-    "funnel_bay": ("funnel shaped bay", "funnel bay", "teluk berbentuk corong", "teluk corong"),
+    "funnel_bay": (
+        "funnel shaped bay",
+        "funnel shaped tidal bay",
+        "funnel bay",
+        "tidal bay",
+        "teluk berbentuk corong",
+        "teluk corong",
+    ),
 }
 
 LICENSE_ID = "LicenseRef-VideoEngines-Generated"

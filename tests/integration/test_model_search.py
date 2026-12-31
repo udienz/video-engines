@@ -669,6 +669,7 @@ def test_a_retried_package_gets_the_drawing_that_came_while_it_was_held(world: W
             ("Moon moves along orbit", "ocean bulge follows the Moon"),
         ),
         ("Funnel-shaped bay", "funnel_bay.sculta", ("water rises in the bay",)),
+        ("Funnel-shaped tidal bay", "funnel_bay.sculta", ("water rises in the bay",)),
     ],
 )
 def test_a_moving_object_comes_from_a_reviewed_recipe_without_a_model_call(
