@@ -163,7 +163,7 @@ Credentials live in the database, are entered once in the dashboard (**Settings*
 | Owner sign-in | authentik client per [Owner Access](docs/runbooks/owner-access.md) | OIDC client and the owner's `sub` | Worked on the temporary VPS; the LAN path and Cloudflare Access are untested |
 | Pexels key `footage.pexels_api_key` | Settings | Pexels API key | Never run against Pexels |
 | Pixabay key `footage.pixabay_api_key` | Settings | Pixabay API key | Never run against Pixabay |
-| Google OAuth, then connect each YouTube destination | Settings, Publishing tab | Google Cloud project, redirect `<public origin>/api/v1/owner/oauth/callback` | Never run against YouTube |
+| Google OAuth, then connect each YouTube destination | Settings, Publishing tab | Google Cloud project, redirect `<address of the dashboard>/api/v1/owner/oauth/callback`; the address is `https://127.0.0.1:8443` or an HTTPS name, never another IP address | [Terbitkan video](docs/panduan/terbitkan.md) (Indonesian) has the steps |
 | Telegram bot token and chat ID | Secret file + `VE_NOTIFY_TELEGRAM_CHAT_ID`, or the dashboard | A bot and a chat ID | No message sent from a real host yet |
 
 ---
@@ -265,7 +265,7 @@ To roll back across a new migration, restore the database taken before the upgra
 | Render task HOLD `render.renderer_unavailable` | The bundle asks for a renderer the worker does not offer | Enable the renderer in `VE_RENDER_RENDERERS` and rebuild |
 | Render OOM-killed | Memory limit too low | Raise `VE_RENDER_MEMORY_LIMIT`; 1500m is the smallest value that finished one scene |
 | No worker picks up a task | `scheduling.no_eligible_worker` | Check worker state, heartbeat, and the `validated` capability |
-| Google **Sambungkan** (Connect) refuses | Request not from the public origin | Start it from `VE_OWNER_PUBLIC_ORIGIN` and register the callback in Google Cloud |
+| Google **Sambungkan** (Connect) refuses | The dashboard is open at an address Google does not accept | With `VE_OWNER_PUBLIC_ORIGIN` set, start from that address. Without it, open `https://127.0.0.1:8443` on the machine itself or use an HTTPS name. Register that address with `/api/v1/owner/oauth/callback` in Google Cloud |
 | Backup `wrong password or no key found` | The Restic password file holds a wrong value | See the Backup README, "The restic password in the dashboard" |
 | HOLD, nothing arrives in Telegram | Token or chat ID missing | Check the secret file and `VE_NOTIFY_TELEGRAM_CHAT_ID`; messages stay pending until set |
 

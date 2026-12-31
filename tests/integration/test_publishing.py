@@ -21,13 +21,14 @@ from test_managed_configuration import KEY, OWNER, SECRET, _intake, add
 from test_owner_api import _settings
 from test_publication_gate import report, running_check
 
-from ve_api import owner_auth
+from ve_api import auth_state, owner_auth
 from ve_api.app import create_app
 from ve_orchestrator import app_settings, credentials, destinations, publication, publishing
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_orchestrator.publishing import Options, Remote, Secrets, UploadError, Video
 from ve_orchestrator.vault import Vault
+from ve_persistence import audit
 from ve_persistence.schema import owner_session
 
 pytestmark = pytest.mark.integration
@@ -599,6 +600,47 @@ def test_connecting_a_destination_stores_the_refresh_token_without_showing_it(
     assert "refresh-xyz" not in dump and "refresh-xyz" not in done.text
     states = api.get("/v1/owner/destinations", headers=REMOTE).json()
     assert states[0]["credential_updated_at"] is not None
+
+
+@pytest.mark.parametrize(
+    ("origin", "accepted"),
+    [
+        ("https://127.0.0.1:8443", True),
+        ("https://localhost:8443", True),
+        ("https://videos.example", True),
+        ("https://192.168.1.20:8443", False),  # Google takes no other IP address
+        ("http://videos.example", False),
+    ],
+)
+def test_without_a_public_address_the_login_returns_to_the_open_one(
+    api: TestClient, engine: Engine, origin: str, accepted: bool
+) -> None:
+    prepare_connection(api, engine)
+    app: Any = api.app
+    app.state.settings = app.state.settings.model_copy(update={"owner_public_origin": None})
+    with engine.begin() as conn:
+        auth_state.set_password_enabled(conn, True, actor=audit.Actor("user", "owner-sub"))
+    headers = {
+        "Origin": origin,
+        "Host": urlsplit(origin).netloc,
+        "X-CSRF-Token": CSRF,
+        "Cookie": f"ve_owner_session={SESSION}; ve_owner_csrf={CSRF}",
+    }
+    reply = api.post("/v1/owner/destinations/youtube-science/connect", headers=headers)
+    if not accepted:
+        assert (reply.status_code, reply.json()["error"]["code"]) == (409, "oauth.address_refused")
+        assert "https://127.0.0.1" in reply.json()["error"]["message"]
+        return
+    query = parse_qs(urlsplit(reply.json()["authorization_url"]).query)
+    assert query["redirect_uri"] == [f"{origin}/api/v1/owner/oauth/callback"]
+    app.state.http_factory = google(httpx.Response(200, json={"refresh_token": "r"}), [])
+    done = api.get(
+        "/v1/owner/oauth/callback",
+        params={"code": "c", "state": query["state"][0]},
+        headers=headers,
+        follow_redirects=False,
+    )
+    assert done.headers["location"].endswith("oauth-berhasil")
 
 
 def test_a_login_works_once_and_only_for_the_owner_who_started_it(

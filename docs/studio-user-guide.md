@@ -1,7 +1,8 @@
 # Studio user guide
 
 For the person using the dashboard. It follows one Video from creation to the publishing
-decision. Labels are the English ones; the Indonesian interface shows the same screens.
+decision. Labels are the English ones; the Indonesian interface shows the same screens. The short
+guide in Indonesian is [Panduan pengguna](panduan/README.md).
 
 ## Create a Video
 

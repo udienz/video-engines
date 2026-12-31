@@ -4,6 +4,7 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 
 ## Documents
 
+- [Prinsip arsitektur](principles.md): the twenty rules the design follows.
 - [Ringkasan Eksekutif Produksi Video](video-production-executive.md): gambaran bagi pembaca dan pengambil keputusan.
 - [Peta Arsitektur Produksi Video](video-production-overview.md): alur end-to-end, batas modul dan prinsip coding.
 - [Alur Produksi per Tahap](video-production-stages.md): kontrak, input/output dan aturan implementasi tiap tahap.

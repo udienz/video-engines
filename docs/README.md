@@ -2,7 +2,11 @@
 
 Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Engines.
 
-## Mulai dari sini
+## Memakai Video Engines
+
+[Panduan pengguna](panduan/README.md): membuat video pertama, menerbitkan, dan mengatasi masalah, tanpa istilah teknis.
+
+## Memahami sistemnya
 
 1. [Ringkasan Eksekutif Produksi Video](architecture/video-production-executive.md): tujuan sistem, alur tingkat tinggi, modul utama dan prinsip implementasi.
 2. [Peta Arsitektur Produksi Video](architecture/video-production-overview.md): relasi modul end-to-end, termasuk Asset Engine.
@@ -30,6 +34,7 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
 - [Memasang di Windows, Mac, dan ARM](install-windows-mac.md): langkah persiapan, belum diuji di komputer sungguhan.
 - [Panduan untuk agen AI](agents/README.md): memasang, memeriksa, dan memperbaiki instalasi.
 - [Arsitektur](architecture/): desain sistem dan batas domain.
+  - [Prinsip arsitektur](architecture/principles.md)
   - [Akuisisi aset visual (F01–F02)](architecture/visual-acquire.md)
   - [Scientific visual library](architecture/science-library.md)
 - [Keputusan](decisions/): keputusan MVP, proposal, dan keputusan yang digantikan.
