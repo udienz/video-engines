@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import sys
 from datetime import date
+from pathlib import Path
+from typing import Any
 
 import pytest
 
-from ve_worker_render import map_zoom as mz
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runner/scripts"))
+import map_zoom as mz
+import scene_maps
 
 BROMO = mz.Site(112.953, -7.942, start_lon=118, start_lat=-3)
 
@@ -62,3 +67,84 @@ def test_credits_name_the_sources() -> None:
     text = " ".join(mz.credits(mz.Scene("S2A_49MGM_20260812_0_L2A", "", 0.0, date(2026, 8, 12))))
     assert "Copernicus Sentinel data 2026" in text
     assert "Copernicus DEM GLO-30" in text
+
+
+SPEC = {"lat": -7.942, "lon": 112.953, "labels": ["Jawa Timur", "Gunung Bromo"]}
+
+
+def _document() -> tuple[dict[str, Any], dict[str, Any], dict[str, bytes]]:
+    words = " ".join(["kata"] * 30)
+    scenes = {
+        "scenes": [
+            {"id": "S1", "narration": words, "visual": {"type": "photo", "map": SPEC}},
+            {"id": "S2", "narration": words},
+        ]
+    }
+    document = {
+        "schema_version": 1,
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "scenes": [
+            {"id": "S1", "narration": words, "images": ["assets/a.png"]},
+            {"id": "S2", "narration": words, "images": ["assets/b.png"]},
+        ],
+    }
+    return scenes, document, {"assets/a.png": b"a", "assets/b.png": b"b"}
+
+
+def test_map_scene_becomes_a_clip_shot_and_credits_follow(tmp_path: Path) -> None:
+    scenes, document, files = _document()
+    made: list[Path] = []
+
+    def render(site: mz.Site, out: Path, **kwargs: Any) -> mz.Scene:
+        out.write_bytes(b"clip")
+        made.append(out)
+        assert kwargs["look"].seconds == 12.5 and site.labels == ("", "Jawa Timur", "Gunung Bromo")
+        return mz.Scene("S2A_49MGM_20250923_0_L2A", "", 0.0, date(2025, 9, 23))
+
+    report, credits = scene_maps.show(scenes, document, files, tmp_path, render)
+    assert report == [{"scene_id": "S1", "shown": True, "reason": ""}]
+    assert document["schema_version"] == 6
+    first, second = document["scenes"]
+    assert list(first["shots"][0]) == ["id", "words", "transition_in", "clip"]
+    assert files[first["shots"][0]["clip"]] == b"clip" and "assets/a.png" not in files
+    assert second["shots"][0]["image"] == "assets/b.png"
+    assert "Contains modified Copernicus Sentinel data 2025." in credits
+    scene_maps.show(scenes, _document()[1], dict(files), tmp_path, render)  # same map again
+    assert len(made) == 1  # the clip made before is reused
+
+
+def test_failed_map_keeps_the_picture_and_says_why(tmp_path: Path) -> None:
+    scenes, document, files = _document()
+
+    def refuse(*_a: Any, **_k: Any) -> mz.Scene:
+        raise mz.MapZoomError("map.no_scene")
+
+    report, credits = scene_maps.show(scenes, document, files, tmp_path, refuse)
+    assert report == [{"scene_id": "S1", "shown": False, "reason": "map.no_scene"}]
+    assert credits == [] and document["schema_version"] == 1 and files["assets/a.png"] == b"a"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"lat": 91, "lon": 0},
+        {"lat": 0},
+        {"lat": 0, "lon": 0, "start_lat": 1},
+        {"lat": 0, "lon": 0, "x": 1},
+        {"lat": 0, "lon": 0, "start_km": 5, "end_km": 9},
+        {"lat": 0, "lon": 0, "labels": ["a", "b", "c", "d"]},
+    ],
+)
+def test_map_description_is_validated(bad: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        scene_maps.clean(bad)
+
+
+def test_credits_are_written_once(tmp_path: Path) -> None:
+    path = tmp_path / "scenes.json"
+    path.write_text('{"publish": {"description": "Intro"}}', encoding="utf-8")
+    for _ in range(2):
+        scene_maps.add_credits(path, ["Contains modified Copernicus Sentinel data 2025."])
+    assert path.read_text().count("Copernicus Sentinel data") == 1

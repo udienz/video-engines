@@ -17,11 +17,13 @@ RUN python3 scripts/build_runner_bundle.py --out /dist --version "${VE_IMAGE_TAG
     && mkdir /bundle && tar -xzf /dist/runner-bundle-*.tar.gz -C /bundle
 
 FROM ${NODE_IMAGE}
+# Map zoom scenes (runner/scripts/map_zoom.py) need FFmpeg, numpy, OpenCV, Pillow and rasterio.
 # The agent CLI is pinned: a session follows a prompt that was tested with this release.
 ARG OPENCODE_VERSION=1.19.6
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        acl ca-certificates git python3 python3-jsonschema python3-yaml util-linux \
+        acl ca-certificates ffmpeg fonts-dejavu-core git python3 python3-jsonschema \
+        python3-numpy python3-opencv python3-pil python3-rasterio python3-yaml util-linux \
     && rm -rf /var/lib/apt/lists/* \
     && npm install --global --no-audit --no-fund "opencode-ai@${OPENCODE_VERSION}" \
     && npm cache clean --force \

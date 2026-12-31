@@ -44,6 +44,19 @@ bundle is not the directory of that script. Nothing else has to be checked out: 
 session is built from the bundle itself (its `scripts/`, `schemas/`, `config/`, `templates/` and
 `content/.claude/`), so a host installs one archive and runs.
 
+## Map zoom scenes
+
+A scene can ask for a zoom from a wide map down to a real place by adding `"map": {"lat": ..., "lon": ..., "labels": [...]}` to its `visual` in `scenes.json` (the fields are in [`studio-develop.md`](prompts/studio-develop.md)). The packager ([`scene_maps.py`](scripts/scene_maps.py), called by `build_bundle.py`) makes the clip with [`map_zoom.py`](scripts/map_zoom.py) and shows it in place of the scene's picture; the result is a version 6 bundle, so the render worker needs no change and no network. Open data only, no key and no Google: Sentinel-2 true colour (10 m) from the public `sentinel-cogs` bucket, Copernicus DEM GLO-30 near the place, Terrarium tiles for the wide levels. Do not use the EOX Sentinel-2 cloudless layers from 2018 on: they are CC BY-NC-SA 4.0, non-commercial only.
+
+- **On by default.** A scene with a valid `map` gets the clip; nothing to switch on. A scene without one is unchanged.
+- **Automatic scene date.** The newest Sentinel-2 scene that covers the 12 km around the place completely and has at most 0.5% cloud, shadow or cirrus in 40 km, looked for up to 14 months back.
+- **Never holds a video.** When the data cannot be reached, a library is missing, or no clear scene exists, the scene keeps its picture, the reason is printed, and `maps` in the package result lists it (`map.no_scene`, `map.scene_list_failed`, `map.data_unavailable`, `map.libraries_missing`, `map.encode_failed`, `map.size_unsupported`, `map.scene_has_other_visual`, `map.limit`).
+- **Credits.** The packager adds "Contains modified Copernicus Sentinel data <year>", the Copernicus DEM credit and the Terrarium sources to `publish.description`, once; the clip carries a short credit line too.
+- **Clip reuse.** A clip is stored in `videos/<id>/package/maps/` under a key of the map, length and size, so packaging again does not render it again.
+- **Needs** FFmpeg, numpy, OpenCV, Pillow and rasterio. The runner image installs them (`python3-numpy python3-opencv python3-pil python3-rasterio ffmpeg`); on a host runner, install the same packages. Without them every map scene shows its picture. Downloaded tiles are cached in `VE_MAP_CACHE`.
+- **Limits.** At most four map clips per video, 6 to 20 seconds (from the narration length), portrait or landscape at 30 fps. The imagery suits mountains, faults, coasts and regions, not buildings.
+- Checked on 2026-12-31: a 9 s, 1080×1920 sample for Bromo renders in about 2.5 minutes on a 4-core container. Not yet run through a full Studio package and render, and the Debian packages have not been installed in the runner image by CI yet.
+
 ## Which model a session runs
 
 The session is always the OpenCode CLI (`OPENCODE_BIN`), and its model comes only from the chat

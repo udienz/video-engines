@@ -31,7 +31,7 @@ from importlib import import_module
 from pathlib import Path
 from typing import Any
 
-log = logging.getLogger("ve_worker_render")
+log = logging.getLogger("map_zoom")
 
 WORLD = 40075016.6856  # circumference in Web Mercator metres
 LEVELS = tuple(range(5, 15))  # map levels used for the zoom; 256 px tiles
