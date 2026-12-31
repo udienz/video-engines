@@ -214,6 +214,11 @@ conservative default and note it in the QA note.
    and description). Read it once before writing. Then run `python3 scripts/studio_check.py <video_id>`: it
    lists every problem at once, also in the Topic, the publish fields and the gates. Fix them all
    and repeat until it prints OK. Never submit or upload from this session.
+   When `storyboard.json` has drawn scenes, also run `python3 scripts/caption_zone.py videos/<video_id>` once
+   and fix, in the drawing only, what it names: a label that a line or shape crosses or touches (move the
+   label or the shape), and an arrow that touches nothing (attach its end to the target). Ignore the
+   notes about label size and about a `perspective` camera. One pass, no new wording or pictures, and the
+   script never fails the task.
    Finish the facts and the wording before you make pictures. After OK, only write the QA note and
    step 5: no new wording, sources or pictures.
    Never write anything under `videos/<video_id>/package/`: only the package task does, and the runner

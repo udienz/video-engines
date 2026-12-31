@@ -677,6 +677,7 @@ def test_a_moving_object_comes_from_a_reviewed_recipe_without_a_model_call(
 ) -> None:
     """Tide scenes need the Moon to orbit and the bay water to rise; no model call is made."""
     world.build = glb(3)
+    world.names["single_object"] = False  # the router calls a system of two bodies many objects
     demand = world.need(concept, actions=actions)
     world.run(8)
     assert world.reason(demand)[0] == "satisfied" and not world.asked
