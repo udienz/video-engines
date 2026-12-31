@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { api, unwrap, type Schemas } from "../api/client";
-import { useHashQuery } from "./hooks";
+import { parseHash, useHashQuery } from "./hooks";
 
 /**
  * How the signed-in account wants each list: hidden columns, page size, sort and dropdown
@@ -112,10 +112,13 @@ export function useView(
   const [query, setQuery] = useHashQuery();
   const settings: Settings = current?.views[id] ?? {};
   // A link that names a filter shows what it says; otherwise the remembered filters apply.
-  const explicit = [...keys, ...extra].some((key) => query.has(key));
-  const filters = Object.fromEntries(
-    keys.map((key) => [key, explicit ? (query.get(key) ?? "") : (settings.filters?.[key] ?? "")]),
-  );
+  const chosen = (from: URLSearchParams) => {
+    const explicit = [...keys, ...extra].some((key) => from.has(key));
+    return Object.fromEntries(
+      keys.map((key) => [key, explicit ? (from.get(key) ?? "") : (settings.filters?.[key] ?? "")]),
+    );
+  };
+  const filters = chosen(query);
   const sort = sorts.includes(settings.sort ?? "") ? (settings.sort as string) : undefined;
   const pageSize = current?.sizes.includes(settings.page_size ?? 0) ? settings.page_size! : fallback;
   const first = { page: undefined, before: undefined, cursor: undefined };
@@ -136,7 +139,8 @@ export function useView(
       Boolean(settings.page_size) ||
       Object.values(filters).some(Boolean),
     setFilters(patch: Record<string, string>) {
-      const next = { ...filters, ...patch };
+      // The address, not the last render: a filter set just before this one must stay.
+      const next = { ...chosen(parseHash(window.location.hash).query), ...patch };
       const kept = Object.fromEntries(Object.entries(next).filter(([, value]) => value));
       save(id, { ...settings, filters: kept });
       setQuery({ ...next, ...first });
