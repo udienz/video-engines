@@ -1642,6 +1642,8 @@ export const en: Record<string, string> = {
   "Kelola": "Manage",
   "{action} unggah otomatis private {destination}": "{action} automatic private upload for {destination}",
   "Matikan": "Turn off",
+  "Setelah video lolos pemeriksaan, pilih: unggah otomatis sebagai private (tekan Nyalakan unggah otomatis), atau tunggu persetujuan Anda untuk tiap video (pilihan sekarang). Anda bisa mengubahnya kapan saja.": "After a video passes the checks, choose: upload it automatically as private (press Turn on automatic upload), or wait for your approval of each video (the current choice). You can change this at any time.",
+  "Pengirim luar (lanjutan, tidak perlu untuk membuat video di Studio)": "External senders (advanced, not needed to make videos in Studio)",
   "Matikan unggah otomatis": "Turn off automatic upload",
   "Nyalakan unggah otomatis": "Turn on automatic upload",
   "Video yang lolos pemeriksaan diunggah otomatis sebagai private, tanpa persetujuan per video. Publik, tidak terdaftar, dan terjadwal tetap lewat persetujuan Anda.": "Videos that pass the checks are uploaded automatically as private, without an approval per video. Public, unlisted, and scheduled uploads still go through your approval.",

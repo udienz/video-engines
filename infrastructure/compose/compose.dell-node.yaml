@@ -32,6 +32,8 @@ services:
         WITH_HYPERFRAMES: "1"
     command: ["python", "-m", "ve_worker_render"]
     restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     networks: [uplink, ve-gateway]
     # Sized for the heaviest style (3D) on the 6-core, 31 GB host; tune from measurements.
     mem_limit: ${VE_RENDER_MEMORY_LIMIT:-10g}
@@ -64,6 +66,8 @@ services:
     image: video-engines/worker-render:dev-f5-hf
     command: ["python", "-m", "ve_worker_render"]
     restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     networks: [uplink, ve-gateway]
     # Starting values for a 6-core, 31 GB host; tune from measurements (workers/render/README.md).
     mem_limit: ${VE_TTS_MEMORY_LIMIT:-5g}
@@ -95,6 +99,8 @@ services:
   worker-footage:
     image: video-engines/worker-footage:dev
     restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     networks: [uplink, ve-gateway]
     mem_limit: 256m
     cpus: 1

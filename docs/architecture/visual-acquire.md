@@ -411,3 +411,7 @@ Migrasi `0030_visual_acquire.py` hanya memperlebar constraint `kind_valid` denga
 `tests/unit/test_visual_acquire_{skills,tools,router,discovery}.py` (discovery dan adaptasi berjalan
 offline dengan fetcher palsu). Tes integrasi PostgreSQL: `tests/integration/test_visual_acquire.py`
 (fake router dan fetcher, tanpa biaya). Tes dashboard: `VisualAssets.test.tsx`.
+
+## Reviewed moving recipes
+
+Two moving objects come from a recipe and a BoneDry script that a person wrote and tried with the real engines: the Earth–Moon system (the Moon orbits, the ocean layer turns with it) and the funnel-shaped bay (the water rises). When a requirement names one of them and has actions, generation takes the files from `visual_assets/recipes/` (`earth_moon`, `funnel_bay`) without a model call. The clip loops through the whole movement, so every required movement is a moment that repeats. Sessions ask for the Earth and Moon as one requirement, so that one model can move both (`runner/templates/studio-files.md`).

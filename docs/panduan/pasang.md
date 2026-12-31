@@ -32,6 +32,10 @@ Supaya komputer lain di jaringan rumah bisa membuka dashboard: `./install.sh --a
 
 Ikuti [Sambungkan AI](sambungkan-ai.md) (alamat, kunci, model). Tanpa itu permintaan video menunggu dengan alasan `opencode.route_unconfigured`; tidak ada yang rusak.
 
+## Lisensi komponen: baca sebelum dipakai untuk usaha
+
+Video digambar oleh Remotion, yang bukan perangkat lunak bebas. Gratis untuk perorangan dan perusahaan di bawah ukuran tertentu; perusahaan yang lebih besar perlu lisensi sendiri dari [remotion.dev](https://www.remotion.dev/license). Daftar lengkap komponen dan lisensinya ada di [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md). Ini catatan teknis, bukan nasihat hukum.
+
 ## Kode pemulihan: simpan satu kali
 
 Kunci yang melindungi semua API key di dashboard disimpan terenkripsi di `backups/credential-key.enc`. Kode pemulihan yang tercetak di akhir pemasangan adalah satu-satunya cara membukanya, dan tidak disimpan di mana pun. Simpan di pengelola kata sandi atau catat di kertas. Anda butuh kode itu hanya saat pindah ke komputer baru; tanpa kode, data tetap kembali dan Anda cukup memasukkan ulang API key.

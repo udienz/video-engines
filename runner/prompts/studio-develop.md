@@ -88,7 +88,8 @@ conservative default and note it in the QA note.
    the first picture, default 600; 5200 shows the whole of Indonesia from `"start_lat": -3,
    "start_lon": 118`) and `end_km` (default 11). Use it for real places in geography, geology and
    history, a few scenes per Video at most. Never for buildings or streets: the imagery is 10 m per
-   pixel. The packager makes the clip, adds the credit lines to `publish.description` itself, and
+   pixel. Give the scene a plain natural-colour picture (a landscape photo or an `ai_image`), never a
+   satellite image or a false-colour one: it shows when the clip cannot be made. The packager makes the clip, adds the credit lines to `publish.description` itself, and
    reports a scene it could not make in the package result; do not write credits for it.
    MOVEMENT. When the narration explains that something moves or changes (ground jumps up, water is
    pushed aside, a piston pumps, light falls on another side), the viewer must see that very thing

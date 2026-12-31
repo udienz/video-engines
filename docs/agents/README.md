@@ -1,7 +1,7 @@
 # Guide for AI agents that install, operate or repair Video Engines
 
 For an agent working on a **running or new installation**. Rules for changing the code are in
-[CLAUDE.md](../../CLAUDE.md). Read this page, then [Troubleshooting](troubleshoot.md) when something fails.
+[CLAUDE.md](../../CLAUDE.md), with the full text of the long ones in [engineering rules](engineering-rules.md). Read this page, then [Troubleshooting](troubleshoot.md) when something fails.
 
 ## Rules
 

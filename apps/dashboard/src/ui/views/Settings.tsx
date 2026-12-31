@@ -701,13 +701,16 @@ export function Settings() {
             )}
             {systemPart === "skill" && <Skills />}
             {systemPart === "integrasi" && (
-              <>
+              <details>
+                <summary className="mb-3 cursor-pointer font-bold">
+                  {t("Pengirim luar (lanjutan, tidak perlu untuk membuat video di Studio)")}
+                </summary>
                 {fieldsCard(
                   systemItems.filter((item) => item.group === "Intake"),
                   ["inbox", "Workflow Intake", "Workflow yang dijalankan paket editorial yang diterima."],
                 )}
                 <EditorialClients />
-              </>
+              </details>
             )}
           </>
         );

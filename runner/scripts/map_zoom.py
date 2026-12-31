@@ -105,13 +105,13 @@ def utm_zone(lon: float) -> int:
     return int((lon + 180) // 6) % 60 + 1
 
 
-def utm_xy(lon: float, lat: float) -> tuple[float, float]:
+def utm_xy(lon: float, lat: float, zone: int | None = None) -> tuple[float, float]:
     """WGS84 UTM easting and northing in metres (Krueger series, millimetre accurate here)."""
     a, f, k0 = 6378137.0, 1 / 298.257223563, 0.9996
     n = f / (2 - f)
     big_a = a / (1 + n) * (1 + n**2 / 4 + n**4 / 64)
     alpha = (n / 2 - 2 * n**2 / 3 + 5 * n**3 / 16, 13 * n**2 / 48 - 3 * n**3 / 5, 61 * n**3 / 240)
-    lam = math.radians(lon - (utm_zone(lon) * 6 - 183))
+    lam = math.radians(lon - ((zone or utm_zone(lon)) * 6 - 183))
     phi = math.radians(lat)
     e = math.sqrt(f * (2 - f))
     t = math.sinh(math.atanh(math.sin(phi)) - e * math.atanh(e * math.sin(phi)))
@@ -216,11 +216,9 @@ class Camera:
 
 def credits(scene: Scene | None) -> list[str]:
     """Credit lines for the picture and the video description."""
-    year = scene.on.year if scene else date.today().year
     # The licence of the Copernicus DEM words the notice for modified data and asks for the disclaimer;
     # the terrain tiles ask for each provider's line, listed in full at the address.
     lines = [
-        f"Contains modified Copernicus Sentinel data {year}.",
         "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space "
         "GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.",
         "The organisations in charge of the Copernicus programme by law or by delegation do not incur "
@@ -229,12 +227,14 @@ def credits(scene: Scene | None) -> list[str]:
         "U.S. National Oceanic and Atmospheric Administration. All sources: "
         "https://github.com/tilezen/joerd/blob/master/docs/attribution.md",
     ]
+    if scene is not None:
+        lines.insert(0, f"Contains modified Copernicus Sentinel data {scene.on.year}.")
     return lines
 
 
 def short_credit(scene: Scene | None) -> str:
-    year = scene.on.year if scene else date.today().year
-    return f"Copernicus Sentinel-2 ({year}), Copernicus DEM GLO-30, Terrarium (SRTM, ETOPO1)"
+    sentinel = f"Copernicus Sentinel-2 ({scene.on.year}), " if scene else ""
+    return f"{sentinel}Copernicus DEM GLO-30, Terrarium (SRTM, ETOPO1)"
 
 
 def _get(url: str, timeout: float = 30.0) -> bytes:
@@ -258,55 +258,76 @@ def scene_url(tile: tuple[int, str, str], scene_id: str, name: str) -> str:
     )
 
 
+def candidate_tiles(site: Site) -> list[tuple[int, str, str]]:
+    """The tile of the place first, then the tiles within 7 km of it.
+
+    A place near the edge of a tile (or of a UTM zone) has an incomplete window in that tile, and
+    the neighbour holds the whole window. Tiles overlap by about 10 km, so one of them is complete.
+    """
+    dlat = 7000 / 111320
+    dlon = dlat / max(math.cos(math.radians(site.lat)), 0.2)
+    spots = [(0, 0), (dlon, 0), (-dlon, 0), (0, dlat), (0, -dlat)]
+    return list(
+        dict.fromkeys(mgrs_tile(site.lon + a, min(max(site.lat + b, -80), 80)) for a, b in spots)
+    )
+
+
 def pick_scene(
     site: Site,
     today: date | None = None,
     *,
     lister: Callable[[tuple[int, str, str], int, int], list[str]] = list_scene_ids,
-    probe: Callable[[str, Site], tuple[float, float]] | None = None,
+    probe: Callable[[tuple[int, str, str], str, Site], tuple[float, float]] | None = None,
 ) -> Scene:
     """The newest scene with full data around the place and at most ``MAX_CLOUD`` cloud.
 
-    ``probe(scene_id, site)`` returns (valid share of 12 km, cloud share of 40 km);
-    the default reads
-    the scene classification band. A scene that does not cover the place has a valid share near 0.
+    ``probe(tile, scene_id, site)`` returns (valid share of 12 km, cloud share of 40 km); the default
+    reads the scene classification band. A scene that does not cover the place has a valid share
+    near 0. Raises ``map.no_scene`` when none qualifies and ``map.data_unavailable`` when every
+    probe failed to read, which is a network or library problem and not a place without imagery.
     """
     today = today or date.today()
-    tile = mgrs_tile(site.lon, site.lat)
-    check = probe or (lambda scene_id, s: _probe_scl(tile, scene_id, s))
-    best: tuple[float, str, date] | None = None
+    check = probe or _probe_scl
+    best: tuple[float, str, date, tuple[int, str, str]] | None = None
+    probed = failed = 0
     year, month = today.year, today.month
     for _ in range(SEARCH_MONTHS):
-        try:
-            ids = lister(tile, year, month)
-        except OSError as exc:
-            raise MapZoomError("map.scene_list_failed", str(exc)) from exc
-        for scene_id in reversed(ids):
-            valid, cloud = check(scene_id, site)
-            if valid < 0.99:
-                continue
-            day = date(
-                int(scene_id.split("_")[2][:4]),
-                int(scene_id.split("_")[2][4:6]),
-                int(scene_id.split("_")[2][6:8]),
-            )
-            if best is None or (cloud, -day.toordinal()) < (best[0], -best[2].toordinal()):
-                best = (cloud, scene_id, day)
+        for tile in candidate_tiles(site):
+            try:
+                ids = lister(tile, year, month)
+            except OSError as exc:
+                raise MapZoomError("map.scene_list_failed", str(exc)) from exc
+            for scene_id in reversed(ids):
+                probed += 1
+                try:
+                    valid, cloud = check(tile, scene_id, site)
+                except MapZoomError:
+                    failed += 1
+                    continue
+                if valid < 0.99:
+                    continue
+                stamp = scene_id.split("_")[2]
+                day = date(int(stamp[:4]), int(stamp[4:6]), int(stamp[6:8]))
+                if best is None or (cloud, -day.toordinal()) < (best[0], -best[2].toordinal()):
+                    best = (cloud, scene_id, day, tile)
         if best is not None and best[0] <= MAX_CLOUD:
             break
         month -= 1
         if month == 0:
             year, month = year - 1, 12
     if best is None:
+        if probed and failed == probed:
+            raise MapZoomError("map.data_unavailable", f"all {probed} scene checks failed to read")
         raise MapZoomError("map.no_scene", "no Sentinel-2 scene covers the place with full data")
-    return Scene(best[1], scene_url(tile, best[1], "TCI.tif"), best[0], best[2])
+    return Scene(best[1], scene_url(best[3], best[1], "TCI.tif"), best[0], best[2])
 
 
 def _probe_scl(tile: tuple[int, str, str], scene_id: str, site: Site) -> tuple[float, float]:
+    """(valid share of 12 km, cloud share of 40 km) from the scene classification band."""
     np = import_module("numpy")
     rasterio = import_module("rasterio")
     windows = import_module("rasterio.windows")
-    easting, northing = utm_xy(site.lon, site.lat)
+    easting, northing = utm_xy(site.lon, site.lat, tile[0])
     try:
         with rasterio.open("/vsicurl/" + scene_url(tile, scene_id, "SCL.tif")) as src:
             row, col = src.index(easting, northing)
@@ -319,8 +340,8 @@ def _probe_scl(tile: tuple[int, str, str], scene_id: str, site: Site) -> tuple[f
                 fill_value=0,
             )
     except Exception as exc:
-        log.info("map.scl_unreadable %s %s", scene_id, exc)
-        return 0.0, 1.0
+        log.warning("map.scl_unreadable %s %s: %s", scene_id, type(exc).__name__, exc)
+        raise MapZoomError("map.data_unavailable", f"{type(exc).__name__}: {exc}") from exc
     valid = float(
         (data[175:325, 175:325] > 0).mean()
     )  # the 12 km nearest the place must be complete
@@ -454,18 +475,20 @@ def _mosaic(
         west, north = world_ll(box[0], box[1])
         east, south = world_ll(box[2], box[3])
         z = _copernicus(res, x0, y0, w, h, (west, south, east, north))
-        # Copernicus has no tile over open sea and shows water as zero inside a tile. Take the sea
-        # floor from Terrarium wherever it is below the surface, so there is no flat patch or seam.
+    if level >= 8:
+        # Above level 7 Terrarium and Copernicus show coastal water as zero, and Copernicus has no
+        # tile over open sea. Take the sea floor from level 7 wherever the surface is at sea level
+        # or missing, so there is no flat patch or seam.
         deep = _terrarium(
             cache,
-            9,
-            int(box[0] * 256 * 512),
-            int(box[1] * 256 * 512),
-            int((box[2] - box[0]) * 256 * 512) + 2,
-            int((box[3] - box[1]) * 256 * 512) + 2,
+            7,
+            int(box[0] * 256 * 128),
+            int(box[1] * 256 * 128),
+            int((box[2] - box[0]) * 256 * 128) + 2,
+            int((box[3] - box[1]) * 256 * 128) + 2,
         )
         deep = cv2.resize(np.nan_to_num(deep), (w, h), interpolation=cv2.INTER_CUBIC)
-        sea = np.isnan(z) | ((z <= 0.5) & (deep < 0))
+        sea = np.isnan(z) | ((z <= 0.5) & (deep <= 1))
         z = np.where(sea, np.minimum(deep, -1), z)
     z = np.nan_to_num(z)
     lat = np.array([world_ll(0, (y0 + j) / size)[1] for j in range(h)])
@@ -546,11 +569,12 @@ def render(
     scene: Scene | None = None,
     cache: Path | None = None,
     check: Callable[[], None] | None = None,
-) -> Scene:
+) -> Scene | None:
     """Write the zoom clip (H.264, no audio) to ``out`` and return the scene that was used.
 
     ``check`` is called between steps and may raise to cancel the task. ``scene`` is picked
-    automatically when it is not given.
+    automatically when it is not given. A place no Sentinel-2 tile covers (open sea, polar ice)
+    gets a relief-only zoom and ``None`` is returned: the map still shows where the place is.
     """
     if not available():
         raise MapZoomError(
@@ -564,7 +588,13 @@ def render(
     )
     cache.mkdir(parents=True, exist_ok=True)
     try:
-        scene = scene or pick_scene(site)
+        if scene is None:
+            try:
+                scene = pick_scene(site)
+            except MapZoomError as exc:
+                if exc.reason != "map.no_scene":
+                    raise
+                log.info("map.relief_only: %s", exc)
         camera = Camera(site, look)
         mosaics = {}
         for level, box in sorted(camera.regions().items()):
