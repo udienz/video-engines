@@ -44,7 +44,7 @@ from ve_api.visual_assets import (
     validation,
 )
 from ve_api.visual_assets.imports import Deps, Outcome
-from ve_api.visual_assets.settings import MIB, VisualAssetSettings
+from ve_api.visual_assets.settings import MIB, VisualAssetSettings, effective
 from ve_orchestrator import app_settings
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_persistence import audit
@@ -1009,6 +1009,8 @@ def _run(deps: Deps, claims: list[Claim], now: datetime) -> int:
 def tick(deps: Deps, *, storage_dir: Path | None = None) -> int:
     """One pass: fire schedules, respect the gate, claim what is due, run it. Returns jobs run."""
     now = datetime.now(UTC)
+    with deps.engine.connect() as conn:  # the owner's limits apply from this pass on
+        deps = replace(deps, settings=effective(conn, deps.settings))
     try:  # the end of a Video's wait does not depend on a free machine
         with deps.engine.begin() as conn:
             visuals.release_waiting(conn, now)
@@ -1053,6 +1055,8 @@ def tick(deps: Deps, *, storage_dir: Path | None = None) -> int:
 
 def optimize_one(deps: Deps, *, storage_dir: Path | None = None) -> bool:
     """Run one due model optimization. It is apart from ``tick``: it takes tens of minutes."""
+    with deps.engine.connect() as conn:
+        deps = replace(deps, settings=effective(conn, deps.settings))
     if not check_gate(deps.settings, storage_dir).ok:
         return False
     now = datetime.now(UTC)

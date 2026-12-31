@@ -31,7 +31,7 @@ from test_owner_api import _register_owner_session, _settings
 from ve_api.app import create_app
 from ve_api.visual_assets import fetch, jobs, previews, storage
 from ve_api.visual_assets.imports import Deps
-from ve_api.visual_assets.settings import VisualAssetSettings
+from ve_api.visual_assets.settings import VisualAssetSettings, effective
 from ve_artifacts import FilesystemStore
 from ve_orchestrator.artifacts import StorageSettings
 from ve_persistence import audit
@@ -361,6 +361,37 @@ def test_the_owner_changes_what_an_import_accepts_without_a_restart(lab: Lab) ->
     _drain(lab)
     after = {i["item_key"]: i for i in lab.client.get(path, headers=_headers()).json()["items"]}
     assert after["model"]["state"] == "succeeded", after["model"]
+
+
+def test_the_owner_tightens_the_model_search_and_the_resource_gate_within_their_caps(
+    lab: Lab,
+) -> None:
+    refused = {
+        "visual.acquire.max_tokens": "70000",
+        "visual.acquire.max_minutes": "16",
+        "visual.gate.min_memory_gb": "0",
+    }
+    for key, value in refused.items():
+        response = lab.client.put(
+            f"/v1/owner/managed-settings/{key}", json={"value": value}, headers=_headers()
+        )
+        assert response.status_code == 422, key
+    for key, value in {
+        "visual.acquire.max_tokens": "20000",
+        "visual.acquire.max_minutes": "5",
+        "visual.acquire.max_download_mb": "10",
+        "visual.gate.min_memory_gb": "3",
+        "visual.gate.min_disk_gb": "7",
+    }.items():
+        _set(lab, key, value)
+    with lab.engine.connect() as conn:
+        now = effective(conn, VisualAssetSettings())
+    assert (now.acquire_max_tokens, now.acquire_max_active_seconds) == (20000, 300)
+    assert now.acquire_max_download_bytes == 10 * 1024**2
+    assert (now.min_available_memory_bytes, now.min_free_disk_bytes) == (3 * 1024**3, 7 * 1024**3)
+    _set(lab, "visual.acquire.max_tokens", None)
+    with lab.engine.connect() as conn:
+        assert effective(conn, VisualAssetSettings()).acquire_max_tokens == 60000
 
 
 def test_a_web_page_given_as_a_file_says_so(lab: Lab, monkeypatch: pytest.MonkeyPatch) -> None:

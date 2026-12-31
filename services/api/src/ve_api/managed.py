@@ -8,6 +8,7 @@ was set or cleared.
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import asdict
 from datetime import datetime
@@ -378,6 +379,12 @@ def vault_state(request: Request, who: CurrentOwner) -> VaultState:
     return VaultState(available=request.app.state.vault is not None)
 
 
+def _host_allows_publishing() -> bool:
+    """What the host says alone, without the owner's pause: false means it cannot be turned on."""
+    raw = os.environ.get("VE_PUBLISHING_ENABLED", "true").strip().lower()
+    return raw in {"1", "true", "yes", "on"}
+
+
 def environment_values(request: Request) -> dict[str, str | None]:
     settings = request.app.state.settings
     visual = request.app.state.visual
@@ -386,6 +393,7 @@ def environment_values(request: Request) -> dict[str, str | None]:
         "studio.publish.privacy": app_settings.STUDIO_PUBLISH_PRIVACY,
         app_settings.SKILL_REPAIR_KEY: str(app_settings.SKILL_REPAIR_DEFAULT),
         app_settings.SESSION_LIMIT_KEY: str(app_settings.SESSION_LIMIT_DEFAULT),
+        app_settings.PUBLISHING_SWITCH_KEY: "true" if _host_allows_publishing() else "false",
         app_settings.SESSION_HOURS_KEY: str(settings.owner_session_seconds // 3600),
         app_settings.LONG_LIMIT_KEY: str(app_settings.LONG_LIMIT_DEFAULT),
         app_settings.SUBMISSION_LIMIT_KEY: str(app_settings.SUBMISSION_LIMIT_DEFAULT),
@@ -408,6 +416,15 @@ def environment_values(request: Request) -> dict[str, str | None]:
         **{k: app_settings.text_of(v) for k, v in app_settings.NOTIFY_DEFAULTS.items()},
         "notify.telegram_chat_id": request.app.state.notify_environment.telegram_chat_id,
         "notify.dashboard_base_url": request.app.state.notify_environment.dashboard_base_url,
+        app_settings.ACQUIRE_TOKENS_KEY: str(visual.acquire_max_tokens),
+        app_settings.ACQUIRE_MINUTES_KEY: str(max(1, visual.acquire_max_active_seconds // 60)),
+        app_settings.ACQUIRE_DOWNLOAD_KEY: str(visual.acquire_max_download_bytes // 1024**2),
+        app_settings.GATE_MEMORY_KEY: (
+            None
+            if visual.min_available_memory_bytes is None
+            else str(max(1, visual.min_available_memory_bytes // 1024**3))
+        ),
+        app_settings.GATE_DISK_KEY: str(max(1, visual.min_free_disk_bytes // 1024**3)),
         app_settings.IMPORT_ITEMS_KEY: str(visual.max_batch_items),
         app_settings.IMPORT_FILE_KEY: str(visual.max_item_bytes // 1024**2),
         app_settings.IMPORT_TEXTURE_KEY: str(visual.max_texture_dimension),

@@ -17,6 +17,7 @@ from sqlalchemy import text
 
 from ve_api.owner_auth import CurrentOwner
 from ve_api.visual_assets import acquisition, adaptation, discovery, jobs
+from ve_api.visual_assets.settings import effective
 from ve_orchestrator.errors import NotFoundError
 
 router = APIRouter(prefix="/v1/owner/visual-assets/acquisitions", tags=["visual-assets-acquire"])
@@ -94,7 +95,7 @@ def create_acquisition(
             client_key=idempotency_key,
             actor=who.actor,
             now=now,
-            settings=request.app.state.visual,
+            settings=effective(conn, request.app.state.visual),
         )
     return _view(request, job_id)
 
@@ -122,7 +123,8 @@ def list_acquisitions(
 @router.get("/options", response_model=AcquireOptions)
 def acquisition_options(request: Request, _: CurrentOwner) -> AcquireOptions:
     """Server-authoritative defaults and bounds; the page never hardcodes a limit."""
-    defaults = acquisition.limits_from_settings(request.app.state.visual)
+    with request.app.state.engine.connect() as conn:
+        defaults = acquisition.limits_from_settings(effective(conn, request.app.state.visual))
     bounds: dict[str, dict[str, Any]] = {}
     for name, field in acquisition.AcquireLimits.model_fields.items():
         limits_for_field = {

@@ -229,6 +229,11 @@ SESSION_LIMIT_KEY = "studio.session.limit_minutes"
 SESSION_LIMIT_DEFAULT = 60
 # The runner unit stops a pass after two hours, which caps the largest choice.
 SESSION_LIMIT_OPTIONS = (30, 45, 60, 90)
+# Switches the owner can only turn off; the environment value still wins when it is off
+# (``ve_orchestrator.switches``). Publishing here is the whole path to a destination: a public
+# video still needs a person's approval, and this switch never turns that on.
+PUBLISHING_SWITCH_KEY = "features.publishing"
+SWITCH_KEYS = (PUBLISHING_SWITCH_KEY,)
 # How long an owner login lasts (hours). The API's own ceiling is one day.
 SESSION_HOURS_KEY = "system.session_hours"
 SESSION_HOURS_OPTIONS = (4, 8, 12, 24)
@@ -267,6 +272,12 @@ PREVIEW_SIZE_KEY = "visual.preview.size"
 IMPORT_FILE_MB_MAX = MAX_MODEL_BYTES // 1024**2
 TEXTURE_EDGES = (1024, 2048, MAX_TEXTURE_EDGE)
 PREVIEW_SIZES = ("1080x1920", "1920x1080")  # the two shapes every preview template can draw
+# The caps are those of ``AcquireLimits``: an owner tightens a limit, never widens it past the cap.
+ACQUIRE_TOKENS_KEY = "visual.acquire.max_tokens"
+ACQUIRE_MINUTES_KEY = "visual.acquire.max_minutes"
+ACQUIRE_DOWNLOAD_KEY = "visual.acquire.max_download_mb"
+GATE_MEMORY_KEY = "visual.gate.min_memory_gb"
+GATE_DISK_KEY = "visual.gate.min_disk_gb"
 MODEL3D_PREFIX = "visual.model3d."
 
 
@@ -607,6 +618,16 @@ def _definitions() -> dict[str, Definition]:
             allowed_values=tuple(map(str, SESSION_LIMIT_OPTIONS)),
         ),
         Definition(
+            PUBLISHING_SWITCH_KEY,
+            "Whether this install may hand a video to a destination; off pauses every upload",
+            _always,
+            "true, or false to pause",
+            SYSTEM_GROUP,
+            "boolean",
+            allowed_values=BOOLEAN_VALUES,
+            recovery="Set it back to true, or clear it, to resume uploads",
+        ),
+        Definition(
             SESSION_HOURS_KEY,
             "Hours an owner login lasts before the password is asked again",
             lambda value: type(value) is int and value in SESSION_HOURS_OPTIONS,
@@ -739,6 +760,47 @@ def _definitions() -> dict[str, Definition]:
             " or ".join(PREVIEW_SIZES),
             VISUAL_LIMITS_GROUP,
             allowed_values=PREVIEW_SIZES,
+        ),
+        Definition(
+            ACQUIRE_TOKENS_KEY,
+            "Most AI tokens one model search may use",
+            lambda value: 1000 <= value <= 60_000,
+            "1000 to 60000",
+            ACQUIRE_GROUP,
+            "integer",
+        ),
+        Definition(
+            ACQUIRE_MINUTES_KEY,
+            "Longest time one model search may take (minutes)",
+            lambda value: 1 <= value <= 15,
+            "1 to 15",
+            ACQUIRE_GROUP,
+            "integer",
+        ),
+        Definition(
+            ACQUIRE_DOWNLOAD_KEY,
+            "Largest model file a model search may download (MB)",
+            lambda value: 1 <= value <= IMPORT_FILE_MB_MAX,
+            f"1 to {IMPORT_FILE_MB_MAX}",
+            ACQUIRE_GROUP,
+            "integer",
+        ),
+        Definition(
+            GATE_MEMORY_KEY,
+            "Free memory that must remain before more asset work starts (GB); empty: a quarter of "
+            "the machine",
+            lambda value: 1 <= value <= 64,
+            "1 to 64",
+            VISUAL_LIMITS_GROUP,
+            "integer",
+        ),
+        Definition(
+            GATE_DISK_KEY,
+            "Free disk that must remain before more asset work starts (GB)",
+            lambda value: 1 <= value <= 500,
+            "1 to 500",
+            VISUAL_LIMITS_GROUP,
+            "integer",
         ),
         Definition(
             "protection.logo.width_percent",

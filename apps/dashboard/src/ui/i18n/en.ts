@@ -5,6 +5,16 @@
  * the screen. `node scripts/check-i18n.mjs` fails when a `t("...")` call names a missing entry.
  */
 export const en: Record<string, string> = {
+  "Memori bebas minimum (GB)": "Minimum free memory (GB)",
+  "1 sampai 64. Kosong: seperempat memori mesin": "1 to 64. Empty: a quarter of the machine's memory",
+  "Disk bebas minimum (GB)": "Minimum free disk (GB)",
+  "Batas token per pencarian model 3D": "Token limit per 3D model search",
+  "Pencarian berhenti bila melewati batas ini. Tidak bisa melebihi batas bawaan.": "A search stops when it passes this limit. It cannot exceed the built-in limit.",
+  "Batas waktu per pencarian model 3D": "Time limit per 3D model search",
+  "token": "tokens",
+  "File model terbesar yang diunduh pencarian": "Largest model file a search downloads",
+  "Unggah ke tujuan": "Upload to destinations",
+  "Mati: tidak ada video yang dikirim ke tujuan mana pun, sampai Anda menyalakannya lagi. Video publik tetap butuh persetujuan Anda.": "Off: no video is sent to any destination until you turn it on again. A public video still needs your approval.",
   // Settings pages (CFG-01): titles and help the server sends, and the page itself.
   "Batas token per video": "Token limit per video",
   "Produksi berhenti dan memberi tahu Anda saat batas tercapai. Kosong: tanpa batas.": "Production stops and tells you when the limit is reached. Empty: no limit.",

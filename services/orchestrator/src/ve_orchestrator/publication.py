@@ -20,10 +20,12 @@ from uuid import UUID
 from sqlalchemy import Connection, Engine, insert, select, text
 
 from ve_orchestrator import (
+    app_settings,
     description_footer,
     destinations,
     protection,
     supersession,
+    switches,
     video_finality,
 )
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
@@ -57,10 +59,14 @@ def publishing_enabled() -> bool:
 
     Publishing is on unless ``VE_PUBLISHING_ENABLED`` turns it off, which is how the Visual Lab
     keeps a working configuration without any path to a real upload. The refusal happens here, at
-    the publication boundary, so a queued automatic upload is refused as well.
+    the publication boundary, so a queued automatic upload is refused as well. The owner's pause
+    in the dashboard (``features.publishing``) refuses the same way.
     """
     raw = os.environ.get("VE_PUBLISHING_ENABLED", "true").strip().lower()
-    return raw in {"1", "true", "yes", "on"}
+    if raw not in {"1", "true", "yes", "on"}:
+        return False
+    # The owner may pause uploads in the dashboard; that never turns on what the host switched off.
+    return not switches.paused_by_owner(app_settings.PUBLISHING_SWITCH_KEY)
 
 
 def require_publishing() -> None:

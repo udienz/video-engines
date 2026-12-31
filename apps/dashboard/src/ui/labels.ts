@@ -394,6 +394,8 @@ const SETTING_TEXT: Record<string, [string, string]> = {
   "visual.import.max_texture": ["Tekstur terbesar pada model 3D", "pilih nilai"],
   "visual.preview.seconds": ["Panjang pratinjau (detik)", "1 sampai 20"],
   "visual.preview.size": ["Bentuk pratinjau", "pilih nilai"],
+  "visual.gate.min_memory_gb": ["Memori bebas minimum (GB)", "1 sampai 64. Kosong: seperempat memori mesin"],
+  "visual.gate.min_disk_gb": ["Disk bebas minimum (GB)", "1 sampai 500"],
   "visual.model3d.judge_model": [
     "Model override untuk penulisan resep / visi warisan",
     "Dipakai untuk penulisan resep teks; juga memeriksa gambar hanya dalam mode visi warisan. Kosong memakai model Router Teks bersama.",

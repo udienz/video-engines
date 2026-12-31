@@ -10,7 +10,7 @@ import httpx
 from fastapi import FastAPI
 from prometheus_client import CollectorRegistry
 
-from ve_orchestrator import SERVICE_NAME, app_settings
+from ve_orchestrator import SERVICE_NAME, app_settings, switches
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.config import OrchestratorSettings
 from ve_orchestrator.execution.dispatch import DramatiqPublisher
@@ -59,6 +59,7 @@ def create_app(settings: OrchestratorSettings) -> FastAPI:
     execution = load_settings(ExecutionSettings)
     notify = load_settings(NotificationSettings)
     engine = make_engine(settings.database_url.get_secret_value())
+    switches.configure(engine)
     publisher = DramatiqPublisher(settings.redis_url.get_secret_value())
     http = httpx.Client()
     senders = senders_from_settings(notify, http)

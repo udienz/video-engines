@@ -56,6 +56,7 @@ from ve_api.visual_assets.settings import VisualAssetSettings
 from ve_api.visual_assets.work_routes import router as visual_work_router
 from ve_api.zernio_oauth import router as zernio_oauth_router
 from ve_api.zernio_profiles import router as zernio_profiles_router
+from ve_orchestrator import switches
 from ve_orchestrator.app_settings import ExecutionView
 from ve_orchestrator.artifacts import StorageSettings, storage_check
 from ve_orchestrator.execution.settings import ExecutionSettings
@@ -142,6 +143,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.state.execution = load_settings(ExecutionSettings)
     app.state.execution_view = ExecutionView(app.state.execution)
     app.state.engine = make_engine(settings.database_url.get_secret_value())
+    switches.configure(app.state.engine)
     try:
         auth_state.ensure_configured_owner(app.state.engine, settings)
     except Exception:
