@@ -81,6 +81,8 @@ const CREDENTIAL_TAB: Record<string, Tab> = {
   "visual.acquire_router_api_key": "ai",
   "visual.smithsonian_api_key": "ai",
   "visual.sketchfab_api_token": "ai",
+  "footage.pexels_api_key": "video",
+  "footage.pixabay_api_key": "video",
 };
 /** Edited as one connection in "Koneksi AI", never as a loose field or a loose key. */
 const IMAGE_CONNECTION = new Set([
@@ -603,7 +605,12 @@ export function Settings() {
           <>
             <StudioProfiles />
             {fieldsCard(inCategory("video"), CATEGORY_CARD.video, {
-              children: <VisionConnection draft={visionDraft} onDraft={setVisionDraft} />,
+              children: (
+                <>
+                  <VisionConnection draft={visionDraft} onDraft={setVisionDraft} />
+                  {cards}
+                </>
+              ),
             })}
             <VideoProtection
               width={Number(current("protection.logo.width_percent")) || undefined}

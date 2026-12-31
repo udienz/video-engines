@@ -58,6 +58,8 @@ Also built: key rotation (`credential_tool rekey`, one transaction), and the res
 
 Also built: the rejected readiness state, set when YouTube refuses a credential ([Publishing Adapters](../architecture/publishing-adapters.md)).
 
+Also built (CFG-01, CFG-02): the Pengaturan page has six pages (AI & Biaya, Video, Suara, Penerbitan, Notifikasi, Sistem) drawn from server metadata, with advanced settings folded and a search box ([dashboard README](../../apps/dashboard/README.md)). The login length (`system.session_hours`: 4, 8, 12 or 24 hours) is the first former environment value moved there (`VE_OWNER_SESSION_SECONDS` is its initial value; the next login takes the change). The rest of the environment keeps its rule: only a value an owner would change and the service can re-read without a restart moves to the dashboard; the other values stay in the environment or become constants.
+
 Not built: `priority_levels` and `dispatch_queue` from the dashboard (kept in the environment), and a check that the file copy still exists on the host.
 
 ## Consequences

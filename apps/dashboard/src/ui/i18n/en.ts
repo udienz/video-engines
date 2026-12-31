@@ -431,7 +431,7 @@ export const en: Record<string, string> = {
   "Tinjau hasil, putuskan, lalu serahkan ke publikasi.": "Review the result, decide, then hand it to publishing.",
   "Siapa mengubah apa, kapan, dan mengapa.": "Who changed what, when and why.",
   "Impor, periksa, render, dan setujui aset visual di satu tempat.": "Import, inspect, render and approve visual assets in one place.",
-  "Kelola konfigurasi intake, notifikasi, publikasi, dan cadangan.": "Manage intake, notification, publishing and backup settings.",
+  "Pilihan yang sering dipakai tampil lebih dulu. Sisanya ada di Lanjutan.": "The options you use most come first. The rest are under Advanced.",
 
   // Application shell and sign-in
   "Menu": "Menu",

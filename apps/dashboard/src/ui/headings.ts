@@ -19,7 +19,7 @@ export const HEADINGS: Record<string, [string, string]> = {
     "Visual Asset Studio",
     "Impor, periksa, render, dan setujui aset visual di satu tempat.",
   ],
-  pengaturan: ["Pengaturan", "Kelola konfigurasi intake, notifikasi, publikasi, dan cadangan."],
+  pengaturan: ["Pengaturan", "Pilihan yang sering dipakai tampil lebih dulu. Sisanya ada di Lanjutan."],
 };
 
 const NAME = "Video Engines";
