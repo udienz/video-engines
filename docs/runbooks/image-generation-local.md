@@ -179,7 +179,7 @@ pengiriman berhenti dengan `studio.credential_missing`). Preset bawaan sudah ter
 ```bash
 VE_DEV_SECRETS_DIR=$PWD/secrets-preprod docker compose --env-file .env.preprod \
   -p video-engines-preprod -f infrastructure/compose/compose.dev.yaml \
-  -f infrastructure/compose/compose.preprod.yaml run --rm --no-deps -T --user 0:0 \
+  -f infrastructure/compose/compose.preprod.yaml run --rm --no-deps -T --user 0:0 --cap-add DAC_OVERRIDE --cap-add CHOWN \
   -v $PWD/secrets-preprod:/out api python -m ve_api.submitters enroll \
   --name studio --token-file /out/ve_studio_submit_token --owner-uid $(id -u)
 ```

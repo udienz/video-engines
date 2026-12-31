@@ -1,5 +1,5 @@
 {
-  "$comment": "Upstream releases to watch (scripts/upstream_watch.py, .github/workflows/upstream-watch.yml). One entry per dependency; the watcher keeps one open tracking issue per entry.",
+  "$comment": "Upstream releases (or commits, for a dependency pinned to one) to watch (scripts/upstream_watch.py, .github/workflows/upstream-watch.yml). One entry per dependency; the watcher keeps one open tracking issue per entry.",
   "dependencies": [
     {
       "name": "sculta",
@@ -9,6 +9,46 @@
       "issue_labels": ["dependencies", "area:media"],
       "upgrade_doc": "docs/decisions/sculta.md",
       "notes": "Optional asset authoring; rendering existing PNG and GLB assets does not need it."
+    },
+    {
+      "name": "hullyeah",
+      "repository": "wrong-nebula/hullyeah",
+      "pinned_version_file": "infrastructure/docker/python-service.Dockerfile",
+      "pinned_version_pattern": "^ARG HULLYEAH_VERSION=(?P<version>[0-9][0-9A-Za-z.+-]*)$",
+      "issue_labels": ["dependencies", "area:media"],
+      "notes": "This engine shrinks a model to the triangle budget. To upgrade, change `HULLYEAH_VERSION` and `HULLYEAH_SHA256` in `infrastructure/docker/python-service.Dockerfile`, the version in `services/api/src/ve_api/visual_assets/engines.py` and the row in `THIRD_PARTY_NOTICES.md`, then run `tests/unit/test_asset_engines.py`."
+    },
+    {
+      "name": "bonedry",
+      "repository": "wrong-nebula/bonedry",
+      "pinned_version_file": "infrastructure/docker/python-service.Dockerfile",
+      "pinned_version_pattern": "^ARG BONEDRY_VERSION=(?P<version>[0-9][0-9A-Za-z.+-]*)$",
+      "issue_labels": ["dependencies", "area:media"],
+      "notes": "This engine animates the parts of a model. To upgrade, change `BONEDRY_VERSION` and `BONEDRY_SHA256` in `infrastructure/docker/python-service.Dockerfile`, the version in `services/api/src/ve_api/visual_assets/engines.py` and the row in `THIRD_PARTY_NOTICES.md`, then run `tests/unit/test_asset_engines.py`."
+    },
+    {
+      "name": "clipen",
+      "repository": "wrong-nebula/clipen",
+      "pinned_version_file": "infrastructure/docker/python-service.Dockerfile",
+      "pinned_version_pattern": "^ARG CLIPEN_VERSION=(?P<version>[0-9][0-9A-Za-z.+-]*)$",
+      "issue_labels": ["dependencies", "area:media"],
+      "notes": "This engine draws vector illustrations. To upgrade, change `CLIPEN_VERSION` and `CLIPEN_SHA256` in `infrastructure/docker/python-service.Dockerfile`, the version in `services/api/src/ve_api/visual_assets/engines.py` and the row in `THIRD_PARTY_NOTICES.md`, then run `tests/unit/test_asset_engines.py`."
+    },
+    {
+      "name": "rootcause",
+      "repository": "wrong-nebula/rootcause",
+      "pinned_version_file": "infrastructure/docker/python-service.Dockerfile",
+      "pinned_version_pattern": "^ARG ROOTCAUSE_COMMIT=(?P<version>[0-9a-f]{40})$",
+      "issue_labels": ["dependencies", "area:media"],
+      "notes": "This engine builds plants, rocks and landforms. To upgrade, change `ROOTCAUSE_COMMIT` in `infrastructure/docker/python-service.Dockerfile`, the version in `services/api/src/ve_api/visual_assets/engines.py` and the row in `THIRD_PARTY_NOTICES.md`, then run `tests/unit/test_asset_engines.py`."
+    },
+    {
+      "name": "jolteon",
+      "repository": "wrong-nebula/jolteon",
+      "pinned_version_file": "infrastructure/docker/python-service.Dockerfile",
+      "pinned_version_pattern": "^ARG JOLTEON_COMMIT=(?P<version>[0-9a-f]{40})$",
+      "issue_labels": ["dependencies", "area:media"],
+      "notes": "This engine renders model previews and stills. To upgrade, change `JOLTEON_COMMIT` in `infrastructure/docker/python-service.Dockerfile`, the version in `services/api/src/ve_api/visual_assets/engines.py` and the row in `THIRD_PARTY_NOTICES.md`, then run `tests/unit/test_asset_engines.py`."
     }
   ]
 }

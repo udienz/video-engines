@@ -59,6 +59,7 @@ class FakeGitHub:
         self, releases: list[dict[str, Any]], issues: list[dict[str, Any]] | None = None
     ) -> None:
         self.releases = releases
+        self.head: dict[str, Any] = {}
         self.issues = issues or []
         self.calls: list[tuple[str, str, bytes | None]] = []
         self.fail_with: int | None = None
@@ -73,6 +74,8 @@ class FakeGitHub:
         path = url[len(WATCH.API) :]
         if path.startswith("/repos/wrong-nebula/sculta/releases"):
             return 200, json.dumps(self.releases).encode()
+        if path.startswith("/repos/wrong-nebula/sculta/commits"):
+            return 200, json.dumps([self.head]).encode()
         if path.startswith("/repos/udienz/video-engines/issues?"):
             return 200, json.dumps(self.issues).encode()
         if method == "POST":
@@ -187,6 +190,25 @@ def test_a_further_release_updates_the_same_issue(tmp_path: Path) -> None:
     assert json.loads(fake.calls[-1][2] or b"{}")["title"] == "Upgrade sculta to 0.6.0"
 
 
+def test_a_pinned_commit_follows_the_newest_commit_until_there_is_a_release(tmp_path: Path) -> None:
+    pinned, newer = "1" * 40, "2" * 40
+    fake = FakeGitHub([])
+    fake.head = {"sha": pinned, "commit": {"committer": {"date": "2026-12-17T00:00:00Z"}}}
+    root = repository(tmp_path, pinned)
+    assert "is current" in WATCH.watch(ENTRY, client(fake), root, dry_run=False)
+
+    fake.head = {**fake.head, "sha": newer}
+    assert "created issue #42" in WATCH.watch(ENTRY, client(fake), root, dry_run=False)
+    assert fake.issues[0]["title"] == f"Upgrade sculta to {newer[:12]}"
+    assert f"https://github.com/wrong-nebula/sculta/compare/{pinned}...{newer}" in str(
+        fake.issues[0]["body"]
+    )
+    assert "already reports" in WATCH.watch(ENTRY, client(fake), root, dry_run=False)
+
+    fake.releases = [release("v0.1.0")]
+    assert "updated issue #42 to 0.1.0" in WATCH.watch(ENTRY, client(fake), root, dry_run=False)
+
+
 def test_an_unrelated_issue_is_not_mistaken_for_the_tracking_issue(tmp_path: Path) -> None:
     fake = FakeGitHub(
         [release("v0.5.0")],
@@ -254,10 +276,17 @@ def test_main_returns_non_zero_when_the_api_fails(
     )
 
 
-def test_the_shipped_configuration_names_sculta_at_a_pinned_version() -> None:
+def test_the_shipped_configuration_watches_every_engine_at_its_pin() -> None:
     root = Path(__file__).resolve().parents[2]
     entries = WATCH.load_config(root / "config" / "upstream-watch.json")
-    assert [entry.name for entry in entries] == ["sculta"]
-    sculta = entries[0]
-    pinned = WATCH.pinned_version(root / sculta.pinned_version_file, sculta.pinned_version_pattern)
-    assert WATCH.parse_version(pinned) >= (0, 4, 7)
+    pins = {
+        entry.name: WATCH.pinned_version(
+            root / entry.pinned_version_file, entry.pinned_version_pattern
+        )
+        for entry in entries
+    }
+    assert set(pins) == {"sculta", "hullyeah", "bonedry", "clipen", "rootcause", "jolteon"}
+    for name in ("sculta", "hullyeah", "bonedry", "clipen"):
+        assert WATCH.parse_version(pins[name])
+    for name in ("rootcause", "jolteon"):
+        assert WATCH.COMMIT.fullmatch(pins[name])
