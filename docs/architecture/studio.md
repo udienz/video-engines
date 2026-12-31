@@ -30,7 +30,7 @@ is automatic:
    is not recognisable, or could be taken for something indecent, goes back to its author
    (`model.misread`), at most three times like every refused recipe.
 2. Packaging fills and judges each scene on its own ([rules](#visual-coverage-of-a-scene)).
-   `library_models.py` then places each frozen GLB: size and camera from the model's own outline, clear
+   `library_models.py` then places each frozen GLB: size and camera from the model's own outline (the camera starts wide and pushes in, the model never turns, and a slab such as terrain is seen from higher up), clear
    of the headline and the caption, lit and with a shadow in front of the blurred scene picture. A
    `photo` scene and the styles `cartoon-2d` and `cartoon-2.5d` show no model.
    A Video shows at most about three minutes of 3D (`MAX_MODEL_WORDS`), because a render without a GPU

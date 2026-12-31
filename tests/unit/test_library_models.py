@@ -147,6 +147,11 @@ def test_the_whole_model_stays_clear_of_the_edges_and_the_caption(
     points = library_models.outline(box(size, base=5))
     for move in library_models.MOVES:
         assert library_models.frame(points, move, portrait)[0] > 2
+    # The camera closes in from far away and barely swings, so the model never seems to turn.
+    for move in library_models.MOVES:
+        assert move["from"]["dist"] > 1.5 * move["to"]["dist"]
+        assert abs(move["to"]["angle"] - move["from"]["angle"]) < 0.3
+    assert library_models._is_flat(points) == (size[1] < 0.35 * max(size[0], size[2]))
 
 
 def test_a_part_that_moves_out_of_the_model_stays_in_the_frame() -> None:

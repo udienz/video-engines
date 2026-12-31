@@ -41,12 +41,17 @@ FOV = 32.0
 # (``caption_zone.BANDS``).
 SAFE = {"portrait": (0.16, 0.75), "landscape": (0.12, 0.81)}
 SIDE = 0.9  # of half the frame width
-# Slow moves around the model, in turn. Angle 0 looks at the front of a glTF model (+z).
+# Slow push-ins, in turn: the shot starts wide and the camera closes in on the model, with a small
+# drift to one side for parallax. The model never turns and the angle never sweeps around it, so a
+# wide object such as a terrain block keeps its shape on screen. Angle 0 looks at the front of a
+# glTF model (+z). The model is sized for the closing end, so the wide start shows it smaller.
 MOVES = (
-    {"from": {"angle": -0.45, "dist": 17.6, "height": 3.4}, "to": {"angle": 0.35, "dist": 16.4}},
-    {"from": {"angle": 0.6, "dist": 16.4, "height": 4.6}, "to": {"angle": -0.2, "dist": 17.6}},
-    {"from": {"angle": -0.85, "dist": 17.8, "height": 2.4}, "to": {"angle": -0.1, "dist": 16.2}},
+    {"from": {"angle": -0.12, "dist": 28.0, "height": 5.2}, "to": {"angle": 0.08, "dist": 16.4, "height": 3.6}},
+    {"from": {"angle": 0.14, "dist": 27.0, "height": 6.0}, "to": {"angle": -0.06, "dist": 16.6, "height": 4.2}},
+    {"from": {"angle": -0.2, "dist": 29.0, "height": 4.4}, "to": {"angle": -0.02, "dist": 16.2, "height": 3.0}},
 )
+FLAT = 0.35  # a model lower than this share of its width is a slab: it is seen from higher up
+FLAT_LIFT = 4.0
 SAMPLES = 1500  # vertices looked at in one mesh, and in the whole model
 POSES = 9  # moments of a model's own clip that must stay inside the frame
 Point = tuple[float, float, float]
@@ -214,7 +219,7 @@ def frame(points: list[Point], move: dict[str, Any], portrait: bool) -> tuple[fl
     aspect = 1080 / 1920 if portrait else 1920 / 1080
     half = math.tan(math.radians(FOV / 2))
     top, bottom = (1 - 2 * f for f in SAFE["portrait" if portrait else "landscape"])
-    drop = -(top + bottom) / 2 * half * move["from"]["dist"]
+    drop = -(top + bottom) / 2 * half * {**move["from"], **move["to"]}["dist"]
     views = [_camera(move, k / 4, drop) for k in range(5)]
 
     def fits(size: float) -> bool:
@@ -290,12 +295,22 @@ def clip_motions(
     return motions
 
 
+def _is_flat(points: list[Point]) -> bool:
+    """Whether the model is a slab, such as a block of terrain: much wider than it is tall."""
+    height = max(p[1] for p in points) - min(p[1] for p in points)
+    width = max(max(p[a] for p in points) - min(p[a] for p in points) for a in (0, 2))
+    return height < FLAT * width
+
+
 def model_shot(
     name: str, words: list[int], digest: str, points: list[Point], picture: str | None,
     index: int, portrait: bool, motions: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """One compose@2 shot of one model, checked by the contract the render worker checks."""
     move = MOVES[index % len(MOVES)]
+    if _is_flat(points):
+        # A slab seen from a low angle shows only its edge; look down on it instead.
+        move = {end: {**pose, "height": pose["height"] + FLAT_LIFT} for end, pose in move.items()}
     size, drop = frame(points, move, portrait)
     size = round(size - 0.005, 2)
     target = [0, round(drop, 3), 0]
