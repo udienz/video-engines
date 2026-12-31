@@ -205,6 +205,11 @@ function NewDestination({ done }: { done: () => void }) {
     useCallback(() => unwrap(api.GET("/v1/owner/production-options")), []),
     false,
   );
+  const presets = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/studio/presets")), []),
+    false,
+  );
+  const brands = [...new Set((presets.data ?? []).map((item) => item.brand_id))];
   const platforms = options.data?.publishing_platforms ?? [];
   const platform = form.platform || platforms[0] || "";
   const ids = { id: useId(), platform: useId(), brand: useId(), label: useId() };
@@ -215,7 +220,12 @@ function NewDestination({ done }: { done: () => void }) {
     event?.preventDefault();
     setAdded(false);
     if (!platforms.includes(platform)) return;
-    const body = { ...form, platform: platform as Destination["platform"] };
+    const { brand_id, ...rest } = form;
+    const body = {
+      ...rest,
+      platform: platform as Destination["platform"],
+      ...(brand_id ? { brand_id } : {}),
+    };
     if (await run(() => unwrap(api.POST("/v1/owner/destinations", { body })))) {
       setForm({ id: "", platform: form.platform, brand_id: "", label: "" });
       setAdded(true);
@@ -263,19 +273,23 @@ function NewDestination({ done }: { done: () => void }) {
             </NativeSelect>
           </div>
           <div className="field">
-            <label htmlFor={ids.brand}>{translate("Brand")}</label>
-            <Input
+            <label htmlFor={ids.brand}>{translate("Menerima video dari")}</label>
+            <NativeSelect
               id={ids.brand}
-              name="brand_id"
-              autoComplete="off"
-              spellCheck={false}
-              required
-              pattern="[a-z][a-z0-9_\-]{0,62}"
-              title={translate("Sama dengan brand_id di editorial, misalnya science")}
               value={form.brand_id}
               onChange={(e) => setForm({ ...form, brand_id: e.target.value })}
-            />
-            <span className="muted">{translate("Sama dengan brand_id di editorial.")}</span>
+            >
+              <option value="">{translate("Semua preset")}</option>
+              {brands.map((brand) => (
+                <option key={brand} value={brand}>
+                  {translate("Hanya brand {brand}", { brand })}
+                </option>
+              ))}
+            </NativeSelect>
+            <span className="muted">
+              {translate("Pilih satu brand bila Anda punya kanal terpisah. Brand yang punya kanal sendiri tidak masuk ke kanal ini.")}
+            </span>
+            {presets.error && <Failure error={presets.error} onRetry={presets.reload} />}
           </div>
           <div className="field">
             <label htmlFor={ids.label}>{translate("Nama tampilan")}</label>
@@ -748,7 +762,8 @@ function DestinationCard({ item, reload }: { item: Destination; reload: () => vo
         }
         note={
           <>
-            {PLATFORMS[item.platform] ?? item.platform}, {translate("brand")} <Code>{item.brand_id}</Code>,{" "}
+            {PLATFORMS[item.platform] ?? item.platform},{" "}
+            {item.serves_every_brand ? translate("semua preset") : <>{translate("brand")} <Code>{item.brand_id}</Code></>},{" "}
             {translate("ID")} <Code>{item.id}</Code>
           </>
         }

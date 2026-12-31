@@ -117,6 +117,11 @@ def test_resolution_has_no_default_and_readiness_follows_the_credential(engine: 
     with engine.begin() as conn:
         raises_code("destination.unresolved", destinations.resolve, conn, "youtube", "storytelling")
         raises_code("destination.unresolved", destinations.resolve, conn, "tiktok", "science")
+    add(engine, "youtube-rest", brand=destinations.EVERY_BRAND)
+    with engine.begin() as conn:
+        # A destination made for one brand keeps that brand; the other takes the rest.
+        assert destinations.resolve(conn, "youtube", "storytelling").id == "youtube-rest"
+        assert destinations.resolve(conn, "youtube", "science").id == "youtube-science"
         assert destinations.resolve(conn, "youtube", "science").readiness == "disabled"
         raises_code("destination.disabled", destinations.require_ready, conn, "youtube-science")
         destinations.change(conn, "youtube-science", actor=OWNER, enabled=True)
@@ -435,19 +440,25 @@ def _attach_package(engine: Engine, production: Any, brand: str | None) -> None:
 
 
 @pytest.mark.parametrize(
-    ("brand", "expected"),
+    ("serves", "brand", "expected"),
     [
-        ("science", None),
-        ("storytelling", "destination.brand_mismatch"),
-        (None, "destination.brand_unknown"),
+        ("science", "science", None),
+        ("science", "storytelling", "destination.brand_mismatch"),
+        ("science", None, "destination.brand_unknown"),
+        ("all", "storytelling", None),
+        ("all", None, "destination.brand_unknown"),
+        # The brand has a channel of its own, so its Videos never go to the one for the rest.
+        ("all", "science", "destination.brand_mismatch"),
     ],
 )
-def test_a_package_may_only_go_to_a_destination_of_its_brand(
-    engine: Engine, brand: str | None, expected: str | None
+def test_a_package_may_only_go_to_a_destination_that_serves_its_brand(
+    engine: Engine, serves: str, brand: str | None, expected: str | None
 ) -> None:
     production = running_check(engine)
     production.complete(report(production.video))
-    add(engine, "youtube-science")
+    add(engine, "youtube-science", brand=serves)
+    if serves == destinations.EVERY_BRAND:
+        add(engine, "youtube-own", brand="science")
     with engine.begin() as conn:
         destinations.change(conn, "youtube-science", actor=OWNER, enabled=True)
         credentials.store(conn, Vault(KEY), "destination:youtube-science", SECRET, actor=OWNER)
@@ -515,6 +526,13 @@ def test_the_dashboard_can_add_enable_and_connect_a_destination(client: TestClie
         headers=WRITE,
     )
     assert made.status_code == 201 and made.json()["readiness"] == "disabled"
+    assert made.json()["serves_every_brand"] is False
+    single = client.post(
+        "/v1/owner/destinations",
+        json={"id": "my-channel", "platform": "youtube", "label": "My channel"},
+        headers=WRITE,
+    )
+    assert single.status_code == 201 and single.json()["serves_every_brand"] is True
     enabled = client.patch(
         "/v1/owner/destinations/youtube-science", json={"enabled": True}, headers=WRITE
     )
@@ -525,7 +543,9 @@ def test_the_dashboard_can_add_enable_and_connect_a_destination(client: TestClie
     assert connected.status_code == 200 and connected.json()["readiness"] == "ready"
     assert SECRET not in connected.text
     listing = client.get("/v1/owner/destinations")
-    assert SECRET not in listing.text and listing.json()[0]["readiness"] == "ready"
+    states = {d["id"]: d["readiness"] for d in listing.json()}
+    assert SECRET not in listing.text
+    assert states == {"my-channel": "disabled", "youtube-science": "ready"}
     cleared = client.delete("/v1/owner/destinations/youtube-science/credential", headers=WRITE)
     assert cleared.json()["readiness"] == "credential_missing"
 

@@ -623,12 +623,20 @@ def test_a_video_left_in_review_with_an_approved_script_can_be_packaged(flow: Fl
     assert flow.one("SELECT editorial_status FROM studio_video") == "approved"
 
 
-@pytest.mark.parametrize("targets", [[], [""], None])
+@pytest.mark.parametrize(
+    ("targets", "brand"),
+    [
+        ([], PRESET["brand_id"]),
+        ([""], PRESET["brand_id"]),
+        (None, PRESET["brand_id"]),
+        (None, destinations.EVERY_BRAND),
+    ],
+)
 def test_only_absent_targets_can_inherit_an_opted_in_destination(
-    flow: Flow, targets: list[str] | None
+    flow: Flow, targets: list[str] | None, brand: str
 ) -> None:
     create(flow, "automatic")
-    ready_destination(flow.engine, "youtube", brand=PRESET["brand_id"])
+    ready_destination(flow.engine, "youtube", brand=brand)
     with flow.engine.begin() as conn:
         conn.execute(text("UPDATE publishing_destination SET auto_private=true WHERE id='youtube'"))
     done = send_package(flow, platforms=targets)
@@ -1402,10 +1410,11 @@ def test_a_style_no_worker_draws_now_is_refused_with_the_ones_that_work(flow: Fl
     assert flow.one("SELECT visual_style FROM studio_video") is None
 
 
-def test_correcting_the_targets_recovers_a_package_rejected_for_one(flow: Flow) -> None:
+@pytest.mark.parametrize("brand", [PRESET["brand_id"], destinations.EVERY_BRAND])
+def test_correcting_the_targets_recovers_a_package_rejected_for_one(flow: Flow, brand: str) -> None:
     """A target the contract refuses, replaced by one this Video's brand can reach."""
     create(flow, "automatic")
-    ready_destination(flow.engine, "youtube", brand=PRESET["brand_id"])
+    ready_destination(flow.engine, "youtube", brand=brand)
     with flow.engine.begin() as conn:
         conn.execute(text("UPDATE publishing_destination SET auto_private=true WHERE id='youtube'"))
     held = send_package(flow, platforms=["not-a-platform"])

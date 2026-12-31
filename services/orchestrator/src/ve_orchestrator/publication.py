@@ -217,7 +217,7 @@ def _require_brand(
             code="destination.brand_unknown",
             details={"destination": destination.id},
         )
-    if not destinations.matches(destination, brand):
+    if not destinations.serves(destinations.list_all(conn), destination, brand):
         raise ConflictError(
             "The destination serves another brand than the package",
             code="destination.brand_mismatch",
@@ -561,7 +561,11 @@ _AUTO_SELECT = """
       ON i.id = coalesce(mp.production_instance_id, t.workflow_instance_id)
     JOIN intake_record r ON r.workflow_instance_id = i.id
     JOIN publishing_destination d
-      ON d.brand_id = r.package ->> 'brand_id'
+      ON (d.brand_id = r.package ->> 'brand_id'
+          OR (d.brand_id = :every_brand AND r.package ->> 'brand_id' IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM publishing_destination own
+                              WHERE own.platform = d.platform
+                                AND own.brand_id = r.package ->> 'brand_id')))
      AND d.auto_private AND d.enabled AND d.platform = ANY(:platforms)
      AND d.platform IN (SELECT jsonb_array_elements_text(r.package -> 'target_platforms'))
     WHERE i.state = 'SUCCEEDED' AND x.state = 'PROMOTED' AND x.artifact_type = 'media.video'
@@ -738,6 +742,7 @@ def auto_pass(engine: Engine) -> int:
         candidates = conn.execute(
             _AUTO_CANDIDATES,
             {
+                "every_brand": destinations.EVERY_BRAND,
                 "platforms": list(PRIVATE_PLATFORMS),
                 "limit": AUTO_BATCH,
                 "protect": protection.enabled(),

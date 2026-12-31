@@ -152,6 +152,7 @@ const knownDestination = (id: string, brand: string, readiness = "ready"): Schem
   id,
   platform: "youtube",
   brand_id: brand,
+  serves_every_brand: false,
   label: id,
   enabled: true,
   auto_private: false,
@@ -191,6 +192,7 @@ beforeEach(() => {
     },
     "GET /api/v1/owner/summary": summary,
     "GET /api/v1/owner/studio/in-progress": { items: [] },
+    "GET /api/v1/owner/studio/readiness": { days: 30, target_percent: 90, videos: 4, ready: 3, ready_without_help: 2, published: 1 },
     "GET /api/v1/owner/studio/held-tasks": { items: [], total: 0, page: 1 },
     "GET /api/v1/owner/instances": { items: [job], next: null },
     "GET /api/v1/owner/tasks": { items: [task], next: null, server_time: NOW },
@@ -333,6 +335,10 @@ describe("dashboard", () => {
     expect((await screen.findByRole("link", { name: "Studio: Menulis naskah" })).getAttribute("href")).toBe("#/studio?tab=tertahan");
     await waitFor(() => expect(within(numbers).getByText("3/4")).toBeTruthy());
     expect(screen.getByText("Control Plane sehat")).toBeTruthy();
+    // How often a Video gets ready without help, against the target, in words and not only colour.
+    const readiness = await screen.findByRole("region", { name: "Siap terbit tanpa campur tangan" });
+    expect(await within(readiness).findByText("50%")).toBeTruthy();
+    expect(within(readiness).getByText("2 dari 4 video. Target 90%.")).toBeTruthy();
     // A request without a Video yet is listed with its step and how long it has been running.
     expect(await screen.findByText("Kenapa langit biru?")).toBeTruthy();
     expect(screen.getByText(/^Dikerjakan · 3/)).toBeTruthy();
@@ -610,12 +616,17 @@ describe("destinations in a review", () => {
     replies["GET /api/v1/owner/destinations"] = [
       knownDestination("youtube-science", "science"),
       knownDestination("youtube-general", "storytelling"),
+      { ...knownDestination("youtube-any", "all"), serves_every_brand: true },
+      { ...knownDestination("instagram-any", "all"), platform: "instagram", serves_every_brand: true },
       knownDestination("tiktok-science", "science", "credential_missing"),
     ];
     window.location.hash = "#/qc";
     render(<App />);
 
     expect(await screen.findByRole("option", { name: "youtube-science (YouTube)" })).toBeTruthy();
+    // The channel for every brand is offered only where the brand has none of its own.
+    expect(screen.getByRole("option", { name: /^instagram-any/ })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "youtube-any (YouTube)" })).toBeNull();
     expect(screen.queryByRole("option", { name: "youtube-general (YouTube)" })).toBeNull();
     expect(screen.queryByRole("option", { name: "tiktok-science (YouTube)" })).toBeNull();
     expect(screen.getByText(/Brand paket: science/)).toBeTruthy();
@@ -3153,13 +3164,20 @@ describe("forms", () => {
     fireEvent.click(screen.getByText("Tambah tujuan"));
     const form = screen.getByRole("form", { name: "Tambah tujuan" });
     expect(await within(form).findByRole("option", { name: "YouTube" })).toBeTruthy();
-    expect(within(form).getAllByRole("option").map((o) => (o as HTMLOptionElement).value)).toEqual(productionOptions.publishing_platforms);
+    expect(
+      within(within(form).getByLabelText("Platform")).getAllByRole("option").map((o) => (o as HTMLOptionElement).value),
+    ).toEqual(productionOptions.publishing_platforms);
     fireEvent.change(within(form).getByLabelText("ID"), { target: { value: "yt-two" } });
-    fireEvent.change(within(form).getByLabelText("Brand"), { target: { value: "science" } });
     fireEvent.change(within(form).getByLabelText("Nama tampilan"), { target: { value: "Dua" } });
     expect(within(form).getByLabelText("ID").getAttribute("spellcheck")).toBe("false");
     fireEvent.click(within(form).getByRole("button", { name: "Tambah" }));
     expect(await screen.findByText("Tujuan ditambahkan.")).toBeTruthy();
+    // Nobody has to know what a brand is: left alone, the channel takes every preset.
+    expect(writes().at(-1)).toMatchObject({
+      path: "/api/v1/owner/destinations",
+      body: { id: "yt-two", platform: "youtube", label: "Dua" },
+    });
+    expect(writes().at(-1)?.body).not.toHaveProperty("brand_id");
   });
 
   it("returns focus to the secret's button after cancelling, and hides the value from autofill", async () => {

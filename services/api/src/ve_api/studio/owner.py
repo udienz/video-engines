@@ -37,6 +37,7 @@ from ve_api.studio import (
     workflow,
 )
 from ve_api.studio import progress as studio_progress
+from ve_api.studio import readiness as studio_readiness
 from ve_api.studio import skills as studio_skills
 from ve_api.studio.animation import visual_style
 from ve_api.studio.models import StudioRequestV1
@@ -379,6 +380,13 @@ def list_in_progress(request: Request, who: CurrentOwner) -> InProgressList:
         return InProgressList(
             items=studio_progress.overview(conn), runner=studio_progress.runner_status(conn)
         )
+
+
+@router.get("/readiness")
+def get_readiness(request: Request, who: CurrentOwner) -> studio_readiness.Readiness:
+    """How many recent Videos got ready to publish, and how many of them without help."""
+    with request.app.state.engine.connect() as conn:
+        return studio_readiness.readiness(conn)
 
 
 @router.get("/held-tasks")
@@ -1137,7 +1145,7 @@ def read_corrections(request: Request, video_id: str, who: CurrentOwner) -> Corr
             ),
             {"v": video_id},
         )
-        reachable = [d for d in destinations.list_all(conn) if d.brand_id == brand]
+        reachable = list(destinations.for_brand(destinations.list_all(conn), brand).values())
         style = visual_style(conn, video_id)
     locked = _corrections_open(video)
     return Corrections(
@@ -1244,7 +1252,7 @@ def set_target_platforms(
             ),
             {"v": video_id},
         )
-        allowed = {d.platform for d in destinations.list_all(conn) if d.brand_id == brand}
+        allowed = set(destinations.for_brand(destinations.list_all(conn), brand))
         unknown = [p for p in chosen or [] if p not in allowed]
         if unknown or (chosen and len(set(chosen)) != len(chosen)):
             raise ConflictError(

@@ -22,6 +22,7 @@ import {
   type ZernioTarget,
   type ZernioTargetPlanView,
 } from "./publishPlan";
+import { destinationsOf } from "../studioLabels";
 import { ApprovalConsent, TikTokPlans } from "./TikTokPlans";
 import { blocks as blockingFailure, verdict } from "./qcSeverity";
 
@@ -30,9 +31,9 @@ type Destination = Schemas["DestinationOut"];
 
 /** Ready destinations that serve the package's brand. A package without a brand has none. */
 function choices(item: Item, destinations: Destination[]): Destination[] {
-  const ready = destinations.filter((d) => d.readiness === "ready");
-  if (item.brand_id != null) return ready.filter((d) => d.brand_id === item.brand_id);
-  return item.package_id == null ? ready : [];
+  const ready = (d: Destination) => d.readiness === "ready";
+  if (item.brand_id != null) return destinationsOf(destinations, item.brand_id).filter(ready);
+  return item.package_id == null ? destinations.filter(ready) : [];
 }
 
 function qcFailureLines(item: Item): string[] {

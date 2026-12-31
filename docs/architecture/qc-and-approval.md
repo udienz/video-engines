@@ -36,7 +36,7 @@ A later pass does not undo an earlier failure, because two checks may share a ch
 
 | Step | Allowed when |
 |---|---|
-| Decide `APPROVED` | The destination is enabled and holds a credential ([destinations](../decisions/mvp-publishing-destinations.md)); for an intake package, its `brand_id` is the destination's brand (`destination.brand_mismatch`, and `destination.brand_unknown` when the package names none); the actor is a person, the artifact is a promoted output of a workflow that succeeded, nothing was handed off to that destination, and the production itself checked it. Every QC result must be `PASS` unless the owner records an explicit QC override with a reason. |
+| Decide `APPROVED` | The destination is enabled and holds a credential ([destinations](../decisions/mvp-publishing-destinations.md)); for an intake package, the destination serves its `brand_id`: that brand's own destination, or one for every brand (`destination.brand_mismatch`, and `destination.brand_unknown` when the package names none); the actor is a person, the artifact is a promoted output of a workflow that succeeded, nothing was handed off to that destination, and the production itself checked it. Every QC result must be `PASS` unless the owner records an explicit QC override with a reason. |
 | Decide `REJECTED` | The same, without the QC conditions |
 | Hand off | The latest decision for that artifact and destination is `APPROVED`; QC passes, or the approval contains a current owner override covering the exact QC result IDs |
 

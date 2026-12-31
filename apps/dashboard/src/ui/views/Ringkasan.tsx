@@ -59,6 +59,50 @@ function Kpi({
   );
 }
 
+/** The number the owner steers by: Videos that got ready without anyone stepping in. */
+function ReadinessPanel() {
+  const readiness = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/studio/readiness")), []),
+  );
+  return (
+    <Panel
+      icon="shield"
+      title={translate("Siap terbit tanpa campur tangan")}
+      note={translate("Video yang dibuat dalam {days} hari terakhir, termasuk yang masih dikerjakan.", {
+        days: readiness.data?.days ?? 30,
+      })}
+      link={{ href: "#/studio", label: translate("Buka Studio") }}
+    >
+      <Loaded resource={readiness} what={translate("angka siap terbit")}>
+        {(data) =>
+          data.videos === 0 ? (
+            <p className="empty">{translate("Belum ada video. Angka muncul setelah video pertama dibuat.")}</p>
+          ) : (
+            <>
+              <p className="readiness">
+                <strong>{Math.round((100 * data.ready_without_help) / data.videos)}%</strong>
+                <span>
+                  {translate("{count} dari {total} video. Target {target}%.", {
+                    count: data.ready_without_help,
+                    total: data.videos,
+                    target: data.target_percent,
+                  })}
+                </span>
+              </p>
+              <p className="muted">
+                {translate("Siap terbit seluruhnya: {ready}. Sudah diunggah: {published}.", {
+                  ready: data.ready,
+                  published: data.published,
+                })}
+              </p>
+            </>
+          )
+        }
+      </Loaded>
+    </Panel>
+  );
+}
+
 export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }) {
   const jobs = useResource(
     useCallback(
@@ -192,6 +236,7 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
             {(list) => <WorkerList workers={list.items} now={list.server_time} />}
           </Loaded>
         </Panel>
+        <ReadinessPanel />
         <AuditFeed />
       </div>
     </>

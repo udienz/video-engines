@@ -40,7 +40,7 @@ from ve_api.studio.preflight import (
 )
 from ve_api.studio.queue import SUPERSEDED_SQL
 from ve_artifacts import StorageError
-from ve_orchestrator import app_settings
+from ve_orchestrator import app_settings, destinations
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
 from ve_persistence import audit
 
@@ -617,14 +617,14 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
             text("SELECT defaults->'voice' FROM studio_preset WHERE preset_key = :p"),
             {"p": video.preset_key},
         ).scalar_one_or_none()
-        auto_private = conn.execute(
-            text(
-                "SELECT EXISTS (SELECT 1 FROM publishing_destination d JOIN studio_preset p "
-                "ON d.brand_id = p.brand_id WHERE p.preset_key = :p AND d.enabled "
-                "AND d.auto_private)"
-            ),
+        brand = conn.execute(
+            text("SELECT brand_id FROM studio_preset WHERE preset_key = :p"),
             {"p": video.preset_key},
-        ).scalar_one()
+        ).scalar_one_or_none()
+        auto_private = brand is not None and any(
+            d.enabled and d.auto_private
+            for d in destinations.for_brand(destinations.list_all(conn), brand).values()
+        )
         _, visual_wait = visuals.gate(conn, video_id, video.video_revision)
         production: dict[str, Any] | None
         try:

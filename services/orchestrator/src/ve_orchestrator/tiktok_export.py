@@ -296,8 +296,15 @@ def prepare(
     destination = _destination(conn, destination_id)
     package = source.package or {}
     binding = zernio_binding(conn, destination.id)
-    if package.get("brand_id") is not None and not destinations.serves_brand(
-        destination.platform, destination.brand_id, package["brand_id"], bound=binding is not None
+    brand = package.get("brand_id")
+    if brand is not None and not (
+        destinations.serves(
+            destinations.list_all(conn), destinations.get(conn, destination.id), brand
+        )
+        if destination.brand_id == destinations.EVERY_BRAND
+        else destinations.serves_brand(
+            destination.platform, destination.brand_id, brand, bound=binding is not None
+        )
     ):
         raise ConflictError(
             "The destination serves another brand than the package",

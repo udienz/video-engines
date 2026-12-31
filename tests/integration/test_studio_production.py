@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from typing import Any
 
 import pytest
 from sqlalchemy import text
 from test_studio_handoff import VIDEO, Flow, _doc, api, develop_files  # noqa: F401
-from test_studio_owner import PREFIX, WRITE, flow, owner_post  # noqa: F401
+from test_studio_owner import PREFIX, WRITE, create, flow, owner_post, send_package  # noqa: F401
 from test_studio_requests import BODY
 
 pytestmark = pytest.mark.integration
@@ -157,3 +158,44 @@ def test_production_reports_only_what_was_recorded(flow: Flow) -> None:  # noqa:
     assert flow.api.get(f"{PREFIX}/production/nope").status_code == 404
     flow.api.cookies.clear()
     assert flow.api.get(f"{PREFIX}/production").status_code == 401
+
+
+def test_readiness_counts_only_videos_that_needed_no_help(flow: Flow) -> None:  # noqa: F811
+    assert _get(flow, "/readiness") == {
+        "days": 30,
+        "target_percent": 90,
+        "videos": 0,
+        "ready": 0,
+        "ready_without_help": 0,
+        "published": 0,
+    }
+
+    def counts() -> tuple[int, int, int]:
+        found = _get(flow, "/readiness")
+        return found["videos"], found["ready"], found["ready_without_help"]
+
+    create(flow, "automatic")
+    assert send_package(flow).status_code == 200
+    assert counts() == (1, 0, 0)  # still in production
+
+    finish = "UPDATE workflow_instance SET state = 'SUCCEEDED', completed_at = :at"
+    event = text(
+        "INSERT INTO audit_event (occurred_at, actor_type, actor_id, action, entity_type, "
+        "entity_id) SELECT CAST(:at AS timestamptz), :who, 'x', 'task.transition', "
+        "'task_instance', id::text FROM task_instance LIMIT 1"
+    )
+    with flow.engine.begin() as conn:
+        now = conn.execute(text("SELECT now()")).scalar_one()
+        conn.execute(text(finish), {"at": now})
+        # The system's own steps, and what the owner does with a finished Video, are not help.
+        conn.execute(event, {"at": now - timedelta(seconds=1), "who": "system"})
+        conn.execute(event, {"at": now + timedelta(seconds=1), "who": "user"})
+    assert counts() == (1, 1, 1)
+
+    with flow.engine.begin() as conn:
+        conn.execute(event, {"at": now - timedelta(seconds=1), "who": "user"})
+    assert counts() == (1, 1, 0)
+
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_video SET created_at = now() - interval '31 days'"))
+    assert counts() == (0, 0, 0)

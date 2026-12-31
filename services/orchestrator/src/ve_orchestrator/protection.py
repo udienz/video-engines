@@ -28,7 +28,7 @@ from sqlalchemy import Connection, Engine, insert, select, text, update
 from ve_artifacts import ArtifactStore
 from ve_contracts import protection as contract
 from ve_contracts.canonical import sha256_hex
-from ve_orchestrator import app_settings, artifacts, supersession
+from ve_orchestrator import app_settings, artifacts, destinations, supersession
 from ve_orchestrator.definitions import authoring
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.instance_inputs import InstanceAsset
@@ -305,14 +305,8 @@ def _register(
 def _goes_to_instagram(engine: Engine, brand_id: str | None) -> bool:
     """One approved file serves every platform, so it follows the strictest one the brand has."""
     with engine.connect() as conn:
-        return bool(
-            conn.execute(
-                text(
-                    "SELECT EXISTS (SELECT 1 FROM publishing_destination "
-                    "WHERE platform = 'instagram' AND brand_id = :b)"
-                ),
-                {"b": brand_id},
-            ).scalar_one()
+        return brand_id is not None and "instagram" in destinations.for_brand(
+            destinations.list_all(conn), brand_id
         )
 
 

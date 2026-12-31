@@ -1838,6 +1838,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Readiness
+         * @description How many recent Videos got ready to publish, and how many of them without help.
+         */
+        get: operations["get_readiness_v1_owner_studio_readiness_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/renderers": {
         parameters: {
             query?: never;
@@ -6246,7 +6266,7 @@ export interface components {
             /** Account Id */
             account_id?: string | null;
             /** Brand Id */
-            brand_id: string;
+            brand_id?: string | null;
             /** Id */
             id: string;
             /** Label */
@@ -6287,6 +6307,8 @@ export interface components {
              * @enum {string}
              */
             readiness: "ready" | "disabled" | "credential_missing" | "credential_rejected";
+            /** Serves Every Brand */
+            serves_every_brand: boolean;
         };
         /**
          * DocumentInventory
@@ -8564,6 +8586,21 @@ export interface components {
             report_artifact_id: string;
             /** Verdict */
             verdict: string;
+        };
+        /** Readiness */
+        Readiness: {
+            /** Days */
+            days: number;
+            /** Published */
+            published: number;
+            /** Ready */
+            ready: number;
+            /** Ready Without Help */
+            ready_without_help: number;
+            /** Target Percent */
+            target_percent: number;
+            /** Videos */
+            videos: number;
         };
         /**
          * ReadinessView
@@ -15296,6 +15333,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudioProfileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_readiness_v1_owner_studio_readiness_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Readiness"];
                 };
             };
             /** @description Validation Error */

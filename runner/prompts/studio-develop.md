@@ -114,21 +114,20 @@ conservative default and note it in the QA note.
    Answer again to change your mind: `S1=none` takes the photo and its credit back.
    It registers the photo and its credit; keep the credit lines when you edit
    `publish.description`. For `none`, set `ai_image` and say in the QA note what was searched.
-   `input.library_illustrations` lists AI pictures Studio made earlier for the same subject. Open them
-   before you ask for a new one. When one shows what an `ai_image` scene needs, put its `file` in that
-   scene as `"visual": {"type": "ai_image", "library_picture": "<file>", ...}` and run
+   `input.library_illustrations` lists AI pictures Studio made earlier for the same subject. Read
+   them before you ask for a new one. When the `shows` of one is what an `ai_image` scene needs, put
+   its `file` in that scene as `"visual": {"type": "ai_image", "library_picture": "<file>", ...}` and run
    `python3 scripts/scene_images.py videos/<video_id>`, also without an image router: it costs no
-   image request. Judge the picture, not its text: `shows` is only the prompt it was made from. Use
-   each file in one scene. Never use one for a `photo` scene, as evidence, or for another person,
+   image request. `shows` is the prompt it was made from, not a check of the picture: skip one whose
+   `shows` is vague or names another subject. Use each file in one scene. Never use one for a `photo` scene, as evidence, or for another person,
    place or event than it was made for. An approved photo or model always comes first.
    A `model` scene gets its picture the same way as an `ai_image` scene.
    When `scenes.json` and the photo choices are done, run
    `python3 scripts/scene_images.py videos/<video_id>`, whatever `VE_IMAGE_STRATEGY` says. It makes
-   a picture for every scene that still has none and registers it. Open each picture it made. When
-   it does not show what `picture` asks for, rewrite `picture`, clear that scene's `assets` and run
-   the script once more; keep the second picture and say so in the QA note. Run it before the QA
-   note and report its output. When packaged, a scene whose picture it could not make shows its
-   approved 3D model or the picture of a scene about the same thing, and is otherwise named in the
+   a picture for every scene that still has none and registers it. You cannot see the pictures, so
+   write `picture` precisely before the run and do not redo one the script made. Run it before the QA
+   note, report its output, and say there that the AI pictures were not checked by eye. When
+   packaged, a scene whose picture it could not make shows its approved 3D model or the picture of a scene about the same thing, and is otherwise named in the
    package's hold reason; name it and the reason in the QA note. A failed picture never fails this
    task or asks a human.
    For `requested_skills`, resolve `claude-animated-shorts` and its known mromidev

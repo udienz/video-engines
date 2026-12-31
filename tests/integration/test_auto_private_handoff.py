@@ -74,8 +74,11 @@ def skipped(engine: Engine) -> list[str]:
     return [r.c for r in rows]
 
 
-def test_a_qualifying_production_goes_out_once_with_its_policy_recorded(engine: Engine) -> None:
-    made = production(engine)
+@pytest.mark.parametrize("brand", ["science", destinations.EVERY_BRAND])
+def test_a_qualifying_production_goes_out_once_with_its_policy_recorded(
+    engine: Engine, brand: str
+) -> None:
+    made = production(engine, brand=brand)
     assert publication.auto_pass(engine) == 1
     assert publication.auto_pass(engine) == 0  # nothing more to do
     with engine.connect() as conn:
@@ -83,7 +86,7 @@ def test_a_qualifying_production_goes_out_once_with_its_policy_recorded(engine: 
         (handoff,) = conn.execute(text("SELECT * FROM publication")).all()
     assert (row.decision, row.decided_by) == ("AUTO_APPROVED", "system:automatic-private")
     assert row.policy["visibility"] == "private" and row.policy["publish_at"] is None
-    assert row.policy["destination"] == "youtube-science" and row.policy["brand_id"] == "science"
+    assert row.policy["destination"] == "youtube-science" and row.policy["brand_id"] == brand
     assert row.qc_result_ids and handoff.created_by == "system:automatic-private"
     with engine.connect() as conn:
         rows = conn.execute(text("SELECT action, actor_type FROM audit_event ORDER BY id")).all()
@@ -122,6 +125,16 @@ def test_one_broken_condition_writes_no_decision_and_no_handoff(
         assert skipped(engine) == [code]
         publication.auto_pass(engine)
         assert skipped(engine) == [code]  # noted once, not on every pass
+
+
+def test_a_channel_for_every_brand_leaves_a_brand_with_its_own_channel_alone(
+    engine: Engine,
+) -> None:
+    """New: with two matches, the upload would land on both channels."""
+    production(engine, brand=destinations.EVERY_BRAND)
+    add(engine, "youtube-own", brand="science")
+    assert publication.auto_pass(engine) == 0
+    assert count(engine, "publication") == 0
 
 
 def test_the_gate_itself_refuses_each_condition_when_called_directly(engine: Engine) -> None:
