@@ -50,7 +50,12 @@ from ve_api.visual_assets import humanoids, previews
 from ve_api.visual_assets.acquire_routes import router as visual_acquire_router
 from ve_api.visual_assets.demands import router as visual_demands_router
 from ve_api.visual_assets.imports import Deps
-from ve_api.visual_assets.jobs import run_coordinator, run_optimizer, storage_dir_of
+from ve_api.visual_assets.jobs import (
+    run_coordinator,
+    run_generators,
+    run_optimizer,
+    storage_dir_of,
+)
 from ve_api.visual_assets.routes import router as visual_assets_router
 from ve_api.visual_assets.settings import VisualAssetSettings
 from ve_api.visual_assets.work_routes import router as visual_work_router
@@ -81,12 +86,14 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
         stop = asyncio.Event()
         task: asyncio.Task[None] | None = None
         optimizer: asyncio.Task[None] | None = None
+        generators: asyncio.Task[None] | None = None
         recovery: asyncio.Task[None] | None = None
         telegram: asyncio.Task[None] | None = None
         protecting: asyncio.Task[None] | None = None
         if visual.jobs_enabled:
             deps = _visual_deps(app, visual)
             task = asyncio.create_task(run_coordinator(deps, stop, storage_dir_of()))
+            generators = asyncio.create_task(run_generators(deps, stop, storage_dir_of()))
             optimizer = asyncio.create_task(run_optimizer(deps, stop, storage_dir_of()))
             logging.getLogger(SERVICE_NAME).info("visual asset coordinator started")
         # Expired editorial leases and eligible repairs settle without a runner claiming a task;
@@ -122,7 +129,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
             yield
         finally:
             stop.set()
-            for running in (task, optimizer, recovery, telegram, protecting):
+            for running in (task, generators, optimizer, recovery, telegram, protecting):
                 if running is not None:
                     running.cancel()
                     await asyncio.gather(running, return_exceptions=True)
