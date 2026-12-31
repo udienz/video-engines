@@ -30,7 +30,7 @@ Supaya komputer lain di jaringan rumah bisa membuka dashboard: `./install.sh --a
 
 ### Supaya runner bisa menulis video
 
-Buka **Pengaturan**, tab **Produksi**, lalu tambahkan satu rute chat AI (alamat, model, kunci). Tanpa itu permintaan video menunggu dengan alasan `opencode.route_unconfigured`; tidak ada yang rusak.
+Ikuti [Sambungkan AI](sambungkan-ai.md) (alamat, kunci, model). Tanpa itu permintaan video menunggu dengan alasan `opencode.route_unconfigured`; tidak ada yang rusak.
 
 ## Kode pemulihan: simpan satu kali
 
@@ -63,4 +63,4 @@ Database disalin otomatis tiap hari ke volume Docker `solo-backups` (14 salinan 
 | `Only N GB of disk is free` | Disk kurang dari 10 GB | Kosongkan disk, jalankan lagi |
 | `Something did not become healthy` | Satu bagian tidak sehat | Lihat nama bagian di tabel yang tercetak; `docker compose ... logs <nama>`; `./install.sh` lagi aman |
 | Port 8443 dipakai | Program lain memakai port itu | Isi `VE_DEV_HTTPS_PORT=9443` di `.env`, jalankan `./install.sh` lagi |
-| Tugas video menunggu | Belum ada rute chat AI | Tambahkan di Pengaturan, Produksi |
+| Tugas video menunggu | Belum ada rute chat AI | [Sambungkan AI](sambungkan-ai.md) |
