@@ -164,7 +164,7 @@ One entry per scene, in scene order, with its `narration`.
 
 One entry per object a `model` or `render` scene shows. `actions` names only movement of parts that the
 narration explains ("pestle rises and falls"); leave it out when the scene has a `choreography`. The scene then gets a model that really moves, or keeps
-its picture. Put the plain English name first in `concept`. Optional fields: `shot_ids`, `required`,
+its picture. Two objects that move relative to each other (the Moon around the Earth) are one requirement for the whole system (`Earth–Moon system with an ocean layer`), so that one model can move both. Put the plain English name first in `concept`. Optional fields: `shot_ids`, `required`,
 `projection`, `style`, `actions`, `factuality`, `preferred_formats`, `continuity_key`. No other field and no null.
 `category` is lower case.
 
