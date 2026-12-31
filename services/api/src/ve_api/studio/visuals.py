@@ -798,7 +798,10 @@ def _incompatible(spec: Spec, asset: Any, version: Any, named: bool = False) -> 
         for feature in spec.features
         if not (
             # A need for movement that names a still model takes a moving one of the same object.
-            feature == f"asset:{asset.slug}" or bool(named and model and spec.actions)
+            feature == f"asset:{asset.slug}"
+            or bool(named and model and spec.actions)
+            # The model a reviewed recipe made for the object stands in for the rough one pinned.
+            or bool(named and model and _reviewed_by(version))
             if feature.startswith("asset:")
             else (named and model) or contains(vocabulary, feature)
         )
@@ -2261,7 +2264,7 @@ def attach_candidate(
         raise ConflictError(f"The demand is {row.state}", code="visual.demand_not_open")
     version = conn.execute(
         text(
-            "SELECT x.id, x.asset_id, a.category, a.tags, x.manifest, x.format, "
+            "SELECT x.id, x.asset_id, a.slug, a.name, a.category, a.tags, x.manifest, x.format, "
             "s.commercial_use, s.derivative_allowed, s.verification_status "
             "FROM visual_asset_version x JOIN visual_asset a ON a.id = x.asset_id "
             "LEFT JOIN visual_asset_source s ON s.id = x.source_id WHERE x.id = :v"

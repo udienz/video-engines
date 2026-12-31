@@ -330,6 +330,13 @@ def test_a_need_resolved_to_a_model_nobody_saw_goes_to_the_reviewed_recipe(
     visuals.resolve_requirement(conn, row.id, utcnow())
     (row,) = requirements(conn)
     assert (row.resolution, row.resolved_version_id) == ("reusable", smooth)
+    # A need that pins the rough egg by slug (the session read it in the shortlist) still accepts
+    # the model made for it: attaching it to the demand used to crash on the missing slug.
+    pinned = visuals.Spec(
+        "A whole boiled egg", "prop", "any", None, ("asset:egg",), (), "any", ("glb",)
+    )
+    demand = visuals.demand_for(conn, pinned, utcnow())
+    visuals.attach_candidate(conn, demand, smooth, visuals.ACTOR, utcnow())
 
 
 def test_the_planning_shortlist_stays_bounded_and_ranks_what_the_brief_names(
