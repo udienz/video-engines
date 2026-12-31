@@ -100,6 +100,24 @@ def test_only_the_keys_a_shot_binds_count_as_consumed() -> None:
     assert visuals._bound_keys([storyboard]) == {"lampion"}
 
 
+@pytest.mark.parametrize(
+    ("scenes", "total", "expected"),
+    [
+        (["S1"], 5, (["S1"], False)),  # exactly 20% is not yet a reason to watch first
+        (["S1", "S2"], 5, (["S1", "S2"], True)),
+        (["S1", "../x", 3], 5, (["S1"], False)),
+        ([], 5, None),
+        (["S1"], "5", None),
+    ],
+)
+def test_borrowed_pictures_are_read_as_untrusted_data(
+    scenes: list[Any], total: Any, expected: tuple[list[str], bool] | None
+) -> None:
+    raw = {"total": total, "scenes": [{"scene_id": s, "from_scene_id": "S9"} for s in scenes]}
+    found = visuals.borrowed_pictures(raw)
+    assert (found and (found.scene_ids, found.look_first)) == expected
+
+
 def test_a_storyboard_without_bindings_binds_nothing() -> None:
     assert (
         visuals._bound_keys([json.dumps([{"narration": "a", "compose": {"objects": []}}])]) == set()

@@ -1442,6 +1442,19 @@ def test_the_review_list_keeps_one_video_one_output_or_the_studio_ones(
             )
         )
     assert ids(studio=True) == ["PH-X-001"] and ids(studio=False) == []
+    # The scenes that show another scene's picture come with it, from the package that was sent.
+    borrowed = {"scene_ids": ["S3"], "total": 4, "look_first": True}
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO studio_gate (video_id, video_revision, gate, status, report) VALUES "
+                "('PH-X-001', 1, 'pre_handoff', 'auto', jsonb_build_object('borrowed', "
+                "CAST(:b AS jsonb)))"
+            ),
+            {"b": json.dumps(borrowed)},
+        )
+    (item,) = api.get("/v1/owner/reviews", headers=REMOTE).json()["items"]
+    assert item["borrowed_pictures"] == borrowed
     with engine.begin() as conn:
         conn.execute(text("UPDATE studio_video SET owner = 'git'"))
     assert ids(studio=True) == [] and ids(studio=False) == [None]

@@ -253,6 +253,8 @@ def public_production(claim: dict) -> dict:
     found = {}
     if isinstance(production.get("renderer"), str):
         found["renderer"] = production["renderer"]
+    if isinstance(production.get("nearby_picture"), bool):
+        found["nearby_picture"] = production["nearby_picture"]
     image = production.get("image") or {}
     if isinstance(image.get("strategy"), str):
         found["image_strategy"] = image["strategy"]
@@ -412,7 +414,7 @@ def image_provenance_from(workdir: Path) -> list[dict]:
 
 
 def package_reports(workdir: Path, claim: dict) -> dict:
-    """gates, package, decision, shown models and moving scenes of ``studio_package.py``, for the pre-handoff gate."""
+    """gates, package, decision, shown models, moving scenes and borrowed pictures of ``studio_package.py``, for the pre-handoff gate."""
     folder = workdir / "videos" / claim["video_id"] / "package"
     reports = {}
     for key, name in (
@@ -421,6 +423,7 @@ def package_reports(workdir: Path, claim: dict) -> dict:
         ("decision", "decision.json"),
         ("models", "models.json"),
         ("moving", "moving.json"),
+        ("borrowed", "borrowed.json"),
     ):
         data = read_regular(folder / name)
         if data is not None:

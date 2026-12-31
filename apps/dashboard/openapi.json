@@ -2120,6 +2120,33 @@
         "title": "Blocker",
         "type": "object"
       },
+      "BorrowedPictures": {
+        "description": "The scenes that show the picture of another scene, because they had none of their own.",
+        "properties": {
+          "look_first": {
+            "title": "Look First",
+            "type": "boolean"
+          },
+          "scene_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scene Ids",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scene_ids",
+          "total",
+          "look_first"
+        ],
+        "title": "BorrowedPictures",
+        "type": "object"
+      },
       "CalendarConflict": {
         "description": "A disagreement the stored rows already carry, named rather than guessed.\n\n``duplicate_topic``: the topic repeats a title that exists, so the\noccurrence fails ``studio.duplicate_topic`` when it fires.\n``missing_request``: the occurrence succeeded but made no request.",
         "properties": {
@@ -11667,6 +11694,16 @@
           "artifact": {
             "$ref": "#/components/schemas/Artifact"
           },
+          "borrowed_pictures": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BorrowedPictures"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "brand_id": {
             "anyOf": [
               {
@@ -12703,6 +12740,59 @@
           "decision"
         ],
         "title": "ScriptDecision",
+        "type": "object"
+      },
+      "Setup": {
+        "properties": {
+          "can_create": {
+            "title": "Can Create",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SetupItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "can_create",
+          "items"
+        ],
+        "title": "Setup",
+        "type": "object"
+      },
+      "SetupItem": {
+        "properties": {
+          "key": {
+            "enum": [
+              "runner",
+              "voice",
+              "render",
+              "qc",
+              "chat",
+              "images"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "offline",
+              "missing",
+              "unknown"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "state"
+        ],
+        "title": "SetupItem",
         "type": "object"
       },
       "Shell": {
@@ -31014,6 +31104,88 @@
           }
         },
         "summary": "Schedule State",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
+    "/v1/owner/studio/setup": {
+      "get": {
+        "description": "Which parts this installation has, so the create form can say what is still missing.",
+        "operationId": "get_setup_v1_owner_studio_setup_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setup"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Setup",
         "tags": [
           "owner-studio"
         ]

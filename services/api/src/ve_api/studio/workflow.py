@@ -691,6 +691,8 @@ def after_package(
         report["models"] = models
     if moving := visuals.package_models(reports.get("moving")):
         report["moving"] = moving
+    if borrowed := visuals.borrowed_pictures(reports.get("borrowed")):
+        report["borrowed"] = borrowed.model_dump()
     gaps = editorial.snapshot(conn, str(video_id))
     built = package is not None and decision is not None
     # A build that writes no package says why in gates.json; asking for a bundle it never made

@@ -126,7 +126,9 @@ def for_claim(conn: Connection, vault: Vault | None, kind: str) -> dict[str, Any
     """
     production: dict[str, Any] = {}
     if kind == "package":
-        production["renderer"] = renderer(app_settings.stored(conn))
+        stored = app_settings.stored(conn)
+        production["renderer"] = renderer(stored)
+        production["nearby_picture"] = stored.get(app_settings.NEARBY_PICTURE_KEY) is not False
     if kind in PICTURE_KINDS:
         image = image_settings(conn, vault)
         if image is not None:

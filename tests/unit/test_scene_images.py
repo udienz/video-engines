@@ -413,15 +413,36 @@ def test_packaging_lends_a_picture_only_to_a_scene_about_the_same_thing(tmp_path
     assert [scene["assets"] for scene in packed["scenes"]] == [["a"]] * 3
     assert "visual_plan" not in packed["video"]
 
-    # S3 shares nothing with S2: it is named, never given the picture of another subject.
+    assert not (folder / "package/borrowed.json").exists()  # its own subject: nothing to look at
+
+    # S3 shares nothing with S2: it borrows the nearest picture and says so, unless the owner
+    # switched that off. Then it is named, never given the picture of another subject.
     requirement["scene_ids"] = ["S1", "S2"]
     (folder / "visual-requirements.json").write_text(json.dumps({"requirements": [requirement]}))
+    (folder / "scenes.json").write_text(json.dumps(document))
+    studio_package.pictures_and_models(tmp_path, "v")
+    assert json.loads((folder / "scenes.json").read_text())["scenes"][2]["assets"] == ["a"]
+    borrowed = json.loads((folder / "package/borrowed.json").read_text())
+    assert borrowed == {"total": 3, "scenes": [{"scene_id": "S3", "from_scene_id": "S2"}]}
+    (tmp_path / ".studio").mkdir()
+    (tmp_path / ".studio/production.json").write_text('{"nearby_picture": false}')
     (folder / "scenes.json").write_text(json.dumps(document))
     with pytest.raises(studio_package.build_bundle.BundleError) as refused:
         studio_package.pictures_and_models(tmp_path, "v")
     assert "no visual for S3: " in str(refused.value) and "S1:" not in str(refused.value)
+    assert not (folder / "package/borrowed.json").exists()  # no report of an earlier build
+    (tmp_path / ".studio/production.json").unlink()
 
-    # A photo stays evidence: an AI picture of the same object does not stand in for it.
+    # A photo stays evidence, and so does a shot that asks for it: neither borrows a picture.
+    document["video"] = {
+        "visual_plan": {"scenes": [{"id": "S1", "shots": [{"evidence_required": True}]}]}
+    }
+    document["scenes"] = [{"id": "S1"}, {"id": "S2", "assets": ["a"]}]
+    (folder / "visual-requirements.json").write_text(json.dumps({"requirements": []}))
+    (folder / "scenes.json").write_text(json.dumps(document))
+    with pytest.raises(studio_package.build_bundle.BundleError, match="S1: "):
+        studio_package.pictures_and_models(tmp_path, "v")
+    del document["video"]
     document["scenes"] = [
         {"id": "S1", "assets": ["a"], "visual": {"type": "ai_image"}},
         {"id": "S2", "visual": {"type": "photo"}},

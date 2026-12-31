@@ -5,6 +5,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { useResource } from "../hooks";
+import { SetupNotice } from "../panels/SetupNotice";
 import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
 import { INPUT_TYPES, languageLabel, MODES, MODE_KEYS, startingPreset, styleAllowedFor, styleLabel } from "../studioLabels";
@@ -50,6 +51,9 @@ function Form({ presets }: { presets: Preset[] }) {
     useCallback(() => unwrap(api.GET("/v1/owner/production-options")), []),
     false,
   );
+  // A failed answer never blocks: only a part the server knows was never installed does.
+  const setup = useResource(useCallback(() => unwrap(api.GET("/v1/owner/studio/setup")), []));
+  const impossible = setup.data?.can_create === false;
   const languages = options.data?.languages ?? [];
   const skillItems: ProductionSkill[] = skills.data ?? [];
   const selectedSkill = skillItems.find((item) => item.name === skill);
@@ -117,7 +121,7 @@ function Form({ presets }: { presets: Preset[] }) {
   // One click makes the Video; the server checks the plan in the same call and says why not.
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (sending || conflict) return;
+    if (sending || conflict || impossible) return;
     const body = bodyOf();
     void send(async () => {
       const reply = await unwrap(
@@ -337,6 +341,7 @@ function Form({ presets }: { presets: Preset[] }) {
           </div>
         </details>
       </fieldset>
+      <SetupNotice setup={setup.data} />
       {plan && (
         <section role="status">
           <h2>{translate("Rencana produksi")}</h2>
@@ -353,7 +358,7 @@ function Form({ presets }: { presets: Preset[] }) {
       )}
       {error && <Failure error={error} />}
       <div className="actions">
-        <Button type="submit" disabled={sending || !presetKey || conflict}>
+        <Button type="submit" disabled={sending || !presetKey || conflict || impossible}>
           {sending ? translate("Memproses…") : translate("Buat Video")}
         </Button>
         <Button type="button" variant="outline" disabled={sending || !presetKey || conflict} onClick={check}>

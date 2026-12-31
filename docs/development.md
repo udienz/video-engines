@@ -125,6 +125,7 @@ Grup "Studio: Produksi" (tab Pengaturan, Produksi) hanya ada di database, tanpa 
 | `studio.token.price_idr` | `230` | rupiah per 1 juta token, 0 sampai 10.000.000, untuk memperkirakan biaya sesi yang penyedianya tidak melaporkan harga; `0` menyembunyikan perkiraan |
 | `studio.image.strategy` | `ai_first` | `ai_first` atau `stock_first` |
 | `studio.render.renderer` | `auto` | `auto`, `hyperframes`, atau `remotion`; `auto` memakai renderer pertama di worker yang mampu menggambar bundel, pilihan eksplisit tidak pernah diganti |
+| `studio.package.nearby_picture` | `true` | adegan tanpa gambar memakai gambar adegan terdekat dan ditandai saat tinjauan; foto dan adegan bukti tetap menahan. `false`: paket ditahan sampai gambarnya ada |
 | `studio.tts.engine`, `studio.tts.model`, `studio.tts.voice` | kosong (suara workflow produksi) | profil produksi Libra; audio historis tetap digunakan ulang dari artefak valid |
 
 Kunci router gambar adalah kredensial `studio.image_api_key`, diisi di tab yang sama dan butuh `ve_credential_key`.

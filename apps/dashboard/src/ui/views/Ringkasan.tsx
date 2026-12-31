@@ -11,6 +11,7 @@ import { waiting } from "../labels";
 import { AttentionPanel } from "../panels/AttentionPanel";
 import { AuditFeed } from "../panels/AuditFeed";
 import { Pipeline } from "../panels/Pipeline";
+import { SetupNotice } from "../panels/SetupNotice";
 import { WorkerList } from "../panels/WorkerList";
 
 type Tone = "quiet" | "teal" | "blue" | "amber" | "green";
@@ -133,6 +134,7 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
     ),
   );
   const workers = useResource(useCallback(() => unwrap(api.GET("/v1/owner/workers")), []));
+  const setup = useResource(useCallback(() => unwrap(api.GET("/v1/owner/studio/setup")), []));
   const counts = summary.data;
   const show = (value: number | undefined) => (value === undefined ? "–" : String(value));
   // Follow the production the owner is most likely to act on.
@@ -166,6 +168,7 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
           )}
         </Loaded>
       )}
+      <SetupNotice setup={setup.data} />
       <ul className="kpis" aria-label={translate("Ringkasan angka")}>
         <Kpi
           href="#/jobs"

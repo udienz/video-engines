@@ -192,6 +192,7 @@ beforeEach(() => {
     },
     "GET /api/v1/owner/summary": summary,
     "GET /api/v1/owner/studio/in-progress": { items: [] },
+    "GET /api/v1/owner/studio/setup": { can_create: true, items: [] },
     "GET /api/v1/owner/studio/readiness": { days: 30, target_percent: 90, videos: 4, ready: 3, ready_without_help: 2, published: 1 },
     "GET /api/v1/owner/studio/held-tasks": { items: [], total: 0, page: 1 },
     "GET /api/v1/owner/instances": { items: [job], next: null },
@@ -612,7 +613,8 @@ describe("dashboard", () => {
 
 describe("destinations in a review", () => {
   it("offers only ready destinations of the package brand", async () => {
-    replies["GET /api/v1/owner/reviews"] = { items: [review], next: null };
+    const borrowed = { scene_ids: ["S3", "S4"], total: 6, look_first: true };
+    replies["GET /api/v1/owner/reviews"] = { items: [{ ...review, borrowed_pictures: borrowed }], next: null };
     replies["GET /api/v1/owner/destinations"] = [
       knownDestination("youtube-science", "science"),
       knownDestination("youtube-general", "storytelling"),
@@ -630,6 +632,8 @@ describe("destinations in a review", () => {
     expect(screen.queryByRole("option", { name: "youtube-general (YouTube)" })).toBeNull();
     expect(screen.queryByRole("option", { name: "tiktok-science (YouTube)" })).toBeNull();
     expect(screen.getByText(/Brand paket: science/)).toBeTruthy();
+    expect(screen.getByText("Perlu dilihat sebelum terbit")).toBeTruthy();
+    expect(screen.getByText(/2 dari 6 adegan memakai gambar adegan terdekat.*S3, S4/)).toBeTruthy();
   });
 
   it("says so when the package names no brand and offers nothing", async () => {

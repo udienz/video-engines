@@ -24,6 +24,7 @@ from sqlalchemy import Connection, text
 from ve_api import sorting
 from ve_api.owner_auth import CurrentOwner
 from ve_api.sorting import SortOrder
+from ve_api.studio.visuals import BorrowedPictures
 from ve_artifacts import StorageError
 from ve_orchestrator import (
     app_settings,
@@ -305,6 +306,8 @@ class Review(BaseModel):
     brand_id: str | None
     # The Studio Video this output belongs to, when Studio owns it; its page has the Terbit tab.
     studio_video_id: str | None = None
+    # Scenes of a Studio Video that show the picture of another scene.
+    borrowed_pictures: BorrowedPictures | None = None
     # What the editorial handoff says about publishing, for the owner to read and edit.
     publish_metadata: dict[str, Any]
     has_thumbnail: bool
@@ -1178,6 +1181,11 @@ def list_reviews(
             "w.key AS workflow_key, r.package_id, r.package_revision, "
             "r.package ->> 'brand_id' AS brand_id, "
             f"({_STUDIO_OWNED}) AS studio_video_id, "
+            "(SELECT g.report -> 'borrowed' FROM studio_gate g JOIN video_package vp "
+            "ON vp.video_revision = g.video_revision "
+            "WHERE g.gate = 'pre_handoff' AND g.video_id = r.package_id "
+            "AND vp.package_id = r.package_id "
+            "AND vp.package_revision = r.package_revision) AS borrowed_pictures, "
             "r.package || coalesce(um.metadata, '{}'::jsonb) AS package, r.assets AS assets, "
             "r.submitter_credential_id AS submitter_id, "
             "coalesce(r.package ->> 'title', w.display_name) AS title, "
@@ -1276,6 +1284,7 @@ def list_reviews(
                 package_revision=row["package_revision"],
                 brand_id=row["brand_id"],
                 studio_video_id=row["studio_video_id"],
+                borrowed_pictures=row["borrowed_pictures"],
                 publish_metadata={
                     k: v
                     for k, v in (row["package"] or {}).items()

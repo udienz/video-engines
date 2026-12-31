@@ -565,6 +565,25 @@ export function Output({
           </a>
         </p>
         <QcFindings item={item} />
+        {item.borrowed_pictures && (
+          <p role="note">
+            <span className="badge warn">
+              {item.borrowed_pictures.look_first
+                ? translate("Perlu dilihat sebelum terbit")
+                : translate("Ada gambar pinjaman")}
+            </span>{" "}
+            {translate("{count} dari {total} adegan memakai gambar adegan terdekat karena gambarnya sendiri tidak ada: {scenes}.", {
+              count: item.borrowed_pictures.scene_ids.length,
+              total: item.borrowed_pictures.total,
+              scenes: item.borrowed_pictures.scene_ids.join(", "),
+            })}{" "}
+            {item.studio_video_id && (
+              <a href={`#/studio/${encodeURIComponent(item.studio_video_id)}?tab=scene`}>
+                {translate("Ganti gambarnya di Studio")}
+              </a>
+            )}
+          </p>
+        )}
         {((item.credits ?? []).length > 0 || item.credits_error) && (
           <>
             <h3>{translate("Kredit footage")}</h3>
