@@ -6,4 +6,4 @@ Untuk orang yang memakai Video Engines lewat browser. Tidak perlu bisa memprogra
 2. [Terbitkan video](terbitkan.md)
 3. [Bila ada masalah](bila-ada-masalah.md)
 
-Belum terpasang? Mulai dari [panduan pemasangan](../../INSTALL.md) (berbahasa Inggris). Penjelasan setiap kolom dan tab ada di [Studio user guide](../studio-user-guide.md), juga berbahasa Inggris.
+Belum terpasang? Mulai dari [Pasang satu perintah](pasang.md). Untuk server produksi dengan disk khusus: [panduan produksi](../../INSTALL.md) (berbahasa Inggris). Penjelasan setiap kolom dan tab ada di [Studio user guide](../studio-user-guide.md), juga berbahasa Inggris.
