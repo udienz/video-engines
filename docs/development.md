@@ -276,9 +276,12 @@ menjalankan CI untuknya; itu keputusan pemilik.
 `.github/workflows/upstream-watch.yml` berjalan sekali sehari (04:17 UTC) dan bisa dijalankan
 manual. Isinya `scripts/upstream_watch.py` dengan daftar di `config/upstream-watch.json`: baca
 versi yang dipin dari berkas yang mem-pin, ambil rilis stabil terbaru dari GitHub Releases, lalu
-buat atau perbarui satu issue pelacak. Tanpa Docker, tanpa instalasi workspace, tanpa token AI,
-kurang dari satu detik. Prosedur upgrade dan rollback ada di
-[Optional Sculta authoring](decisions/sculta.md#upgrade-procedure-and-rollback).
+buat atau perbarui satu issue pelacak per dependensi. Yang dipantau: Sculta, Hullyeah, BoneDry,
+Clipen, RootCause, dan Jolteon. Dua yang terakhir dipin ke commit karena belum punya rilis:
+yang dilaporkan adalah commit terbaru di branch bawaannya, sampai ada rilis stabil. Tanpa Docker,
+tanpa instalasi workspace, tanpa token AI. Prosedur upgrade dan rollback Sculta ada di
+[Optional Sculta authoring](decisions/sculta.md#upgrade-procedure-and-rollback); untuk engine lain,
+berkas yang perlu diubah tertulis di issue-nya.
 
 ### Pemindaian rahasia dan audit dependensi
 

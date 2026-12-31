@@ -9,7 +9,9 @@ What it does, per entry in the configuration:
 
 1. read the version this repository pins, out of the file that pins it;
 2. ask the upstream repository for its releases and take the newest stable one (drafts and
-   prereleases are ignored, and versions compare as numbers, not as text);
+   prereleases are ignored, and versions compare as numbers, not as text). A dependency pinned to
+   a commit has no version to compare: any stable release is reported, and until there is one,
+   the newest commit on the default branch;
 3. keep at most one open tracking issue: create it, update it when upstream moved again, or do
    nothing when nothing changed. It never closes the issue it tracks, never upgrades anything,
    and never runs anything from the release notes: they are untrusted data and are quoted only.
@@ -35,6 +37,7 @@ from typing import Any
 API = "https://api.github.com"
 MARKER = "<!-- upstream-watch:{name} -->"
 VERSION = re.compile(r"v?(\d+(?:\.\d+)*)(?:[-+][0-9A-Za-z.-]+)?")
+COMMIT = re.compile(r"[0-9a-f]{40}")
 Transport = Callable[[str, str, Mapping[str, str], bytes | None], tuple[int, bytes]]
 
 
@@ -196,6 +199,14 @@ class Client:
     def releases(self, repository: str) -> list[Mapping[str, Any]]:
         return self._call("GET", f"/repos/{repository}/releases?per_page=50") or []
 
+    def newest_commit(self, repository: str) -> Mapping[str, Any]:
+        """The newest commit on the default branch."""
+        commits = self._call("GET", f"/repos/{repository}/commits?per_page=1")
+        if not commits:
+            raise WatchError(f"{repository} has no commits")
+        commit: Mapping[str, Any] = commits[0]
+        return commit
+
     def open_issues(self, labels: Sequence[str]) -> list[Mapping[str, Any]]:
         query = (
             f"?state=open&per_page=100&labels={','.join(labels)}"
@@ -240,10 +251,21 @@ def watch(entry: Entry, client: Client, root: Path, *, dry_run: bool) -> str:
     """Do the work for one entry and return one line describing what happened."""
     pinned = pinned_version(root / entry.pinned_version_file, entry.pinned_version_pattern)
     release = newest_stable(client.releases(entry.repository))
+    by_commit = COMMIT.fullmatch(pinned) is not None
+    if release is None and by_commit:
+        commit = client.newest_commit(entry.repository)
+        sha = str(commit["sha"])
+        if sha == pinned:
+            return f"{entry.name}: pinned commit {pinned[:12]} is current"
+        release = {
+            "tag_name": sha[:12],
+            "published_at": commit["commit"]["committer"]["date"],
+            "html_url": f"https://github.com/{entry.repository}/compare/{pinned}...{sha}",
+        }
     if release is None:
         return f"{entry.name}: no stable release upstream; nothing to do"
-    available = str(release.get("tag_name") or "").lstrip("v")
-    if parse_version(available) <= parse_version(pinned):
+    available = str(release.get("tag_name") or "").removeprefix("v")
+    if not by_commit and parse_version(available) <= parse_version(pinned):
         return f"{entry.name}: pinned {pinned} is current (upstream {available})"
     issue = find_tracking_issue(client.open_issues(entry.issue_labels), entry)
     title = issue_title(entry, available)
@@ -294,13 +316,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     try:
         entries = load_config(Path(args.config))
-        client = Client(args.repository, os.environ.get("GH_TOKEN", ""))
-        for entry in entries:
-            print(watch(entry, client, Path(args.root), dry_run=args.dry_run))
     except WatchError as exc:
         print(f"upstream watch failed: {exc}", file=sys.stderr)
         return 1
-    return 0
+    client = Client(args.repository, os.environ.get("GH_TOKEN", ""))
+    failed = False
+    for entry in entries:  # one unreachable upstream does not hide the others
+        try:
+            print(watch(entry, client, Path(args.root), dry_run=args.dry_run))
+        except WatchError as exc:
+            print(f"upstream watch failed for {entry.name}: {exc}", file=sys.stderr)
+            failed = True
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
