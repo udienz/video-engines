@@ -126,7 +126,7 @@ export function Audit({ entityType, entityId }: { entityType?: string; entityId?
           <>
             <Table
               paged={false}
-              caption={translate("Log audit")}
+              caption={translate("Daftar kejadian")}
               columns={[
                 translate("Waktu"),
                 translate("Kejadian"),

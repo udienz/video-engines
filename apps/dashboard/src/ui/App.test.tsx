@@ -1,3 +1,4 @@
+import axe from "axe-core";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "../api/client";
@@ -3383,5 +3384,44 @@ describe("repeated audit events (A7 item 4)", () => {
     const rows = document.querySelectorAll("tbody tr");
     expect(rows).toHaveLength(2);
     expect(screen.getByText("Semua 2 catatan")).toBeTruthy();
+  });
+});
+
+describe("Aksesibilitas", () => {
+  // jsdom has no layout, so contrast and size are checked in a browser; names, roles, labels and
+  // landmarks are checked here on every page the menu leads to.
+  it.each([
+    ["phone", "#/"],
+    ["desktop", "#/"],
+    ["desktop", "#/studio"],
+    ["desktop", "#/studio/baru"],
+    ["desktop", "#/studio?tab=produksi"],
+    ["desktop", "#/kalender"],
+    ["desktop", "#/visual-assets"],
+    ["desktop", "#/pengaturan/produksi"],
+    ["desktop", "#/pengaturan/lanjutan"],
+    ["desktop", "#/qc"],
+    ["desktop", "#/jobs"],
+    ["desktop", "#/workers"],
+    ["desktop", "#/audit"],
+  ])("has no violation on a %s at %s", async (screenKind, hash) => {
+    if (screenKind === "phone") stubWidth(390);
+    replies["GET /api/v1/owner/audit"] = {
+      items: [{
+        id: 1, occurred_at: NOW, actor_type: "system", actor_id: "s", actor_name: "s", action: "visual_asset.version.validated",
+        entity_type: "visual_asset_version", entity_id: "v", subject_label: "Lampion", subject_href: null, reason_code: null,
+        reason: null, before: null, after: null, workflow_instance_id: null, package_id: null, title: null, node_id: null,
+      }],
+      next: null,
+    };
+    window.location.hash = hash;
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(container.querySelector("[aria-busy=true]")).toBeNull());
+    const { violations } = await axe.run(document.body, {
+      runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "best-practice"],
+      rules: { "color-contrast": { enabled: false } },
+    });
+    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 160)).join(" | ")}`)).toEqual([]);
   });
 });
