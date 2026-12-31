@@ -205,6 +205,15 @@ beforeEach(() => {
     "GET /api/v1/owner/vault": { available: true },
     "GET /api/v1/owner/credentials": [],
     "GET /api/v1/owner/managed-settings": [],
+    "GET /api/v1/owner/protection": {
+      enabled: true,
+      logo: null,
+      opacity: 0.5,
+      width_percent: 20,
+      portrait: { left: 0.05, top: 0.05, width_scale: 1 },
+      landscape: { left: 0.05, top: 0.05, width_scale: 0.75 },
+      limits: { logo_max_bytes: 1572864, logo_max_pixels: 2048, logo_min_pixels: 128 },
+    },
     "GET /api/v1/owner/telegram": { telegram_user_ids: [] },
     "GET /api/v1/owner/workflows": [],
     "GET /api/v1/owner/production-options": productionOptions,
@@ -1301,7 +1310,8 @@ describe("TikTok targets in a review", () => {
       authorization_url: "about:blank#tiktok",
     };
     replies["GET /api/v1/owner/managed-settings"] = ["publish.tiktok.enabled", "publish.other"].map((key) => ({
-      key, group: "Publikasi", description: key, hint: "a value", stored: null, environment: "x", effective: "x",
+      key, group: "Publikasi", category: "penerbitan", level: "basic", title: key, help: "", unit: "",
+      source: "environment", description: key, hint: "a value", stored: null, environment: "x", effective: "x",
     }));
     window.location.hash = "#/pengaturan/publikasi";
     render(<App />);
@@ -1427,10 +1437,26 @@ describe("navigation and the owner", () => {
   });
 });
 
+/** What the server says for the groups these tests use (setting_labels.GROUP_CATEGORY). */
+const CATEGORY_OF_GROUP: Record<string, string> = {
+  Notifikasi: "notifikasi",
+  Publikasi: "penerbitan",
+  Intake: "sistem",
+  "Studio: Produksi": "video",
+  "Visual: Akuisisi": "ai",
+  "Visual: Model 3D": "video",
+};
+
 describe("settings tabs", () => {
   const setting = (key: string, group: string, stored: string | null = null) => ({
     key,
     group,
+    category: CATEGORY_OF_GROUP[group] ?? "sistem",
+    level: "basic",
+    title: key,
+    help: "",
+    unit: "",
+    source: stored === null ? "environment" : "ui",
     description: key,
     hint: "a value",
     stored,
@@ -1678,6 +1704,8 @@ describe("settings tabs", () => {
     window.location.hash = "#/pengaturan/produksi";
     render(<App />);
     const field = await screen.findByRole("combobox", { name: /Animasi 2D/ });
+    // The renderer capabilities of the video page come with it.
+    expect(screen.getByText("2 fitur, 1 template 3D")).toBeTruthy();
     expect(within(field).getAllByRole("option").map((o) => o.textContent)).toEqual([
       "Nilai server: Nonaktif", "Aktif", "Nonaktif",
     ]);
@@ -1691,7 +1719,7 @@ describe("settings tabs", () => {
     const legacy = { base_url: "https://chat.invalid/v1", model: "main" };
     replies["GET /api/v1/owner/chat-routes"] = { routes: [], legacy, max_routes: 3, url_limit: 200, key_limit: 8000, model_pattern: "^.+$" };
     replies["PUT /api/v1/owner/chat-routes"] = {};
-    window.location.hash = "#/pengaturan/produksi";
+    window.location.hash = "#/pengaturan/ai";
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Gunakan router akuisisi" }));
     fireEvent.click(screen.getByRole("button", { name: "Simpan router chat" }));
@@ -1715,14 +1743,12 @@ describe("settings tabs", () => {
     replies["GET /api/v1/owner/image-routes"] = imageRoutes({ base_url: "https://a.invalid/v1", model: "gpt-image-1", key_present: true });
     replies["POST /api/v1/owner/image-router/test"] = { outcome: "ok", error_code: null, models: ["gpt-image-1", "imagen-4"] };
     replies["PUT /api/v1/owner/image-routes/primary"] = new Response(null, { status: 204 });
-    window.location.hash = "#/pengaturan/produksi";
+    window.location.hash = "#/pengaturan/ai";
     render(<App />);
     let card = within(await screen.findByRole("form", { name: "AI gambar" }));
     // The connection has one place: no loose key card, no loose address or model field.
     expect(screen.queryByRole("button", { name: /^Ganti / })).toBeNull();
     expect(screen.getAllByDisplayValue("https://a.invalid/v1")).toHaveLength(1);
-    expect(screen.getByRole("combobox", { name: /Renderer video/ })).toBeTruthy();
-    expect(screen.getByText("2 fitur, 1 template 3D")).toBeTruthy();
 
     // The saved key serves its own address, so a test and a save need no key.
     let key = card.getByLabelText("Kunci API untuk URL ini") as HTMLInputElement;
@@ -1742,12 +1768,12 @@ describe("settings tabs", () => {
     const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
     act(() => { window.location.hash = "#/pengaturan/intake"; });
     await waitFor(() => expect(screen.queryByRole("form", { name: "AI gambar" })).toBeNull());
-    act(() => { window.location.hash = "#/pengaturan/produksi"; });
+    act(() => { window.location.hash = "#/pengaturan/ai"; });
     const again = within(await screen.findByRole("form", { name: "AI gambar" }));
     expect(ask).not.toHaveBeenCalled();
     expect((again.getByLabelText("Model") as HTMLInputElement).value).toBe("other");
     act(() => { window.location.hash = "#/jobs"; });
-    await waitFor(() => expect(window.location.hash).toBe("#/pengaturan/produksi"));
+    await waitFor(() => expect(window.location.hash).toBe("#/pengaturan/ai"));
     expect(ask).toHaveBeenCalledTimes(1);
     ask.mockRestore();
     fireEvent.click(again.getByRole("button", { name: "Buang perubahan" }));
@@ -1778,7 +1804,7 @@ describe("settings tabs", () => {
     const route = { base_url: "https://a.invalid/v1", model: "m", key_present: true };
     replies["GET /api/v1/owner/image-routes"] = imageRoutes(route, route);
     replies["POST /api/v1/owner/image-router/test"] = { outcome: "failed", error_code: "image.key_rejected", models: [] };
-    window.location.hash = "#/pengaturan/produksi";
+    window.location.hash = "#/pengaturan/ai";
     render(<App />);
     expect(await screen.findByText(/cadangan ikut mati/)).toBeTruthy();
     const card = within(screen.getByRole("form", { name: "Penyedia gambar cadangan" }));
@@ -1800,10 +1826,10 @@ describe("settings tabs", () => {
     replies["GET /api/v1/owner/credentials"] = refused();
     replies["GET /api/v1/owner/chat-routes"] = refused();
     replies["GET /api/v1/owner/image-routes"] = refused();
-    window.location.hash = "#/pengaturan/produksi";
+    window.location.hash = "#/pengaturan/ai";
     render(<App />);
     expect(await screen.findByText(/Hanya pemilik yang bisa melihat dan mengubah koneksi AI/)).toBeTruthy();
-    expect(await screen.findByRole("combobox", { name: /Renderer video/ })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /AI & Biaya/ })).toBeTruthy();
     expect(screen.queryByText("auth.forbidden")).toBeNull();
     expect(screen.queryByText(/Memuat pengaturan/)).toBeNull();
   });
@@ -2211,7 +2237,7 @@ describe("settings tabs", () => {
       setting("visual.acquire.router_base_url", "Visual: Akuisisi", "https://old.invalid/v1"),
     ];
     replies["GET /api/v1/owner/credentials"] = [key];
-    window.location.hash = "#/pengaturan/produksi";
+    window.location.hash = "#/pengaturan/ai";
     const { unmount } = render(<App />);
     expect(await screen.findByDisplayValue("https://old.invalid/v1")).toBeTruthy();
     expect(screen.getByRole("article", { name: key.label })).toBeTruthy();
@@ -2227,14 +2253,14 @@ describe("settings tabs", () => {
 
   it("offers only valid voice values, each engine its own, and shows an invalid stored one", async () => {
     replies["GET /api/v1/owner/managed-settings"] = [
-      setting("studio.tts.engine", "Studio: Produksi", "f5"),
-      setting("studio.tts.model", "Studio: Produksi", "libra-1"),
-      setting("studio.tts.voice", "Studio: Produksi"),
+      { ...setting("studio.tts.engine", "Studio: Produksi", "f5"), category: "suara" },
+      { ...setting("studio.tts.model", "Studio: Produksi", "libra-1"), category: "suara" },
+      { ...setting("studio.tts.voice", "Studio: Produksi"), category: "suara" },
     ];
     for (const key of ["engine", "model", "voice"]) {
       replies[`PUT /api/v1/owner/managed-settings/studio.tts.${key}`] = new Response(null, { status: 204 });
     }
-    window.location.hash = "#/pengaturan/produksi";
+    window.location.hash = "#/pengaturan/suara";
     render(<App />);
 
     // Legacy F5 remains visible as an invalid stored selection, with no synthesis controls.
@@ -2262,6 +2288,34 @@ describe("settings tabs", () => {
       ["model", { value: "Libra-TTS" }],
       ["voice", { value: "nina" }],
     ]);
+  });
+
+  it("folds the advanced settings, finds a setting by its plain title, and keeps the old addresses", async () => {
+    replies["GET /api/v1/owner/managed-settings"] = [
+      { ...setting("studio.token.video_million", "Studio", "1.5"), category: "ai", title: "Batas token per video", unit: "juta token" },
+      { ...setting("studio.session.limit_minutes", "Studio: Produksi"), category: "ai", level: "advanced", title: "Batas waktu menulis", help: "Sesi yang lebih lama dihentikan." },
+    ];
+    window.location.hash = "#/pengaturan/ai";
+    render(<App />);
+    const basic = await screen.findByRole("textbox", { name: /Batas token per video \(juta token\)/ });
+    expect(basic.closest("details")).toBeNull();
+    const advanced = screen.getByRole("textbox", { name: /Batas waktu menulis/ });
+    expect(advanced.closest("details")?.querySelector("summary")?.textContent).toBe("Lanjutan (1)");
+
+    // Searching reads every page, in the words of the title, and says when nothing matches.
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari pengaturan" }), { target: { value: "dihentikan" } });
+    expect(screen.getByRole("textbox", { name: /Batas waktu menulis/ })).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: /Batas token per video/ })).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari pengaturan" }), { target: { value: "zzz" } });
+    expect(screen.getByText("Tidak ada pengaturan yang cocok. Coba kata lain.")).toBeTruthy();
+  });
+
+  it("opens the old addresses of the settings tabs on the page that holds them now", async () => {
+    window.location.hash = "#/pengaturan/cadangan";
+    render(<App />);
+    expect(await screen.findByText("Uji password baru ke repository sebelum mengganti.")).toBeTruthy();
+    const parts = within(screen.getByRole("navigation", { name: "Bagian Sistem" }));
+    expect(parts.getByRole("link", { name: "Cadangan" }).getAttribute("aria-current")).toBe("page");
   });
 
   it("deletes a credential only after the owner confirms", async () => {
@@ -2760,6 +2814,12 @@ describe("unsaved settings", () => {
       {
         key: "notify.telegram_chat_id",
         group: "Notifikasi",
+        category: "notifikasi",
+        level: "basic",
+        title: "chat",
+        help: "",
+        unit: "",
+        source: "ui",
         description: "chat",
         hint: "a value",
         stored: "100000",

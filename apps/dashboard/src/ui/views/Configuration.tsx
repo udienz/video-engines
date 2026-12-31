@@ -1116,8 +1116,11 @@ export function SettingField({
   error?: Error;
 }) {
   const field = useId();
-  const [label, hint] = settingText(item.key, item.description, item.hint);
-  const help = settingHelp(item.key);
+  const [known, hint] = settingText(item.key, item.description, item.hint);
+  // The plain title and help come from the server; a key it has none for keeps the dashboard's words.
+  const plain = Boolean(item.title) && item.title !== item.description;
+  const label = plain ? translate(item.title) + (item.unit ? ` (${translate(item.unit)})` : "") : known;
+  const help = plain && item.help ? translate(item.help) : settingHelp(item.key);
   const changed = value.trim() !== (item.stored ?? "");
   const options =
     item.key === "publish.youtube.privacy"

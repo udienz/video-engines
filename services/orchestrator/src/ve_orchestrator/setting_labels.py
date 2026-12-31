@@ -156,11 +156,6 @@ LABELS: dict[str, Label] = {
     ),
     "visual.model3d.shrink_minutes": Label("video", A, "Waktu mengecilkan model 3D", "", "menit"),
     "visual.model3d.judge_model": Label("video", A, "Model penilai model 3D"),
-    "visual.import.max_items": Label("video", A, "Item per impor aset", "", "item"),
-    "visual.import.max_file_mb": Label("video", A, "File aset terbesar", "", "MB"),
-    "visual.import.max_texture": Label("video", A, "Tekstur model 3D terbesar", "", "piksel"),
-    "visual.preview.seconds": Label("video", A, "Panjang pratinjau aset", "", "detik"),
-    "visual.preview.size": Label("video", A, "Bentuk pratinjau aset"),
     # Suara
     "studio.tts.voice": Label("suara", B, "Suara narator", "Berlaku mulai video berikutnya."),
     "studio.tts.engine": Label("suara", A, "Mesin suara"),

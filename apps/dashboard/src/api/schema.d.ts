@@ -7519,6 +7519,8 @@ export interface components {
         ManagedSetting: {
             /** Allowed Values */
             allowed_values?: string[] | null;
+            /** Category */
+            category: string;
             /** Default */
             default?: string | null;
             /** Description */
@@ -7529,12 +7531,19 @@ export interface components {
             environment: string | null;
             /** Group */
             group: string;
+            /**
+             * Help
+             * @default
+             */
+            help: string;
             /** Hint */
             hint: string;
             /** Key */
             key: string;
             /** Kind */
             kind: string;
+            /** Level */
+            level: string;
             /**
              * Nullable
              * @default true
@@ -7556,8 +7565,17 @@ export interface components {
              *     ]
              */
             scope: string[];
+            /** Source */
+            source: string;
             /** Stored */
             stored: string | null;
+            /** Title */
+            title: string;
+            /**
+             * Unit
+             * @default
+             */
+            unit: string;
         };
         /**
          * ManagedSettingIn

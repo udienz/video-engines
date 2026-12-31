@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { api, ApiError, unwrap, type Schemas } from "../../api/client";
 import { size } from "../format";
 import { useLeaveGuard, useResource, useRoute, type Resource } from "../hooks";
 import { Icon } from "../icons";
-import { choiceLabel } from "../labels";
+import { choiceLabel, credentialText, settingText } from "../labels";
 import { Failure, Loaded } from "../parts";
 import { translate, useT } from "../i18n";
 import { setLocale, useLocale } from "../preferences";
@@ -33,43 +34,53 @@ import { VideoProtection } from "./VideoProtection";
 import { VisionConnection, type VisionDraft } from "./VisionConnection";
 import { TelegramLink } from "./TelegramLink";
 
+/** The six places a setting lives. Each has one page; the server says which a setting belongs to. */
 export const TABS = [
-  ["intake", "Intake", "inbox"],
+  ["ai", "AI & Biaya", "sliders"],
+  ["video", "Video", "clapper"],
+  ["suara", "Suara", "language"],
+  ["penerbitan", "Penerbitan", "publish"],
   ["notifikasi", "Notifikasi", "bell"],
-  ["publikasi", "Publikasi", "publish"],
-  ["proteksi", "Proteksi video", "shield"],
-  ["produksi", "Produksi", "clapper"],
-  ["skill", "Skill", "layers"],
-  ["cadangan", "Cadangan", "archive"],
-  ["keamanan", "Keamanan", "lock"],
-  ["pengguna", "Pengguna", "user"],
-  ["lanjutan", "Lanjutan", "sliders"],
+  ["sistem", "Sistem", "server"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
-/** Where each setting group and credential lives. Anything new from the API lands in "Lanjutan". */
-const GROUP_TAB: Record<string, Tab> = {
-  Intake: "intake",
-  Notifikasi: "notifikasi",
-  Publikasi: "publikasi",
-  "Proteksi video": "proteksi",
-  "Studio: Produksi": "produksi",
-  Skill: "skill",
-  "Visual: Akuisisi": "produksi",
-  "Visual: Model 3D": "produksi",
+/** The parts of "Sistem". Each keeps what used to be a tab of its own. */
+const SYSTEM_PARTS = [
+  ["umum", "Umum"],
+  ["akun", "Akun dan keamanan"],
+  ["cadangan", "Cadangan"],
+  ["skill", "Skill"],
+  ["integrasi", "Integrasi"],
+] as const;
+type SystemPart = (typeof SYSTEM_PARTS)[number][0];
+
+/** Addresses from before the six pages still open: bookmarks, links in notifications and the docs. */
+const OLD_ADDRESS: Record<string, [Tab, SystemPart?]> = {
+  intake: ["sistem", "integrasi"],
+  publikasi: ["penerbitan"],
+  proteksi: ["video"],
+  produksi: ["video"],
+  skill: ["sistem", "skill"],
+  cadangan: ["sistem", "cadangan"],
+  keamanan: ["sistem", "akun"],
+  pengguna: ["sistem", "akun"],
+  lanjutan: ["sistem", "umum"],
 };
+
+/** Where each credential lives. Anything new from the API lands in "Sistem". */
 const CREDENTIAL_TAB: Record<string, Tab> = {
   "notify.telegram_bot_token": "notifikasi",
   "notify.webhook_url": "notifikasi",
-  "youtube.client_id": "publikasi",
-  "youtube.client_secret": "publikasi",
-  "meta.app_id": "publikasi",
-  "meta.app_secret": "publikasi",
-  "meta.login_config_id": "publikasi",
-  "backup.restic_password": "cadangan",
-  "visual.acquire_router_api_key": "produksi",
-  "visual.smithsonian_api_key": "produksi",
-  "visual.sketchfab_api_token": "produksi",
+  "youtube.client_id": "penerbitan",
+  "youtube.client_secret": "penerbitan",
+  "meta.app_id": "penerbitan",
+  "meta.app_secret": "penerbitan",
+  "meta.login_config_id": "penerbitan",
+  "backup.restic_password": "sistem",
+  "visual.acquire_router_api_key": "ai",
+  "visual.smithsonian_api_key": "ai",
+  "visual.sketchfab_api_token": "ai",
 };
 /** Edited as one connection in "Koneksi AI", never as a loose field or a loose key. */
 const IMAGE_CONNECTION = new Set([
@@ -86,40 +97,15 @@ const OLD_ROUTER = new Set([
   "visual.acquire.router_model",
   "visual.acquire_router_api_key",
 ]);
-const GROUP_CARD: Record<string, [string, string, string]> = {
-  Intake: ["inbox", "Workflow Intake", "Workflow yang dijalankan paket editorial yang diterima."],
-  Notifikasi: ["bell", "Tujuan notifikasi", "Penerima pesan dan alamat yang ditautkan di dalamnya."],
-  Publikasi: ["publish", "Bawaan upload", "Berlaku untuk semua tujuan YouTube."],
-  "Proteksi video": [
-    "sliders",
-    "Tampilan logo",
-    "Lebar sebagai persen lebar video (video mendatar memakai tiga perempatnya) dan kepekatan logo.",
-  ],
-  "Studio: Produksi": [
-    "clapper",
-    "Produksi video Studio",
-    "Sumber dan harga gambar, harga token, renderer, dan suara. Berlaku untuk task Studio berikutnya.",
-  ],
-  "Visual: Akuisisi": [
-    "frame",
-    "Akuisisi aset Visual",
-    "Job akuisisi memakai router AI teks di atas. Berlaku untuk job berikutnya.",
-  ],
-  "Visual: Model 3D": [
-    "frame",
-    "Model 3D",
-    "Diambil dari pustaka, lalu dicari di katalog gratis. Tanpa model, scene tetap memakai gambar.",
-  ],
-  Eksekusi: ["sliders", "Eksekusi", "Cara task dijalankan. Nilai awal cukup untuk pemakaian biasa."],
-  "Batas waktu": ["clock", "Batas waktu per kelas task", "Task yang melewatinya dihentikan."],
+/** The card of each page: its mark, heading and the one line that says what it holds. */
+const CATEGORY_CARD: Record<Tab, [string, string, string]> = {
+  ai: ["sliders", "Penyedia AI dan batasnya", "Penyedia AI yang menulis naskah dan membuat gambar, serta batas pemakaiannya."],
+  video: ["clapper", "Nilai awal video", "Berlaku untuk setiap video baru. Tetap bisa diubah per video."],
+  suara: ["language", "Suara narator", "Semua narasi memakai Libra."],
+  penerbitan: ["publish", "Bawaan unggah", "Tujuan video dan siapa yang bisa melihatnya."],
+  notifikasi: ["bell", "Kapan Anda diberi tahu", "Pesan dikirim lewat Telegram."],
+  sistem: ["server", "Sistem", "Akun, cadangan, pembaruan, dan bantuan."],
 };
-/** The execution values shown at once; the rest of the group is folded away. */
-const COMMON = new Set([
-  "exec.max_executions",
-  "exec.backoff_base_seconds",
-  "exec.backoff_cap_seconds",
-  "exec.lease_seconds",
-]);
 
 /** Theme names and locale names come from the catalogs, so both languages cover them. */
 const THEME_LABEL: Record<Theme, string> = {
@@ -319,12 +305,17 @@ function PublishingDestinations() {
   );
 }
 
+
 export function Settings() {
   const t = useT();
-  const part = useRoute()[1] ?? "";
+  const route = useRoute();
+  const part = route[1] ?? "";
+  const old = OLD_ADDRESS[part];
   const tab: Tab = part.startsWith("oauth-")
-    ? "publikasi"
-    : (TABS.find(([id]) => id === part)?.[0] ?? "intake");
+    ? "penerbitan"
+    : (TABS.find(([id]) => id === part)?.[0] ?? old?.[0] ?? "ai");
+  const systemPart: SystemPart =
+    SYSTEM_PARTS.find(([id]) => part === "sistem" && id === route[2])?.[0] ?? old?.[1] ?? "umum";
   const managed = useResource(
     useCallback(() => unwrap(api.GET("/v1/owner/managed-settings")), []),
     false,
@@ -334,27 +325,29 @@ export function Settings() {
     false,
   );
   const workflows = usePublishedWorkflows();
-  // The values the production settings accept, from the API; only that tab needs them.
+  // The values the production settings accept, from the API; only the pages that offer them need them.
+  const needsOptions = tab === "video" || tab === "suara";
   const options = useResource(
     useCallback(
-      async () => (tab === "produksi" ? await unwrap(api.GET("/v1/owner/production-options")) : undefined),
-      [tab],
+      async () => (needsOptions ? await unwrap(api.GET("/v1/owner/production-options")) : undefined),
+      [needsOptions],
     ),
     false,
   );
   const chat = useResource(
     useCallback(
-      async () => (tab === "produksi" ? await unwrap(api.GET("/v1/owner/chat-routes")) : undefined),
+      async () => (tab === "ai" ? await unwrap(api.GET("/v1/owner/chat-routes")) : undefined),
       [tab],
     ),
     false,
   ) as Resource<Schemas["ChatSettings"]>;
-  // Edits wait here, across tabs, until the save bar sends them.
+  // Edits wait here, across pages, until the save bar sends them.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, Error>>({});
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
-  // The AI connections have their own save buttons; their edits wait here across tabs too.
+  const [query, setQuery] = useState("");
+  // The AI connections have their own save buttons; their edits wait here across pages too.
   const [chatDraft, setChatDraft] = useState<Draft<Schemas["RouteInput"][]>>();
   const [imageDrafts, setImageDrafts] = useState<ImageDrafts>({});
   const [visionDraft, setVisionDraft] = useState<Draft<VisionDraft>>();
@@ -385,11 +378,12 @@ export function Settings() {
   const items = (managed.data ?? []).filter(
     (item) => item.group !== LIMITS_GROUP && visible(item.key),
   );
-  const tabOf = (item: Item) => GROUP_TAB[item.group] ?? "lanjutan";
+  const tabOf = (item: Item) => item.category;
+  const searching = query.trim() !== "";
   const dirty = items.filter(
     (item) => drafts[item.key] !== undefined && drafts[item.key].trim() !== (item.stored ?? ""),
   );
-  const here = dirty.filter((item) => tabOf(item) === tab);
+  const here = searching ? dirty : dirty.filter((item) => tabOf(item) === tab);
   const aiUnsaved = [chatDraft, imageDrafts.primary, imageDrafts.fallback, visionDraft].some(
     (draft) => draft && !draft.saved,
   );
@@ -406,7 +400,7 @@ export function Settings() {
   // Leaving through a link of the app does not unload the page, so the router asks here.
   const allowLeaving = useCallback(
     (from: string[], to: string[]) =>
-      // Another tab keeps the drafts held here; only mounted forms are lost by it.
+      // Another page keeps the drafts held here; only mounted forms are lost by it.
       (to[0] === "pengaturan" && (!mounted || from[1] === to[1])) ||
       window.confirm(t("Ada perubahan yang belum disimpan. Tinggalkan tanpa menyimpan?")),
     [mounted, t],
@@ -521,67 +515,229 @@ export function Settings() {
         ? engine === "libra"
         : true;
 
-  function group(name: string) {
-    const own = items.filter((item) => item.group === name);
-    const [icon, title, note] = GROUP_CARD[name] ?? ["sliders", name, ""];
-    const [titleText, noteText] = [t(title), note ? t(note) : ""];
-    const folded = name === "Eksekusi" ? own.filter((item) => !COMMON.has(item.key)) : [];
-    const shown = own.filter((item) => !folded.includes(item) && applies(item));
-    const problem = name === "Studio: Produksi" ? voiceProblem(current, options.data) : undefined;
+  /** The settings of a page: the basic ones at once, the rest folded under "Lanjutan". */
+  function fieldsCard(
+    list: Item[],
+    card: [string, string, string],
+    extra?: { problem?: string; children?: ReactNode },
+  ) {
+    const shown = list.filter(applies);
+    if (shown.length === 0 && !extra?.children) return null;
+    const basic = shown.filter((item) => item.level === "basic");
+    const advanced = shown.filter((item) => item.level !== "basic");
+    const edited = advanced.some((item) => drafts[item.key] !== undefined);
+    const [icon, title, note] = card;
     return (
-      <SectionCard key={name} icon={icon} title={titleText} note={noteText}>
-        {name === "Visual: Model 3D" && (
-          <VisionConnection draft={visionDraft} onDraft={setVisionDraft} />
-        )}
-        <div className={cn(own.length > 2 && "grid gap-x-5 md:grid-cols-2")}>{shown.map(field)}</div>
-        {problem && (
+      <SectionCard icon={icon} title={t(title)} note={t(note)}>
+        <div className={cn(basic.length > 2 && "grid gap-x-5 md:grid-cols-2")}>{basic.map(field)}</div>
+        {extra?.problem && (
           <p className="text-warn m-0 mt-3 font-bold" role="status">
-            {problem}
+            {extra.problem}
           </p>
         )}
-        {name === "Visual: Akuisisi" && cards}
-        {folded.length > 0 && (
-          <details className="mt-3">
-            <summary className="font-bold">Penjadwalan dan worker ({folded.length} nilai)</summary>
-            <div className="mt-2 grid gap-x-5 md:grid-cols-2">{folded.map(field)}</div>
+        {extra?.children}
+        {advanced.length > 0 && (
+          <details className="mt-3" {...(basic.length === 0 || edited ? { open: true } : {})}>
+            <summary className="min-h-11 font-bold">
+              {t("Lanjutan ({count})", { count: advanced.length })}
+            </summary>
+            <div className="mt-2 grid gap-x-5 md:grid-cols-2">{advanced.map(field)}</div>
           </details>
         )}
       </SectionCard>
     );
   }
 
-  const groups = [...new Set(items.filter((item) => tabOf(item) === tab).map((item) => item.group))];
-  const secrets = (credentials.data ?? []).filter(
-    (item) => (CREDENTIAL_TAB[item.name] ?? "lanjutan") === tab && visible(item.name),
-  );
-  const cards = secrets.map((item) => (
-    <CredentialCard key={item.name} item={item} reload={credentials.reload} embedded={tab === "produksi"} />
-  ));
+  const inCategory = (name: Tab) => items.filter((item) => tabOf(item) === name);
+  const secretsOf = (name: Tab) =>
+    (credentials.data ?? []).filter(
+      (item) => (CREDENTIAL_TAB[item.name] ?? "sistem") === name && visible(item.name),
+    );
+  const cardsOf = (list: typeof credentials.data, embedded = false) =>
+    (list ?? []).map((item) => (
+      <CredentialCard key={item.name} item={item} reload={credentials.reload} embedded={embedded} />
+    ));
+  const secrets = secretsOf(tab);
+  const cards = cardsOf(secrets);
   // An operator may not read credentials; that is a role, not a failure.
   const failed = [managed, credentials, options].filter(
     (resource) => resource.error && !(resource === credentials && ownerOnly(resource.error)),
   );
 
+  const needle = query.trim().toLowerCase();
+  const matches = (item: Item) => {
+    const [label] = settingText(item.key, item.description, item.hint);
+    const where = TABS.find(([id]) => id === tabOf(item))?.[1] ?? "";
+    return [label, item.title, item.help, item.description, item.key, where]
+      .join(" ")
+      .toLowerCase()
+      .includes(needle);
+  };
+  const found = searching ? items.filter((item) => applies(item) && matches(item)) : [];
+  const foundSecrets = searching
+    ? (credentials.data ?? []).filter(
+        (item) =>
+          visible(item.name) &&
+          `${credentialText(item.name, item.name)} ${item.name}`.toLowerCase().includes(needle),
+      )
+    : [];
+
+  const systemItems = inCategory("sistem");
+  const body = () => {
+    switch (tab) {
+      case "ai":
+        return (
+          <>
+            <AiConnections
+              chat={chat}
+              chatDraft={chatDraft}
+              onChatDraft={setChatDraft}
+              imageDrafts={imageDrafts}
+              onImageDraft={setImageDraft}
+            />
+            {fieldsCard(inCategory("ai"), CATEGORY_CARD.ai, { children: cards })}
+          </>
+        );
+      case "video":
+        return (
+          <>
+            <StudioProfiles />
+            {fieldsCard(inCategory("video"), CATEGORY_CARD.video, {
+              children: <VisionConnection draft={visionDraft} onDraft={setVisionDraft} />,
+            })}
+            <VideoProtection
+              width={Number(current("protection.logo.width_percent")) || undefined}
+              opacity={Number(current("protection.logo.opacity")) || undefined}
+            />
+            <RendererCapabilities />
+          </>
+        );
+      case "suara":
+        return fieldsCard(inCategory("suara"), CATEGORY_CARD.suara, {
+          problem: voiceProblem(current, options.data),
+        });
+      case "penerbitan":
+        return (
+          <>
+            {cards}
+            {fieldsCard(inCategory("penerbitan"), CATEGORY_CARD.penerbitan)}
+            <PublishingDestinations />
+            <DescriptionFooter />
+            <StudioSchedules />
+          </>
+        );
+      case "notifikasi":
+        return (
+          <>
+            {fieldsCard(inCategory("notifikasi"), CATEGORY_CARD.notifikasi)}
+            {cards}
+            <NotificationTest />
+            <TelegramLink />
+          </>
+        );
+      case "sistem":
+        return (
+          <>
+            <nav aria-label={t("Bagian Sistem")} className="mb-3 flex flex-wrap gap-2">
+              {SYSTEM_PARTS.map(([id, label]) => (
+                <a
+                  key={id}
+                  href={`#/pengaturan/sistem/${id}`}
+                  aria-current={systemPart === id ? "page" : undefined}
+                  className={cn(
+                    "flex min-h-11 items-center rounded-lg border px-4 font-bold no-underline",
+                    systemPart === id ? "border-link bg-accent text-link" : "text-foreground",
+                  )}
+                >
+                  {t(label)}
+                </a>
+              ))}
+            </nav>
+            {systemPart === "umum" && (
+              <>
+                {fieldsCard(
+                  systemItems.filter((item) => item.group !== "Intake"),
+                  CATEGORY_CARD.sistem,
+                  { children: cardsOf(secrets.filter((item) => item.name !== "backup.restic_password")) },
+                )}
+                <Appearance />
+                <SupportReport />
+                <ServerValues />
+              </>
+            )}
+            {systemPart === "akun" && (
+              <>
+                <Security />
+                <Users />
+              </>
+            )}
+            {systemPart === "cadangan" && (
+              <>
+                {cardsOf(secrets.filter((item) => item.name === "backup.restic_password"))}
+                <div className="panel border-warn-border! bg-warn-surface! flex gap-3">
+                  <Icon name="warning" size={22} />
+                  <div>
+                    <p>
+                      <strong>{t("Uji password baru ke repository sebelum mengganti.")}</strong>{" "}
+                      {t("{command} menimpa berkas lama tanpa memeriksanya.", {
+                        command: "make restic-password",
+                      })}
+                    </p>
+                    <p className="m-0">
+                      {t(
+                        "Simpan juga salinan di password manager. Kalau database hilang, salinan itu satu-satunya cara memulihkan backup.",
+                      )}
+                    </p>
+                  </div>
+                </div>
+              </>
+            )}
+            {systemPart === "skill" && <Skills />}
+            {systemPart === "integrasi" && (
+              <>
+                {fieldsCard(
+                  systemItems.filter((item) => item.group === "Intake"),
+                  ["inbox", "Workflow Intake", "Workflow yang dijalankan paket editorial yang diterima."],
+                )}
+                <EditorialClients />
+              </>
+            )}
+          </>
+        );
+    }
+  };
+
   return (
     <UnsavedForms.Provider value={report}>
-      <nav
-        aria-label="Bagian pengaturan"
-        className="panel flex flex-wrap gap-x-2 p-0 px-3"
-      >
+      <div className="mb-3 max-w-md">
+        <label htmlFor="settings-search" className="mb-1.5 block font-bold">
+          {t("Cari pengaturan")}
+        </label>
+        <Input
+          id="settings-search"
+          type="search"
+          value={query}
+          autoComplete="off"
+          placeholder={t("Misalnya suara, biaya, YouTube")}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </div>
+      <nav aria-label="Bagian pengaturan" className="panel flex flex-wrap gap-x-2 p-0 px-3">
         {TABS.map(([id, label, icon]) => (
           <a
             key={id}
             href={`#/pengaturan/${id}`}
-            aria-current={tab === id ? "page" : undefined}
+            aria-current={tab === id && !searching ? "page" : undefined}
+            onClick={() => setQuery("")}
             className={cn(
               "flex min-h-14 items-center gap-2.5 border-b-3 px-4 font-bold no-underline",
-              tab === id ? "border-link text-link" : "border-transparent text-foreground",
+              tab === id && !searching ? "border-link text-link" : "border-transparent text-foreground",
             )}
           >
             <Icon name={icon} size={19} />
             {t(label)}
             {(dirty.some((item) => tabOf(item) === id) ||
-              (aiUnsaved && id === "produksi") ||
+              (aiUnsaved && (id === "ai" || id === "video")) ||
               (mounted && id === tab)) && (
               <span className="dot text-warn">
                 <span className="sr-only">{t(", belum disimpan")}</span>
@@ -605,82 +761,26 @@ export function Settings() {
         </p>
       )}
 
-      {tab === "publikasi" && (
-        <>
-          {cards}
-          <PublishingDestinations />
-          <DescriptionFooter />
-          <StudioSchedules />
-        </>
-      )}
-      {tab === "produksi" && (
-        <>
-          <AiConnections
-            chat={chat}
-            chatDraft={chatDraft}
-            onChatDraft={setChatDraft}
-            imageDrafts={imageDrafts}
-            onImageDraft={setImageDraft}
-          />
-          <StudioProfiles />
-          <RendererCapabilities />
-        </>
-      )}
-      {tab === "proteksi" && (
-        <VideoProtection
-          width={Number(current("protection.logo.width_percent")) || undefined}
-          opacity={Number(current("protection.logo.opacity")) || undefined}
-        />
-      )}
-      {tab === "skill" && <Skills />}
-      {tab === "notifikasi" && cards}
-      {tab === "notifikasi" && <NotificationTest />}
-      {tab === "notifikasi" && <TelegramLink />}
-      {tab === "keamanan" && <Security />}
-      {tab === "pengguna" && <Users />}
-      {tab === "lanjutan" && <SupportReport />}
-      {tab === "lanjutan" && <Appearance />}
-      {groups.map(group)}
-      {tab === "intake" && <EditorialClients />}
-      {groups.length === 0 &&
-        secrets.length === 0 &&
-        !["intake", "publikasi", "produksi", "notifikasi", "lanjutan", "cadangan"].includes(tab) && (
+      {searching ? (
+        found.length + foundSecrets.length === 0 ? (
           <div className="panel">
-            <p className="m-0">
-              {t("Belum ada pengaturan di kelompok ini.")}{" "}
-              <a href="#/pengaturan/lanjutan">{t("Buka Lanjutan")}</a>
+            <p className="m-0" role="status">
+              {t("Tidak ada pengaturan yang cocok. Coba kata lain.")}
             </p>
           </div>
-        )}
-      {tab === "cadangan" && (
-        <>
-          {cards}
-          <div className="panel border-warn-border! bg-warn-surface! flex gap-3">
-            <Icon name="warning" size={22} />
-            <div>
-              <p>
-                <strong>{t("Uji password baru ke repository sebelum mengganti.")}</strong>{" "}
-                {t("{command} menimpa berkas lama tanpa memeriksanya.", {
-                  command: "make restic-password",
-                })}
-              </p>
-              <p className="m-0">
-                {t(
-                  "Simpan juga salinan di password manager. Kalau database hilang, salinan itu satu-satunya cara memulihkan backup.",
-                )}
-              </p>
-            </div>
-          </div>
-        </>
-      )}
-      {tab === "lanjutan" && (
-        <>
-          {cards}
-          <ServerValues />
-        </>
+        ) : (
+          <SectionCard icon="search" title={t("Hasil pencarian")} note={t("{count} pengaturan cocok", { count: found.length + foundSecrets.length })}>
+            <div className="grid gap-x-5 md:grid-cols-2">{found.map(field)}</div>
+            {cardsOf(foundSecrets)}
+          </SectionCard>
+        )
+      ) : (
+        body()
       )}
 
-      {items.some((item) => tabOf(item) === tab) && (
+      {(searching
+    ? found.length > 0
+    : items.some((item) => tabOf(item) === tab) || (aiUnsaved && (tab === "ai" || tab === "video"))) && (
         <form
           id={SETTINGS_FORM}
           className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-end gap-3 border-t bg-background px-1 py-3"
@@ -698,7 +798,7 @@ export function Settings() {
               ? t("Menyimpan…")
               : here.length
                 ? t("{count} perubahan belum disimpan", { count: here.length })
-                : aiUnsaved && tab === "produksi"
+                : aiUnsaved && (tab === "ai" || tab === "video")
                   ? t("Koneksi AI belum disimpan. Simpan di kartunya.")
                   : saved
                     ? t("Tersimpan.")

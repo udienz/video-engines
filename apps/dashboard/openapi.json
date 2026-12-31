@@ -7696,6 +7696,10 @@
             ],
             "title": "Allowed Values"
           },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
           "default": {
             "anyOf": [
               {
@@ -7737,6 +7741,11 @@
             "title": "Group",
             "type": "string"
           },
+          "help": {
+            "default": "",
+            "title": "Help",
+            "type": "string"
+          },
           "hint": {
             "title": "Hint",
             "type": "string"
@@ -7747,6 +7756,10 @@
           },
           "kind": {
             "title": "Kind",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
             "type": "string"
           },
           "nullable": {
@@ -7782,6 +7795,10 @@
             "title": "Scope",
             "type": "array"
           },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
           "stored": {
             "anyOf": [
               {
@@ -7792,6 +7809,15 @@
               }
             ],
             "title": "Stored"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unit": {
+            "default": "",
+            "title": "Unit",
+            "type": "string"
           }
         },
         "required": [
@@ -7802,7 +7828,11 @@
           "stored",
           "environment",
           "effective",
-          "kind"
+          "kind",
+          "category",
+          "level",
+          "title",
+          "source"
         ],
         "title": "ManagedSetting",
         "type": "object"
