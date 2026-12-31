@@ -350,8 +350,11 @@ def search_one(deps: Any, now: datetime) -> bool:
     with deps.engine.begin() as conn:
         if _reuse(conn, row, search, now):
             return True
+        # A system that a reviewed recipe moves as one model (the Earth and the Moon) is one object.
+        if spec.actions and generation.reviewed_motion([spec.concept, *search["names"]]):
+            search["rough"] = True
         # A landform is built as one piece of ground, even when its name is plural (a dune field).
-        if not search["single_object"] and search.get("form") != "terrain":
+        elif not search["single_object"] and search.get("form") != "terrain":
             _move(conn, row.id, NOT_AN_OBJECT, search, now)
             return True
     if search.pop("rough", False):
