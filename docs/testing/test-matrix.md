@@ -24,7 +24,7 @@
 | Security | `test_worker_isolation.py`, `test_secrets_docker.py`, `test_ingress.py`, `test_vault.py`, `test_owner_auth.py`, `test_owner_routes.py`; ffmpeg demuxer and path tests in `test_render_bundle.py` | CI | Worker holds no database or Redis secret; read-only store; `/metrics` never forwarded; credentials sealed; input guards | A penetration test; the Cloudflare Access path |
 | Host preflight | `tests/unit/test_preflight.py` | CI | The check script's decisions on fixtures | A real host |
 | CI smoke | `make compose-config`, `make up`, `make smoke`, readiness through published ports, `make up-media`, render worker registration | Release validation (`release-validation.yml`) | The Compose topology boots; one echo task crosses scheduler, Redis, agent, Gateway, worker, store | Provider, YouTube, Telegram, tunnel, and any hardware |
-| Maintenance | `tests/integration/test_studio_legacy.py`, `tests/integration/test_video_backfill.py`, marked `maintenance` | `make test-maintenance`; release validation, never an ordinary pull request | Read-only import of Git Videos and linking videos made before `video_id` existed | Reconciliation of legacy data, which the owner waived |
+| Maintenance | `tests/integration/test_video_backfill.py`, marked `maintenance` | `make test-maintenance`; release validation, never an ordinary pull request | Linking videos made before `video_id` existed | Reconciliation of legacy data, which the owner waived |
 | Documentation | `make docs-check` | CI job `documentation check` | Links, anchors, orphans, archive rules | Whether the text is true |
 
 ## What no automated test proves
