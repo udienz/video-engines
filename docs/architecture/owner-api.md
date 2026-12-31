@@ -4,10 +4,11 @@
 - Code: [`ve_api.routes`](../../services/api/src/ve_api/routes.py) (authoring), [`ve_api.operations`](../../services/api/src/ve_api/operations.py) (operations and the approval gate)
 - Authentication: [Owner Access](../runbooks/owner-access.md), [Authentication and accounts](../runbooks/authentication.md)
 
-Paths are as the API serves them; the ingress adds the `/api` prefix. Every route except the sign-in routes (`login`, `login/password`, `callback`, and the public `environment`) needs the owner session. Writes also need `Origin` and `X-CSRF-Token`. The full schema is at `/openapi.json`, with a committed copy in [`apps/dashboard/openapi.json`](../../apps/dashboard/openapi.json). **That file is the route reference.** The table below explains behaviour and does not list every route. Roles apply: `viewer` and `test` read only, and every route below marked owner-only is refused for them.
+Paths are as the API serves them; the ingress adds the `/api` prefix. Every route except the sign-in routes (`login`, `login/password`, `callback`, `/v1/setup/owner`, and the public `environment`) needs the owner session. Writes also need `Origin` and `X-CSRF-Token`. The full schema is at `/openapi.json`, with a committed copy in [`apps/dashboard/openapi.json`](../../apps/dashboard/openapi.json). **That file is the route reference.** The table below explains behaviour and does not list every route. Roles apply: `viewer` and `test` read only, and every route below marked owner-only is refused for them.
 
 | Route | Does |
 |---|---|
+| `POST /v1/setup/owner` | Creates the first owner with the one-time token the host printed, and signs them in; `409` once an account exists |
 | `GET /v1/owner/environment`, `POST /v1/owner/login/password` | Public. What this host runs (mode, enabled methods, session length, production) and password sign-in ([Authentication](../runbooks/authentication.md)) |
 | `GET /v1/owner/auth`, `POST /v1/owner/auth/password` | The auth state and policy bounds; turn the password method on or off (owner, recent OIDC login to turn it off) |
 | `GET`/`POST /v1/owner/users`, `PATCH /v1/owner/users/{subject}`, `POST .../{subject}/reset-password`, `POST .../{subject}/sessions/revoke`, `GET`/`POST /v1/owner/users/invitations`, `DELETE .../invitations/{id}`, `POST /v1/owner/users/transfer-owner` | Owner-managed accounts: local passwords, roles, statuses, OIDC invitations, passphrase reset and session revocation ([Authentication](../runbooks/authentication.md)) |

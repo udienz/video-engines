@@ -62,7 +62,7 @@ journalctl -u ve-studio-runner --since -2h --no-pager | tail -50
 | `storage.scratch_full`, `resource.disk_low` | `df -h` | Disk full | Ask the owner what may go. `docker image prune` removes only untagged images | Free space, then **Coba lagi** |
 | Build ends with `already exists` | `docker version` | Two services build one tag on Docker 29 | Update to a version where each image has one builder | `make up` ends without an error |
 | Container does not start: `cannot assign requested address` | `ip -br addr` | A port is bound to an address the host lost, such as a VPN | [Dell network](../runbooks/dell-network.md) | The container starts |
-| Dashboard answers `auth.not_configured` | none | No account exists yet | The owner runs `ve_api.bootstrap init` | The sign-in page opens |
+| Dashboard answers `auth.not_configured` | none | No account exists yet | The owner runs `make setup-link` and opens the printed link | The overview opens |
 
 More codes: [Incident response](../runbooks/incident-response.md), [Narration](../runbooks/narration.md), [INSTALL.md, Troubleshooting](../../INSTALL.md#troubleshooting). What a code means for automatic recovery is decided in `services/api/src/ve_api/studio/recovery.py`.
 

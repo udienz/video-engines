@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import re
 from datetime import datetime
 from typing import Annotated, Any
@@ -16,11 +17,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from ve_api import auth_state, intake, intake_status, videos
+from ve_api import auth_state, bootstrap, intake, intake_status, seed, videos
 from ve_api.asset_store import store_asset
 from ve_api.auth import CurrentSubmitter
 from ve_api.config import ApiSettings
-from ve_api.owner_auth import CurrentOwner, password_login
+from ve_api.owner_auth import CurrentOwner, password_login, rate_limit
 from ve_api.owner_auth import callback as owner_callback
 from ve_api.owner_auth import login as owner_login
 from ve_orchestrator import app_settings
@@ -31,6 +32,7 @@ from ve_persistence.schema import owner_session as owner_session_table
 from ve_persistence.schema import workflow_definition, workflow_definition_version, workflow_draft
 from ve_shared.errors import VideoEnginesError
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1")
 
 
@@ -81,6 +83,13 @@ class OwnerEnvironment(BaseModel):
 
 class PasswordLogin(BaseModel):
     login: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class FirstOwner(BaseModel):
+    token: str = Field(min_length=1, max_length=128)
+    login: str = Field(pattern=r"^[A-Za-z0-9._@-]{1,64}$")
+    display_name: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=1024)
 
 
@@ -184,6 +193,27 @@ def owner_environment(request: Request) -> OwnerEnvironment:
     tags=["owner-auth"],
 )
 def owner_password_login(request: Request, body: PasswordLogin) -> Response:
+    return password_login(request, body.login, body.password)
+
+
+@router.post("/setup/owner", status_code=204, tags=["owner-auth"])
+def create_first_owner(request: Request, body: FirstOwner) -> Response:
+    """Create the first owner with the one-time link the host printed, and sign them in."""
+    rate_limit(request, "setup", 10)
+    engine, settings = request.app.state.engine, request.app.state.settings
+    bootstrap.bootstrap_owner(
+        engine,
+        login=body.login,
+        display_name=body.display_name,
+        password=body.password,
+        setup_token=body.token,
+    )
+    if settings.seed_defaults:
+        try:
+            seed.run(engine, settings)
+        except Exception:
+            # The account is made; the next API start adds what is missing.
+            log.exception("defaults not added after the first owner was created")
     return password_login(request, body.login, body.password)
 
 

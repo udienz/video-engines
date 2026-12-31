@@ -288,6 +288,46 @@ function detail(tasks: Schemas["Task"][]) {
 }
 
 describe("dashboard", () => {
+  it("creates the first account from the link the server printed, and says how to get one", async () => {
+    replies = {
+      "GET /api/v1/owner/environment": {
+        environment: "prod",
+        production: true,
+        session_seconds: 28800,
+        auth_mode: "unconfigured",
+        auth_methods: [],
+        password_enabled: false,
+        oidc_enabled: false,
+      },
+      "GET /api/v1/owner/session": json({ error: { code: "auth.not_configured", message: "no" } }, 503),
+      "POST /api/v1/setup/owner": json({ error: { code: "auth.setup_link_invalid", message: "no" } }, 403),
+    };
+    const bare = render(<App />);
+    expect(await screen.findByText(/make setup-link/)).toBeTruthy();
+    bare.unmount();
+
+    window.location.hash = "#/mulai?token=abc";
+    render(<App />);
+    const phrase = "four plain words here";
+    const type = async (label: string, value: string) =>
+      fireEvent.change(await screen.findByLabelText(label), { target: { value } });
+    await type("Your name", "Mahesa");
+    await type("Username", "mahesa");
+    await type("Passphrase", phrase);
+    await type("Repeat the passphrase", "four plain");
+    const create = screen.getByRole("button", { name: "Create the account and sign in" }) as HTMLButtonElement;
+    expect(create.disabled).toBe(true);
+    await type("Repeat the passphrase", phrase);
+    fireEvent.click(create);
+    expect(await screen.findByText(/older than an hour/)).toBeTruthy();
+    expect(sent.at(-1)?.body).toEqual({
+      token: "abc",
+      login: "mahesa",
+      display_name: "Mahesa",
+      password: phrase,
+    });
+  });
+
   it("asks for a sign-in when there is no session", async () => {
     sessionStorage.setItem("ve.returnTo", "https://example.org/untrusted");
     replies = {

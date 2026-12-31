@@ -20,19 +20,26 @@ password is generated automatically.
 
 ## Bootstrap and recovery (host only)
 
-Run these from the host that owns the deployment. They are never HTTP routes.
+Run these from the host that owns the deployment.
 
 ```bash
+python -m ve_api.bootstrap link                  # one-time link: create the first owner in the browser
 python -m ve_api.bootstrap init                  # first owner, password accounts enabled
 python -m ve_api.bootstrap recover --login owner # reset after a lockout
 ```
 
-- The passphrase comes from an interactive prompt or `--secret-file` (mode 0600), never from an
+- `make up` runs `link` by itself while no account exists; `make setup-link` makes a new one
+  (production: `make setup-link-production SETUP_ORIGIN=https://<dashboard address>`). The page `#/mulai` sends the token to
+  `POST /v1/setup/owner`, which creates the account and signs it in. The token is random, works
+  once, ends after an hour or when a newer link is made, and only its SHA-256 is stored. Wrong, used and
+  expired tokens all answer `403 auth.setup_link_invalid`; once an account exists the route answers
+  `409 auth.setup_closed` for good. Without access to the host nobody can create the first owner.
+- For `init` and `recover` the passphrase comes from an interactive prompt or `--secret-file` (mode 0600), never from an
   argument or a log.
-- Both commands take a transaction-scoped advisory lock, so two runs cannot interleave.
+- All of them take a transaction-scoped advisory lock, so two runs cannot interleave.
 - `init` refuses to run once any local account exists. `recover` recreates or resets that login,
   forces it to an active owner, enables the password method, and ends every password session.
-- Every change writes an audit event (`auth.bootstrap_completed`, `auth.owner_recovered`).
+- Every change writes an audit event (`auth.setup_link_issued`, `auth.bootstrap_completed`, `auth.owner_recovered`).
 
 Passwords are hashed with Argon2id. A local password must be at least 15 characters, must not
 equal the login or the display name, and is checked again on rehash. Failures answer

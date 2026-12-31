@@ -123,7 +123,7 @@ make up-production \
 
 `make up-production` starts PostgreSQL, Redis, `migrate` (applies migrations), `storage-init` (checks the store), `api`, `orchestrator`, `footage`, `worker-gateway`, `dispatch-agent` under `VE_PRODUCTION_NODE_NAME`, and the ingress. The development echo worker is off by default.
 
-Without OIDC, create the first password account now with `python -m ve_api.bootstrap init` in the API container ([Authentication](docs/runbooks/authentication.md#bootstrap-and-recovery-host-only)). Until then every owner page answers `auth.not_configured`.
+Without OIDC, create the first password account now: `make setup-link-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE= SETUP_ORIGIN=https://<dashboard address>` prints a one-time link; open it and choose a name and a passphrase ([Authentication](docs/runbooks/authentication.md#bootstrap-and-recovery-host-only)). Until then every owner page answers `auth.not_configured`.
 
 ```bash
 make ps-production                              # every service must be healthy
