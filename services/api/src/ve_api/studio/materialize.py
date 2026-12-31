@@ -48,6 +48,17 @@ def mentioned_skills(input_text: str | None) -> list[str]:
     return list(dict.fromkeys(_SKILL_MENTION.findall(input_text or "")))
 
 
+def without_repair_files(task_input: dict[str, Any] | None) -> dict[str, Any]:
+    """The task input without the rejected documents, which arrive as files of the workdir."""
+    return {k: v for k, v in (task_input or {}).items() if k != "repair_files"}
+
+
+def _repair_files(task_input: dict[str, Any] | None) -> list[MaterialFile]:
+    """The documents a refused attempt wrote. Last in the manifest, so they win over stored ones."""
+    held = (task_input or {}).get("repair_files") or {}
+    return [_generated(path, "repair", body.encode()) for path, body in held.items()]
+
+
 def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
     task = conn.execute(
         text(
@@ -70,7 +81,7 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
         "task_id": str(task_id),
         "kind": task.kind,
         "video_id": task.video_id,
-        "input": task.input,
+        "input": without_repair_files(task.input),
         "preset_key": task.preset_key,
         "brand_id": task.brand_id,
         "mode": task.mode,
@@ -132,7 +143,7 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
             ],
         )
     if task.video_id is None:
-        return files
+        return files + _repair_files(task.input)
     scopes = conn.execute(
         text(
             "SELECT 'video' AS scope_type, v.video_id AS scope_id FROM studio_video v "
@@ -204,6 +215,7 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
                 )
             )
     files += _topic_documents(conn, task.video_id)
+    files += _repair_files(task.input)
     return [f for f in files if "/package/" not in f.path]  # earlier packages are not needed
 
 

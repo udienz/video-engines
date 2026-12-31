@@ -6629,6 +6629,10 @@ export interface components {
              * @enum {string}
              */
             failure_class: "retryable" | "input" | "fatal";
+            /** Files */
+            files?: {
+                [key: string]: string;
+            } | null;
             /** Generation */
             generation: number;
             /** Reason Code */

@@ -25,6 +25,10 @@ The budget is `VE_EXEC_QC_REPAIR_LIMIT`, default 1 repair per production. It is 
 
 A production whose successors are executing or held is not repaired; the policy raises `qc.repair_blocked` instead of throwing away work in flight.
 
+### A codec-only failure is not repaired by rendering again
+
+When every failed `failure` finding is `media.video_codec` or `media.audio_codec` and protection is on (`VE_MEDIA_PROTECTION`, default on), the producer is left alone and the artifact stays `PROMOTED`. An audit event `qc.transcode_deferred` records the rules. The protection step re-encodes the master to H.264 and AAC (audio is copied only when it is already AAC) and its own check judges the copy with the production's limits, so a wrong codec cannot reach publication. When approving a protected copy, a master result that failed only these rules does not count against it; every other failure still does. A codec failure together with any other failure, or with protection off, is repaired and quarantined as before. A file that cannot be read, has no video or does not decode stays `critical`.
+
 ## Quarantine
 
 1. The checked artifact moves from `PROMOTED` to `QUARANTINED` (migration `0021`). Publication already requires `PROMOTED`, so nothing can be approved or handed off from it.

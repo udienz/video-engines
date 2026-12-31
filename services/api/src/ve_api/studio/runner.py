@@ -15,7 +15,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Header, Query, Request, Response
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import text
 
 from ve_api.asset_store import store_asset
@@ -28,6 +28,7 @@ from ve_api.studio import (
     preflight,
     production,
     queue,
+    recovery,
     scenes,
     workflow,
 )
@@ -66,6 +67,15 @@ class FailBody(BaseModel):
     failure_class: Literal["retryable", "input", "fatal"]
     reason_code: Annotated[str, Field(min_length=1, max_length=100, pattern=r"^[a-z0-9._:-]+$")]
     detail: Annotated[str, Field(max_length=2000)] | None = None
+    # The text of the documents a refused result held, so the repair run starts from them.
+    files: dict[str, str] | None = Field(default=None, max_length=60)
+
+    @field_validator("files")
+    @classmethod
+    def _small(cls, value: dict[str, str] | None) -> dict[str, str] | None:
+        if value is not None and sum(len(v) for v in value.values()) > recovery.REPAIR_FILES_LIMIT:
+            raise ValueError("too much text")
+        return value
 
 
 def _claim_view(conn: Any, claimed: queue.Claim, vault: Any) -> dict[str, Any]:
@@ -77,7 +87,7 @@ def _claim_view(conn: Any, claimed: queue.Claim, vault: Any) -> dict[str, Any]:
         "generation": claimed.generation,
         "lease_expires_at": claimed.lease_expires_at.isoformat(),
         "timeout_seconds": claimed.timeout_seconds,
-        "input": claimed.input,
+        "input": materialize.without_repair_files(claimed.input),
         "materialize": [
             {"path": f.path, "sha256": f.sha256, "size": f.size, "kind": f.kind} for f in files
         ],
@@ -360,5 +370,6 @@ def fail(
             reason_code=body.reason_code,
             detail=body.detail,
             now=utcnow(),
+            files=body.files,
         )
     return {"task_id": str(attempt.task_id), "status": status}

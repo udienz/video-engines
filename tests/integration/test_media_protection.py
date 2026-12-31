@@ -81,10 +81,16 @@ def save_logo(engine: Engine, storage: artifacts.StorageSettings, data: bytes = 
         )
 
 
-def master_of(engine: Engine) -> Production:
+def master_of(engine: Engine, codec_only: bool = False) -> Production:
     ready(engine)
     production = running_check(engine)
-    production.complete(report(production.video))
+    document = report(production.video)
+    if codec_only:  # a master the protection step must re-encode
+        document["verdict"] = "FAIL"
+        document["findings"] = [
+            {"rule": "media.video_codec", "passed": False, "severity": "failure"}
+        ]
+    production.complete(document)
     return production
 
 
@@ -209,6 +215,18 @@ def test_only_the_protected_copy_can_be_approved_and_uploaded(
     described = adapter.calls[0][0].metadata.description
     assert described is not None and described.endswith(f"Watch more\n\nExample: {CHANNEL}")
     assert publication_id
+
+
+def test_a_master_with_a_wrong_codec_is_approved_through_its_protected_copy(
+    engine: Engine, storage: artifacts.StorageSettings
+) -> None:
+    master = master_of(engine, codec_only=True)
+    assert status(engine, master.video) == "waiting_logo"  # still a candidate: not quarantined
+    save_logo(engine, storage)
+    assert protect(engine, storage) == 1
+    video = run_protection(engine, storage)
+    assert protect(engine, storage) == 1
+    copy_of(master, video).decide()  # the copy's own passing check decides, not the master's
 
 
 def test_a_master_whose_protected_copy_was_published_can_be_protected_again(

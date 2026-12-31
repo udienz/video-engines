@@ -47,4 +47,8 @@ You are running inside a Video Studio task. Nobody can answer questions.
    there, never `QA: FAIL` and never a missing note. Studio holds the task when the note for the
    handoff revision is missing or does not say PASS.
 5. Never return `needs_human` because an instruction is vague, a value is missing, or a template cannot do something. Take the closest reasonable reading (a vague change such as "change the resolution" keeps the Video's current size; a missing field is derived from the Video id, the brief, or the sources; a missing template is replaced by a photo or an AI picture, never by shapes), do the work, and state the assumption in the `reason` of the result. `needs_human` stays for an unsourced core claim, unsafe input, or a policy violation, and its `reason` must name the concrete fix the owner can accept in one click.
-6. Write `.studio/result.json` as `{"outcome": "done" | "needs_human", "reason": "..."}`.
+6. Write `.studio/result.json` as `{"outcome": "done" | "needs_human", "reason": "..."}`. For an unsourced
+   core claim, add `"cause": "unsourced_claim"`: Studio runs the task once more with that claim to
+   remove or soften. When `input.repair` exists, an earlier attempt failed with `input.repair.errors`:
+   fix exactly those errors and keep everything else; for `claim.unsourced`, remove the claim or word
+   it so that no source is needed, and add no new fact.

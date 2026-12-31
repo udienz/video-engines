@@ -7,6 +7,9 @@ A failed ``failure`` check is a repairable defect. The task that produced the ch
 artifact runs again, at most ``qc_repair_limit`` times per workflow instance, and the
 tasks downstream of it go back to waiting so the check runs again on the new artifact.
 
+A ``failure`` that only concerns the video or audio codec is not repaired by rendering again:
+the protection step re-encodes the master and its own check judges the copy.
+
 A failed ``critical`` check, or a repair budget that is spent, quarantines the artifact and
 holds its producer for a person. The artifact row and its report are kept: the evidence is
 what the person acts on, and publication is refused for anything that is not promoted.
@@ -23,6 +26,7 @@ from uuid import UUID
 from sqlalchemy import Connection, delete, func, select, update
 
 from ve_contracts.models import QcReportV1
+from ve_orchestrator import protection_rules
 from ve_orchestrator.errors import ConflictError
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_orchestrator.execution.states import (
@@ -43,7 +47,13 @@ QUARANTINED = "QUARANTINED"
 REPAIR_ACTION = "qc.repair_requested"
 QUARANTINE_ACTION = "artifact.quarantined"
 
-Action = Literal["none", "repair", "quarantine"]
+Action = Literal["none", "repair", "quarantine", "transcode"]
+
+# Codec findings that the protection step corrects: it re-encodes every master to H.264 video and
+# AAC audio and checks the copy with the production's own limits. A master that fails only these
+# is not rendered again.
+TRANSCODE_RULES = frozenset({"media.video_codec", "media.audio_codec"})
+TRANSCODE_ACTION = "qc.transcode_deferred"
 
 
 @dataclass(frozen=True)
@@ -248,6 +258,17 @@ def apply(
             now=now,
         )
         return Outcome("quarantine", subject, None, repairable, repairs)
+    if set(repairable) <= TRANSCODE_RULES and protection_rules.enabled():
+        audit.record(
+            conn,
+            actor=actor,
+            action=TRANSCODE_ACTION,
+            entity_type="artifact",
+            entity_id=subject,
+            after={"rules": repairable, "producing_task_id": str(producer)},
+            reason_code="qc.transcode_deferred",
+        )
+        return Outcome("transcode", subject, producer, repairable, repairs)
     if repairs >= settings.qc_repair_limit:
         _quarantine(
             conn,
