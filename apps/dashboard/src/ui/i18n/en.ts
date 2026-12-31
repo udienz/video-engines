@@ -991,6 +991,7 @@ export const en: Record<string, string> = {
   "Batas diatur di Pengaturan, kelompok Studio.": "The limit is set in Settings, Studio group.",
   " Per preset: {amount} per hari.": " Per preset: {amount} per day.",
   " Per Video: {amount}.": " Per Video: {amount}.",
+  "Daftar kejadian": "List of events",
   "Biaya AI per hari": "AI cost per day",
   "Pemakaian yang biasa per task": "Usual use per task",
   "Nilai tengah dari task yang selesai dalam 30 hari terakhir. Task yang tidak melaporkan token tidak dihitung.": "The median of tasks finished in the last 30 days. Tasks that reported no tokens are left out.",

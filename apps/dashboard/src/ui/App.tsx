@@ -241,7 +241,7 @@ function Shell({
           Lewati ke konten
         </button>
         {phone ? (
-          <header className="sidebar m-2.5 mb-0 flex items-center justify-between gap-2 rounded-2xl bg-sidebar p-2.5 text-sidebar-foreground">
+          <aside className="sidebar m-2.5 mb-0 flex items-center justify-between gap-2 rounded-2xl bg-sidebar p-2.5 text-sidebar-foreground">
             <Brand folded={false} environment={environment} />
             <Sheet open={menuOpen} onOpenChange={(open) => setOpenAt(open ? path : undefined)}>
               <SheetTrigger asChild>
@@ -270,7 +270,7 @@ function Shell({
                 />
               </SheetContent>
             </Sheet>
-          </header>
+          </aside>
         ) : (
           <aside
             className={cn(

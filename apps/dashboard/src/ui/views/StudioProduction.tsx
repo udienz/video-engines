@@ -231,8 +231,8 @@ export function StudioProduction() {
   };
 
   return (
-    <section aria-labelledby="studio-production-h">
-      <h2 id="studio-production-h">{t("Produksi per Video")}</h2>
+    <section>
+      <h2>{t("Produksi per Video")}</h2>
       <p className="muted">{t("Waktu, percobaan, model, token, dan biaya dari catatan yang ada. Periode memakai tanggal UTC mulai produksi.")}</p>
       <form onSubmit={apply} role="search" key={[video, schedule, model, from, to].join("|")}>
         <div className="mb-3 flex flex-wrap gap-2">
