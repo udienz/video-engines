@@ -241,14 +241,14 @@ function WritingRequests() {
       {silent ? (
         <p role="alert" className="text-warn font-bold">
           {runner.last_seen_at
-            ? translate("Runner tidak mengambil pekerjaan sejak {time}. Pekerjaan tetap antre; periksa layanan runner.", {
+            ? translate("Penulis video tidak mengambil pekerjaan sejak {time}. Pekerjaan tetap antre; periksa layanan runner di server.", {
                 time: recent(runner.last_seen_at),
               })
-            : translate("Belum ada runner yang pernah mengambil pekerjaan. Pekerjaan tetap antre; periksa layanan runner.")}
+            : translate("Penulis video belum pernah mengambil pekerjaan. Pekerjaan tetap antre; periksa layanan runner di server.")}
         </p>
       ) : (
         runner?.last_seen_at && (
-          <p className="muted">{translate("Runner terakhir aktif: {time}", { time: recent(runner.last_seen_at) })}</p>
+          <p className="muted">{translate("Penulis video terakhir aktif: {time}", { time: recent(runner.last_seen_at) })}</p>
         )
       )}
       <StageList

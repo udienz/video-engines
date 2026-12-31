@@ -1,9 +1,9 @@
 """Whether this installation can make a Video at all, before anyone pays for a script.
 
-Three answers per part, from recorded rows only. ``missing``: it never reported to this
-installation, so a Video cannot be finished. ``offline``: it worked here before and may come back,
-so a request simply waits in the queue. ``unknown``: the runner may have its own setting, which
-the server cannot see. Only ``missing`` stops the create form and the schedules.
+Answers per part, from recorded rows only. ``missing``: it never reported to this installation, or
+no AI connection is saved for the script, so a Video cannot be finished. ``offline``: it worked
+here before and may come back, so a request simply waits in the queue. ``unknown``: an optional
+part that is not set. Only ``missing`` stops the create form and the schedules.
 """
 
 from typing import Literal
@@ -52,19 +52,17 @@ def _worker(conn: Connection, capability: str, lease_seconds: float) -> State:
     return "offline" if known else "missing"
 
 
-def missing_workers(conn: Connection) -> list[str]:
-    """Workers a Video needs that never reported here. The caller is a runner, so that part is."""
-    return [key for key, name in CAPABILITIES.items() if _worker(conn, name, 0) == "missing"]
+def missing_parts(conn: Connection) -> list[str]:
+    """What a Video needs and never had here. The caller is a runner, so that part is present."""
+    missing: list[str] = [
+        key for key, name in CAPABILITIES.items() if _worker(conn, name, 0) == "missing"
+    ]
+    return missing if _chat(conn) == "ready" else [*missing, "chat"]
 
 
 def _chat(conn: Connection) -> State:
-    wrote = conn.scalar(
-        text(
-            "SELECT EXISTS (SELECT 1 FROM studio_task "
-            "WHERE kind = 'develop' AND status = 'succeeded')"
-        )
-    )
-    return "ready" if wrote or chat_routes.NAME in credentials.present(conn) else "unknown"
+    """The runner has no model of its own: without a saved connection every script is held."""
+    return "ready" if chat_routes.NAME in credentials.present(conn) else "missing"
 
 
 def _images(conn: Connection) -> State:

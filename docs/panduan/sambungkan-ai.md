@@ -21,7 +21,7 @@ Buka **Pengaturan**, tab **AI & Biaya**. Pada kartu **AI teks (chat)**, tekan **
 1. Isi **URL router** dan **Kunci API untuk URL ini**.
 2. Tekan **Uji koneksi**. Bila muncul "Tersambung", daftar modelnya sudah dimuat.
 3. Ketik nama model di kolom **Model**, lalu pilih dari daftar.
-4. Tekan **Simpan router chat**.
+4. Tekan **Simpan router chat**. Setelah tersimpan, muncul tautan **Lanjut membuat video**.
 
 Uji koneksi hanya membaca daftar model, jadi tidak berbiaya. Uji ini juga tidak memeriksa saldo.
 

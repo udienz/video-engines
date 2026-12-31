@@ -29,11 +29,11 @@ export const styleAllowedFor = (skill: ProductionSkill | undefined, style: strin
 export const MODES: Record<string, [string, string]> = {
   automatic: [
     "Otomatis",
-    "Naskah dan pengiriman lolos gerbang sendiri. Penerbitan tetap menunggu keputusan Anda.",
+    "Dikerjakan sampai selesai tanpa menunggu Anda. Penerbitan tetap menunggu keputusan Anda.",
   ],
   assisted: [
     "Dibantu",
-    "Anda menyetujui naskah; pengiriman lolos gerbang sendiri. Penerbitan tetap menunggu keputusan Anda.",
+    "Anda menyetujui naskah dulu, sisanya berjalan sendiri. Penerbitan tetap menunggu keputusan Anda.",
   ],
   manual: [
     "Manual",

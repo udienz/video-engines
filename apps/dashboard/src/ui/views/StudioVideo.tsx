@@ -182,7 +182,7 @@ function Summary({ video, reload }: { video: Detail; reload: () => void }) {
   return (
     <>
       <dl className="facts">
-        <dt>{translate("Preset")}</dt>
+        <dt>{translate("Format")}</dt>
         <dd>
           <PresetChoice
             videoId={video.video_id}
@@ -420,7 +420,7 @@ function Tasks({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }
         ? `${task.hold_reason || translate("Penyebab tidak tercatat.")} ${translate("Task sudah berakhir. Ikuti langkah pemulihan Video untuk membuat task baru.")}`
         : task.hold_reason?.trim() || (task.status === "hold" ? (
             <span key="missing">
-              {translate("Penyebab tidak tercatat. Minta administrator memeriksa log runner untuk task")}{" "}
+              {translate("Penyebab tidak tercatat. Minta administrator memeriksa log penulis video untuk task")}{" "}
               <Code>{task.task_id}</Code>.
             </span>
           ) : task.kind === "package" && task.status === "succeeded" && video.editorial_status === "on_hold"

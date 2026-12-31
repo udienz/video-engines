@@ -149,7 +149,7 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
   return (
     <>
       {standing && (
-        <Loaded resource={held} what={translate("task HOLD")}>
+        <Loaded resource={held} what={translate("task tertahan")}>
           {(page) => (
             <Loaded resource={reviews} what={translate("antrean review")}>
               {(queue) => (

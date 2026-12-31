@@ -47,7 +47,7 @@ export function Languages({ video, reloadVideo }: { video: Detail; reloadVideo: 
               cells: [
                 v.translating ? translate("Sedang diterjemahkan") : <a key="a" href={`#/studio/${encodeURIComponent(v.video_id)}`}>{v.video_id}</a>,
                 v.language,
-                v.translating ? translate("Menunggu runner") : editorialLabel(v.editorial_status),
+                v.translating ? translate("Menunggu penulis video") : editorialLabel(v.editorial_status),
               ],
             }))}
           />

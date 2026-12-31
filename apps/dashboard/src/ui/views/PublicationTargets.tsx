@@ -258,7 +258,7 @@ export function TargetChecks({
         </label>
       ))}
       <p className="muted m-0 text-sm">
-        {translate("Tanpa pilihan: ikuti preset.")}{" "}
+        {translate("Tanpa pilihan: ikuti format.")}{" "}
         <a href="#/pengaturan/publikasi">
           {translate("Perbaiki akun atau tujuan di Pengaturan → Publikasi")}
         </a>

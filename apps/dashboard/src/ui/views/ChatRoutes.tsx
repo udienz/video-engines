@@ -115,7 +115,10 @@ export function ChatRoutes({
           </div>
         </fieldset>
         <UnsavedNote show={dirty} />
-        <p ref={noticeRef} tabIndex={-1} role="status">{notice}</p>
+        <p ref={noticeRef} tabIndex={-1} role="status">
+          {notice}{" "}
+          {notice === t("Pengaturan chat disimpan.") && rows.length > 0 && <a href="#/studio/baru">{t("Lanjut membuat video")}</a>}
+        </p>
         {error && <p role="alert">{error}</p>}
       </form>}
     </Loaded>;

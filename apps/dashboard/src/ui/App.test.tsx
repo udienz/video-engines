@@ -779,7 +779,7 @@ describe("destination defaults and the handoff form", () => {
       target: { value: "youtube" },
     });
     fireEvent.click(screen.getByText("Metadata untuk platform dan jadwal tayang"));
-    expect(screen.getByText(/ada di handoff\./)).toBeTruthy();
+    expect(screen.getByText(/ada di kiriman ke produksi\./)).toBeTruthy();
     expect(screen.getByText("Dari editorial: standard")).toBeTruthy();
     expect(screen.getByLabelText("Deskripsi").getAttribute("placeholder")).toBe("From editorial");
     expect(screen.getByText(/\br1\.0\b/)).toBeTruthy();
@@ -1725,7 +1725,9 @@ describe("settings tabs", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Gunakan router akuisisi" }));
     fireEvent.click(screen.getByRole("button", { name: "Simpan router chat" }));
     await waitFor(() => expect(writes()[0]?.body).toEqual([legacy]));
-    expect(await screen.findByText("Pengaturan chat disimpan.")).toBeTruthy();
+    expect(await screen.findByText(/Pengaturan chat disimpan\./)).toBeTruthy();
+    // The first setup ends where the person wanted to go.
+    expect(screen.getByRole("link", { name: "Lanjut membuat video" }).getAttribute("href")).toBe("#/studio/baru");
   });
 
   const imageRoutes = (primary: object, fallback: object = { base_url: "", model: "", key_present: false }) => ({

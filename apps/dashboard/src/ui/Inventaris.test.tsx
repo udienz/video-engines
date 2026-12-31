@@ -154,7 +154,7 @@ describe("Inventaris", () => {
     expect(cells[2]).toContain("Fractal");
     expect(cells[2]).toContain("Handoff");
     expect(cells[4]).toContain("Terbit");
-    expect(cells[5]).toContain("Siap handoff");
+    expect(cells[5]).toContain("Naskah selesai");
     expect(cells[6]).toContain("Selesai");
     expect(within(row).getByRole("link", { name: "PH-FRACTAL-001" }).getAttribute("href")).toBe(
       "#/inventaris/PH-FRACTAL-001/1.10",

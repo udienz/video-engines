@@ -10,18 +10,18 @@ const RUNNER = `${GUIDE}docs/runbooks/studio-production.md`;
 
 /** For each part: what it is called, why it matters, and where it is set up. */
 const PARTS: Record<Item["key"], { name: string; why: string; href: string; action: string }> = {
-  runner: { name: "Penulis video (runner)", why: "menulis naskah dan menyiapkan gambar", href: RUNNER, action: "Buka panduan runner" },
+  runner: { name: "Penulis video", why: "menulis naskah dan menyiapkan gambar", href: RUNNER, action: "Buka panduan penulis video" },
   voice: { name: "Pembaca narasi", why: "membuat suara", href: WORKERS, action: "Buka panduan worker suara" },
   render: { name: "Perender video", why: "menggambar video", href: WORKERS, action: "Buka panduan worker render" },
   qc: { name: "Pemeriksa mutu", why: "memeriksa hasil sebelum terbit", href: WORKERS, action: "Buka panduan worker QC" },
-  chat: { name: "AI penulis", why: "menulis naskah; abaikan bila runner memakai pengaturannya sendiri", href: "#/pengaturan/ai", action: "Atur AI penulis" },
+  chat: { name: "AI penulis", why: "menulis naskah; tanpa ini tidak ada video yang bisa dibuat", href: "#/pengaturan/ai", action: "Atur AI penulis" },
   images: { name: "Gambar AI", why: "membuat gambar bila tidak ada foto yang cocok", href: "#/pengaturan/ai", action: "Atur gambar AI" },
 };
 
 const STATES: Record<Exclude<Item["state"], "ready">, [string, string]> = {
   missing: ["Belum terpasang", "badge bad"],
   offline: ["Sedang mati, permintaan akan antre", "badge warn"],
-  unknown: ["Belum diatur di sini", "badge"],
+  unknown: ["Opsional, belum diatur", "badge"],
 };
 
 /** What this installation still lacks to make a Video. Nothing is shown when all of it is ready. */
@@ -41,7 +41,8 @@ export function SetupNotice({ setup }: { setup: Schemas["Setup"] | undefined }) 
       <ul>
         {open.map((item) => {
           const part = PARTS[item.key];
-          const [label, badge] = STATES[item.state as keyof typeof STATES];
+          const [state, badge] = STATES[item.state as keyof typeof STATES];
+          const label = item.key === "chat" ? "Belum diatur" : state;
           return (
             <li key={item.key}>
               <strong>{translate(part.name)}</strong> <span className={badge}>{translate(label)}</span>{" "}

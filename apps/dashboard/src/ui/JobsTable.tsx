@@ -148,7 +148,7 @@ export function JobsTable({
                   <DropdownMenuContent align="end">
                     <MenuLink href={`#/jobs/${job.id}`}>{translate("Lihat detail")}</MenuLink>
                     {job.current_task?.state === "HOLD" && (
-                      <MenuLink href={`#/tasks/${job.current_task.id}`}>{translate("Tangani HOLD")}</MenuLink>
+                      <MenuLink href={`#/tasks/${job.current_task.id}`}>{translate("Lihat yang perlu tindakan")}</MenuLink>
                     )}
                     <MenuLink href={`#/graph/${job.id}`}>{translate("Grafik Task")}</MenuLink>
                     <MenuLink href={`#/audit/workflow_instance/${job.id}`}>Audit job</MenuLink>

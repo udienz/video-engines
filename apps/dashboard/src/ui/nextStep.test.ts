@@ -62,7 +62,7 @@ describe("nextStep", () => {
     })).actions).toEqual(["request_changes", "open_tasks"]);
     expect(nextStep(studio({ editorialStatus: "on_hold", missingFields: "taxonomy.themes" })).now).toContain("taxonomy.themes");
     expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "destination.unresolved" })).actions).toEqual(["open_corrections", "repackage"]);
-    expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.brand_mismatch" })).now).toContain("Pilih preset");
+    expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.brand_mismatch" })).now).toContain("Pilih format");
     expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.visuals_pending" })).actions).toEqual(["open_visuals", "repackage"]);
     expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.animation_workflow_unavailable" })).now).toContain("belum terpasang");
     expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.narration_mismatch" })).now).toContain("Naskah narasi");

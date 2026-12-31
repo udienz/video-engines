@@ -19,6 +19,7 @@ from sqlalchemy import Engine, text
 from test_studio_handoff import BODY, ORIGIN, Flow, _doc, api, develop_files  # noqa: F401
 from test_studio_owner import PREFIX, flow  # noqa: F401
 from test_studio_requests import PRESET, _write_presets
+from test_studio_schedule import connect_ai
 
 from ve_api.studio import preflight
 from ve_api.studio.presets import sync_presets
@@ -399,6 +400,7 @@ def test_shared_and_separate_tiktok_accounts_reach_profiles_and_schedules(
     )
     assert schedule.status_code == 200, schedule.text
     assert schedule.json()["configuration"]["destination_ids"] == story_destinations
+    connect_ai(flow)
     with flow.engine.begin() as conn:
         conn.execute(text("UPDATE studio_schedule SET next_fire_at = now() - interval '1 minute'"))
         assert fire_due(conn, utcnow()) == 1
@@ -672,6 +674,7 @@ def test_a_schedule_stores_the_profile_snapshot_and_fires_with_it(
         configuration={"editorial_instructions": "Pedoman baru.", "target_duration_seconds": 150},
     )
     assert edited.status_code == 200, edited.text
+    connect_ai(flow)
     with flow.engine.begin() as conn:
         conn.execute(text("UPDATE studio_schedule SET next_fire_at = now() - interval '1 minute'"))
         assert fire_due(conn, utcnow()) == 1

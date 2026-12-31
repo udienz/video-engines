@@ -163,7 +163,7 @@ function Form({ presets }: { presets: Preset[] }) {
       <div className="panel" role="status">
         <h2>{translate("Permintaan diterima")}</h2>
         <p>
-          {translate("Studio menulis naskah pertama. Progresnya terlihat di halaman Studio dan Ringkasan; Video bisa dibuka setelah naskahnya selesai")}
+          {translate("Studio menulis naskah pertama. Progresnya terlihat di halaman Studio; Video bisa dibuka setelah naskahnya selesai")}
           {accepted.video_id ? translate(", dan sudah bisa dibuka.") : "."}
         </p>
         {accepted.notes?.map((message, i) => <p key={i}>{message}</p>)}
@@ -217,27 +217,7 @@ function Form({ presets }: { presets: Preset[] }) {
             />
           </div>
           <div className="field">
-            <label htmlFor={ids[5]}>{translate("Profil editorial (opsional)")}</label>
-            <NativeSelect id={ids[5]} value={profileKey} onChange={(e) => applyProfile(e.target.value)}>
-              <option value="">{translate("Tanpa profil")}</option>
-              {profileItems.map((item) => (
-                <option key={item.profile_key} value={item.profile_key} disabled={!item.preset_active}>
-                  {item.title}
-                  {item.preset_active ? "" : translate(" (preset tidak aktif)")}
-                </option>
-              ))}
-            </NativeSelect>
-            <span className="muted">
-              {selectedProfile
-                ? translate("{title} mengisi kolom di bawah; semuanya masih bisa Anda ubah.", {
-                    title: selectedProfile.title,
-                  })
-                : translate("Mengisi kategori, gaya, durasi, bahasa, dan skill sekaligus.")}
-            </span>
-            {profiles.error && <Failure error={profiles.error} />}
-          </div>
-          <div className="field">
-            <label htmlFor={ids[2]}>{translate("Preset")}</label>
+            <label htmlFor={ids[2]}>{translate("Format")}</label>
             <NativeSelect id={ids[2]} value={presetKey} onChange={(e) => choosePreset(e.target.value)}>
               {presets.map((item) => (
                 <option key={item.preset_key} value={item.preset_key}>
@@ -245,7 +225,7 @@ function Form({ presets }: { presets: Preset[] }) {
                 </option>
               ))}
             </NativeSelect>
-            <span className="muted">{translate("Menentukan brand dan format.")}</span>
+            <span className="muted">{translate("Menentukan merek, ukuran layar, dan panjang video.")}</span>
           </div>
           <div className="field">
             <label htmlFor={ids[3]}>{translate("Bahasa")}</label>
@@ -254,7 +234,7 @@ function Form({ presets }: { presets: Preset[] }) {
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
             >
-              <option value="">{translate("Ikuti preset")}</option>
+              <option value="">{translate("Ikuti format")}</option>
               {languages.map((code) => (
                 <option key={code} value={code}>
                   {languageLabel(code)}
@@ -263,52 +243,6 @@ function Form({ presets }: { presets: Preset[] }) {
             </NativeSelect>
             {options.error && <Failure error={options.error} />}
           </div>
-          <div className="field">
-            <label htmlFor={ids[4]}>{translate("Mode")}</label>
-            <NativeSelect id={ids[4]} value={chosenMode} onChange={(e) => setMode(e.target.value)}>
-              {MODE_KEYS.map((value) => (
-                <option key={value} value={value}>
-                  {translate(MODES[value][0])}
-                </option>
-              ))}
-            </NativeSelect>
-            <span className="muted">{translate(MODES[chosenMode]?.[1] ?? "")}</span>
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor={ids[0] + "-category"}>{translate("Kategori konten (opsional)")}</label>
-          <Input
-            id={ids[0] + "-category"}
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            placeholder={translate("Misalnya legenda Indonesia atau sains")}
-          />
-        </div>
-        <div className="field wide">
-          <label htmlFor={ids[0] + "-skill"}>{translate("Skill produksi")}</label>
-          <NativeSelect
-            id={ids[0] + "-skill"}
-            value={skill}
-            onChange={(e) => setSkill(e.target.value)}
-          >
-            <option value="auto">{translate("Otomatis")}</option>
-            {skillItems.map((item) => (
-              <option
-                key={item.name}
-                value={item.name}
-                disabled={!item.available || !styleAllowedFor(item, style)}
-              >
-                {item.name}
-                {item.available ? "" : translate(" (tidak tersedia)")}
-              </option>
-            ))}
-          </NativeSelect>
-          <span className="muted">
-            {selectedSkill
-              ? `${selectedSkill.description} ${translate("Gaya yang cocok:")} ${selectedSkill.compatible_styles.join(", ")}`
-              : translate("Ikuti skill bawaan Studio (ve-explainer).")}
-          </span>
-          {skills.error && <Failure error={skills.error} />}
         </div>
         {conflict && <p role="alert">{translate("Gaya dan skill tidak cocok. Pilih gaya yang cocok atau ubah skill ke Otomatis.")}</p>}
         <VisualStyles
@@ -320,8 +254,74 @@ function Form({ presets }: { presets: Preset[] }) {
         />
         <details className="advanced rounded-lg border border-input px-4">
           <summary>{translate("Pengaturan lanjutan")}</summary>
-          <p className="muted">{translate("Kosongkan kolom yang tidak ingin diubah.")}</p>
+          <p className="muted">{translate("Semua sudah punya nilai bawaan. Ubah hanya bila perlu.")}</p>
           <div className="fields">
+            <div className="field">
+              <label htmlFor={ids[5]}>{translate("Profil editorial (opsional)")}</label>
+              <NativeSelect id={ids[5]} value={profileKey} onChange={(e) => applyProfile(e.target.value)}>
+                <option value="">{translate("Tanpa profil")}</option>
+                {profileItems.map((item) => (
+                  <option key={item.profile_key} value={item.profile_key} disabled={!item.preset_active}>
+                    {item.title}
+                    {item.preset_active ? "" : translate(" (format tidak aktif)")}
+                  </option>
+                ))}
+              </NativeSelect>
+              <span className="muted">
+                {selectedProfile
+                  ? translate("{title} mengisi kolom di bawah; semuanya masih bisa Anda ubah.", {
+                      title: selectedProfile.title,
+                    })
+                  : translate("Mengisi kategori, gaya, durasi, bahasa, dan skill sekaligus.")}
+              </span>
+              {profiles.error && <Failure error={profiles.error} />}
+            </div>
+            <div className="field">
+              <label htmlFor={ids[4]}>{translate("Mode")}</label>
+              <NativeSelect id={ids[4]} value={chosenMode} onChange={(e) => setMode(e.target.value)}>
+                {MODE_KEYS.map((value) => (
+                  <option key={value} value={value}>
+                    {translate(MODES[value][0])}
+                  </option>
+                ))}
+              </NativeSelect>
+              <span className="muted">{translate(MODES[chosenMode]?.[1] ?? "")}</span>
+            </div>
+            <div className="field">
+              <label htmlFor={ids[0] + "-category"}>{translate("Kategori konten (opsional)")}</label>
+              <Input
+                id={ids[0] + "-category"}
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                placeholder={translate("Misalnya legenda Indonesia atau sains")}
+              />
+            </div>
+            <div className="field wide">
+              <label htmlFor={ids[0] + "-skill"}>{translate("Skill produksi")}</label>
+              <NativeSelect
+                id={ids[0] + "-skill"}
+                value={skill}
+                onChange={(e) => setSkill(e.target.value)}
+              >
+                <option value="auto">{translate("Otomatis")}</option>
+                {skillItems.map((item) => (
+                  <option
+                    key={item.name}
+                    value={item.name}
+                    disabled={!item.available || !styleAllowedFor(item, style)}
+                  >
+                    {item.name}
+                    {item.available ? "" : translate(" (tidak tersedia)")}
+                  </option>
+                ))}
+              </NativeSelect>
+              <span className="muted">
+                {selectedSkill
+                  ? `${selectedSkill.description} ${translate("Gaya yang cocok:")} ${selectedSkill.compatible_styles.join(", ")}`
+                  : translate("Ikuti skill bawaan Studio (ve-explainer).")}
+              </span>
+              {skills.error && <Failure error={skills.error} />}
+            </div>
             <div className="field">
               <label htmlFor={`${ids[0]}-duration`}>{translate("Durasi target (detik)")}</label>
               <Input
@@ -395,7 +395,7 @@ export function StudioCreate() {
       <Loaded resource={presets} what={translate("preset")}>
         {(items) =>
           items.length === 0 ? (
-            <p className="empty">{translate("Belum ada preset aktif. Jalankan sinkronisasi preset di server.")}</p>
+            <p className="empty">{translate("Belum ada format aktif. Jalankan sinkronisasi preset di server.")}</p>
           ) : (
             <Form presets={items} />
           )

@@ -105,10 +105,10 @@ export function AttentionPanel({
     <Panel
       icon="warning"
       title={translate("Perlu perhatian")}
-      note={translate("Job yang memerlukan tindakan: QC, approval, atau HOLD.")}
+      note={translate("Job yang perlu tindakan Anda: pemeriksaan mutu, persetujuan, atau tertahan.")}
       link={
         first && held.length > 0
-          ? { href: `#/tasks/${held[0].id}`, label: translate("Tangani {count} task HOLD", { count: held.length }) }
+          ? { href: `#/tasks/${held[0].id}`, label: translate("Tangani {count} task tertahan", { count: held.length }) }
           : queue.length > 1
             ? { href: "#/qc", label: translate("{count} lainnya", { count: queue.length - 1 }) }
             : undefined

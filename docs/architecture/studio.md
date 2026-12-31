@@ -364,9 +364,9 @@ when empty) is the most Videos one schedule leaves open before it stops starting
 skip logs `studio.schedule.backlog_full`. It counts everything of that schedule that has not
 reached intake and is not closed, so a Video waiting for the owner occupies a slot until the owner
 finishes or abandons it.
-A schedule also starts nothing while a worker every Video needs (voice, render or QC) never
-reported to this installation: the topic and script would cost tokens for a Video that cannot be
-finished. The skip logs `studio.schedule.setup_missing` with the missing parts, and the schedule
+A schedule also starts nothing while a part every Video needs is missing: a voice, render or QC
+worker that never reported to this installation, or no saved AI connection for the script. The
+topic and script would cost tokens for a Video that cannot be finished, or be held at once. The skip logs `studio.schedule.setup_missing` with the missing parts, and the schedule
 page names each part with a link to its guide. A worker that is only off does not stop it. The next
 occurrence fires once the part has reported.
 After intake accepts the package, production continues through the ordinary Video Engines
@@ -830,7 +830,7 @@ names the engine for attempts finished by the updated runner bundle.
 
 ### What the installation still lacks
 
-`GET /v1/owner/studio/setup` says for each part a Video needs whether it is `ready`, `offline`, `missing` or `unknown`; the create form and the overview list what is not ready with a link to where it is set up. `missing` means the part never reported to this installation: no runner ever asked for work, or no worker ever declared `media.tts`, `media.render` or `media.qc`. Only that sets `can_create` to false, which turns off the **Buat Video** button before a script is paid for. `offline` worked here before, so a request waits in the queue. `unknown` is for the writing AI and the image provider, which a runner may set for itself. The API itself still accepts a request: agents and schedules queue as before, and nothing here loses a request.
+`GET /v1/owner/studio/setup` says for each part a Video needs whether it is `ready`, `offline`, `missing` or `unknown`; the create form and the overview list what is not ready with a link to where it is set up. `missing` means the part never reported to this installation: no runner ever asked for work, no worker ever declared `media.tts`, `media.render` or `media.qc`, or no AI connection (`studio.chat_routes`) is saved for the script, which the runner cannot replace with a setting of its own. Only that sets `can_create` to false, which turns off the **Buat Video** button before a script is paid for. `offline` worked here before, so a request waits in the queue. `unknown` is for the image provider, which is optional. The API itself still accepts a request: agents and schedules queue as before, and nothing here loses a request.
 
 ### Ready without help
 

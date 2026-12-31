@@ -163,7 +163,7 @@ function ProfileForm({
           <Input name="title" defaultValue={item?.title ?? ""} required maxLength={200} />
         </label>
         <div className="field">
-          <label htmlFor={ids[0]}>{translate("Preset")}</label>
+          <label htmlFor={ids[0]}>{translate("Format")}</label>
           <NativeSelect
             id={ids[0]}
             value={presetKey}
@@ -236,7 +236,7 @@ function ProfileForm({
         <label>
           {translate("Bahasa")}
           <NativeSelect name="language" defaultValue={item?.language ?? ""}>
-            <option value="">{translate("Ikuti preset")}</option>
+            <option value="">{translate("Ikuti format")}</option>
             {languages.map((code) => (
               <option key={code} value={code}>
                 {languageLabel(code)}
@@ -286,7 +286,7 @@ function ProfileForm({
         <div className="field">
           <label htmlFor={ids[4]}>{translate("Mode")}</label>
           <NativeSelect id={ids[4]} name="mode" defaultValue={item?.mode ?? ""}>
-            <option value="">{translate("Ikuti preset")}</option>
+            <option value="">{translate("Ikuti format")}</option>
             {MODE_KEYS.map((value) => (
               <option key={value} value={value}>
                 {translate(MODES[value][0])}
