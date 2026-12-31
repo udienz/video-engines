@@ -415,3 +415,7 @@ offline dengan fetcher palsu). Tes integrasi PostgreSQL: `tests/integration/test
 ## Reviewed moving recipes
 
 Two moving objects come from a recipe and a BoneDry script that a person wrote and tried with the real engines: the Earth–Moon system (the Moon orbits, the ocean layer turns with it) and the funnel-shaped bay (the water rises). When a requirement names one of them and has actions, generation takes the files from `visual_assets/recipes/` (`earth_moon`, `funnel_bay`) without a model call. The clip loops through the whole movement, so every required movement is a moment that repeats. Sessions ask for the Earth and Moon as one requirement, so that one model can move both (`runner/templates/studio-files.md`).
+
+## Crowded labels are caught before the AI look
+
+For a still Clipen drawing, `engines.label_problems` asks Clipen where each `name = text(...)` label lies. Two labels whose boxes cross, or a label less than 40 px from a side, refuse the attempt as `model.damaged` with the exact labels named, so the next attempt is told what to move and no look call is spent. A drawing that cannot be inspected has no findings and goes to the AI look as before.

@@ -20,6 +20,7 @@ import io
 import json
 import math
 import os
+import re
 import struct
 import subprocess
 import tempfile
@@ -670,6 +671,42 @@ def illustrate(script: str, *, width: int, height: int) -> bytes:
     with Image.open(io.BytesIO(data)) as image:
         image.save(packed, "PNG")
     return packed.getvalue()
+
+
+def label_problems(script: str) -> list[str]:
+    """The labels of a drawing that stand on each other or run off the side, before any AI look.
+
+    A label is a shape written ``name = text(...)``. Clipen reports where each one lies; two boxes
+    that cross are unreadable, and a label closer than 40 px to a side is cut off when the frame
+    is cropped. A drawing that cannot be inspected has no findings: the AI look still judges it.
+    """
+    labels = re.findall(r"^\s*([A-Za-z_]\w*)\s*=\s*text\(", script, flags=re.MULTILINE)
+    if not labels:
+        return []
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "art.clp").write_text(script, encoding="utf-8")
+        try:
+            printed = run("clipen", ["inspect", "art.clp"], folder, 30)
+            report = json.JSONDecoder().raw_decode(printed[printed.index("{") :])[0]
+            width = float(report["artboard"]["width"])
+            boxes = {
+                shape["name"]: [float(v) for v in shape["bbox"]]
+                for shape in report["shapes"]
+                if shape.get("name") in labels
+            }
+        except (BuildError, ValueError, KeyError, TypeError):
+            return []
+    found = []
+    for name, (x0, _y0, x1, _y1) in boxes.items():
+        if x0 < 40 or x1 > width - 40:
+            found.append(f"label {name} runs off the side: keep every label 60 px from the edges")
+    names = list(boxes)
+    for number, one in enumerate(names):
+        for other in names[number + 1 :]:
+            a, b = boxes[one], boxes[other]
+            if min(a[2], b[2]) - max(a[0], b[0]) > 4 and min(a[3], b[3]) - max(a[1], b[1]) > 4:
+                found.append(f"labels {one} and {other} stand on each other: move one away")
+    return found[:6]
 
 
 def draw_layers(
