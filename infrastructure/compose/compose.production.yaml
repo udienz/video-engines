@@ -46,7 +46,11 @@ services:
     profiles: [dev-only]
     environment:
       VE_ENVIRONMENT: prod
+    # `command` replaces the shared list, prefix included, so it is written out in full here.
     command:
+      - python
+      - -m
+      - ve_worker_gateway.enroll
       - enroll
       - --node
       - ${VE_PRODUCTION_NODE_NAME:-video-engine-primary}
@@ -65,7 +69,11 @@ services:
     image: video-engines/worker-gateway:${VE_IMAGE_TAG:-dev}
     environment:
       VE_ENVIRONMENT: prod
+    # `command` replaces the shared list, prefix included, so it is written out in full here.
     command:
+      - python
+      - -m
+      - ve_worker_gateway.enroll
       - enroll
       - --node
       - ${VE_PRODUCTION_NODE_NAME:-video-engine-primary}
@@ -90,7 +98,11 @@ services:
     image: video-engines/worker-gateway:${VE_IMAGE_TAG:-dev}
     environment:
       VE_ENVIRONMENT: prod
+    # `command` replaces the shared list, prefix included, so it is written out in full here.
     command:
+      - python
+      - -m
+      - ve_worker_gateway.enroll
       - enroll
       - --node
       - ${VE_PRODUCTION_NODE_NAME:-video-engine-primary}
@@ -112,7 +124,11 @@ services:
     image: video-engines/worker-gateway:${VE_IMAGE_TAG:-dev}
     environment:
       VE_ENVIRONMENT: prod
+    # `command` replaces the shared list, prefix included, so it is written out in full here.
     command:
+      - python
+      - -m
+      - ve_worker_gateway.enroll
       - enroll
       - --node
       - ${VE_PRODUCTION_NODE_NAME:-video-engine-primary}

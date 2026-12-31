@@ -302,6 +302,8 @@ compose-config: env ## Validate both development and production Compose configur
 	$(MAKE) secrets NODE_NAMES=dev-node,$(VE_PRODUCTION_NODE_NAME)
 	$(COMPOSE) config --quiet
 	$(COMPOSE_PROD) config --quiet
+	@# An overlay's `command` replaces the whole list; without its python prefix no worker can enroll.
+	@$(COMPOSE_PROD) --profile '*' config --format json | python3 -c 'import json, sys; bad = [n for n, s in json.load(sys.stdin)["services"].items() if n.startswith("enroll-") and s["command"][:3] != ["python", "-m", "ve_worker_gateway.enroll"]]; sys.exit(f"wrong enroll command: {bad}" if bad else 0)'
 
 compose-production-config: env-production ## Validate the production Compose configuration (requires production secret files)
 	$(COMPOSE_PROD) config --quiet
