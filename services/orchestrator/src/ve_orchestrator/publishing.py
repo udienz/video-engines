@@ -553,10 +553,15 @@ def audit_step(conn: Connection, action: str, publication_id: UUID, **after: Any
     )
 
 
+def youtube_privacy(stored: Mapping[str, Any]) -> str:
+    """Who can watch a video the owner approved, unless it is scheduled."""
+    return str(stored.get("publish.youtube.privacy", app_settings.PRIVACY_DEFAULT))
+
+
 def _options(conn: Connection) -> Options:
     stored = app_settings.stored(conn)
     return Options(
-        privacy=str(stored.get("publish.youtube.privacy", app_settings.PRIVACY_DEFAULT)),
+        privacy=youtube_privacy(stored),
         category_id=str(stored.get("publish.youtube.category_id", app_settings.CATEGORY_DEFAULT)),
     )
 

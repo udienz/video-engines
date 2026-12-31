@@ -10178,6 +10178,8 @@ export interface components {
             label: string | null;
             /** Platform */
             platform: string;
+            /** Privacy */
+            privacy?: string | null;
             /** Provider */
             provider?: string | null;
             /** Readiness */

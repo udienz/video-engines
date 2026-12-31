@@ -12,6 +12,18 @@ export const PLATFORMS: Record<string, string> = {
   tiktok: "TikTok",
 };
 
+/** Who can watch a YouTube upload, in the owner's words. */
+const PRIVACY: Record<string, () => [string, string]> = {
+  public: () => [translate("Publik"), translate("Publik: semua orang bisa menonton")],
+  unlisted: () => [translate("Tidak terdaftar"), translate("Tidak terdaftar: hanya yang punya tautan")],
+  private: () => [translate("Privat"), translate("Privat: hanya Anda")],
+};
+
+export function youtubeAudience(privacy: string | null | undefined, scheduled: boolean): string {
+  if (scheduled) return translate("Privat sampai jadwal tayang, lalu publik");
+  return PRIVACY[privacy ?? ""]?.()[1] ?? translate("privasi sesuai pengaturan YouTube");
+}
+
 const STATES: Record<Schemas["Target"]["state"], () => [string, string]> = {
   ready: () => [translate("Akan diunggah"), "good"],
   done: () => [translate("Sudah diserahkan"), "plain"],
@@ -59,6 +71,9 @@ export function TargetSummary({ plan }: { plan: Plan }) {
                   <span className="muted text-sm">
                     {translate("Akun {account}", { account: view.account_id })}
                   </span>
+                )}
+                {target.state === "ready" && target.privacy && (
+                  <span className="text-sm">{PRIVACY[target.privacy]?.()[0] ?? target.privacy}</span>
                 )}
                 {view?.mode === "public" && (
                   <span className="text-sm">{translate("Publik")}</span>

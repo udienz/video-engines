@@ -15773,6 +15773,17 @@
             "title": "Platform",
             "type": "string"
           },
+          "privacy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Privacy"
+          },
           "provider": {
             "anyOf": [
               {

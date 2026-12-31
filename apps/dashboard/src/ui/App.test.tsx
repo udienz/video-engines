@@ -2925,6 +2925,34 @@ describe("confirming a decision", () => {
     expect(help?.textContent).toContain("Satu keputusan untuk satu tujuan");
   });
 
+  it.each([
+    ["public", "", "Publik: semua orang bisa menonton", "Setujui & terbitkan publik"],
+    ["private", "", "Privat: hanya Anda", "Setujui & terbitkan privat"],
+    ["unlisted", "", "Tidak terdaftar: hanya yang punya tautan", "Setujui & terbitkan tidak terdaftar"],
+    ["private", "2027-01-09T19:00", "Privat sampai jadwal tayang, lalu publik", "Setujui & terbitkan"],
+  ])("says who will see a %s YouTube video on and above the button (schedule %j)", async (privacy, at, text, label) => {
+    replies["GET /api/v1/owner/reviews"] = { items: [review], next: null };
+    replies["GET /api/v1/owner/publication-plan"] = {
+      ...manualPlan,
+      mode: "planned",
+      brand_id: "science",
+      targets: [
+        { platform: "youtube", destination_id: "youtube-science", label: "Kanal sains", readiness: "ready", state: "ready", privacy },
+      ],
+      approve: ["youtube-science"],
+    };
+    window.location.hash = "#/qc";
+    render(<App />);
+    await screen.findByText("Kanal sains");
+    if (at) {
+      fireEvent.change(screen.getByLabelText("Jadwal tayang (zona waktu browser ini)"), { target: { value: at } });
+    }
+    expect(await screen.findByText(new RegExp(text))).toBeTruthy();
+    const publish = button(`${label} Judul contoh`);
+    expect(publish.textContent).toBe(label);
+    expect(publish.getAttribute("aria-describedby")).toContain("consent");
+  });
+
   it("approves every planned target at once, for the bytes on screen", async () => {
     replies["GET /api/v1/owner/reviews"] = { items: [review], next: null };
     replies["GET /api/v1/owner/publication-plan"] = {
