@@ -12,6 +12,9 @@ from test_studio_handoff import VIDEO, Flow, _doc, api, develop_files  # noqa: F
 from test_studio_owner import PREFIX, WRITE, create, flow, owner_post, send_package  # noqa: F401
 from test_studio_requests import BODY
 
+from ve_orchestrator import app_settings
+from ve_persistence import audit
+
 pytestmark = pytest.mark.integration
 
 MODEL = "ninerouter/combo"
@@ -199,3 +202,54 @@ def test_readiness_counts_only_videos_that_needed_no_help(flow: Flow) -> None:  
     with flow.engine.begin() as conn:
         conn.execute(text("UPDATE studio_video SET created_at = now() - interval '31 days'"))
     assert counts() == (0, 0, 0)
+
+
+def test_setup_tells_a_part_never_installed_from_one_that_is_offline(flow: Flow) -> None:  # noqa: F811
+    def states() -> tuple[bool, dict[str, str]]:
+        found = _get(flow, "/setup")
+        return found["can_create"], {item["key"]: item["state"] for item in found["items"]}
+
+    nothing = {
+        "runner": "missing",
+        "voice": "missing",
+        "render": "missing",
+        "qc": "missing",
+        "chat": "unknown",
+        "images": "unknown",
+    }
+    assert states() == (False, nothing)
+
+    with flow.engine.begin() as conn:
+        conn.execute(text("INSERT INTO service_heartbeat VALUES ('studio-runner', now())"))
+        worker = conn.execute(
+            text(
+                "WITH n AS (INSERT INTO node (name, state) VALUES ('one', 'ONLINE') RETURNING id) "
+                "INSERT INTO worker (node_id, name, state, max_concurrency, last_heartbeat_at) "
+                "SELECT id, 'all', 'ONLINE', 1, now() FROM n RETURNING id"
+            )
+        ).scalar_one()
+        conn.execute(
+            text(
+                "INSERT INTO worker_capability (worker_id, capability, status, validated_at) "
+                "SELECT :w, c, 'validated', now() "
+                "FROM unnest(ARRAY['media.tts', 'media.render', 'media.qc']) c"
+            ),
+            {"w": worker},
+        )
+        app_settings.put(
+            conn, "studio.image.base_url", "http://127.0.0.1:1/v1", actor=audit.Actor("user", "x")
+        )
+        app_settings.put(conn, "studio.image.model", "m", actor=audit.Actor("user", "x"))
+    ready = {**dict.fromkeys(nothing, "ready"), "chat": "unknown"}
+    assert states() == (True, ready)
+
+    # A worker or runner that stopped comes back: the request waits in the queue meanwhile.
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE worker SET last_heartbeat_at = now() - interval '1 day'"))
+        conn.execute(text("UPDATE service_heartbeat SET beat_at = now() - interval '1 day'"))
+    offline = dict.fromkeys(("runner", "voice", "render", "qc"), "offline")
+    assert states() == (True, {**ready, **offline})
+
+    # A script that was written proves the runner reaches an AI, also with routes of its own.
+    create(flow, "automatic")
+    assert states()[1]["chat"] == "ready"

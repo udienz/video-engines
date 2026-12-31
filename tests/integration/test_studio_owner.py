@@ -1737,7 +1737,11 @@ def test_the_image_key_reaches_only_a_runner_claim_of_a_picture_task(
     owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
     package = flow.claim("package")
     # The package build makes the pictures the scenes still lack, so it gets the same settings.
-    assert package["production"] == {"renderer": "auto", **claim["production"]}
+    assert package["production"] == {
+        "renderer": "auto",
+        "nearby_picture": True,
+        **claim["production"],
+    }
     assert "discover" not in production.PICTURE_KINDS  # a task that makes no picture gets no key
 
     with flow.engine.connect() as conn:

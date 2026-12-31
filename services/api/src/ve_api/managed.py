@@ -382,6 +382,7 @@ def environment_values(request: Request) -> dict[str, str | None]:
         app_settings.AI_PRICE_KEY: str(app_settings.AI_PRICE_DEFAULT),
         "studio.image.strategy": app_settings.IMAGE_STRATEGY_DEFAULT,
         "studio.render.renderer": app_settings.RENDERER_DEFAULT,
+        app_settings.NEARBY_PICTURE_KEY: "true",
         app_settings.ANIMATION_2D_KEY: app_settings.text_of(settings.studio_animation_2d_enabled),
         "publish.youtube.category_id": app_settings.CATEGORY_DEFAULT,
         app_settings.TIKTOK_ENABLED_KEY: "false",

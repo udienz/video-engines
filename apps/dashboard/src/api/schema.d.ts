@@ -2111,6 +2111,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Setup
+         * @description Which parts this installation has, so the create form can say what is still missing.
+         */
+        get: operations["get_setup_v1_owner_studio_setup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/submissions": {
         parameters: {
             query?: never;
@@ -5535,6 +5555,18 @@ export interface components {
             };
         };
         /**
+         * BorrowedPictures
+         * @description The scenes that show the picture of another scene, because they had none of their own.
+         */
+        BorrowedPictures: {
+            /** Look First */
+            look_first: boolean;
+            /** Scene Ids */
+            scene_ids: string[];
+            /** Total */
+            total: number;
+        };
+        /**
          * CalendarConflict
          * @description A disagreement the stored rows already carry, named rather than guessed.
          *
@@ -8804,6 +8836,7 @@ export interface components {
         /** Review */
         Review: {
             artifact: components["schemas"]["Artifact"];
+            borrowed_pictures?: components["schemas"]["BorrowedPictures"] | null;
             /** Brand Id */
             brand_id: string | null;
             /**
@@ -9138,6 +9171,26 @@ export interface components {
             decision: "approve" | "request_changes" | "reject";
             /** Notes */
             notes?: string | null;
+        };
+        /** Setup */
+        Setup: {
+            /** Can Create */
+            can_create: boolean;
+            /** Items */
+            items: components["schemas"]["SetupItem"][];
+        };
+        /** SetupItem */
+        SetupItem: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "runner" | "voice" | "render" | "qc" | "chat" | "images";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "offline" | "missing" | "unknown";
         };
         /** Shell */
         Shell: {
@@ -15838,6 +15891,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudioScheduleView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_setup_v1_owner_studio_setup_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Setup"];
                 };
             };
             /** @description Validation Error */

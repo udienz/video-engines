@@ -70,6 +70,7 @@ beforeEach(() => {
     "GET /api/v1/owner/studio/in-progress": { items: [] },
     "GET /api/v1/owner/studio/production": { items: [], total: 0, page: 1, page_size: 25, schedules: [], models: [] },
     "GET /api/v1/owner/studio/presets": [PRESET],
+    "GET /api/v1/owner/studio/setup": { can_create: true, items: [{ key: "runner", state: "ready" }] },
     "GET /api/v1/owner/studio/production-skills": [],
     "GET /api/v1/owner/production-options": {
       voice_engines: [
@@ -166,6 +167,24 @@ describe("Koreksi gaya dan tujuan", () => {
 });
 
 describe("Buat Video", () => {
+  it("says what was never set up, and only that stops the button", async () => {
+    const items = [
+      { key: "runner", state: "missing" },
+      { key: "voice", state: "offline" },
+      { key: "render", state: "ready" },
+      { key: "images", state: "unknown" },
+    ];
+    replies["GET /api/v1/owner/studio/setup"] = { can_create: false, items };
+    window.location.hash = "#/studio/baru";
+    render(<App />);
+    const notice = await screen.findByRole("region", { name: "Yang perlu diatur dulu" });
+    expect(within(notice).getByText(/Penulis video/)).toBeTruthy();
+    expect(within(notice).getByText(/Pembaca narasi/)).toBeTruthy();
+    expect(within(notice).queryByText(/Perender video/)).toBeNull();
+    expect(within(notice).getByRole("link", { name: "Atur gambar AI" }).getAttribute("href")).toBe("#/pengaturan/produksi");
+    expect((screen.getByRole("button", { name: "Buat Video" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("opens on the preset and the length limits the server names", async () => {
     replies["GET /api/v1/owner/studio/presets"] = [
       { ...PRESET, preset_key: "science-long", title: "Science Long", format: "long", min_seconds: 60, max_seconds: 720, preselected: false },

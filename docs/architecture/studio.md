@@ -52,9 +52,17 @@ Packaging (`runner/scripts/studio_package.py`) judges every scene on its own. In
    a `photo` scene).
 4. It may then borrow the picture of the nearest scene about the same thing: a visual requirement or
    binding lists both, or both ask for the same `visual.picture`. A `photo` scene borrows only from a
-   `photo` scene. No other picture is ever lent.
+   `photo` scene.
 5. A scene with an approved 3D model of its own needs no picture. `photo` and `vector` scenes and the
    cartoon styles show no model.
+6. A scene still without anything shows the picture of the nearest scene that has one, unless
+   `studio.package.nearby_picture` is off. A `photo` scene, and a scene with a shot that sets
+   `evidence_required`, never does: the picture would claim something about another place or event.
+   Named places and evidence are `photo` scenes by the writing rules, so they hold.
+
+The scenes of step 6 are written to `package/borrowed.json` and stored in the `pre_handoff` report.
+The review (`borrowed_pictures`) names them, and asks the owner to watch the video first when they
+are more than 20% of the scenes. A retry of the package keeps the pictures already paid for.
 
 A scene left with nothing holds the package with one line per scene: what the providers answered and
 why no model applies. Add a picture to the scene or approve a model for it, or restore an image
@@ -725,6 +733,7 @@ The group "Studio: Produksi" of the managed settings (dashboard Pengaturan, tab 
 | `studio.image.strategy` | `ai_first` | Sent with the image settings. The scene skills read it (`VE_IMAGE_STRATEGY`): with the router configured, `ai_first` (and any value other than `stock_first`) makes every scene that shows a subject, place, object, or event a picture from `generate_image.py`, and `compose@1` only for scenes that need exact labels, numbers, or a precise mechanism; `stock_first` searches stock before generating |
 | `studio.image.fallback_base_url`, `studio.image.fallback_model`, credential `studio.image_fallback_api_key` | empty | A second provider the runner calls only for a scene the first one failed: `production.image.fallback` (`base_url`, `model`, `api_key`) travels in the claim when all three are set. Each scene tries the primary, then the fallback, then falls back to a drawn picture and a QA note |
 | `studio.render.renderer` | `auto` (the first renderer the worker carries that can draw the bundle; a named one is never swapped) | The claim of a `package` task carries `production.renderer` |
+| `studio.package.nearby_picture` | `true` | The claim of a `package` task carries `production.nearby_picture`; see [Visual coverage of a scene](#visual-coverage-of-a-scene) |
 | `studio.tts.engine`, `model`, `voice` (Libra) | empty | Applied when Studio sends a package; the dashboard offers only the [supported values](#production-settings) |
 
 **Image router and its key.** The key is an encrypted service credential, entered in the same tab and never returned ([decision](../decisions/studio-image-key-in-claim.md)). Only a `runner` claim of a picture task carries it; it is not stored with the task and not audited or logged. The editorial runner (`studio_client.py image-env`) writes it to a 0600 file in the task's scratch folder for the session (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`, `VE_IMAGE_KEY_FILE`, `VE_IMAGE_COST_USD`) and deletes it at the end; a claim without image settings leaves the session with its user's own variables. The optional second provider travels the same way (`VE_IMAGE_FALLBACK_URL`, `VE_IMAGE_FALLBACK_MODEL`, `VE_IMAGE_FALLBACK_KEY_FILE`) and is tried per scene only when the primary fails. "Uji koneksi" (`POST /v1/owner/image-router/test`) asks `GET {base_url}/models` from the API with the saved key and offers the model list as a dropdown; `?source=fallback` tests the second provider with its own address and key. The address must therefore be reachable from both the API and the runner host. `GET /v1/models` of the local provider advertises `capabilities.sizes`, and `generate_image.py` picks the size whose ratio matches the scene instead of asking for a square; a provider that answers HTTP 400 to `size` is retried once without it.
@@ -804,6 +813,10 @@ started for the Video's packages, money from `studio_cost` only, and recovery fr
 
 The runner client also forwards `engine` and `cost_basis` with an attempt's usage, so the ledger
 names the engine for attempts finished by the updated runner bundle.
+
+### What the installation still lacks
+
+`GET /v1/owner/studio/setup` says for each part a Video needs whether it is `ready`, `offline`, `missing` or `unknown`; the create form and the overview list what is not ready with a link to where it is set up. `missing` means the part never reported to this installation: no runner ever asked for work, or no worker ever declared `media.tts`, `media.render` or `media.qc`. Only that sets `can_create` to false, which turns off the **Buat Video** button before a script is paid for. `offline` worked here before, so a request waits in the queue. `unknown` is for the writing AI and the image provider, which a runner may set for itself. The API itself still accepts a request: agents and schedules queue as before, and nothing here loses a request.
 
 ### Ready without help
 

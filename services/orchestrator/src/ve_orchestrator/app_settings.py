@@ -182,6 +182,8 @@ FALLBACK_MODEL_KEY = "studio.image.fallback_model"
 RENDERERS = ("hyperframes", "remotion", "auto")
 RENDERER_DEFAULT = "auto"
 ANIMATION_2D_KEY = "studio.animation.2d_enabled"
+# A scene left without a picture shows that of the nearest scene instead of holding the package.
+NEARBY_PICTURE_KEY = "studio.package.nearby_picture"
 BOOLEAN_VALUES = ("true", "false")
 ZONES = tuple(sorted(available_timezones()))
 HOURS = tuple(str(i) for i in range(1, 24))
@@ -506,6 +508,16 @@ def _definitions() -> dict[str, Definition]:
             "required",
             lambda value: type(value) is bool,
             "true or false; reset restores the server default",
+            PRODUCTION_GROUP,
+            "boolean",
+            allowed_values=BOOLEAN_VALUES,
+        ),
+        Definition(
+            NEARBY_PICTURE_KEY,
+            "Let a scene without a picture show the picture of the nearest scene, with a warning; "
+            "photos and evidence still hold the package",
+            lambda value: type(value) is bool,
+            "true or false",
             PRODUCTION_GROUP,
             "boolean",
             allowed_values=BOOLEAN_VALUES,

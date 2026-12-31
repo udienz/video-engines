@@ -30,6 +30,7 @@ from datetime import datetime, timedelta
 from typing import Any, cast
 from uuid import UUID, uuid4
 
+from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
 from ve_api.studio import animation
@@ -1788,6 +1789,37 @@ def package_models(raw: Any) -> list[dict[str, Any]]:
             continue
         found.append({"scene_id": scene_id, "shown": item["shown"], "reason": reason})
     return found
+
+
+# Above this share of borrowed pictures the owner is told to watch the video before publishing.
+BORROWED_LIMIT_PERCENT = 20
+
+
+class BorrowedPictures(BaseModel):
+    """The scenes that show the picture of another scene, because they had none of their own."""
+
+    scene_ids: list[str]
+    total: int
+    look_first: bool
+
+
+def borrowed_pictures(raw: Any) -> BorrowedPictures | None:
+    """The runner's report of borrowed pictures, read as untrusted data."""
+    if not isinstance(raw, dict) or type(total := raw.get("total")) is not int:
+        return None
+    items = raw.get("scenes")
+    ids = [
+        item["scene_id"]
+        for item in (items[:200] if isinstance(items, list) else [])
+        if isinstance(item, dict)
+        and isinstance(item.get("scene_id"), str)
+        and _SCENE_ID.fullmatch(item["scene_id"])
+    ]
+    if not ids or total < len(ids):
+        return None
+    return BorrowedPictures(
+        scene_ids=ids, total=total, look_first=100 * len(ids) > BORROWED_LIMIT_PERCENT * total
+    )
 
 
 # The states of a demand whose model may still arrive (visual_assets.demand_search).

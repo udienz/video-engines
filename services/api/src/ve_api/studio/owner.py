@@ -38,6 +38,7 @@ from ve_api.studio import (
 )
 from ve_api.studio import progress as studio_progress
 from ve_api.studio import readiness as studio_readiness
+from ve_api.studio import setup as studio_setup
 from ve_api.studio import skills as studio_skills
 from ve_api.studio.animation import visual_style
 from ve_api.studio.models import StudioRequestV1
@@ -380,6 +381,13 @@ def list_in_progress(request: Request, who: CurrentOwner) -> InProgressList:
         return InProgressList(
             items=studio_progress.overview(conn), runner=studio_progress.runner_status(conn)
         )
+
+
+@router.get("/setup")
+def get_setup(request: Request, who: CurrentOwner) -> studio_setup.Setup:
+    """Which parts this installation has, so the create form can say what is still missing."""
+    with request.app.state.engine.connect() as conn:
+        return studio_setup.setup(conn, request.app.state.execution.lease_seconds)
 
 
 @router.get("/readiness")

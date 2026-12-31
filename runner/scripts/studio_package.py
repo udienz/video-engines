@@ -43,12 +43,16 @@ FAILURES = ".studio/picture-failures.json"  # why scene_images.py made no pictur
 REQUIREMENTS = "visual-requirements.json"
 
 
-def wanted_renderer(root: Path) -> str | None:
-    """The renderer Studio asked for in the claim, or None (an older engine, or no setting)."""
+def production_settings(root: Path) -> dict:
     path = root / PRODUCTION
     if path.is_symlink() or not path.is_file():
-        return None
-    value = json.loads(path.read_text()).get("renderer")
+        return {}
+    return json.loads(path.read_text())
+
+
+def wanted_renderer(root: Path) -> str | None:
+    """The renderer Studio asked for in the claim, or None (an older engine, or no setting)."""
+    value = production_settings(root).get("renderer")
     return value if isinstance(value, str) else None
 
 
@@ -219,6 +223,24 @@ def lender(index: int, scenes: list[dict], pictured: list[int], groups: list[set
     return min(fits, key=lambda other: (abs(other - index), other), default=None)
 
 
+def neighbour(index: int, document: dict, pictured: list[int]) -> int | None:
+    """The nearest pictured scene, for a scene that has nothing else to show.
+
+    A photo, and a scene with a shot that asks for evidence, never takes one: the picture would
+    claim something about another place or event.
+    """
+    scene = document["scenes"][index]
+    plan = (document.get("video") or {}).get("visual_plan") or {}
+    evidence = any(
+        shot.get("evidence_required")
+        for item in plan.get("scenes") or [] if item.get("id") == scene["id"]
+        for shot in item.get("shots") or []
+    )
+    if evidence or visual_choice(scene) == "photo":
+        return None
+    return min(pictured, key=lambda other: (abs(other - index), other), default=None)
+
+
 def why_uncovered(root: Path, scene: dict, failures: dict) -> str:
     """One line for the owner: why this scene has nothing to show."""
     picture = failures.get(scene["id"]) or (
@@ -239,7 +261,9 @@ def pictures_and_models(root: Path, video_id: str) -> None:
     """Studio videos never show shapes drawn from code: every scene shows a picture or a model.
 
     Each scene is judged on its own. One without a picture borrows that of the nearest scene about
-    the same thing; a scene with an approved model needs none. Anything left is refused by name.
+    the same thing; a scene with an approved model needs none. What is left borrows the picture of
+    the nearest scene and is reported in ``package/borrowed.json`` for the owner to look at, unless
+    ``studio.package.nearby_picture`` is off. Photos and evidence are refused by name instead.
     A 3D shot of a visual plan is a template drawn from code, so it becomes a shot of its scene's
     picture; the other shots stay. Storyboard drawings are not read. The registered models are
     placed later, by ``library_models.show``.
@@ -252,7 +276,10 @@ def pictures_and_models(root: Path, video_id: str) -> None:
     groups = same_subject(root, video_id, scenes)
     report = root / FAILURES
     failures = json.loads(report.read_text(encoding="utf-8")) if report.is_file() else {}
-    uncovered = []
+    nearby = production_settings(root).get("nearby_picture") is not False
+    borrowed_report = root / "videos" / video_id / "package" / "borrowed.json"
+    borrowed_report.unlink(missing_ok=True)
+    borrowed, uncovered = [], []
     for index, scene in enumerate(scenes):
         if scene.get("assets"):
             continue
@@ -260,13 +287,24 @@ def pictures_and_models(root: Path, video_id: str) -> None:
         if donor is not None:
             scene["assets"] = list(scenes[donor]["assets"])
             print(f"{scene['id']}: no picture, showing the one of {scenes[donor]['id']} (same subject)")
-        elif scene["id"] not in models:
+        elif scene["id"] in models:
+            continue
+        elif nearby and (donor := neighbour(index, document, pictured)) is not None:
+            scene["assets"] = list(scenes[donor]["assets"])
+            borrowed.append({"scene_id": scene["id"], "from_scene_id": scenes[donor]["id"]})
+            print(f"{why_uncovered(root, scene, failures)}; showing the picture of {scenes[donor]['id']}")
+        else:
             uncovered.append(why_uncovered(root, scene, failures))
     if uncovered:
         raise build_bundle.BundleError(
             "no visual for " + " | ".join(uncovered)
             + ". Add a picture to the scene or approve a model for it in Studio, or restore an image "
             "provider, then retry the package"
+        )
+    if borrowed:
+        borrowed_report.parent.mkdir(parents=True, exist_ok=True)
+        borrowed_report.write_text(
+            json.dumps({"total": len(scenes), "scenes": borrowed}, indent=2) + "\n", encoding="utf-8"
         )
     video = document.get("video") or {}
     if video.get("visual_plan") and not _pictured_plan(document):
