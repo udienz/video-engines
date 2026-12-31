@@ -23,6 +23,7 @@ git log -1 --format='%h %cs %s'
 
 | Project | What it is | Commands |
 |---|---|---|
+| `video-engines`, `compose.dev.yaml` plus `compose.solo.yaml` | One-computer install by `./install.sh` (also on Windows, inside Ubuntu) | `docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.solo.yaml ps`, then `up --detach --wait` to start what stopped; `./update.sh` |
 | `video-engines-dev`, only `compose.dev.yaml` | Local installation | `make up`, `make up-render`, `make ps`, `make logs` |
 | same, with `compose.production.yaml` | Production by [INSTALL.md](../../INSTALL.md) | `make up-production`, `make ps-production`, `make logs-production` |
 | `video-engines-prod`, `-node`, `-store` | The owner's own host | `scripts/dell-stack.sh prod`, `node` or `store` then the Compose arguments; [network](../runbooks/dell-network.md) |
@@ -39,7 +40,7 @@ git log -1 --format='%h %cs %s'
 | `worker-gateway` | 8100 | `/readyz` | Workers get no tasks |
 | `ingress` | 8443 on the host | container health | No HTTPS to the dashboard |
 | `worker-render`, `worker-tts` | none | container health | No picture track, no voice |
-| Studio runner | a timer on the host, not a container | `journalctl -u ve-studio-runner` | No script is written, no package is built |
+| Studio runner | a timer on the host; in the one-computer install the `runner` container | `journalctl -u ve-studio-runner`, or the container health of `runner` | No script is written, no package is built |
 
 A Video passes: request, runner writes the script, runner builds the package, intake, voice, render, QC, approval.
 
