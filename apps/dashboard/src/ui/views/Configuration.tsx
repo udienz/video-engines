@@ -858,6 +858,13 @@ function DestinationCard({ item, reload }: { item: Destination; reload: () => vo
                     {item.auto_private ? translate("Matikan unggah otomatis") : translate("Nyalakan unggah otomatis")}
                   </Button>
                 )}
+                {item.platform === "youtube" && !item.auto_private && (
+                  <p className="basis-full text-sm">
+                    {translate(
+                      "Setelah video lolos pemeriksaan, pilih: unggah otomatis sebagai private (tekan Nyalakan unggah otomatis), atau tunggu persetujuan Anda untuk tiap video (pilihan sekarang). Anda bisa mengubahnya kapan saja.",
+                    )}
+                  </p>
+                )}
                 {item.auto_private && (
                   <p className="basis-full text-sm" role="note">
                     {translate(
