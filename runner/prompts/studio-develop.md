@@ -128,6 +128,9 @@ conservative default and note it in the QA note.
    shows the subject as well as a new one would.
    Run `python3 scripts/scene_photos.py choose videos/<video_id> S1=2 S4=none` with your answers.
    Answer again to change your mind: `S1=none` takes the photo and its credit back.
+   When no candidate shows the subject, change that scene's `search_terms` to more general phrases
+   ("ice cube" instead of "ice cube on a wooden table") and search once more before you choose
+   `ai_image`. A named place, event or piece of evidence keeps its name.
    It registers the photo and its credit; keep the credit lines when you edit
    `publish.description`. For `none`, set `ai_image` and say in the QA note what was searched.
    `input.library_illustrations` lists AI pictures Studio made earlier for the same subject. Read
