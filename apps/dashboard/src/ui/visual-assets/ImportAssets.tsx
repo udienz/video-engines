@@ -26,6 +26,13 @@ import { Facts, VaBadge } from "./parts";
 /** One licence the server knows, as the acquisition options list it. */
 type License = { id: string; reusable: boolean; selectable: boolean };
 
+/** Items refused by a limit the owner sets on the settings page. */
+const LIMIT_REFUSALS: Record<string, string> = {
+  "file.too_large": "Berkas lebih besar dari batas {limit} MB.",
+  "visual.url_too_large": "Berkas di alamat itu lebih besar dari batas.",
+  "texture.too_large": "Tekstur model ini {pixels} piksel, sedangkan batasnya {limit} piksel.",
+};
+
 function batchTone(status: string) {
   if (status === "succeeded") return "good";
   if (status === "failed") return "bad";
@@ -63,6 +70,14 @@ function ItemRow({ item }: { item: BatchItem }) {
             <>
               {translate("Alamat ini halaman web, bukan berkas. Untuk halaman, pakai Ambil Sumber; atau beri alamat unduhan berkasnya langsung.")}{" "}
               <a href="#/visual-assets/acquire">{translate("Ambil Sumber")}</a>
+            </>
+          ) : LIMIT_REFUSALS[item.error_code] ? (
+            <>
+              {translate(LIMIT_REFUSALS[item.error_code], {
+                limit: String(item.error_detail?.limit_mb ?? item.error_detail?.limit ?? ""),
+                pixels: String(item.error_detail?.pixels ?? ""),
+              })}{" "}
+              <a href="#/visual-assets/settings">{translate("Ubah batasnya")}</a>
             </>
           ) : (
             String(item.error_detail?.message ?? "")

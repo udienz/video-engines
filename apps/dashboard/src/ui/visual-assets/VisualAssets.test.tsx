@@ -67,7 +67,7 @@ beforeEach(() => {
     const method = typeof request === "string" ? (init?.method ?? "GET") : request.method;
     const path = url.pathname;
     sent.push({ method, path });
-    if (method === "PATCH" && typeof request !== "string") patched.push(await request.clone().json());
+    if (["PATCH", "PUT"].includes(method) && typeof request !== "string") patched.push(await request.clone().json());
     const key = `${method} ${path}${url.search}`;
     const reply = replies[key] ?? replies[`${method} ${path}`];
     if (reply === undefined) {
@@ -409,5 +409,45 @@ describe("Characters", () => {
     expect(screen.getByText("Foto · 2D · JPEG")).toBeTruthy();
     expect(screen.getByText("Lisensi: CC-BY-2.0")).toBeTruthy();
     expect(screen.queryByText("Kelengkungan ruang-waktu")).toBeNull();
+  });
+
+  it("changes a limit on its own page and links a refused file to it", async () => {
+    const limit = (key: string, environment: string, allowed: string[] | null = null) => ({
+      key, group: "Visual: Batas", description: key, hint: "1 to 100", stored: null, environment,
+      effective: environment, allowed_values: allowed, kind: "integer", default: null, nullable: true,
+      required: false, scope: ["read", "write", "reset"], recovery: null,
+    });
+    const path = "/api/v1/owner/managed-settings/visual.import.max_file_mb";
+    replies["GET /api/v1/owner/managed-settings"] = [
+      { ...limit("exec.lease_seconds", "60"), group: "Eksekusi" },
+      limit("visual.import.max_file_mb", "100"),
+      limit("visual.preview.size", "1080x1920", ["1080x1920", "1920x1080"]),
+    ];
+    replies[`PUT ${path}`] = new Response(null, { status: 204 });
+    const { unmount } = render(<VisualAssets route={["visual-assets", "settings"]} />);
+
+    const field = await screen.findByLabelText("Ukuran berkas terbesar (MB)");
+    expect(screen.getByRole("option", { name: "Mendatar (1920×1080)" })).toBeTruthy();
+    expect(screen.queryByText("exec.lease_seconds")).toBeNull();
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "Simpan perubahan" });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(field, { target: { value: "40" } });
+    fireEvent.click(save);
+    await vi.waitFor(() => expect(patched).toEqual([{ value: "40" }]));
+    expect(await screen.findByText("Tersimpan.")).toBeTruthy();
+    unmount();
+
+    replies[`GET /api/v1/owner/visual-assets/work/imports/${JOB}`] = {
+      id: JOB, client_key: null, status: "failed", total: 1, succeeded: 0, failed: 1, created_at: NOW, updated_at: NOW,
+      items: [{
+        id: DEMAND, item_key: "gunung", state: "failed", attempts: 1, asset_id: null, version_id: null,
+        error_code: "file.too_large", error_detail: { message: "The file is larger than 40 MB", limit_mb: 40 },
+      }],
+    };
+    window.location.hash = `#/visual-assets/import?batch=${JOB}`;
+    render(<VisualAssets route={["visual-assets", "import"]} />);
+    const link = await screen.findByRole("link", { name: "Ubah batasnya" });
+    expect(link.getAttribute("href")).toBe("#/visual-assets/settings");
+    expect(link.closest("p")?.textContent).toContain("40 MB");
   });
 });

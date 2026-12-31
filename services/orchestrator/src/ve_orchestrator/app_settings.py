@@ -23,6 +23,7 @@ from sqlalchemy import Connection, Engine, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from ve_contracts import humanoid, protection
+from ve_contracts.model import MAX_MODEL_BYTES, MAX_TEXTURE_EDGE
 from ve_contracts.narration import ENGINES, LIBRA_VOICES, VOICE_MODELS
 from ve_contracts.render_limits import DEFAULT_SECONDS
 from ve_orchestrator.errors import UnprocessableError
@@ -250,6 +251,17 @@ ACQUIRE_GROUP = "Visual: Akuisisi"
 PROTECTION_GROUP = "Proteksi video"
 # The 3D models a video needs: who checks them, and how long the package waits (visual_assets).
 MODEL3D_GROUP = "Visual: Model 3D"
+# The limits the owner edits in Visual Asset Studio > Settings. The render worker takes no larger
+# model or texture, so those two only go down from its own bounds.
+VISUAL_LIMITS_GROUP = "Visual: Batas"
+IMPORT_ITEMS_KEY = "visual.import.max_items"
+IMPORT_FILE_KEY = "visual.import.max_file_mb"
+IMPORT_TEXTURE_KEY = "visual.import.max_texture"
+PREVIEW_SECONDS_KEY = "visual.preview.seconds"
+PREVIEW_SIZE_KEY = "visual.preview.size"
+IMPORT_FILE_MB_MAX = MAX_MODEL_BYTES // 1024**2
+TEXTURE_EDGES = (1024, 2048, MAX_TEXTURE_EDGE)
+PREVIEW_SIZES = ("1080x1920", "1920x1080")  # the two shapes every preview template can draw
 MODEL3D_PREFIX = "visual.model3d."
 
 
@@ -672,6 +684,47 @@ def _definitions() -> dict[str, Definition]:
             "5 to 120",
             MODEL3D_GROUP,
             "integer",
+        ),
+        Definition(
+            IMPORT_ITEMS_KEY,
+            "Most items one import takes",
+            lambda value: 1 <= value <= 500,
+            "1 to 500",
+            VISUAL_LIMITS_GROUP,
+            "integer",
+        ),
+        Definition(
+            IMPORT_FILE_KEY,
+            "Largest file one import item may have (MB)",
+            lambda value: 1 <= value <= IMPORT_FILE_MB_MAX,
+            f"1 to {IMPORT_FILE_MB_MAX}; the render worker takes no larger model",
+            VISUAL_LIMITS_GROUP,
+            "integer",
+        ),
+        Definition(
+            IMPORT_TEXTURE_KEY,
+            "Longest side of a texture in an imported 3D model (pixels)",
+            lambda value: value in TEXTURE_EDGES,
+            ", ".join(map(str, TEXTURE_EDGES)),
+            VISUAL_LIMITS_GROUP,
+            "integer",
+            allowed_values=tuple(map(str, TEXTURE_EDGES)),
+        ),
+        Definition(
+            PREVIEW_SECONDS_KEY,
+            "Length of a preview clip (seconds)",
+            lambda value: 1 <= value <= 20,
+            "1 to 20",
+            VISUAL_LIMITS_GROUP,
+            "integer",
+        ),
+        Definition(
+            PREVIEW_SIZE_KEY,
+            "Shape of a preview clip (width x height)",
+            _one_of(*PREVIEW_SIZES),
+            " or ".join(PREVIEW_SIZES),
+            VISUAL_LIMITS_GROUP,
+            allowed_values=PREVIEW_SIZES,
         ),
         Definition(
             "protection.logo.width_percent",

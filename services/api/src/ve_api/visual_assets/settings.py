@@ -2,17 +2,19 @@
 
 The defaults are the limits the execution runbook names: fifty candidates per batch, a hundred
 mebibytes per file, a 4k texture edge. They are settings, not constants, because a smaller worker
-may tighten them and an owner may widen them after measuring.
+may tighten them, and the owner changes five of them on the page (``effective``).
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field
 from pydantic_settings import SettingsConfigDict
+from sqlalchemy import Connection
 
+from ve_orchestrator import app_settings
 from ve_shared.config import CommonSettings
 
 MIB = 1024 * 1024
@@ -87,3 +89,23 @@ class VisualAssetSettings(CommonSettings):
     acquire_max_active_seconds: int = Field(default=900, ge=30, le=900)
     acquire_skills_dir: str = ""
     acquire_provenance_path: str = ""
+
+
+def effective(conn: Connection, settings: VisualAssetSettings) -> VisualAssetSettings:
+    """These settings with the limits the owner stored on the page (``app_settings``) over them."""
+    stored = app_settings.stored(conn)
+    changes: dict[str, Any] = {
+        name: stored[key]
+        for name, key in (
+            ("max_batch_items", app_settings.IMPORT_ITEMS_KEY),
+            ("max_texture_dimension", app_settings.IMPORT_TEXTURE_KEY),
+            ("preview_seconds", app_settings.PREVIEW_SECONDS_KEY),
+        )
+        if key in stored
+    }
+    if app_settings.IMPORT_FILE_KEY in stored:
+        changes["max_item_bytes"] = stored[app_settings.IMPORT_FILE_KEY] * MIB
+    if app_settings.PREVIEW_SIZE_KEY in stored:
+        width, height = stored[app_settings.PREVIEW_SIZE_KEY].split("x")
+        changes |= {"preview_width": int(width), "preview_height": int(height)}
+    return settings.model_copy(update=changes)

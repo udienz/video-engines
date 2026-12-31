@@ -30,6 +30,7 @@ from sqlalchemy import Connection, Engine, text
 from ve_api.config import ApiSettings
 from ve_api.visual_assets import frames, registry, storage, validation
 from ve_api.visual_assets.imports import Deps
+from ve_api.visual_assets.settings import effective
 from ve_api.workflows import publish
 from ve_contracts import humanoid
 from ve_contracts.canonical import sha256_hex
@@ -213,8 +214,16 @@ def _png_of(source: Source) -> bytes:
         return out.getvalue()
 
 
+PORTRAIT = (1080, 1920)
+
+
 def bundle_2d(
-    source: Source, *, screen_text: str, name: str, renderer: str = "remotion"
+    source: Source,
+    *,
+    screen_text: str,
+    name: str,
+    renderer: str = "remotion",
+    size: tuple[int, int] = PORTRAIT,
 ) -> tuple[bytes, str]:
     """A version 1 bundle: one still composition of the picture. Returns (bytes, image name)."""
     picture = _png_of(source)
@@ -225,8 +234,8 @@ def bundle_2d(
         "title": name[:SCREEN_TEXT_MAX],
         "renderer": renderer,
         "fps": 30,
-        "width": 1080,
-        "height": 1920,
+        "width": size[0],
+        "height": size[1],
         "scenes": [
             {
                 "narration": NARRATION_TEXT,
@@ -245,6 +254,7 @@ def bundle_3d(
     params: dict[str, Any],
     screen_text: str,
     name: str,
+    size: tuple[int, int] = PORTRAIT,
 ) -> bytes:
     """A version 6 bundle: one ``model_showcase@1`` shot of the registered model."""
     words = len(NARRATION_TEXT.split())
@@ -265,8 +275,8 @@ def bundle_3d(
         "title": name[:SCREEN_TEXT_MAX],
         "renderer": "remotion",
         "fps": 30,
-        "width": 1080,
-        "height": 1920,
+        "width": size[0],
+        "height": size[1],
         "scenes": [
             {
                 "narration": NARRATION_TEXT,
@@ -342,7 +352,13 @@ def rig_clips(source: Source) -> list[str]:
 
 
 def bundle_rig(
-    source: Source, *, digest: str, clips: list[str], screen_text: str, name: str
+    source: Source,
+    *,
+    digest: str,
+    clips: list[str],
+    screen_text: str,
+    name: str,
+    size: tuple[int, int] = PORTRAIT,
 ) -> bytes:
     """A version 6 bundle of one person playing every clip of the model in turn."""
     share = 1 / len(clips)
@@ -376,8 +392,8 @@ def bundle_rig(
         "title": name[:SCREEN_TEXT_MAX],
         "renderer": "remotion",
         "fps": 30,
-        "width": 1080,
-        "height": 1920,
+        "width": size[0],
+        "height": size[1],
         "scenes": [
             {
                 "narration": NARRATION_TEXT,
@@ -486,7 +502,7 @@ def queue(
     force: bool = False,
 ) -> tuple[UUID, bool]:
     """Queue one preview job. Returns (job id, reused) where reused means a finished one exists."""
-    mark = fingerprint(version_id, params, settings)
+    mark = fingerprint(version_id, params, effective(conn, settings))
     if not force:
         done = conn.execute(
             text(
@@ -564,6 +580,7 @@ def start(deps: Deps, *, job_id: UUID, actor: audit.Actor, now: Any) -> Started:
         params = dict(job.params or {})
         queued_by_system = str(job.created_by).startswith("system:")
     with deps.engine.connect() as conn:
+        settings = effective(conn, deps.settings)
         source = source_of(conn, deps.store, version_id)
         asset = conn.execute(
             text(
@@ -575,13 +592,16 @@ def start(deps: Deps, *, job_id: UUID, actor: audit.Actor, now: Any) -> Started:
     kind = kind_of(source)
     name = str(asset.name)
     check = params.get("check") is True
-    seconds = CHECK_SECONDS if check else float(deps.settings.preview_seconds)
+    seconds = CHECK_SECONDS if check else float(settings.preview_seconds)
+    size = (settings.preview_width, settings.preview_height)
     screen_text = str(params.get("screen_text") or f"{name} · {asset.category}")
     if kind == "2d":
         # A preset names the features it needs and lets the worker choose the backend; a plain
         # picture keeps the Remotion bundle the preview contract has always published.
         renderer = "auto" if str(asset.format or "") == "style" else "remotion"
-        bundle, _ = bundle_2d(source, screen_text=screen_text, name=name, renderer=renderer)
+        bundle, _ = bundle_2d(
+            source, screen_text=screen_text, name=name, renderer=renderer, size=size
+        )
         key = KEY_2D
     else:
         digest = sha256_hex_bytes(source.data)
@@ -589,7 +609,7 @@ def start(deps: Deps, *, job_id: UUID, actor: audit.Actor, now: Any) -> Started:
             bundle = bundle_check(source, digest=digest, name=name)
         elif clips := rig_clips(source):
             bundle = bundle_rig(
-                source, digest=digest, clips=clips, screen_text=screen_text, name=name
+                source, digest=digest, clips=clips, screen_text=screen_text, name=name, size=size
             )
             seconds = max(seconds, CLIP_SECONDS * len(clips))
         else:
@@ -599,6 +619,7 @@ def start(deps: Deps, *, job_id: UUID, actor: audit.Actor, now: Any) -> Started:
                 params=params,
                 screen_text=screen_text,
                 name=name,
+                size=size,
             )
         key = KEY_3D
     narration_bytes = narration(seconds=max(1.0, seconds - 0.6))

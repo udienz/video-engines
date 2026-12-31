@@ -386,6 +386,14 @@ const SETTING_TEXT: Record<string, [string, string]> = {
     "Alamat router akuisisi (9Router), diakhiri /v1",
     "kuncinya adalah kredensial visual.acquire_router_api_key",
   ],
+  "visual.import.max_items": ["Jumlah item per impor", "1 sampai 500"],
+  "visual.import.max_file_mb": [
+    "Ukuran berkas terbesar (MB)",
+    "1 sampai 100. Worker render tidak menerima model di atas 100 MB",
+  ],
+  "visual.import.max_texture": ["Tekstur terbesar pada model 3D", "pilih nilai"],
+  "visual.preview.seconds": ["Panjang pratinjau (detik)", "1 sampai 20"],
+  "visual.preview.size": ["Bentuk pratinjau", "pilih nilai"],
   "visual.model3d.judge_model": [
     "Model override untuk penulisan resep / visi warisan",
     "Dipakai untuk penulisan resep teks; juga memeriksa gambar hanya dalam mode visi warisan. Kosong memakai model Router Teks bersama.",
@@ -527,6 +535,15 @@ export const settingHelp = (key: string): string | undefined => {
 
 /** The names of the fixed choices of production settings; a value with no entry is shown as it is. */
 const CHOICE_LABELS: Record<string, Record<string, string>> = {
+  "visual.import.max_texture": {
+    1024: "1024 piksel",
+    2048: "2048 piksel",
+    4096: "4096 piksel (paling besar)",
+  },
+  "visual.preview.size": {
+    "1080x1920": "Tegak (1080×1920)",
+    "1920x1080": "Mendatar (1920×1080)",
+  },
   "studio.tts.engine": {
     libra: "Libra",
   },

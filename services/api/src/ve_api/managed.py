@@ -372,6 +372,7 @@ def vault_state(request: Request, who: CurrentOwner) -> VaultState:
 
 def environment_values(request: Request) -> dict[str, str | None]:
     settings = request.app.state.settings
+    visual = request.app.state.visual
     values: dict[str, str | None] = {
         "publish.youtube.privacy": app_settings.PRIVACY_DEFAULT,
         "studio.publish.privacy": app_settings.STUDIO_PUBLISH_PRIVACY,
@@ -398,6 +399,11 @@ def environment_values(request: Request) -> dict[str, str | None]:
         **{k: app_settings.text_of(v) for k, v in app_settings.NOTIFY_DEFAULTS.items()},
         "notify.telegram_chat_id": request.app.state.notify_environment.telegram_chat_id,
         "notify.dashboard_base_url": request.app.state.notify_environment.dashboard_base_url,
+        app_settings.IMPORT_ITEMS_KEY: str(visual.max_batch_items),
+        app_settings.IMPORT_FILE_KEY: str(visual.max_item_bytes // 1024**2),
+        app_settings.IMPORT_TEXTURE_KEY: str(visual.max_texture_dimension),
+        app_settings.PREVIEW_SECONDS_KEY: f"{visual.preview_seconds:g}",
+        app_settings.PREVIEW_SIZE_KEY: f"{visual.preview_width}x{visual.preview_height}",
         "visual.acquire.enabled": app_settings.text_of(request.app.state.visual.acquire_enabled),
         "visual.acquire.router_base_url": request.app.state.visual.acquire_router_base_url or None,
         "visual.acquire.router_model": request.app.state.visual.acquire_router_model or None,

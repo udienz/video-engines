@@ -10,6 +10,7 @@ silent drop.
 
 from __future__ import annotations
 
+import io
 import json
 import struct
 import xml.etree.ElementTree as ElementTree
@@ -102,7 +103,7 @@ def inspect(
     if size > max_bytes:
         return _fail(
             "file.too_large",
-            f"The file is larger than {max_bytes} bytes",
+            f"The file is larger than {max_bytes // 1024**2} MB",
             bytes=size,
             limit=max_bytes,
         )
@@ -122,7 +123,7 @@ def inspect(
     if family == "svg":
         return _svg(path, media_type, max_svg_bytes)
     if family == "glb":
-        return _glb(path, media_type)
+        return _glb(path, media_type, max_texture)
     if family == "gltf":
         return _gltf(path, media_type)
     if family == "audio":
@@ -236,11 +237,36 @@ def _read_glb(path: Path) -> tuple[dict[str, Any], dict[str, Any]] | Validation:
     return document, {"bytes": len(raw)}
 
 
-def _glb(path: Path, media_type: str) -> Validation:
+def _texture_edge(raw: bytes, document: dict[str, Any]) -> int:
+    """The longest side of any embedded texture. One that cannot be read is judged later."""
+    start = 28 + struct.unpack_from("<I", raw, 12)[0]  # the binary chunk, after both headers
+    longest = 0
+    for image in document.get("images") or []:
+        try:
+            view = document["bufferViews"][image["bufferView"]]
+            begin = start + view.get("byteOffset", 0)
+            with Image.open(io.BytesIO(raw[begin : begin + view["byteLength"]])) as texture:
+                longest = max(longest, *texture.size)
+        except (LookupError, TypeError, OSError, ValueError):
+            continue
+    return longest
+
+
+def _glb(path: Path, media_type: str, max_texture: int) -> Validation:
     read = _read_glb(path)
     if isinstance(read, Validation):
         return read
     document, detail = read
+    edge = _texture_edge(path.read_bytes(), document)
+    if edge > max_texture:
+        return _fail(
+            "texture.too_large",
+            f"A texture of the model is {edge} pixels on its longest side; "
+            f"the limit is {max_texture}",
+            pixels=edge,
+            limit=max_texture,
+            format="glb",
+        )
     found = _gltf_document(document, "glb", media_type, detail)
     if not found.safe or not humanoid.carries_rig(document):
         return found

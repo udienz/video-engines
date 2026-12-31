@@ -26,6 +26,7 @@ from ve_api.visual_assets.imports import (
     ImportManifest,
     PreflightResult,
 )
+from ve_api.visual_assets.settings import effective
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
 from ve_persistence import audit
 
@@ -600,6 +601,7 @@ def work_status(request: Request, _: CurrentOwner) -> WorkStatus:
     settings = state.visual
     gate = jobs.check_gate(settings, jobs.storage_dir_of())
     with state.engine.connect() as conn:
+        settings = effective(conn, settings)
         counts = conn.execute(
             text(
                 "SELECT count(*) FILTER (WHERE kind = 'preview' "

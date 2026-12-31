@@ -130,6 +130,18 @@ Grup "Studio: Produksi" (tab Pengaturan, Produksi) hanya ada di database, tanpa 
 | `studio.package.nearby_picture` | `true` | adegan tanpa gambar memakai gambar adegan terdekat dan ditandai saat tinjauan; foto dan adegan bukti tetap menahan. `false`: paket ditahan sampai gambarnya ada |
 | `studio.tts.engine`, `studio.tts.model`, `studio.tts.voice` | kosong (suara workflow produksi) | profil produksi Libra; audio historis tetap digunakan ulang dari artefak valid |
 
+Grup "Visual: Batas" diubah di Visual Asset Studio, halaman Pengaturan, dan berlaku untuk impor atau pratinjau berikutnya tanpa memulai ulang server. Yang kosong memakai variabel `VE_VISUAL_*` atau bawaan ini:
+
+| Setelan | Bawaan | Isi |
+|---|---|---|
+| `visual.import.max_items` | `50` | item paling banyak dalam satu impor, 1 sampai 500 |
+| `visual.import.max_file_mb` | `100` | berkas terbesar satu item, 1 sampai 100; worker render tidak menerima model yang lebih besar |
+| `visual.import.max_texture` | `4096` | sisi terpanjang tekstur di model GLB yang diimpor: `1024`, `2048`, atau `4096`; 4096 adalah batas worker render |
+| `visual.preview.seconds` | `5` | panjang cuplikan pratinjau, 1 sampai 20 detik |
+| `visual.preview.size` | `1080x1920` | bentuk pratinjau, `1080x1920` atau `1920x1080` |
+
+Batas impor hanya berlaku untuk berkas yang Anda impor sendiri. Model dari pencarian katalog dan aset bawaan rilis memakai batas server. Item yang ditolak (`file.too_large`, `visual.url_too_large`, `texture.too_large`) bisa diulang setelah batasnya dinaikkan.
+
 Kunci router gambar adalah kredensial `studio.image_api_key`, diisi di tab yang sama dan butuh `ve_credential_key`.
 
 Upload ke YouTube berjalan di Orchestrator dan menyalakan dirinya sendiri begitu klien OAuth Google diisi dan tujuan disambungkan; langkah penyiapan dan batasnya ada di [Publishing Adapters](architecture/publishing-adapters.md). Orchestrator mendapat volume `staging` dan `objects` hanya-baca untuk membaca video yang akan diunggah (penyimpanan menolak bekerja kalau salah satu penanda areanya tidak terlihat).

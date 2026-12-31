@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -28,7 +29,7 @@ from sqlalchemy import Engine, text
 from test_owner_api import _register_owner_session, _settings
 
 from ve_api.app import create_app
-from ve_api.visual_assets import fetch, jobs, previews
+from ve_api.visual_assets import fetch, jobs, previews, storage
 from ve_api.visual_assets.imports import Deps
 from ve_api.visual_assets.settings import VisualAssetSettings
 from ve_artifacts import FilesystemStore
@@ -52,18 +53,23 @@ def png(width: int = 64, height: int = 64, colour: tuple[int, int, int] = (30, 9
     return buffer.getvalue()
 
 
-def glb(width: float = 1) -> bytes:
+def glb(width: float = 1, texture: bytes = b"") -> bytes:
     """One triangle, embedded: the smallest model the worker's own validator accepts."""
-    buf = struct.pack("<9f", 0, 0, 0, width, 0, 0, 0, 1, 0)
+    corners = struct.pack("<9f", 0, 0, 0, width, 0, 0, 0, 1, 0)
+    buf = corners + texture + b"\0" * (-len(texture) % 4)
     document = {
         "asset": {"version": "2.0"},
         "buffers": [{"byteLength": len(buf)}],
-        "bufferViews": [{"buffer": 0, "byteLength": len(buf)}],
+        "bufferViews": [{"buffer": 0, "byteLength": len(corners)}],
         "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"}],
         "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
         "nodes": [{"mesh": 0}],
         "scenes": [{"nodes": [0]}],
     }
+    if texture:
+        view = {"buffer": 0, "byteOffset": len(corners), "byteLength": len(texture)}
+        document["bufferViews"].append(view)
+        document["images"] = [{"bufferView": 1, "mimeType": "image/png"}]
     raw = json.dumps(document).encode()
     raw += b" " * (-len(raw) % 4)
     return (
@@ -90,6 +96,7 @@ def lab(
 ) -> Iterator[Lab]:
     monkeypatch.setenv("VE_VISUAL_RESOURCE_GATE", "permissive")
     monkeypatch.setenv("VE_VISUAL_JOBS_ENABLED", "0")
+    monkeypatch.setattr(previews, "_published", set())  # each test has its own database
     store = FilesystemStore(tmp_path / "store")
     store.initialize()
     storage = StorageSettings(dir=store.root)
@@ -309,6 +316,51 @@ def test_preflight_names_the_problems_before_any_bytes_are_read(lab: Lab) -> Non
     assert body["ok"] is False
     codes = {issue["code"] for issue in body["issues"]}
     assert {"item.key_duplicate", "source.bytes_missing", "visual.url_scheme"} <= codes
+
+
+def _set(lab: Lab, key: str, value: str | None) -> None:
+    response = lab.client.put(
+        f"/v1/owner/managed-settings/{key}", json={"value": value}, headers=_headers()
+    )
+    assert response.status_code == 204, response.text
+
+
+def test_the_owner_changes_what_an_import_accepts_without_a_restart(lab: Lab) -> None:
+    """A stored limit holds for the next import, a refusal names it, and raising it recovers."""
+    picture = _upload(lab, png(), "image/png")
+    model = _upload(lab, glb(texture=png(1500, 8)), "model/gltf-binary")
+    pair = [_item("one", picture), _item("two", model, format="glb")]
+
+    _set(lab, "visual.import.max_items", "1")
+    _set(lab, "visual.import.max_file_mb", "3")
+    _set(lab, "visual.import.max_texture", "1024")
+    checked = lab.client.post(
+        f"{WORK}/imports/preflight", json=_manifest(pair), headers=_headers()
+    ).json()
+    assert [issue["code"] for issue in checked["issues"]] == ["batch.too_large"]
+    assert checked["limits"] == {
+        "max_batch_items": 1,
+        "max_item_bytes": 3 * 1024 * 1024,
+        "max_texture_dimension": 1024,
+    }
+
+    heavy = _upload(lab, b"\x89PNG\r\n\x1a\n" + bytes(3 * 1024 * 1024), "image/png")
+    batch = _batch(lab, [_item("model", model, format="glb"), _item("heavy", heavy)])
+    _drain(lab)
+    path = f"{WORK}/imports/{batch['id']}"
+    refused = {i["item_key"]: i for i in lab.client.get(path, headers=_headers()).json()["items"]}
+    assert refused["model"]["error_code"] == "texture.too_large"
+    assert refused["model"]["error_detail"]["limit"] == 1024
+    assert refused["heavy"]["error_code"] == "file.too_large"
+    assert "3 MB" in refused["heavy"]["error_detail"]["message"]
+
+    _set(lab, "visual.import.max_texture", None)
+    lab.client.post(f"{path}/retry", headers=_headers())
+    with lab.engine.begin() as conn:
+        conn.execute(text("UPDATE visual_asset_job SET next_attempt_at = now()"))
+    _drain(lab)
+    after = {i["item_key"]: i for i in lab.client.get(path, headers=_headers()).json()["items"]}
+    assert after["model"]["state"] == "succeeded", after["model"]
 
 
 def test_a_web_page_given_as_a_file_says_so(lab: Lab, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -644,14 +696,20 @@ def _imported_version(lab: Lab, body: bytes, *, fmt: str, name: str) -> str:
     return str(version_id)
 
 
-def test_the_picture_bundle_is_one_the_real_renderer_accepts(lab: Lab, tmp_path: Path) -> None:
+SHAPES = pytest.mark.parametrize("size", [(1080, 1920), (1920, 1080)])
+
+
+@SHAPES
+def test_the_picture_bundle_is_one_the_real_renderer_accepts(
+    lab: Lab, tmp_path: Path, size: tuple[int, int]
+) -> None:
     from ve_worker_render import bundle as render
 
     version_id = _imported_version(lab, png(96, 96), fmt="png", name="Lantern")
     with lab.engine.connect() as conn:
         source = previews.source_of(conn, lab.store, __import__("uuid").UUID(version_id))
     assert previews.kind_of(source) == "2d"
-    data, image = previews.bundle_2d(source, screen_text="Lantern", name="Lantern")
+    data, image = previews.bundle_2d(source, screen_text="Lantern", name="Lantern", size=size)
     path = tmp_path / "bundle.zip"
     path.write_bytes(data)
     public = tmp_path / "public"
@@ -660,12 +718,16 @@ def test_the_picture_bundle_is_one_the_real_renderer_accepts(lab: Lab, tmp_path:
     unpacked = render.unpack(path, public, universal=True)
 
     assert unpacked["fps"] == 30
+    assert (unpacked["width"], unpacked["height"]) == size
     drawn = unpacked["scenes"][0]["images"]
     assert len(drawn) == 1 and drawn[0].endswith(image[-4:])
     assert (public / drawn[0]).is_file()
 
 
-def test_the_model_bundle_binds_the_registered_bytes(lab: Lab, tmp_path: Path) -> None:
+@SHAPES
+def test_the_model_bundle_binds_the_registered_bytes(
+    lab: Lab, tmp_path: Path, size: tuple[int, int]
+) -> None:
     from ve_worker_render import bundle as render
 
     body = glb()
@@ -682,6 +744,7 @@ def test_the_model_bundle_binds_the_registered_bytes(lab: Lab, tmp_path: Path) -
         params={"template_params": {"turns": 0.5, "nonsense": 1}},
         screen_text="Well",
         name="Well",
+        size=size,
     )
     path = tmp_path / "bundle.zip"
     path.write_bytes(data)
@@ -804,7 +867,7 @@ def test_a_started_preview_returns_to_the_queue_instead_of_holding_a_dead_lease(
 ) -> None:
     """Starting a preview frees the row with a short lease, so the next pass can poll it."""
     from types import SimpleNamespace
-    from uuid import UUID, uuid4
+    from uuid import uuid4
 
     version_id = _imported_version(lab, png(), fmt="png", name="Lease")
     queued = lab.client.post(
@@ -848,6 +911,55 @@ def test_a_started_preview_returns_to_the_queue_instead_of_holding_a_dead_lease(
             {"id": job_id},
         )
     assert jobs.tick(lab.deps) == 1
+
+
+def test_the_owner_changes_how_a_preview_is_drawn(lab: Lab) -> None:
+    """The stored length and shape reach the bundle, and the page reads them back."""
+    import uuid
+
+    version_id = uuid.UUID(_imported_version(lab, png(96, 96), fmt="png", name="Lantern"))
+    actor = audit.Actor("user", "owner")
+
+    def drawn() -> tuple[UUID, dict[str, Any]]:
+        now = datetime.now(UTC)
+        with lab.engine.begin() as conn:
+            job_id, _ = previews.queue(
+                conn,
+                version_id=version_id,
+                params={},
+                actor=actor,
+                now=now,
+                settings=lab.settings,
+            )
+        previews.start(lab.deps, job_id=job_id, actor=actor, now=now)
+        with lab.engine.connect() as conn:
+            key = conn.execute(
+                text(
+                    "SELECT a.object_key FROM artifact a JOIN visual_asset_job j "
+                    "ON j.result->>'bundle_sha256' = a.sha256 WHERE j.id = :id"
+                ),
+                {"id": job_id},
+            ).scalar_one()
+        with zipfile.ZipFile(storage.readable_path(lab.store, key)) as opened:
+            return job_id, json.loads(opened.read("bundle.json"))
+
+    first, bundle = drawn()
+    assert (bundle["width"], bundle["height"]) == (1080, 1920)
+    _set(lab, "visual.preview.size", "1920x1080")
+    _set(lab, "visual.preview.seconds", "8")
+    second, bundle = drawn()
+    assert second != first
+    assert (bundle["width"], bundle["height"]) == (1920, 1080)
+
+    limits = lab.client.get(f"{WORK}/status", headers=_headers()).json()["limits"]
+    assert (limits["preview_seconds"], limits["preview_width"]) == (8, 1920)
+    for key, value in (("size", "700x700"), ("seconds", "21"), ("seconds", "0")):
+        refused = lab.client.put(
+            f"/v1/owner/managed-settings/visual.preview.{key}",
+            json={"value": value},
+            headers=_headers(),
+        )
+        assert refused.status_code == 422, value
 
 
 def test_the_work_status_reports_the_queue_and_the_gate(lab: Lab) -> None:
