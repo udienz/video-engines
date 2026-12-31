@@ -6040,10 +6040,14 @@ export interface components {
         };
         /** CostLimits */
         CostLimits: {
+            /** Daily Tokens Million */
+            daily_tokens_million: number | null;
             /** Daily Usd */
             daily_usd: number | null;
             /** Preset Daily Usd */
             preset_daily_usd: number | null;
+            /** Video Tokens Million */
+            video_tokens_million: number | null;
             /** Video Usd */
             video_usd: number | null;
         };
@@ -6054,6 +6058,23 @@ export interface components {
             /** Usd */
             usd: number;
         };
+        /**
+         * CostReached
+         * @description A limit that is used up; ``scope`` is daily, preset:<key>, or video:<id>.
+         */
+        CostReached: {
+            /** Limit */
+            limit: number;
+            /** Scope */
+            scope: string;
+            /** Spent */
+            spent: number;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "usd" | "tokens";
+        };
         /** CostSummary */
         CostSummary: {
             /** Days */
@@ -6061,6 +6082,10 @@ export interface components {
             limits: components["schemas"]["CostLimits"];
             /** Presets */
             presets: components["schemas"]["CostPreset"][];
+            /** Reached */
+            reached: components["schemas"]["CostReached"][];
+            /** Today Tokens */
+            today_tokens: number;
             /** Today Usd */
             today_usd: number;
         };
@@ -10340,6 +10365,11 @@ export interface components {
             kind: string;
             /** Max Attempts */
             max_attempts: number;
+            /**
+             * Over Limit
+             * @default false
+             */
+            over_limit: boolean;
             /** Status */
             status: string;
             /**

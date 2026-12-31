@@ -20,13 +20,13 @@ from sqlalchemy import text
 from ve_api import videos
 from ve_api.owner_auth import CurrentOwner
 from ve_api.preferences import owner_locale
+from ve_api.studio import costs, targets, visuals
 from ve_api.studio import production as studio_production
 from ve_api.studio import profiles as studio_profiles
 from ve_api.studio import progress as studio_progress
 from ve_api.studio import renderers as studio_renderers
 from ve_api.studio import requests as studio_requests
 from ve_api.studio import skills as studio_skills
-from ve_api.studio import targets, visuals
 from ve_api.studio import workflow as studio_workflow
 from ve_api.studio.credentials import CurrentStudioAgent
 from ve_api.studio.models import RequestOutcome, StudioRequestV1
@@ -42,6 +42,7 @@ from ve_api.studio.queue import SUPERSEDED_SQL
 from ve_artifacts import StorageError
 from ve_orchestrator import app_settings, destinations
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
+from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
 
 owner_router = APIRouter(prefix="/v1/owner/studio", tags=["owner-studio"])
@@ -467,6 +468,8 @@ class TaskRow(BaseModel):
     attempts: int
     max_attempts: int
     hold_reason: str | None
+    # Queued, but a cost or token limit keeps it from starting until the owner raises the limit.
+    over_limit: bool = False
     # A later task of the same kind succeeded, so this one no longer decides the next step.
     superseded: bool = False
     # What the server lets the owner do with this task now; the page renders only these.
@@ -632,6 +635,8 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
         except NotFoundError:
             production = None
         progress = studio_progress.read(conn, [video_id]).get(video_id)
+        waiting = any(t.status == "queued" and t.kind in costs.AI_KINDS for t in tasks)
+        over_limit = waiting and costs.holds(conn, video_id, video.preset_key, utcnow())
     return StudioVideoDetail(
         video_id=video_id,
         title=video.title,
@@ -653,6 +658,7 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
         tasks=[
             TaskRow(
                 **t._mapping,
+                over_limit=over_limit and t.status == "queued" and t.kind in costs.AI_KINDS,
                 allowed_actions=_task_actions(t.status, t._mapping["superseded"]),
             )
             for t in tasks

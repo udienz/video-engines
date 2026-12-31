@@ -333,13 +333,12 @@ def enqueue_footage_credential_missing(
 
 
 def enqueue_studio_cost_limit(
-    conn: Connection, scope: str, spent: float, limit: float, *, now: datetime
+    conn: Connection, scope: str, spent: float, limit: float, unit: str = "usd", *, now: datetime
 ) -> bool:
     """Once a day per scope: tasks wait in the queue until the limit is raised or the day ends."""
     key = f"studio-cost-limit:{scope}:{now.date().isoformat()}"
-    return _insert(
-        conn, KIND_STUDIO_COST_LIMIT, key, {"scope": scope, "spent": spent, "limit": limit}, now
-    )
+    payload = {"scope": scope, "spent": spent, "limit": limit, "unit": unit}
+    return _insert(conn, KIND_STUDIO_COST_LIMIT, key, payload, now)
 
 
 def enqueue_studio_accepted(
@@ -673,11 +672,18 @@ def format_message(kind: str, payload: dict[str, Any], dashboard_base_url: str |
     if kind in STUDIO_KINDS:
         return _studio_message(kind, payload, dashboard_base_url)
     if kind == KIND_STUDIO_COST_LIMIT:
+        used = f"${payload['spent']:.2f} of ${payload['limit']:.2f}"
+        if payload.get("unit") == "tokens":
+            million = 1_000_000
+            used = (
+                f"{payload['spent'] / million:.1f} of {payload['limit'] / million:.1f} "
+                "million tokens"
+            )
         return "\n".join(
             [
                 "Studio cost limit reached",
                 f"Scope: {payload['scope']}",
-                f"Spent: ${payload['spent']:.2f} of ${payload['limit']:.2f}",
+                f"Spent: {used}",
                 "AI tasks wait in the queue. Raise the limit in the dashboard settings to resume.",
             ]
         )

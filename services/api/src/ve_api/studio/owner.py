@@ -251,10 +251,23 @@ class CostLimits(BaseModel):
     daily_usd: float | None
     preset_daily_usd: float | None
     video_usd: float | None
+    daily_tokens_million: float | None
+    video_tokens_million: float | None
+
+
+class CostReached(BaseModel):
+    """A limit that is used up; ``scope`` is daily, preset:<key>, or video:<id>."""
+
+    scope: str
+    spent: float
+    limit: float
+    unit: Literal["usd", "tokens"]
 
 
 class CostSummary(BaseModel):
     today_usd: float
+    today_tokens: float
+    reached: list[CostReached]
     days: list[CostDay]
     presets: list[CostPreset]
     limits: CostLimits

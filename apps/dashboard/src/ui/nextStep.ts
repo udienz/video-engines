@@ -52,7 +52,7 @@ export interface VideoState {
   /** The gate of the current revision that waits for the owner, if any. */
   pendingGate: string | null;
   /** Newest task per kind decides the step; an earlier one a later task replaced is history. */
-  tasks: { kind: string; status: string; hold_reason?: string | null; superseded?: boolean }[];
+  tasks: { kind: string; status: string; hold_reason?: string | null; over_limit?: boolean; superseded?: boolean }[];
   /** The latest package's production, or null before any package reached the engine. */
   engine: EngineState | null;
   /** Where the Video stops: "ready" (the owner publishes). "publish" only appears on Videos made before 2026-12-16; nothing uploads by itself. */
@@ -275,6 +275,13 @@ function baseStep(video: VideoState): NextStep {
     };
   }
   const active = [...video.tasks].reverse().find((t) => OPEN.includes(t.status));
+  if (active?.over_limit) {
+    return {
+      now: translate('"{task}" menunggu karena batas biaya atau token AI tercapai. Buka tab Task untuk mengubah batasnya.', { task: kindLabel(active.kind) }),
+      waiting: "owner",
+      actions: ["open_tasks"],
+    };
+  }
   if (active) {
     return {
       now:

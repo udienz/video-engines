@@ -4,6 +4,7 @@ An attempt reports ``total_cost_usd`` (the session) and ``image_cost_usd`` (the 
 summed by the runner client). ``record`` stores them once per attempt. ``blocked`` says which
 queued tasks may not be claimed now: an AI task is held back when today's total, today's total
 of its preset, or the total of its Video has reached the limit set in the managed settings. The
+day and the Video are limited in tokens too, because many routers report no price. The
 task stays ``queued`` and claims resume when the limit is raised or the next day starts. Only
 ``package`` takes no AI, so it is never held back.
 """
@@ -23,6 +24,23 @@ AI_KINDS = ("discover", "develop", "revise", "translate", "scene_visual")
 DAILY = "studio.cost.daily_usd"
 PRESET_DAILY = "studio.cost.preset_daily_usd"
 VIDEO = "studio.cost.video_usd"
+DAILY_TOKENS = app_settings.DAILY_TOKENS_KEY
+VIDEO_TOKENS = app_settings.VIDEO_TOKENS_KEY
+MILLION = 1_000_000
+# The tokens of attempt ``a``, as production_view._session counts them: the sessions in ``agents``
+# when there are any, otherwise the report itself. Claude counts its cache apart.
+TOKENS_SQL = """(
+SELECT COALESCE(sum(greatest((n.value #>> '{}')::numeric, 0)), 0)
+FROM jsonb_array_elements(CASE
+    WHEN jsonb_typeof(a.usage #> '{usage,agents}') = 'array'
+        AND a.usage #> '{usage,agents}' <> '[]'
+    THEN a.usage #> '{usage,agents}'
+    ELSE jsonb_build_array(jsonb_build_object('tokens', a.usage -> 'usage')) END) AS s(agent)
+CROSS JOIN LATERAL jsonb_each(CASE
+    WHEN jsonb_typeof(s.agent -> 'tokens') = 'object' THEN s.agent -> 'tokens'
+    ELSE '{}' END) AS n
+WHERE jsonb_typeof(n.value) = 'number' AND n.key IN ('input_tokens', 'output_tokens',
+    'cache_read_input_tokens', 'cache_creation_input_tokens'))"""
 MAX_REPORTED_USD = 1000.0
 SOURCES = {"total_cost_usd": "session", "image_cost_usd": "image"}
 BASES = ("actual", "estimated", "unknown")
@@ -98,10 +116,14 @@ def record(
 
 
 def limits(conn: Connection) -> dict[str, float | None]:
-    values = app_settings.stored(conn)
+    """The limits in force; the token limits count millions, and 0 there means no limit."""
+    values: dict[str, Any] = {VIDEO_TOKENS: app_settings.VIDEO_TOKENS_DEFAULT}
+    values |= app_settings.stored(conn)
     return {
-        key: float(values[key]) if isinstance(values.get(key), int | float) else None
-        for key in (DAILY, PRESET_DAILY, VIDEO)
+        key: float(values[key])
+        if isinstance(values.get(key), int | float) and values[key]
+        else None
+        for key in (DAILY, PRESET_DAILY, VIDEO, DAILY_TOKENS, VIDEO_TOKENS)
     }
 
 
@@ -109,20 +131,41 @@ def _day_start(now: datetime) -> datetime:
     return now.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
-def blocked(conn: Connection, now: datetime) -> dict[str, Any]:
-    """What a claim must skip: all AI kinds, some presets, some Videos (and tell the owner once)."""
+def tokens_today(conn: Connection, now: datetime) -> float:
+    return float(
+        conn.execute(
+            text(
+                f"SELECT COALESCE(sum({TOKENS_SQL}), 0) FROM studio_cost c "  # noqa: S608 - static
+                "JOIN studio_task_attempt a USING (attempt_id) "
+                "WHERE c.source = 'session' AND c.created_at >= :d"
+            ),
+            {"d": _day_start(now)},
+        ).scalar_one()
+    )
+
+
+def reached(conn: Connection, now: datetime) -> list[dict[str, Any]]:
+    """Every limit that is used up now: what it covers, how much was used, and in which unit."""
     found = limits(conn)
     daily, per_preset, per_video = found[DAILY], found[PRESET_DAILY], found[VIDEO]
+    daily_tokens, video_tokens = found[DAILY_TOKENS], found[VIDEO_TOKENS]
     day = _day_start(now)
-    out: dict[str, Any] = {"all": False, "presets": [], "videos": []}
+    out: list[dict[str, Any]] = []
+
+    def add(scope: str, spent: Any, limit: float, unit: str) -> None:
+        out.append({"scope": scope, "spent": float(spent), "limit": limit, "unit": unit})
+
     if daily is not None:
         spent = conn.execute(
             text("SELECT COALESCE(sum(usd), 0) FROM studio_cost WHERE created_at >= :d"),
             {"d": day},
         ).scalar_one()
         if spent >= daily:
-            out["all"] = True
-            enqueue_studio_cost_limit(conn, "daily", float(spent), daily, now=now)
+            add("daily", spent, daily, "usd")
+    if daily_tokens is not None:
+        used = tokens_today(conn, now)
+        if used >= daily_tokens * MILLION:
+            add("daily", used, daily_tokens * MILLION, "tokens")
     if per_preset is not None:
         for row in conn.execute(
             text(
@@ -131,9 +174,7 @@ def blocked(conn: Connection, now: datetime) -> dict[str, Any]:
             ),
             {"d": day, "l": per_preset},
         ):
-            out["presets"].append(row.preset_key)
-            scope = f"preset:{row.preset_key}"
-            enqueue_studio_cost_limit(conn, scope, float(row.usd), per_preset, now=now)
+            add(f"preset:{row.preset_key}", row.usd, per_preset, "usd")
     if per_video is not None:
         for row in conn.execute(
             text(
@@ -142,10 +183,42 @@ def blocked(conn: Connection, now: datetime) -> dict[str, Any]:
             ),
             {"l": per_video},
         ):
-            out["videos"].append(row.video_id)
-            scope = f"video:{row.video_id}"
-            enqueue_studio_cost_limit(conn, scope, float(row.usd), per_video, now=now)
+            add(f"video:{row.video_id}", row.usd, per_video, "usd")
+    if video_tokens is not None:
+        # Only Videos with an AI task waiting: a finished one has nothing to hold back.
+        for row in conn.execute(
+            text(
+                f"SELECT c.video_id, sum({TOKENS_SQL}) AS tokens FROM studio_cost c "  # noqa: S608
+                "JOIN studio_task_attempt a USING (attempt_id) WHERE c.source = 'session' "
+                "AND c.video_id IN (SELECT video_id FROM studio_task "
+                "WHERE status = 'queued' AND kind = ANY(:ai)) "
+                f"GROUP BY c.video_id HAVING sum({TOKENS_SQL}) >= :l"
+            ),
+            {"ai": list(AI_KINDS), "l": video_tokens * MILLION},
+        ):
+            add(f"video:{row.video_id}", row.tokens, video_tokens * MILLION, "tokens")
     return out
+
+
+def blocked(conn: Connection, now: datetime) -> dict[str, Any]:
+    """What a claim must skip: all AI kinds, some presets, some Videos (and tell the owner once)."""
+    out: dict[str, Any] = {"all": False, "presets": [], "videos": []}
+    for item in reached(conn, now):
+        what, _, name = item["scope"].partition(":")
+        if what == "daily":
+            out["all"] = True
+        else:
+            out[f"{what}s"].append(name)
+        enqueue_studio_cost_limit(
+            conn, item["scope"], item["spent"], item["limit"], item["unit"], now=now
+        )
+    return out
+
+
+def holds(conn: Connection, video_id: str, preset_key: str | None, now: datetime) -> bool:
+    """Whether a limit keeps this Video's queued AI tasks waiting."""
+    scopes = {"daily", f"video:{video_id}", f"preset:{preset_key}"}
+    return any(item["scope"] in scopes for item in reached(conn, now))
 
 
 def budget(conn: Connection, now: datetime) -> dict[str, Any]:
@@ -210,5 +283,9 @@ def summary(conn: Connection, now: datetime, days: int = 7) -> dict[str, Any]:
             "daily_usd": found[DAILY],
             "preset_daily_usd": found[PRESET_DAILY],
             "video_usd": found[VIDEO],
+            "daily_tokens_million": found[DAILY_TOKENS],
+            "video_tokens_million": found[VIDEO_TOKENS],
         },
+        "today_tokens": tokens_today(conn, now),
+        "reached": reached(conn, now),
     }

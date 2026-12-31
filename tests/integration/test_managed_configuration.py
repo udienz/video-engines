@@ -255,6 +255,7 @@ def test_only_known_and_valid_settings_are_stored(engine: Engine) -> None:
             ("studio.token.price_idr", "-1"),
             ("studio.token.price_idr", "10000001"),
             ("studio.token.price_idr", "murah"),
+            ("studio.token.video_million", "-1"),
             ("studio.image.model", "bad model"),
             ("studio.tts.engine", "espeak"),
             ("studio.tts.engine", "f5"),
