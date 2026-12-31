@@ -7,6 +7,10 @@ import { StudioSchedules } from "./views/StudioSchedules";
 import { parseLines, toLines } from "./studioLexicon";
 
 const VIDEO = "api-lilin_id_short_std";
+const DEVELOP = {
+  kind: "develop", format: "short", samples: 101, retried: 3, tokens: 2_150_000, tokens_high: 5_920_000,
+  steps: 30, seconds: 870, estimated_idr: 494.4,
+};
 const PRESET = {
   preset_key: "science-short",
   title: "Science Short",
@@ -186,6 +190,7 @@ describe("Buat Video", () => {
   });
 
   it("opens on the preset and the length limits the server names", async () => {
+    replies["GET /api/v1/owner/studio/costs"] = { usual: [DEVELOP] };
     replies["GET /api/v1/owner/studio/presets"] = [
       { ...PRESET, preset_key: "science-long", title: "Science Long", format: "long", min_seconds: 60, max_seconds: 720, preselected: false },
       PRESET,
@@ -196,7 +201,10 @@ describe("Buat Video", () => {
     expect(preset.value).toBe("science-short");
     const length = screen.getByLabelText("Durasi target (detik)") as HTMLInputElement;
     expect([length.min, length.max]).toEqual(["15", "180"]);
+    // What this format usually takes, and nothing for a format the server has not measured.
+    expect(await screen.findByText(/2,2 juta token, sekitar Rp494, 14 mnt/)).toBeTruthy();
     fireEvent.change(preset, { target: { value: "science-long" } });
+    expect(screen.queryByText(/juta token/)).toBeNull();
     expect([length.min, length.max]).toEqual(["60", "720"]);
     // What the server took from the brief is still readable after the one click that creates it.
     fireEvent.change(screen.getByLabelText("Brief video"), { target: { value: "Durasi 60 detik" } });
@@ -663,6 +671,7 @@ describe("Biaya", () => {
       daily_tokens_million: null, video_tokens_million: 12,
     },
     today_tokens: 3_400_000,
+    usual: [DEVELOP],
     reached: [] as { scope: string; spent: number; limit: number; unit: string }[],
   });
 
@@ -674,6 +683,10 @@ describe("Biaya", () => {
     expect(await screen.findByText(/dari batas \$5.00/)).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toMatch(/Batas tercapai/);
     expect(screen.getByText("science-short")).toBeTruthy();
+    const usual = screen.getByRole("table", { name: "Pemakaian yang biasa per task" });
+    expect(within(usual).getByText("Menulis naskah")).toBeTruthy();
+    expect(within(usual).getByText("2,2 juta token")).toBeTruthy();
+    expect(within(usual).getByText("3 dari 101")).toBeTruthy();
   });
 
   it("says there is no limit when none is set, and shows a Video's tokens and cost", async () => {

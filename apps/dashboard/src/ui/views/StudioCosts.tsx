@@ -1,18 +1,16 @@
 import { useCallback } from "react";
 import { api, unwrap } from "../../api/client";
-import { dollars } from "../format";
+import { count, dollars, elapsed, millionTokens } from "../format";
 import { useResource } from "../hooks";
 import { translate } from "../i18n";
-import { intlLocale } from "../preferences";
 import { DataTable } from "../DataTable";
 import { Loaded } from "../parts";
+import { kindLabel } from "../studioLabels";
 
 /** Fixed decimals, so amounts sort by size. */
 const sortable = (usd: number) => usd.toFixed(6);
 
-const millions = (tokens: number) =>
-  translate("{n} juta token", { n: (tokens / 1_000_000).toLocaleString(intlLocale(), { maximumFractionDigits: 1 }) });
-const amount = (value: number, unit: "usd" | "tokens") => (unit === "usd" ? dollars(value) : millions(value));
+const amount = (value: number, unit: "usd" | "tokens") => (unit === "usd" ? dollars(value) : millionTokens(value));
 
 /** What a limit covers: the whole day, one preset, or one Video (with a link to it). */
 function scopeName(scope: string) {
@@ -42,9 +40,9 @@ export function StudioCosts() {
                 .{over && translate(" Batas tercapai: task AI menunggu di antrean sampai batas dinaikkan atau hari berganti.")}
               </p>
               <p>
-                {translate("Token hari ini:")} <strong>{millions(data.today_tokens)}</strong>
+                {translate("Token hari ini:")} <strong>{millionTokens(data.today_tokens)}</strong>
                 {tokenLimit !== null
-                  ? translate(" dari batas {limit}", { limit: millions(tokenLimit * 1_000_000) })
+                  ? translate(" dari batas {limit}", { limit: millionTokens(tokenLimit * 1_000_000) })
                   : translate(", tanpa batas harian")}
                 .
               </p>
@@ -70,7 +68,7 @@ export function StudioCosts() {
                 {data.limits.video_usd !== null &&
                   translate(" Per Video: {amount}.", { amount: dollars(data.limits.video_usd) })}
                 {data.limits.video_tokens_million !== null &&
-                  translate(" Per Video: {amount}.", { amount: millions(data.limits.video_tokens_million * 1_000_000) })}
+                  translate(" Per Video: {amount}.", { amount: millionTokens(data.limits.video_tokens_million * 1_000_000) })}
               </p>
               <h3>{translate("Biaya AI per hari")}</h3>
               <DataTable
@@ -82,6 +80,47 @@ export function StudioCosts() {
                 empty={translate("Belum ada biaya tercatat.")}
                 rows={data.days.map((d) => ({ key: d.day, cells: [d.day, dollars(d.usd)], values: [d.day, sortable(d.usd)] }))}
               />
+              {data.usual.length > 0 && (
+                <>
+                  <h3>{translate("Pemakaian yang biasa per task")}</h3>
+                  <p className="muted">
+                    {translate("Nilai tengah dari task yang selesai dalam 30 hari terakhir. Task yang tidak melaporkan token tidak dihitung.")}
+                  </p>
+                  <DataTable
+                    short
+                    id="studio_cost_usual"
+                    name={translate("Pemakaian yang biasa per task")}
+                    columns={[
+                      { key: "kind", label: translate("Task") },
+                      { key: "format", label: translate("Format") },
+                      { key: "tokens", label: translate("Token") },
+                      { key: "high", label: translate("90% di bawah") },
+                      { key: "steps", label: translate("Langkah AI") },
+                      { key: "seconds", label: translate("Lama") },
+                      { key: "retried", label: translate("Diulang") },
+                    ]}
+                    first={{ key: "tokens", order: "desc" }}
+                    empty=""
+                    rows={data.usual.map((u) => {
+                      const unknown = translate("Tidak diketahui");
+                      const format = u.format ? translate(u.format === "long" ? "Long" : "Short") : "-";
+                      return {
+                        key: `${u.kind}-${u.format}`,
+                        cells: [
+                          kindLabel(u.kind),
+                          format,
+                          millionTokens(u.tokens),
+                          millionTokens(u.tokens_high),
+                          u.steps === null ? unknown : count(Math.round(u.steps)),
+                          u.seconds === null ? unknown : elapsed(u.seconds),
+                          translate("{n} dari {total}", { n: u.retried, total: u.samples }),
+                        ],
+                        values: [kindLabel(u.kind), format, ...[u.tokens, u.tokens_high, u.steps ?? 0, u.seconds ?? 0, u.retried].map(String)],
+                      };
+                    })}
+                  />
+                </>
+              )}
               {data.presets.length > 0 && (
                 <>
                   <h3>{translate("Biaya hari ini per preset")}</h3>

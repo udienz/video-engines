@@ -117,5 +117,8 @@ export const count = (value: number) => new Intl.NumberFormat(intlLocale()).form
 
 export const dollars = (value: number) => `$${value.toFixed(2)}`;
 
+export const millionTokens = (tokens: number) =>
+  translate("{n} juta token", { n: (tokens / 1_000_000).toLocaleString(intlLocale(), { maximumFractionDigits: 1 }) });
+
 /** Whole rupiah, for the estimate from tokens. */
 export const rupiah = (value: number) => `Rp${count(Math.round(value))}`;

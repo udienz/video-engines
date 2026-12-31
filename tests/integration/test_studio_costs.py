@@ -241,3 +241,35 @@ def test_a_video_has_a_token_limit_without_any_setting(engine: Engine) -> None:
     with engine.connect() as conn:
         assert costs.limits(conn)[costs.VIDEO_TOKENS] == 12
         assert costs.limits(conn)[costs.DAILY_TOKENS] is None
+
+
+def test_the_usual_use_of_a_task_is_its_median_and_needs_enough_samples(engine: Engine) -> None:
+    def usual() -> list[dict[str, object]]:
+        with engine.connect() as conn:
+            return costs.summary(conn, utcnow())["usual"]
+
+    reports: list[dict[str, object]] = [
+        # OpenCode and Claude name their cache apart; an older row counted it in the input.
+        {
+            "num_turns": 10,
+            "duration_ms": 60_000,
+            "usage": {"input_tokens": 1_000_000, "cache_read_input_tokens": 900_000},
+        },
+        {"num_turns": 30, "duration_ms": 180_000, "usage": {"input_tokens": 2_000_000}},
+        {"usage": {"input_tokens": 9_000_000, "output_tokens": 0}},
+        {},  # reported nothing: not a free session
+    ]
+    for done, report in enumerate(reports):
+        if done < costs.MEASURED_SAMPLES:
+            assert usual() == []
+        _add(engine, "translate")
+        claim = _claim(engine, ["translate"])
+        assert claim is not None
+        _finish(engine, claim, report)
+    [row] = usual()
+    assert (row["kind"], row["format"], row["samples"], row["retried"]) == ("translate", None, 3, 0)
+    assert (row["tokens"], row["steps"], row["seconds"]) == (2_000_000, 20, 120)
+    assert 2_000_000 < float(str(row["tokens_high"])) <= 9_000_000
+    assert row["estimated_idr"] == pytest.approx(460)  # 230 per million, the default price
+    _set(engine, "studio.token.price_idr", 0)
+    assert usual()[0]["estimated_idr"] is None

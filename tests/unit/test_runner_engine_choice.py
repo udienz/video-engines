@@ -70,6 +70,7 @@ task = json.loads(Path(".studio/task.json").read_text())
 if task["kind"] != "scene_visual":
     assert "This session is stopped after" in sys.argv[-1]
 Path(".studio/result.json").write_text(json.dumps({"outcome": "done", "reason": task["preset_key"]}))
+print(json.dumps({"type": "step_finish", "part": {"tokens": {"input": 7, "output": 3}}}))
 print(json.dumps({"type": "text", "part": {"text": "done"}}))
 # A CLI stopped by the deadline after its result exits like `timeout` does.
 sys.exit(124 if task["kind"] in ("discover", "develop", "translate") else 0)
@@ -95,6 +96,8 @@ sys.exit(124 if task["kind"] in ("discover", "develop", "translate") else 0)
     usage = json.loads((tmp_path / "usage.json").read_text())
     assert usage["engine"] == "opencode" and usage["cost_basis"] == "unknown"
     assert usage["usage"]["agents"][0]["model"] == "ninerouter/main"
+    assert usage["usage"]["agents"][-1]["tokens"]["input_tokens"] == 7
+    assert usage["num_turns"] == 1
     if kind == "translate":
         assert [a["outcome"] for a in usage["usage"]["agents"]] == [
             "budget_exhausted",
@@ -188,7 +191,14 @@ def test_opencode_step_finish_reports_tokens_and_positive_cost() -> None:
     )
     reason, report = session.decode(output, 0)
     assert reason == "completed"
-    assert report["usage"] == {"input_tokens": 190, "output_tokens": 35}
+    # The same names Claude reports: what the cache served is apart, never dropped or counted twice.
+    assert report["usage"] == {
+        "input_tokens": 150,
+        "cache_read_input_tokens": 30,
+        "cache_creation_input_tokens": 10,
+        "output_tokens": 35,
+    }
+    assert report["num_turns"] == 2
     assert report["total_cost_usd"] == pytest.approx(0.05)
 
 
@@ -215,7 +225,7 @@ def test_opencode_step_finish_zero_cost_stays_unknown() -> None:
     )
     reason, report = session.decode(output, 0)
     assert reason == "completed"
-    assert report["usage"] == {"input_tokens": 100, "output_tokens": 20}
+    assert report["usage"]["input_tokens"] == 100 and report["usage"]["output_tokens"] == 20
     assert "total_cost_usd" not in report
 
 

@@ -6088,6 +6088,8 @@ export interface components {
             today_tokens: number;
             /** Today Usd */
             today_usd: number;
+            /** Usual */
+            usual: components["schemas"]["UsualUse"][];
         };
         /** CredentialIn */
         CredentialIn: {
@@ -10630,6 +10632,30 @@ export interface components {
             status: string;
             /** Subject */
             subject: string;
+        };
+        /**
+         * UsualUse
+         * @description What one finished AI task usually takes; a value nobody reported is null.
+         */
+        UsualUse: {
+            /** Estimated Idr */
+            estimated_idr: number | null;
+            /** Format */
+            format: string | null;
+            /** Kind */
+            kind: string;
+            /** Retried */
+            retried: number;
+            /** Samples */
+            samples: number;
+            /** Seconds */
+            seconds: number | null;
+            /** Steps */
+            steps: number | null;
+            /** Tokens */
+            tokens: number;
+            /** Tokens High */
+            tokens_high: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -18451,7 +18477,7 @@ export interface operations {
                 "cf-access-jwt-assertion"?: string | null;
             };
             path: {
-                view: "studio_videos" | "inventory" | "inventory_videos" | "demands" | "jobs" | "artifacts" | "visual_assets" | "visual_queue" | "calendar_events" | "calendar_schedules" | "calendar_fired" | "calendar_manual" | "calendar_publications" | "studio_held" | "studio_production" | "studio_cost_days" | "studio_cost_presets";
+                view: "studio_videos" | "inventory" | "inventory_videos" | "demands" | "jobs" | "artifacts" | "visual_assets" | "visual_queue" | "calendar_events" | "calendar_schedules" | "calendar_fired" | "calendar_manual" | "calendar_publications" | "studio_held" | "studio_production" | "studio_cost_days" | "studio_cost_presets" | "studio_cost_usual";
             };
             cookie?: never;
         };

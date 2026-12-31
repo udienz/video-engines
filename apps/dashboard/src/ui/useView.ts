@@ -25,7 +25,8 @@ export type ViewId =
   | "studio_held"
   | "studio_production"
   | "studio_cost_days"
-  | "studio_cost_presets";
+  | "studio_cost_presets"
+  | "studio_cost_usual";
 
 type Store = { views: Record<string, Settings>; sizes: number[]; failed: boolean };
 let store: Store | undefined;

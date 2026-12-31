@@ -3543,6 +3543,13 @@
           "today_usd": {
             "title": "Today Usd",
             "type": "number"
+          },
+          "usual": {
+            "items": {
+              "$ref": "#/components/schemas/UsualUse"
+            },
+            "title": "Usual",
+            "type": "array"
           }
         },
         "required": [
@@ -3551,7 +3558,8 @@
           "reached",
           "days",
           "presets",
-          "limits"
+          "limits",
+          "usual"
         ],
         "title": "CostSummary",
         "type": "object"
@@ -17147,6 +17155,88 @@
           "created_at"
         ],
         "title": "UserOut",
+        "type": "object"
+      },
+      "UsualUse": {
+        "description": "What one finished AI task usually takes; a value nobody reported is null.",
+        "properties": {
+          "estimated_idr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Idr"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "retried": {
+            "title": "Retried",
+            "type": "integer"
+          },
+          "samples": {
+            "title": "Samples",
+            "type": "integer"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
+          "tokens": {
+            "title": "Tokens",
+            "type": "number"
+          },
+          "tokens_high": {
+            "title": "Tokens High",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "format",
+          "samples",
+          "retried",
+          "tokens",
+          "tokens_high",
+          "steps",
+          "seconds",
+          "estimated_idr"
+        ],
+        "title": "UsualUse",
         "type": "object"
       },
       "ValidationError": {
@@ -37987,7 +38077,8 @@
                 "studio_held",
                 "studio_production",
                 "studio_cost_days",
-                "studio_cost_presets"
+                "studio_cost_presets",
+                "studio_cost_usual"
               ],
               "title": "View",
               "type": "string"
