@@ -42,8 +42,13 @@ def load_presets(directory: Path) -> list[StudioPresetV1]:
     ]
 
 
-def sync_presets(conn: Connection, directory: Path, source_sha: str) -> dict[str, list[str]]:
-    """Returns the keys that were added, changed, and deactivated."""
+def sync_presets(
+    conn: Connection, directory: Path, source_sha: str, *, only_missing: bool = False
+) -> dict[str, list[str]]:
+    """Returns the keys that were added, changed, and deactivated.
+
+    ``only_missing`` leaves every preset the database already holds as it is.
+    """
     presets = load_presets(directory)
     result: dict[str, list[str]] = {"added": [], "changed": [], "deactivated": []}
     for preset in presets:
@@ -61,7 +66,7 @@ def sync_presets(conn: Connection, directory: Path, source_sha: str) -> dict[str
             ),
             {"k": preset.preset_key},
         ).one_or_none()
-        if row is not None and dict(row._mapping) == wanted:
+        if row is not None and (only_missing or dict(row._mapping) == wanted):
             continue
         conn.execute(
             text(
@@ -89,6 +94,8 @@ def sync_presets(conn: Connection, directory: Path, source_sha: str) -> dict[str
             entity_id=preset.preset_key,
             after={"source_sha": source_sha},
         )
+    if only_missing:
+        return result
     keep = [p.preset_key for p in presets]
     # Only synced presets are deactivated. Profiles, requests and schedules keep their own rows.
     gone = conn.execute(

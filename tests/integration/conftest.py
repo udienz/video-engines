@@ -27,6 +27,8 @@ from ve_persistence.migrate import alembic_config
 
 # Registering four models per API start is the subject of one test, not a cost of every other.
 os.environ.setdefault("VE_VISUAL_SEED_HUMANOIDS", "0")
+# Tests start from an empty Studio; test_auth_users proves the seeding itself.
+os.environ.setdefault("VE_SEED_DEFAULTS", "0")
 # The coordinator thread would race the tests that drive its passes themselves, and it searches
 # public catalogs.
 os.environ.setdefault("VE_VISUAL_JOBS_ENABLED", "0")

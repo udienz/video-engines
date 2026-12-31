@@ -121,7 +121,7 @@ Grup "Studio: Produksi" (tab Pengaturan, Produksi) hanya ada di database, tanpa 
 | `studio.image.price_usd` | kosong (biaya gambar tidak dicatat) | harga satu gambar, 0 sampai 100 USD, untuk buku biaya |
 | `studio.token.price_idr` | `230` | rupiah per 1 juta token, 0 sampai 10.000.000, untuk memperkirakan biaya sesi yang penyedianya tidak melaporkan harga; `0` menyembunyikan perkiraan |
 | `studio.image.strategy` | `ai_first` | `ai_first` atau `stock_first` |
-| `studio.render.renderer` | `hyperframes` | `hyperframes` atau `remotion`; bundel berklip atau selain 1080x1920 memakai `remotion` |
+| `studio.render.renderer` | `auto` | `auto`, `hyperframes`, atau `remotion`; `auto` memakai renderer pertama di worker yang mampu menggambar bundel, pilihan eksplisit tidak pernah diganti |
 | `studio.tts.engine`, `studio.tts.model`, `studio.tts.voice` | kosong (suara workflow produksi) | profil produksi Libra; audio historis tetap digunakan ulang dari artefak valid |
 
 Kunci router gambar adalah kredensial `studio.image_api_key`, diisi di tab yang sama dan butuh `ve_credential_key`.
@@ -171,7 +171,7 @@ make up-render    # worker render (image sekitar 1,7 GB)
 make submitter    # token intake untuk video-editorial di secrets/ve_submitter_token (aman diulang)
 ```
 
-Intake memulai workflow yang disebut `VE_INTAKE_WORKFLOW_KEY` di `.env`. Selama variabel itu kosong, `POST /v1/intake` menjawab 503. Kontrak, pemeriksaan, dan contoh permintaan ada di [Editorial Intake](architecture/editorial-intake.md).
+Intake memulai workflow yang disebut `VE_INTAKE_WORKFLOW_KEY` di `.env`. Bila kosong, API memakai workflow bawaan yang diterbitkannya setelah pemilik pertama dibuat; sebelum itu `POST /v1/intake` menjawab 503. Kontrak, pemeriksaan, dan contoh permintaan ada di [Editorial Intake](architecture/editorial-intake.md).
 
 ## Penjadwal dan notifikasi
 
@@ -327,7 +327,8 @@ Layanan membaca variabel berawalan `VE_`. Tanpa konfigurasi wajib, proses berhen
 | `VE_DATABASE_URL` | wajib | `postgresql://...` |
 | `VE_REDIS_URL` | wajib untuk Orchestrator | `redis://...` atau `rediss://...` |
 | `VE_STORAGE_DIR` | `/var/lib/video-engines/artifacts` | artifact store; variabel `VE_STORAGE_*` lain di [Artifact Storage](architecture/artifact-storage.md#configuration) |
-| `VE_INTAKE_WORKFLOW_KEY` | kosong | workflow yang dimulai intake; kosong berarti intake menjawab 503 |
+| `VE_SEED_DEFAULTS` | `1` | API menambahkan preset, workflow, dan kredensial Studio yang belum ada ([Pemasangan pertama](architecture/studio.md#first-start)); `0` mematikannya |
+| `VE_INTAKE_WORKFLOW_KEY` | kosong | workflow yang dimulai intake; kosong berarti workflow bawaan, yang diterbitkan setelah pemilik pertama dibuat |
 | `VE_INTAKE_RENDER_WORKFLOW_KEY` | kosong | workflow untuk paket yang membawa aset berperan `render-bundle`; kosong berarti paket itu memakai workflow di atas |
 | `VE_INTAKE_MAX_BODY_BYTES` | 1048576 | batas ukuran permintaan intake |
 

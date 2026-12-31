@@ -10,7 +10,7 @@ Open **Studio**, then **Create a Video**.
 | Field | What it does |
 |---|---|
 | Input type | **Video brief**: an idea or question. **Raw script**: a narration you already wrote, which Studio splits into scenes. Your wording is kept |
-| Preset | Sets the brand and the format (short: 15 to 180 seconds, long: 60 to 3600 seconds) |
+| Preset | Sets the brand and the format (short: 15 to 180 seconds; long: 60 seconds up to the limit in **Settings > Production**, 15 minutes at first). The form opens on the preset you used last, and on a short one the first time |
 | Editorial profile (optional) | Fills category, style, duration, language and production skill from a saved profile. Every filled field stays editable |
 | Language | Empty follows the preset |
 | Mode | **Automatic**: script and handoff pass by themselves. **Assisted**: you approve the script. **Manual**: you approve the script and the handoff. In every mode publishing waits for you |
@@ -27,6 +27,11 @@ A style is marked **not available** when no online render worker can make it, or
 setting that opens it is off. **Check the plan** shows the style, size, length, language and
 skill the server will use, and lists what blocks production, without creating anything.
 **Create a Video** runs the same checks.
+
+You can also write the length or the language in the brief ("duration 60 seconds", "in English").
+When you left that field empty, Studio takes it from the brief, within what the preset allows. When
+you filled the field, the field wins. Studio tells you what it did in both cases and goes on. A
+different orientation still stops the request, because the preset decides it: choose another preset.
 
 ## After "Request accepted"
 

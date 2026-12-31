@@ -10,7 +10,7 @@ import { useResource } from "../hooks";
 import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
 import { Confirm } from "../studioActions";
-import { MODES, MODE_KEYS, modeLabel, styleAllowedFor, taskStatusLabel, styleLabel } from "../studioLabels";
+import { MODES, MODE_KEYS, modeLabel, startingPreset, styleAllowedFor, taskStatusLabel, styleLabel } from "../studioLabels";
 import { useAct } from "../useAct";
 import { UnsavedNote, useUnsaved } from "../unsaved";
 import { SectionCard } from "./SectionCard";
@@ -161,7 +161,7 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
   const [hour, minute] = time.split(":").map(Number);
   const cron = frequency === "custom" ? expression : `${minute} ${hour} * * ${frequency === "weekly" ? weekday : "*"}`;
   const [topicMode, setTopicMode] = useState(cfg?.specific_topic ? "specific" : "auto");
-  const [presetKey, setPresetKey] = useState(item?.preset_key ?? presets[0]?.preset_key ?? "");
+  const [presetKey, setPresetKey] = useState(item?.preset_key ?? startingPreset(presets));
   const [mode, setMode] = useState(item?.mode ?? "automatic");
   const [shadow, setShadow] = useState(item?.shadow ?? true);
   const [active, setActive] = useState(duplicate ? false : item?.active ?? true);
@@ -204,7 +204,7 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
         destinations: cfg?.destination_ids ?? [],
       };
   const profileFormKey = `${profileKey}-${selectedProfile?.profile_key ?? ""}`;
-  const chosenPreset = presetKey || presets[0]?.preset_key || "";
+  const chosenPreset = presetKey || startingPreset(presets);
   const preset = presets.find(p => p.preset_key === chosenPreset);
   const channels = (destinations.data ?? []).filter(d => d.brand_id === preset?.brand_id &&
     platforms.includes(d.platform));

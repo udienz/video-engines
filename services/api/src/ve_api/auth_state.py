@@ -140,6 +140,23 @@ def ensure_configured_owner(engine: Engine, settings: ApiSettings) -> None:
         )
 
 
+def workflow_owner(conn: Connection, settings: Any) -> str | None:
+    """Who owns the workflows this deployment publishes: the configured OIDC owner, otherwise the
+    first active local owner. None until one of them exists."""
+    configured = getattr(settings, "owner_subject", None)
+    if configured:
+        return str(configured)
+    subject: str | None = conn.execute(
+        select(app_user.c.subject)
+        .where(
+            app_user.c.kind == "local", app_user.c.role == "owner", app_user.c.status == "active"
+        )
+        .order_by(app_user.c.created_at, app_user.c.subject)
+        .limit(1)
+    ).scalar_one_or_none()
+    return subject
+
+
 def lookup_user(conn: Connection, subject: str) -> Any:
     return conn.execute(select(app_user).where(app_user.c.subject == subject)).mappings().first()
 

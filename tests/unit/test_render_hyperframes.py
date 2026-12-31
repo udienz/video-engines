@@ -12,6 +12,7 @@ import pytest
 from test_render_adapter import BASE, adapter, context
 from test_render_bundle import bundle
 
+from ve_orchestrator import app_settings
 from ve_worker import TaskFailureError, WorkerSettings
 from ve_worker_render import hyperframes as hf
 from ve_worker_render.adapter import RenderAdapter, RenderSettings
@@ -215,6 +216,15 @@ def test_a_renderer_this_worker_does_not_offer_fails_fatally(
         render.execute(ctx)
     assert failure.value.reason_code == "render.renderer_unavailable"
     assert failure.value.failure_class == "fatal"
+
+
+def test_the_default_request_renders_on_a_worker_that_offers_only_remotion(tmp_path: Path) -> None:
+    """The stock Compose worker carries no HyperFrames, and Studio asks with its default."""
+    ctx = context(tmp_path, bundle(tmp_path, renderer=app_settings.RENDERER_DEFAULT), {})
+    render = adapter(tmp_path, 'printf video > "$4"')
+    render._render = RenderSettings(node_modules=tmp_path / "node_modules", renderers="remotion")
+    provenance = render.execute(ctx)["video"].provenance
+    assert (provenance["renderer"], provenance["renderer_requested"]) == ("remotion", "auto")
 
 
 def test_a_feature_hyperframes_does_not_draw_fails_by_name_instead_of_by_backend(

@@ -47,19 +47,30 @@ def storyboard(folder: Path, scenes: dict) -> tuple[list[str], list[str]]:
 WORDS_PER_SECOND = {"id": 1.8, "en": 2.4}
 
 
-def length_advice(root: Path, scenes: dict) -> list[str]:
-    """A line when the narration will run well past the asked length. Never a problem to fix."""
+def length(root: Path, scenes: dict) -> tuple[list[str], list[str]]:
+    """What must be fixed: a narration the render will refuse for its length. Running well past the
+    asked length is only advice."""
     try:
         task = json.loads((root / ".studio" / "task.json").read_text(encoding="utf-8"))
-        wanted = float(task["input"]["visual_plan"]["seconds"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return []
+    except (OSError, ValueError):
+        return [], []
     rate = WORDS_PER_SECOND.get(str(scenes.get("language", ""))[:2], 1.8)
     words = sum(len(str(scene["narration"]).split()) for scene in scenes["scenes"])
     seconds = words / rate
+    limit = task.get("limit_seconds")
+    # The 10% is the error of the estimate: only a narration that is surely too long is refused.
+    if limit and seconds > 1.1 * limit:
+        return [
+            f"scenes.json: the narration takes about {seconds:.0f} s and the render stops at "
+            f"{limit:.0f} s; shorten it to {round(limit * rate)} words or fewer (now {words})"
+        ], []
+    try:
+        wanted = float(task["input"]["visual_plan"]["seconds"])
+    except (ValueError, KeyError, TypeError):
+        return [], []
     if wanted <= 0 or 0.75 * wanted <= seconds <= 1.1 * wanted:
-        return []
-    return [
+        return [], []
+    return [], [
         f"look: the narration takes about {seconds:.0f} s, {wanted:.0f} s was asked; "
         f"aim for {round(wanted * rate)} words (now {words})"
     ]
@@ -100,7 +111,8 @@ def check(root: Path, video_id: str) -> tuple[list[str], list[str]]:
         if f"“{scene['narration']}”" not in brief
     ]
     wrong, still = movement(scenes)
-    problems += wrong
+    long, length_note = length(root, scenes)
+    problems += wrong + long
     if (folder / "storyboard.json").is_file():
         try:
             broken, advice = storyboard(folder, scenes)
@@ -114,7 +126,7 @@ def check(root: Path, video_id: str) -> tuple[list[str], list[str]]:
         bare = [scene["id"] for scene in scenes["scenes"] if not scene.get("assets")]
         if bare:
             advice.append(f"look: {', '.join(bare)}: no picture yet; Studio makes it when it packages")
-    advice += length_advice(root, scenes)
+    advice += length_note
     if not problems:
         problems += [f"missing: {name}" for name in send_handoff.incomplete_fields(root, video_id, **STUDIO)]
     return problems, advice

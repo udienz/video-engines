@@ -6,6 +6,10 @@ import { readLocale } from "./preferences";
 
 type ProductionSkill = Schemas["ProductionSkillView"];
 
+/** The preset a new form opens on: the server's pick, not the first by name. */
+export const startingPreset = (presets: Schemas["PresetView"][]): string =>
+  (presets.find((item) => item.preselected) ?? presets[0])?.preset_key ?? "";
+
 /** The server's compatibility contract decides an explicit skill/style pair, never the label. */
 export const styleAllowedFor = (skill: ProductionSkill | undefined, style: string): boolean =>
   !skill || style === "" || style === "auto" || skill.compatible_styles.includes(style);

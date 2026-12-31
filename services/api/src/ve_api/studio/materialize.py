@@ -19,6 +19,7 @@ from sqlalchemy import Connection, text
 from ve_api.studio import animation, visuals
 from ve_api.visual_assets import humanoids, stills
 from ve_artifacts import object_key
+from ve_orchestrator import app_settings
 
 ORIGINAL_INPUT_PATH = "original-input.md"
 TASK_PATH = ".studio/task.json"
@@ -53,7 +54,7 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
             "SELECT t.kind, t.video_id, t.input, r.input_text, r.input_type, r.actor_type, "
             "r.preset_key, r.mode, "
             "r.language, r.overrides, v.production_skill, v.production_skill_digest, "
-            "v.production_skill_version, p.brand_id "
+            "v.production_skill_version, p.brand_id, p.format "
             "FROM studio_task t "
             "LEFT JOIN studio_request r ON r.request_id = t.request_id "
             "LEFT JOIN studio_video v ON v.video_id = t.video_id "
@@ -75,6 +76,10 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
         "mode": task.mode,
         "language": task.language,
         "overrides": task.overrides,
+        # The render refuses a longer narration, so the session shortens it in time.
+        "limit_seconds": (
+            app_settings.render_limit_seconds(conn, task.format) if task.format else None
+        ),
         "requested_skills": mentioned_skills(task.input_text),
         # The verified production skill this Video follows, with its pinned digest; null means no
         # skill is pinned (Automatic when the bundle has none). On a develop task the Video does

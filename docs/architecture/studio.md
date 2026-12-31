@@ -202,20 +202,42 @@ Change the preset for orientation, language for narration, or
 separate from `overrides.visual_style`. The deterministic checks cover known aliases,
 common explicit format, duration and language phrases, and editorial direction.
 Raw script text is content. Use explicit controls for ambiguous prose.
+A duration or language in the brief fills a field the request left out, clamped to the preset's
+bounds, and is stored as the request's language and `overrides.target_duration_seconds`. A field
+the request does set wins. Both are reported in `notes` of the plan and of the created request,
+and never block. A brief that asks for another orientation or visual style is still a blocker.
 Creation repeats the checks after replay detection. A 422 `studio.visual_conflict`
 creates no task, so callers can correct the request and retry the same key.
 New develop tasks store `input.visual_plan` and `input.input_type` in the runner
 manifest to preserve the selected settings.
 
+Every `.studio/task.json` carries `limit_seconds`, the longest narration the render accepts now
+(600 seconds for a short format, the owner's long limit for a long one). `studio_check.py` refuses
+a narration estimated more than 10% past it, so the session shortens it before the voice is made.
+Missing the asked length stays advice.
+
+`GET /v1/owner/studio/presets` gives each preset's `min_seconds` and `max_seconds`, and marks as
+`preselected` the one a new form opens on: the owner's last used preset, else a short one.
+
 For creation, `Idempotency-Key` is required (1 to 128 characters of `A-Za-z0-9._:-`). The same key and body again is a 200 replay with `replayed: true` and creates nothing. The same key with another body is 409 `studio.idempotency_conflict`. A new request answers 201, stores one `studio_task(kind=develop, status=queued)`, and writes the audit event `studio.request.created`. Nothing processes the task yet; the queue and runner protocol arrive in S2.
 
 ### Presets
 
-`python -m ve_api.studio.presets sync --from <dir> --sha <video-editorial commit>` loads `config/presets/*.json` (contract `studio-preset.v1`). A repeat sync with the same files changes nothing; a preset whose file is gone becomes inactive.
+`python -m ve_api.studio.presets sync --from <dir> --sha <video-editorial commit>` loads `config/presets/*.json` (contract `studio-preset.v1`). A repeat sync with the same files changes nothing; a preset whose file is gone becomes inactive. A new installation does not need it: see [First start](#first-start).
 
 ### Credentials
 
 Tokens start with `vsr_`, are stored as SHA-256, and carry one scope: `runner`, `request` or `editorial_submit`. The owner makes and revokes `editorial_submit` tokens in Settings > Intake. `make studio-runner` writes the runner token for the dev topology. For other tokens: `python -m ve_api.studio.credentials enroll --name <name> --scope request|runner|editorial_submit --token-file <path>`; `revoke --name <name>` revokes them. A revoked or unknown token is 401; the wrong scope is 403.
+
+### First start
+
+A new installation needs no loading step (`ve_api.seed`). At every start, and right after `python -m ve_api.bootstrap init`, the API adds what the database never had:
+
+- the shipped presets;
+- the submitter and inventory credentials named `studio`. Studio sends in its own process, so their tokens are not written anywhere;
+- the shipped workflow definitions, with `intake.workflow_key` = `production-master` and `intake.render_workflow_key` = `production-render`. This waits for an owner, because a workflow is shown only to the owner it belongs to: `VE_OWNER_SUBJECT`, otherwise the first local owner. It is skipped when an intake workflow is already named in Settings or the environment.
+
+It never touches a row that exists, so a preset the owner deactivated, a credential they revoked and a setting they changed stay that way. A newer version of a shipped file is still taken with `presets sync` and `make publish-workflow`. `VE_SEED_DEFAULTS=0` turns it off. A failure is logged as `installation defaults deferred to the next start` and does not stop the API.
 
 ## Built in S2: the editorial queue and the runner protocol
 
@@ -702,7 +724,7 @@ The group "Studio: Produksi" of the managed settings (dashboard Pengaturan, tab 
 | `studio.token.price_idr` | `230` | `production_view.py` multiplies it with the tokens of attempts that have no reported session price and returns `spend.estimated_idr`. Worked out on every read: it is not in `studio_cost`, does not count toward `studio.cost.*`, and a new price also changes the estimates of older Videos. `0` gives no estimate |
 | `studio.image.strategy` | `ai_first` | Sent with the image settings. The scene skills read it (`VE_IMAGE_STRATEGY`): with the router configured, `ai_first` (and any value other than `stock_first`) makes every scene that shows a subject, place, object, or event a picture from `generate_image.py`, and `compose@1` only for scenes that need exact labels, numbers, or a precise mechanism; `stock_first` searches stock before generating |
 | `studio.image.fallback_base_url`, `studio.image.fallback_model`, credential `studio.image_fallback_api_key` | empty | A second provider the runner calls only for a scene the first one failed: `production.image.fallback` (`base_url`, `model`, `api_key`) travels in the claim when all three are set. Each scene tries the primary, then the fallback, then falls back to a drawn picture and a QA note |
-| `studio.render.renderer` | `hyperframes` | The claim of a `package` task carries `production.renderer` |
+| `studio.render.renderer` | `auto` (the first renderer the worker carries that can draw the bundle; a named one is never swapped) | The claim of a `package` task carries `production.renderer` |
 | `studio.tts.engine`, `model`, `voice` (Libra) | empty | Applied when Studio sends a package; the dashboard offers only the [supported values](#production-settings) |
 
 **Image router and its key.** The key is an encrypted service credential, entered in the same tab and never returned ([decision](../decisions/studio-image-key-in-claim.md)). Only a `runner` claim of a picture task carries it; it is not stored with the task and not audited or logged. The editorial runner (`studio_client.py image-env`) writes it to a 0600 file in the task's scratch folder for the session (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`, `VE_IMAGE_KEY_FILE`, `VE_IMAGE_COST_USD`) and deletes it at the end; a claim without image settings leaves the session with its user's own variables. The optional second provider travels the same way (`VE_IMAGE_FALLBACK_URL`, `VE_IMAGE_FALLBACK_MODEL`, `VE_IMAGE_FALLBACK_KEY_FILE`) and is tried per scene only when the primary fails. "Uji koneksi" (`POST /v1/owner/image-router/test`) asks `GET {base_url}/models` from the API with the saved key and offers the model list as a dropdown; `?source=fallback` tests the second provider with its own address and key. The address must therefore be reachable from both the API and the runner host. `GET /v1/models` of the local provider advertises `capabilities.sizes`, and `generate_image.py` picks the size whose ratio matches the scene instead of asking for a square; a provider that answers HTTP 400 to `size` is retried once without it.

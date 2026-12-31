@@ -20,6 +20,7 @@ from ve_api.studio.credentials import enroll, revoke
 from ve_api.studio.materialize import build_manifest
 from ve_api.studio.presets import sync_presets
 from ve_artifacts import FilesystemStore
+from ve_orchestrator import app_settings
 from ve_orchestrator.artifacts import StorageSettings
 
 pytestmark = pytest.mark.integration
@@ -89,10 +90,8 @@ def test_replay_and_conflict(api: TestClient, engine: Engine) -> None:
         "/claude-animated-shorts Jaka Linglung",
         "/cartoon-3d-short Timun Mas",
         "Kartun 3D Timun Mas",
-        "Durasi 600 detik",
         "Format 16:9",
         "/carton-3d-short",
-        "Buat dalam bahasa Inggris",
         "Full 3D",
         "Kartun 2D",
         "1920x1080",
@@ -215,6 +214,7 @@ def test_owner_gets_preset_mode_and_lists_presets(
     headers = {"Origin": ORIGIN, "X-CSRF-Token": "owner-csrf", "Idempotency-Key": "o1"}
     presets = api.get("/v1/owner/studio/presets").json()
     assert [p["preset_key"] for p in presets] == ["science-short"]
+    assert (presets[0]["min_seconds"], presets[0]["max_seconds"]) == (15, 180)
     assert presets[0]["visual_styles"]["cartoon-2d"] == "Kartun 2D (belum tersedia)"
     plan = api.post(
         "/v1/owner/studio/preflight",
@@ -222,7 +222,7 @@ def test_owner_gets_preset_mode_and_lists_presets(
         headers=headers,
     )
     assert plan.json()["style"] == "cartoon-2.5d"
-    assert len(plan.json()["blockers"]) == 2
+    assert len(plan.json()["blockers"]) == 1 and plan.json()["seconds"] == 60
     # The blockers follow the account's language; a new account reads English.
     assert "The 2.5D animation worker is offline" in " ".join(plan.json()["blockers"])
     api.put("/v1/owner/preferences", json={"locale": "id"}, headers=headers)
@@ -282,6 +282,7 @@ def test_owner_gets_preset_mode_and_lists_presets(
         assert task["brand_id"] == PRESET["brand_id"]
         assert task["input"]["local_visuals"] == []
         assert task["input"]["visual_plan"]["seconds"] == 60
+        assert task["limit_seconds"] == 600  # what the render accepts, not what was asked
         assert task["input"]["input_type"] == "brief"
         assert task["overrides"]["content_category"] == "Legenda"
         assert task["production_skill"] is None
@@ -295,6 +296,87 @@ def test_owner_gets_preset_mode_and_lists_presets(
     assert (
         unknown.status_code == 404 and unknown.json()["error"]["code"] == "studio.preset_not_found"
     )
+
+
+def test_the_form_opens_on_a_short_preset_then_on_the_last_one_used(
+    api: TestClient, engine: Engine, tmp_path: Path
+) -> None:
+    """New: the first preset by name is the ten-minute one, the slowest and dearest first Video."""
+    long = {**PRESET, "preset_key": "science-long", "title": "Science Long", "format": "long"}
+    long["defaults"] = {**PRESET["defaults"], "width": 1920, "height": 1080, "target_seconds": 600}
+    with engine.begin() as conn:
+        _write_presets(tmp_path / "presets", PRESET, long)
+        sync_presets(conn, tmp_path / "presets", "a" * 40)
+        conn.execute(
+            text("INSERT INTO app_setting (key, value, updated_by) VALUES (:k, '10', 'test')"),
+            {"k": app_settings.LONG_LIMIT_KEY},
+        )
+    _register_owner_session(engine, "owner-token", "owner-csrf")
+    api.cookies.set("ve_owner_session", "owner-token", domain="lan.internal", path="/")
+    api.cookies.set("ve_owner_csrf", "owner-csrf", domain="lan.internal", path="/")
+
+    def presets() -> dict[str, Any]:
+        return {p["preset_key"]: p for p in api.get("/v1/owner/studio/presets").json()}
+
+    found = presets()
+    assert found["science-short"]["preselected"] and not found["science-long"]["preselected"]
+    # The owner's limit, not a number the form keeps.
+    assert (found["science-long"]["min_seconds"], found["science-long"]["max_seconds"]) == (60, 600)
+    # Another sender's request does not change what this owner's form opens on.
+    agent = _token(engine, "agent", "request")
+    assert _post(api, agent, "a", {**BODY, "preset_key": "science-long"}).status_code == 201
+    assert presets()["science-short"]["preselected"]
+    made = api.post(
+        "/v1/owner/studio/requests",
+        json={**BODY, "preset_key": "science-long"},
+        headers={"Origin": ORIGIN, "X-CSRF-Token": "owner-csrf", "Idempotency-Key": "o1"},
+    )
+    assert made.status_code == 201, made.text
+    found = presets()
+    assert found["science-long"]["preselected"] and not found["science-short"]["preselected"]
+
+
+@pytest.mark.parametrize(
+    ("brief", "chosen", "seconds", "language", "note"),
+    [
+        ("Durasi 60 detik", {}, 60, "id", "60 detik"),
+        ("Durasi 600 detik", {}, 180, "id", "180 detik"),  # the nearest this format allows
+        ("Buat dalam bahasa Inggris", {}, 120, "en", "ide Anda: Inggris"),
+        ("Durasi 60 detik", {"overrides": {"target_duration_seconds": 90}}, 90, "id", "90 detik"),
+        ("Buat dalam bahasa Inggris", {"language": "id"}, 120, "id", "bahasa Indonesia"),
+        # Two different numbers are not one answer, so neither is taken.
+        ("Durasi 60 detik, lalu durasi 90 detik", {}, 120, "id", "120 detik"),
+        ("Durasi 2 menit", {}, 120, "id", None),
+    ],
+)
+def test_a_brief_fills_what_the_form_left_empty(
+    api: TestClient,
+    engine: Engine,
+    brief: str,
+    chosen: dict[str, Any],
+    seconds: int,
+    language: str,
+    note: str | None,
+) -> None:
+    """New: a difference between the brief and the form used to stop the Video."""
+    agent = _token(engine, "agent", "request")
+    body = {**BODY, "input_text": brief, **chosen}
+    plan = api.post("/v1/studio/preflight", headers=agent, json=body).json()
+    assert plan["blockers"] == []
+    assert (plan["seconds"], plan["language"]) == (seconds, language)
+    assert [note in line for line in plan["notes"]] == ([True] if note else [])
+    made = _post(api, agent, "k", body)
+    assert made.status_code == 201 and made.json()["notes"] == plan["notes"]
+    with engine.connect() as conn:
+        row = conn.execute(
+            text(
+                "SELECT language, overrides, input FROM studio_request JOIN studio_task USING "
+                "(request_id)"
+            )
+        ).one()
+    assert row.language == language and row.input["visual_plan"]["seconds"] == seconds
+    # The session reads the length from the overrides, so a length of the brief is written there.
+    assert row.overrides.get("target_duration_seconds", 120) == seconds
 
 
 def test_original_input_and_documents_cannot_change(api: TestClient, engine: Engine) -> None:

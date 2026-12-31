@@ -29,6 +29,9 @@ LONG_LIMIT_HELP = (
 )
 
 
+LANGUAGE_NAMES = {"id": ("Indonesia", "Indonesian"), "en": ("Inggris", "English")}
+
+
 def duration_bounds(conn: Connection, video_format: str) -> tuple[int, int]:
     if video_format == "long":
         return LONG_MIN_SECONDS, app_settings.long_limit_seconds(conn)
@@ -43,6 +46,8 @@ class VisualPlan(BaseModel):
     seconds: int
     language: str
     blockers: list[str]
+    # What the plan took from the brief, or decided against it. Shown, never a reason to stop.
+    notes: list[str] = []
     skill: str | None
     skill_digest: str | None = None
     skill_version: int | None = None
@@ -158,9 +163,51 @@ def inspect_request(
             f"This caller can only use mode {forced_mode}", code="studio.mode_not_allowed"
         )
     options = body.overrides or {}
+    blockers: list[str] = []
+    notes: list[str] = []
+    width, height = defaults["width"], defaults["height"]
+    brief = body.input_text.casefold() if body.input_type == "brief" else ""
+    direction = options.get("editorial_direction")
+    if isinstance(direction, str):
+        brief += "\n" + direction.casefold()
+    # A choice made in the form wins over the brief; the brief wins over the preset's default.
+    # Either way the difference is a note: it never stops the Video.
     seconds = options.get("target_duration_seconds", defaults["target_seconds"])
     low, high = defaults.get("_bounds", (5, 3600))
-    blockers: list[str] = []
+    asked = {
+        int(value) * (60 if unit.startswith("m") else 1)
+        for value, unit in re.findall(
+            r"\b(?:durasi|berdurasi|duration)\s*:?\s*(\d{1,5})\s*(detik|menit|seconds?|minutes?)\b",
+            brief,
+        )
+    }
+    if len(asked) == 1 and "target_duration_seconds" not in options:
+        wanted = asked.pop()
+        seconds = min(max(wanted, low), high)
+        if seconds != wanted:
+            notes.append(
+                say(
+                    f"Ide Anda meminta {wanted} detik. Format ini {low} sampai {high} detik, "
+                    f"jadi Video dibuat {seconds} detik. Untuk panjang lain, ganti preset.",
+                    f"Your brief asks for {wanted} seconds. This format allows {low} to {high}, "
+                    f"so the Video is made {seconds} seconds long. "
+                    "For another length, change the preset.",
+                )
+            )
+        elif seconds != defaults["target_seconds"]:
+            notes.append(
+                say(
+                    f"Durasi diatur dari ide Anda: {seconds} detik.",
+                    f"Length taken from your brief: {seconds} seconds.",
+                )
+            )
+    elif any(value != seconds for value in asked):
+        notes.append(
+            say(
+                f"Ide Anda menyebut durasi lain. Video dibuat {seconds} detik.",
+                f"Your brief names another length. The Video is made {seconds} seconds long.",
+            )
+        )
     if type(seconds) is not int or not low <= seconds <= high:
         long_form = defaults.get("_format") == "long"
         blockers.append(
@@ -172,8 +219,32 @@ def inspect_request(
             )
         )
         seconds = defaults["target_seconds"]
-    width, height = defaults["width"], defaults["height"]
     language = body.language or defaults["language"]
+    spoken = {
+        code
+        for name, code in (("indonesia", "id"), ("inggris", "en"))
+        if re.search(
+            rf"(?m)(?:^\s*bahasa[: ]+|\bdalam bahasa |\bberbahasa |\bbahasa:\s*){name}\b", brief
+        )
+    }
+    if spoken - {language.split("-")[0].lower()}:
+        if len(spoken) == 1 and body.language is None:
+            language = spoken.pop()
+            notes.append(
+                say(
+                    f"Bahasa diatur dari ide Anda: {LANGUAGE_NAMES[language][0]}.",
+                    f"Language taken from your brief: {LANGUAGE_NAMES[language][1]}.",
+                )
+            )
+        else:
+            code = language.split("-")[0].lower()
+            names = LANGUAGE_NAMES.get(code, (language, language))
+            notes.append(
+                say(
+                    f"Bahasa di ide Anda berbeda. Video dibuat dalam bahasa {names[0]}.",
+                    f"Your brief names another language. The Video is made in {names[1]}.",
+                )
+            )
     # The voice decides the languages it can speak; refusing here is a message before the claim,
     # instead of a fatal TTS failure after the script was written.
     language_code = language.split("-")[0].lower()
@@ -186,10 +257,6 @@ def inspect_request(
                 "Choose one of the listed languages.",
             )
         )
-    brief = body.input_text.casefold() if body.input_type == "brief" else ""
-    direction = options.get("editorial_direction")
-    if isinstance(direction, str):
-        brief += "\n" + direction.casefold()
     # Keep negative instructions and incidental mentions out of the positive intent.
     brief = re.sub(
         r"\b(?:tanpa|jangan(?: gunakan| pakai)?|without|no)\s+"
@@ -323,32 +390,6 @@ def inspect_request(
                 "Choose a horizontal preset or change the brief.",
             )
         )
-    for value, unit in re.findall(
-        r"\b(?:durasi|berdurasi|duration)\s*:?\s*(\d{1,5})\s*(detik|menit|seconds?|minutes?)\b",
-        brief,
-    ):
-        if int(value) * (60 if unit.startswith("m") else 1) != seconds:
-            blockers.append(
-                say(
-                    "Durasi brief berbeda. Sesuaikan Durasi target di Pengaturan lanjutan.",
-                    "The brief names another duration. "
-                    "Set Target duration under Advanced settings.",
-                )
-            )
-            break
-    for name, code in (("indonesia", "id"), ("inggris", "en")):
-        if (
-            re.search(
-                rf"(?m)(?:^\s*bahasa[: ]+|\bdalam bahasa |\bberbahasa |\bbahasa:\s*){name}\b", brief
-            )
-            and language.split("-")[0] != code
-        ):
-            blockers.append(
-                say(
-                    "Bahasa berbeda dari brief. Sesuaikan pilihan Bahasa.",
-                    "The brief names another language. Change the Language choice.",
-                )
-            )
     return VisualPlan(
         style=style,
         fps=defaults["fps"],
@@ -360,6 +401,7 @@ def inspect_request(
         seconds=seconds,
         language=language,
         blockers=blockers,
+        notes=notes,
     )
 
 

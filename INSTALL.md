@@ -59,7 +59,7 @@ Edit `.env`:
 | `VE_ENVIRONMENT` | `prod` | Services reject `change-me` values in prod mode |
 | `VE_INGRESS_BIND`, `VE_INGRESS_ADDRESS` | The host's LAN address | The HTTPS ingress serves the LAN; do not use `0.0.0.0` |
 | `VE_OWNER_SUBJECT`, `VE_OIDC_*`, `VE_OWNER_PUBLIC_ORIGIN` | Per [Owner Access](docs/runbooks/owner-access.md#api-configuration) | Owner sign-in |
-| `VE_INTAKE_WORKFLOW_KEY` | `production` (or set it from the dashboard) | Intake answers 503 while empty |
+| `VE_INTAKE_WORKFLOW_KEY` | Leave empty | The API publishes and uses the shipped workflows; name one only to choose your own |
 | `VE_NOTIFY_TELEGRAM_CHAT_ID` | Chat ID | HOLD notifications; also needs the bot token file |
 | `VE_RENDER_MEMORY_LIMIT`, `VE_RENDER_CONCURRENCY` | Values measured on the host | Compose defaults are 1500m and 1 |
 | `VE_RENDER_WITH_HYPERFRAMES`, `VE_RENDER_RENDERERS` | `0` / `remotion` unless the owner chooses HyperFrames | The second renderer is opt-in |
@@ -195,13 +195,9 @@ curl -fsS -H "Authorization: Bearer <owner-token>" \
 ```bash
 make submitter-production \
   SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=    # writes ve_submitter_token
-
-make publish-workflow-production \
-  WORKFLOW=production-master \
-  SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=
 ```
 
-Give `secrets/ve_submitter_token` to the editorial scheduler through its own secret store. For a cloud scheduler, add the nginx forwarding from [Intake Reachable from Outside](docs/decisions/mvp-public-intake.md).
+The workflows are already published ([First start](docs/architecture/studio.md#first-start)). Give `secrets/ve_submitter_token` to the editorial scheduler through its own secret store. For a cloud scheduler, add the nginx forwarding from [Intake Reachable from Outside](docs/decisions/mvp-public-intake.md).
 
 ---
 
@@ -260,7 +256,7 @@ To roll back across a new migration, restore the database taken before the upgra
 |---|---|---|
 | `make up-production` stops at `migrate` | Database revision from an older schema | Recreate the database; see the [Roadmap](docs/implementation-roadmap.md) |
 | `/readyz` 503 `storage.unavailable` | Store not mounted or marker missing | Verify `findmnt`; only then run `make storage-init-production` once. Never initialize an unmounted mountpoint |
-| Intake answers 503 | No intake workflow key | Set it in Settings or `.env` |
+| Intake answers 503 | No intake workflow yet | Create the first owner ([Authentication](docs/runbooks/authentication.md)) or restart the API once; or choose a workflow in Settings |
 | Intake answers 401 | Submitter token missing or revoked | Run `make submitter-production` again and give the new file to editorial |
 | Footage request fails `footage.credential_missing` | Provider key not entered | Enter it in Settings |
 | `footage.rate_limited` | Provider quota | Wait; the service backs off and caches for 24 hours |

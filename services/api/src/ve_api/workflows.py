@@ -4,8 +4,8 @@
 
 The dashboard has no definition editor, so this is how a definition shipped in
 ``config/workflows`` becomes a published version. The workflow belongs to the owner
-(``VE_OWNER_SUBJECT``), who then sees it in the dashboard. Publishing the active definition
-again changes nothing, and a draft the owner has open is never overwritten.
+(``VE_OWNER_SUBJECT``, or the local owner), who then sees it in the dashboard. Publishing the
+active definition again changes nothing, and a draft the owner has open is never overwritten.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from typing import Any
 
 from sqlalchemy import Engine, select
 
-from ve_api import SERVICE_NAME
+from ve_api import SERVICE_NAME, auth_state
 from ve_api.config import ApiSettings
 from ve_contracts.canonical import sha256_hex
 from ve_orchestrator.definitions import authoring
@@ -72,12 +72,14 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging(SERVICE_NAME)
     try:
         settings = load_settings(ApiSettings)
-        if settings.owner_subject is None:
-            log.error("VE_OWNER_SUBJECT is not set: configure owner access first")
-            return 2
         text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text()
         engine = make_engine(settings.database_url.get_secret_value())
-        number = publish(engine, args.key, json.loads(text), settings.owner_subject)
+        with engine.connect() as conn:
+            owner = auth_state.workflow_owner(conn, settings)
+        if owner is None:
+            log.error("no owner exists yet: run the owner bootstrap or configure OIDC first")
+            return 2
+        number = publish(engine, args.key, json.loads(text), owner)
     except VideoEnginesError as exc:
         log.error(exc.message, extra={"fields": {"code": exc.code, **(exc.details or {})}})
         return 2

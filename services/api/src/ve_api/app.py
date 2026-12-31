@@ -10,7 +10,7 @@ from importlib.metadata import version
 import httpx
 from fastapi import FastAPI
 
-from ve_api import SERVICE_NAME, auth_state
+from ve_api import SERVICE_NAME, auth_state, seed
 from ve_api.auth_routes import router as auth_settings_router
 from ve_api.config import ApiSettings
 from ve_api.footage import router as footage_router
@@ -99,6 +99,14 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
         except Exception:
             logging.getLogger(SERVICE_NAME).warning(
                 "owner provisioning deferred; database may not be ready", exc_info=True
+            )
+        # A new installation can take its first request without a manual loading step.
+        try:
+            if settings.seed_defaults:
+                await asyncio.to_thread(seed.run, app.state.engine, settings)
+        except Exception:
+            logging.getLogger(SERVICE_NAME).warning(
+                "installation defaults deferred to the next start", exc_info=True
             )
         # The approved characters of a new release join the registry without a manual import.
         try:

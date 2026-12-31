@@ -96,18 +96,30 @@ def test_the_documented_example_passes_and_every_problem_is_listed(tmp_path: Pat
     assert "storyboard.json narration" in bad.stdout and "deliverable.md" in bad.stdout
 
 
-def test_a_narration_far_past_the_asked_length_is_advice(tmp_path: Path) -> None:
+def test_a_narration_past_the_asked_length_is_advice_and_past_the_limit_a_problem(
+    tmp_path: Path,
+) -> None:
     sys.path.insert(0, str(RUNNER / "scripts"))
     import studio_check
 
     (tmp_path / ".studio").mkdir()
-    task = {"input": {"visual_plan": {"seconds": 55}}}
+    task = {"input": {"visual_plan": {"seconds": 55}}, "limit_seconds": 100}
     (tmp_path / ".studio/task.json").write_text(json.dumps(task))
 
-    def advice(words: int) -> list[str]:
+    def length(words: int) -> tuple[list[str], list[str]]:
         scenes = [{"id": "S1", "narration": "kata " * words}]
-        return studio_check.length_advice(tmp_path, {"language": "id-ID", "scenes": scenes})
+        return studio_check.length(tmp_path, {"language": "id-ID", "scenes": scenes})
+
+    def advice(words: int) -> list[str]:
+        problems, lines = length(words)
+        assert problems == []
+        return lines
 
     assert advice(99) == []
     (line,) = advice(135)  # 75 seconds, as in the evaluation
     assert line.startswith("look:") and "75 s" in line and "99 words" in line
+    assert advice(190)  # 106 seconds: inside the tolerance of the estimate, so not refused
+    # The render refuses this one after the voice was paid for, so the session must shorten it.
+    (problem,), lines = length(270)
+    assert lines == [] and "150 s" in problem and "100 s" in problem and "180 words" in problem
+    assert studio_check.diagnostic(problem, tmp_path, VIDEO)["code"] == "check.scenes"

@@ -8,7 +8,7 @@ import { api, unwrap, type Schemas } from "../../api/client";
 import { useResource } from "../hooks";
 import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
-import { languageLabel, MODES, MODE_KEYS, modeLabel, styleAllowedFor } from "../studioLabels";
+import { languageLabel, MODES, MODE_KEYS, modeLabel, startingPreset, styleAllowedFor } from "../studioLabels";
 import { useAct } from "../useAct";
 import { UnsavedNote, useUnsaved } from "../unsaved";
 import { SectionCard } from "./SectionCard";
@@ -113,7 +113,7 @@ function ProfileForm({
   const { busy, error, run } = useAct(done);
   const [touched, setTouched] = useState(false);
   useUnsaved(touched);
-  const [presetKey, setPresetKey] = useState(item?.preset_key ?? presets[0]?.preset_key ?? "");
+  const [presetKey, setPresetKey] = useState(item?.preset_key ?? startingPreset(presets));
   const [style, setStyle] = useState(item?.visual_style ?? "");
   const [skill, setSkill] = useState(item?.production_skill ?? "");
   const chosenSkill = skills.find((entry) => entry.name === skill);
@@ -231,8 +231,8 @@ function ProfileForm({
             type="number"
             name="target_duration_seconds"
             defaultValue={item?.target_duration_seconds ?? ""}
-            min={preset?.format === "long" ? 60 : 15}
-            max={preset?.format === "long" ? 3600 : 180}
+            min={preset?.min_seconds}
+            max={preset?.max_seconds}
           />
         </label>
         <label>
