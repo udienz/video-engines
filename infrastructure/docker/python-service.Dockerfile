@@ -14,8 +14,8 @@ ARG RUST_IMAGE=rust:1.91-bookworm
 
 # The other engines the API makes assets with (ve_api.visual_assets.engines), all MIT: releases
 # pinned by SHA-256, and the two without a release built from a pinned commit. Every other service
-# gets an empty directory. The releases are for x86-64 only; another processor goes without them and
-# the API then reports those engines as not installed.
+# gets an empty directory. The releases are for x86-64 only, and Jolteon does not compile for ARM64
+# with this Rust; another processor goes without them and the API reports them as not installed.
 FROM ${RUST_IMAGE} AS engines
 ARG SERVICE_PACKAGE
 ARG ROOTCAUSE_COMMIT=3c993c50bb1ac86576d937660b1fc7a65131b9a1
@@ -37,8 +37,9 @@ RUN mkdir /opt/engines && if [ "${SERVICE_PACKAGE}" = "ve-api" ]; then \
         tar -xzf bonedry.tgz -C /opt/engines bonedry; \
         fetch clipen "$base/clipen/releases/download/v${CLIPEN_VERSION}/clipen-linux-x86_64-musl.tar.gz" "${CLIPEN_SHA256}"; \
         tar -xzf clipen.tgz -C /opt/engines clipen; \
-        else echo "No release of hullyeah, bonedry and clipen for $(uname -m); left out"; fi; \
+        else echo "hullyeah, bonedry, clipen and jolteon are left out on $(uname -m)"; fi; \
         for engine in "rootcause ${ROOTCAUSE_COMMIT} rootcause-cli" "jolteon ${JOLTEON_COMMIT} jolteon-cli"; do \
+            case "$(uname -m) $engine" in x86_64*) ;; *" jolteon "*) continue ;; esac; \
             set -- $engine; \
             git clone --quiet --filter=blob:none "$base/$1" "$1"; \
             git -C "$1" checkout --quiet "$2"; \

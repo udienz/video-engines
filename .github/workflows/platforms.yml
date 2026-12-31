@@ -34,10 +34,10 @@ jobs:
         run: make smoke
       - name: The render worker starts
         run: make up-render-ci
-      - name: The API reports the engines without an ARM release as missing
+      - name: The API reports the engines that have no ARM build as missing
         run: |
           docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml exec -T api python -c \
-            "from ve_api.visual_assets import engines as e; found = {n: e.installed(n) for n in e.VERSIONS}; print(found); assert found == {'rootcause': True, 'hullyeah': False, 'bonedry': False, 'jolteon': True, 'clipen': False}"
+            "from ve_api.visual_assets import engines as e; found = {n: e.installed(n) for n in e.VERSIONS}; print(found); assert found == {'rootcause': True, 'hullyeah': False, 'bonedry': False, 'jolteon': False, 'clipen': False}"
 
   wsl:
     name: Windows with WSL2

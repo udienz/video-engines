@@ -59,7 +59,7 @@ Perintah terakhir membuat akun pertama Anda. Setelah itu buka `https://127.0.0.1
 
 ## Yang berbeda di Apple Silicon dan ARM64
 
-Empat alat pembuat model 3D (Sculta, Hullyeah, BoneDry, Clipen) hanya punya versi x86-64, jadi tidak ikut dipasang. Adegan yang membutuhkannya memakai gambar, dan videonya tetap jadi. HyperFrames, pembuat video kedua, mati di pemasangan ini; Remotion yang dipakai.
+Lima alat pembuat gambar dan model 3D tidak ikut dipasang: Sculta, Hullyeah, BoneDry, dan Clipen hanya punya versi x86-64, sedangkan Jolteon gagal dibangun di ARM64. Adegan yang membutuhkannya memakai gambar, dan videonya tetap jadi. HyperFrames, pembuat video kedua, mati di pemasangan ini; Remotion yang dipakai.
 
 ## Yang sudah diperiksa
 
