@@ -62,6 +62,22 @@ jobs:
             echo "ve-editor read the Studio token"; exit 1
           fi
 
+      - name: The runner reaches the API and the internet, never PostgreSQL or Redis
+        run: |
+          open='import socket, sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), 5)'
+          for target in "postgres 5432" "redis 6379"; do
+            set -- $target
+            address=$($DC exec -T api python -c "import socket, sys; print(socket.gethostbyname(sys.argv[1]))" "$1")
+            $DC exec -T api python -c "$open" "$address" "$2"  # the port is open for the API
+            for host in "$1" "$address"; do
+              if $DC exec -T runner python3 -c "$open" "$host" "$2" 2>/dev/null; then
+                echo "the runner reached $host:$2"; exit 1
+              fi
+            done
+          done
+          $DC exec -T runner python3 -c "$open" api 8000
+          $DC exec -T runner python3 -c "$open" github.com 443
+
       - name: Running the installer again changes no secret and no data
         run: |
           sudo sha256sum secrets/* | sort > before.txt

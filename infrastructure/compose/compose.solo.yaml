@@ -24,6 +24,7 @@ services:
     image: video-engines/api:${VE_IMAGE_TAG:-local}
     environment:
       VE_ENVIRONMENT: prod
+    networks: [control, runner]
 
   orchestrator:
     image: video-engines/orchestrator:${VE_IMAGE_TAG:-local}
@@ -135,7 +136,7 @@ services:
 
   # The part that writes a video: claims Studio tasks and runs the agent session (runner/README.md).
   # The model, endpoint and key come from the chat route saved in the dashboard (Pengaturan,
-  # Produksi); without one a task waits and says so in the dashboard.
+  # AI & Biaya); without one a task waits and says so in the dashboard.
   runner:
     build:
       context: ../..
@@ -158,7 +159,9 @@ services:
     volumes:
       - solo-runner-token:/run/runner-token:ro
       - solo-runner-work:/var/lib/ve-runner
-    networks: [control]
+    # A session reads web pages and has a shell, so it reaches the API and the internet only, never
+    # PostgreSQL, Redis or a worker.
+    networks: [runner]
     healthcheck:
       test: ["CMD-SHELL", "test -n \"$$(find /tmp/runner-alive -mmin -2 2>/dev/null)\""]
       interval: 30s
@@ -203,6 +206,9 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+
+networks:
+  runner: {}
 
 volumes:
   solo-tts-cache: {}

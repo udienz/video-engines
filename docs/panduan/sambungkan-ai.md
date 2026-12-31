@@ -7,7 +7,7 @@ Video Engines memakai layanan AI milik Anda untuk menulis naskah dan membuat gam
 Dari penyedia AI Anda, siapkan tiga hal:
 
 - **Alamat (URL)** yang berakhiran `/v1`. Di dokumentasi penyedia biasanya disebut *base URL* untuk API yang "OpenAI-compatible".
-- **Kunci API.** Perlakukan seperti kata sandi: jangan dikirim ke orang lain atau ditulis di berkas.
+- **Kunci API.** Perlakukan seperti kata sandi: jangan dikirim ke orang lain atau ditulis di berkas. Bila penyedianya bisa, buat kunci khusus untuk Video Engines dengan batas belanja sendiri. AI penulis membaca halaman web sambil memakai kunci itu, jadi batas belanja membatasi kerugian bila kunci disalahgunakan.
 - **Nama model.** Pilih model teks yang bisa memakai alat (*tool calling*) dan menampung percakapan sekurangnya 96.000 token.
 
 Pemakaian AI ditagih oleh penyedia itu, bukan oleh Video Engines. Pastikan saldonya ada.
