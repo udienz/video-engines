@@ -248,7 +248,10 @@ DRAWING_PROMPT = (
     'fill("#6b4a3a") | stroke("#2b1c14", width=6). '
     "Draw a clear, finished flat illustration with depth: layers, soft colour steps and a few "
     "well chosen details, cartoon style for a story, a clean diagram for science, geography and "
-    "astronomy. Label the important parts in the given language, at least 48 px. The font is a "
+    "astronomy. The main shape must be recognisable without its labels and must not look like "
+    "anything indecent: draw a part of the body on the body it belongs to, such as a lower leg "
+    "in side view from the knee to a foot with a heel and toes, never as a loose upright shape. "
+    "Label the important parts in the given language, at least 48 px. The font is a "
     'line font, so write text only as: label = text("Kawah", size=56, at=(540,700), '
     'align="center") | no_fill() | stroke("#ffffff", width=6, cap="round", join="round"). '
     "Each letter is about 0.7 of the size wide: keep every whole label between x=60 and the "
@@ -628,7 +631,15 @@ def _objection(
 ) -> tuple[str, list[str]] | None:
     """A cheap first look, before anything is registered or a render worker spends minutes."""
     _extend_lease(deps, claim, looks.TIMEOUT_SECONDS * 2 + 60)
-    look = looks.ask(deps, "look_at_recipe", prompt, {key: wanted}, looks.Look, picture)
+    drawing = prompt == looks.DRAWING_PROMPT
+    schema = looks.DrawingLook if drawing else looks.Look
+    look = looks.ask(deps, "look_at_recipe", prompt, {key: wanted}, schema, picture)
+    if isinstance(look, looks.DrawingLook) and (look.indecent or not look.recognisable):
+        return "model.misread", [
+            f"without its labels a viewer takes it for: {look.without_labels}. Draw it so that "
+            "its outline alone shows what it is, from a side that shows its typical shape",
+            *look.problems,
+        ]
     if not look.object_matches:
         return "model.other_object", look.problems
     if not look.whole:

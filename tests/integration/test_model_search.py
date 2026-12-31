@@ -62,6 +62,9 @@ class World:
         self.missing: list[str] = []  # required details the look cannot see
         self.names: dict[str, Any] = {"names": [], "single_object": True, "form": "object"}
         self.preview: dict[str, Any] = dict(GOOD)
+        self.first_sight: dict[str, Any] = {
+            "without_labels": "the Earth", "recognisable": True, "indecent": False,
+        }  # fmt: skip
         self.recipe: dict[str, Any] = {
             "suitable": True, "parts": ["tubes"], "recipe": "x = 1", "motion": "", "moments": [],
         }  # fmt: skip
@@ -100,6 +103,8 @@ class World:
             return self.names
         if step == "look_at_motion":
             return self.motion
+        if step == "look_at_recipe" and "wanted_picture" in payload:
+            return {**self.preview, **self.first_sight}
         if step == "look_at_recipe":
             return self.preview
         if "required_details" in payload:
@@ -312,7 +317,7 @@ def test_a_library_model_is_looked_at_for_a_detail_nothing_says_it_has(
 
 def test_every_question_fits_a_strict_router() -> None:
     """OpenAI refuses a schema whose fields are not all required."""
-    for schema in (looks.Look, looks.DetailLook, demand_search.Names):
+    for schema in (looks.Look, looks.DetailLook, looks.DrawingLook, demand_search.Names):
         asked = schema.model_json_schema()
         assert set(asked["required"]) == set(asked["properties"])
 
@@ -715,6 +720,22 @@ def test_a_quarantined_model_is_replaced_without_a_person(world: World, path: st
     world.run(8)
     assert world.reason(demand)[0] == "satisfied"
     assert [m.status for m in world.models()] == ["quarantined", "approved"]
+
+
+@pytest.mark.parametrize("fault", [{"indecent": True}, {"recognisable": False}])
+def test_a_drawing_a_viewer_would_misread_goes_back_to_its_author(
+    world: World, fault: dict[str, bool]
+) -> None:
+    seen = world.first_sight
+    world.first_sight = {**seen, **fault, "without_labels": "something else entirely"}
+    demand = world.video_need("A lower leg cut open, showing its nerve", "vector")
+    world.run(4)
+    assert world.models() == [] and world.reason(demand)[0] == "open"
+    refused = world.asked[-1]["refused_attempts"][0]
+    assert refused["code"] == "model.misread" and "something else entirely" in refused["detail"]
+    world.first_sight = seen
+    world.run(4)
+    assert world.reason(demand) == ("satisfied", None)
 
 
 def test_two_illustrations_are_written_side_by_side(world: World) -> None:
