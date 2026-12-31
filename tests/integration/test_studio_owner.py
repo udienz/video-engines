@@ -224,7 +224,11 @@ def test_changes_after_an_automatic_script_make_a_new_package_revision(flow: Flo
     assert asked.json()["editorial_status"] == "revision_required", asked.text
     assert flow.one("SELECT status FROM studio_task WHERE kind = 'package'") == "cancelled"
     assert owner_post(flow, gate, {"decision": "request_changes", "notes": "x"}).status_code == 409
-    done = flow.complete(flow.claim("revise"), revised_files("Api lilin bulat di ruang hampa."))
+    research = "research/TOP-lilin-api.md"  # shared by every Video of the Topic
+    done = flow.complete(
+        flow.claim("revise"),
+        [*revised_files("Api lilin bulat di ruang hampa."), _doc(research, "Sumber pertama.")],
+    )
     assert done.status_code == 200, done.text
     # The revised script passes the same way: no owner step, a new package.
     assert flow.one("SELECT editorial_status FROM studio_video") == "approved"
@@ -234,7 +238,11 @@ def test_changes_after_an_automatic_script_make_a_new_package_revision(flow: Flo
     assert send_package(flow).json()["video_status"] == "approved_for_handoff"
     # After the send: one more revision becomes the next package revision.
     owner_post(flow, gate, {"decision": "request_changes", "notes": "Lagi."})
-    flow.complete(flow.claim("revise"), revised_files("Api lilin bulat."))
+    edited = [*revised_files("Api lilin bulat."), _doc(research, "Sumber diubah.")]
+    accepted = flow.complete(flow.claim("revise"), edited)
+    assert accepted.status_code == 200, accepted.text
+    # The revision is kept; the Topic's document stays as other Videos were made from it.
+    assert flow.one(f"SELECT max(version) FROM studio_document WHERE path = '{research}'") == 1
     assert send_package(flow).json()["video_status"] == "approved_for_handoff"
     with flow.engine.connect() as conn:
         revisions = conn.execute(
@@ -319,7 +327,11 @@ def test_reject_closes_the_video_and_abandon_stops_an_open_one(flow: Flow) -> No
         assert saved.status_code == 204, saved.text
         tasks = flow.api.get(f"{PREFIX}/videos/{VIDEO}").json()["tasks"]
         assert [t["over_limit"] for t in tasks if t["kind"] == "revise"] == [over]
-    done = flow.complete(flow.claim("revise"), revised_files("Api lilin bulat di ruang hampa."))
+    research = "research/TOP-lilin-api.md"  # shared by every Video of the Topic
+    done = flow.complete(
+        flow.claim("revise"),
+        [*revised_files("Api lilin bulat di ruang hampa."), _doc(research, "Sumber pertama.")],
+    )
     assert done.status_code == 200, done.text
     assert flow.one("SELECT reason FROM studio_gate WHERE status = 'rejected'") == "Salah arah."
     assert flow.one("SELECT video_revision FROM studio_gate WHERE status = 'pending'") == 2
