@@ -51,7 +51,7 @@ DUMP="$(ls -1t "$BACKUP_DIR"/db/db-*.dump | head -n 1)"
 say "Saved $(basename "$DUMP")."
 
 step "Switching to $NEW"
-if VE_IMAGE_TAG="$NEW" dc up --detach --wait; then
+if VE_IMAGE_TAG="$NEW" up_all; then
   env_set VE_IMAGE_TAG "$NEW"
   say "Updated to $NEW. The previous version's images stay on disk for a quick way back; remove them with: docker image prune -a"
   say "Open: $(dashboard_origin)"
@@ -61,7 +61,7 @@ fi
 step "The new version did not start. Going back to $PREVIOUS"
 dc ps || true
 restore_database "$DUMP"
-VE_IMAGE_TAG="$PREVIOUS" dc up --detach --wait \
+VE_IMAGE_TAG="$PREVIOUS" up_all \
   || die "The previous version did not start either. Your data is safe in backups/. See INSTALL.md, section Recovery."
 say "Back on $PREVIOUS with your data as it was before the update."
 say "This folder now holds the newer code. To try again after the fix, run ./update.sh; to stay on the old version, run: git checkout $PREVIOUS"

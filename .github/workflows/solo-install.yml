@@ -32,6 +32,9 @@ jobs:
     name: install, run twice, update, restore, and a failed update
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
     env:
       DC: docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.solo.yaml
     steps:

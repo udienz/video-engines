@@ -75,7 +75,7 @@ if ensure_key_backup "$TAG"; then
 fi
 
 step "Starting"
-if ! VE_IMAGE_TAG="$TAG" dc up --detach --wait; then
+if ! VE_IMAGE_TAG="$TAG" up_all; then
   dc ps || true
   die "Something did not become healthy. Look at the line above that is not 'healthy', then run: docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.solo.yaml logs <name>. Running ./install.sh again is safe."
 fi

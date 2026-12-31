@@ -19,6 +19,15 @@ dc() {
     -f "$ROOT/infrastructure/compose/compose.solo.yaml" "$@"
 }
 
+# Start every service and wait until each is healthy. media-probe is left out: it is a one-shot
+# check that exits on purpose, which `up --wait` reports as a failure.
+up_all() {
+  local services
+  services="$(dc config --services | grep -vx media-probe | tr '\n' ' ')"
+  # shellcheck disable=SC2086
+  dc up --detach --wait $services
+}
+
 # The value of KEY in .env, empty when absent.
 env_get() { { sed -n "s/^$1=//p" "$ENV_FILE" 2>/dev/null || true; } | tail -n 1; }
 

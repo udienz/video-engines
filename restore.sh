@@ -30,5 +30,5 @@ step "Restoring the database from $(basename "$DUMP")"
 say "Everything now in the database is replaced by the copy."
 restore_database "$DUMP"
 step "Starting"
-dc up --detach --wait
+up_all
 say "Restored. Open $(dashboard_origin) and sign in with the account you had."
