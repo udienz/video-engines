@@ -277,11 +277,36 @@ def _moves(scene: dict[str, Any]) -> list[str]:
     return [choreography.action_of(beat) for beat in choreography.readable_beats(scene)]
 
 
-def _choreographed(document: Any, facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The movements of a ``model`` scene, given to the one object it needs.
+def _owner(beat: dict[str, str], objects: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The one object a beat's mover is named after, or None when no single object fits best.
 
-    A session that choreographs a scene need not repeat its movements in the sidecar. With two
-    objects in the scene only the session knows which one moves, so then nothing is added.
+    "Moon moves along orbit" belongs to the Moon globe and "near-side ocean bulges" to the Earth
+    with its ocean, by the words the requirement itself uses for the object.
+    """
+    mover = {word for word in normal(beat["moves"]).split() if len(word) > 2}
+    scores = [
+        len(
+            mover
+            & {
+                word
+                for text_ in (fact["concept"], fact["requirement_key"], *fact["features"])
+                for word in normal(str(text_)).split()
+                if len(word) > 2
+            }
+        )
+        for fact in objects
+    ]
+    best = max(scores, default=0)
+    return objects[scores.index(best)] if best and scores.count(best) == 1 else None
+
+
+def _choreographed(document: Any, facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The movements of a ``model`` scene, given to the object that moves.
+
+    A session that choreographs a scene need not repeat its movements in the sidecar. With one
+    object in the scene, it is that object. With several, each beat goes to the object its mover
+    is named after; a beat that names none of them, or more than one equally, is added to nothing,
+    because only the session knows which one moves.
     """
     try:
         scenes = json.loads(document.body)["scenes"]
@@ -296,9 +321,12 @@ def _choreographed(document: Any, facts: list[dict[str, Any]]) -> list[dict[str,
             for fact in facts
             if scene.get("id") in fact["scene_ids"] and "glb" in fact["preferred_formats"]
         ]
-        if len(objects) == 1:
-            known = list(objects[0]["actions"])
-            objects[0]["actions"] = list(dict.fromkeys([*known, *_moves(scene)]))[:32]
+        beats = choreography.readable_beats(scene)
+        for beat in beats:
+            owner = objects[0] if len(objects) == 1 else _owner(beat, objects)
+            if owner is not None:
+                moves = list(dict.fromkeys([*owner["actions"], choreography.action_of(beat)]))
+                owner["actions"] = moves[:32]
     return facts
 
 

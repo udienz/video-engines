@@ -295,3 +295,45 @@ def test_a_still_model_says_that_its_scene_does_not_move(tmp_path: Path) -> None
     )  # fmt: skip
     assert shown[0]["shown"] is True  # the model stays; only its movement is missing
     assert moving == [{"scene_id": "S1", "shown": False, "reason": "motion.not_made"}]
+
+
+def test_each_beat_of_a_scene_with_two_models_goes_to_the_one_it_names() -> None:
+    """A tide scene shows the Earth and the Moon; neither used to be told what moves."""
+    from types import SimpleNamespace
+
+    from ve_api.studio import visuals
+
+    def beat(moves: str, action: str, cue: str) -> dict[str, str]:
+        return {
+            "moves": moves,
+            "action": action,
+            "from": "a",
+            "to": "b",
+            "purpose": "p",
+            "cue": cue,
+        }
+
+    scene = {
+        "id": "S3",
+        "narration": "Ocean swells. Moon orbits. It all moves.",
+        "visual": {
+            "type": "model",
+            "choreography": [
+                beat("near-side ocean", "bulges out", "Ocean swells"),
+                beat("Moon", "moves along orbit", "Moon orbits"),
+                beat("everything", "turns", "It all moves"),
+            ],
+        },
+    }
+
+    def fact(key: str, concept: str) -> dict[str, Any]:
+        return {
+            "requirement_key": key, "concept": concept, "scene_ids": ["S3"], "features": [],
+            "preferred_formats": ["glb"], "actions": [],
+        }  # fmt: skip
+
+    facts = [fact("earth", "Earth with ocean layer"), fact("moon-globe", "Moon globe")]
+    document = SimpleNamespace(body=json.dumps({"scenes": [scene]}))
+    earth, moon = visuals._choreographed(document, facts)
+    assert earth["actions"] == ["near-side ocean bulges out"]
+    assert moon["actions"] == ["Moon moves along orbit"]  # "everything" names neither: no one

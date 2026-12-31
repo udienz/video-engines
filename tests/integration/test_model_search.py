@@ -660,16 +660,27 @@ def test_a_retried_package_gets_the_drawing_that_came_while_it_was_held(world: W
     assert len(row.input["visual_bindings"]) == 1
 
 
-def test_a_need_for_movement_is_generated_and_looked_at(world: World) -> None:
-    """The catalog's clock stands still, so it cannot show that the pendulum swings."""
+@pytest.mark.parametrize(
+    ("concept", "form", "action"),
+    [("Wall clock", "object", "pendulum swings"), ("Funnel-shaped bay", "terrain", "water rises")],
+)
+def test_a_need_for_movement_is_generated_and_looked_at(
+    world: World, concept: str, form: str, action: str
+) -> None:
+    """The catalog's clock stands still, so it cannot show that the pendulum swings.
+
+    A landform whose water rises is built as a schematic block with Sculta, not by RootCause.
+    """
     world.catalog = CATALOG
     world.recipe["motion"] = "swing"
-    clock = world.need("Wall clock", actions=("pendulum swings",))
+    world.names["form"] = form
+    clock = world.need(concept, actions=(action,))
     world.run(8)
     assert world.reason(clock)[0] == "satisfied"
     (model,) = world.models()
-    assert model.manifest["actions"] == ["pendulum swings"]
-    assert world.asked[0]["required_movement"] == ["pendulum swings"]
+    assert model.manifest["actions"] == [action]
+    assert world.asked[0]["required_movement"] == [action]
+    assert ("landform_note" in world.asked[0]) is (form == "terrain")
 
 
 @pytest.mark.parametrize(
@@ -678,7 +689,7 @@ def test_a_need_for_movement_is_generated_and_looked_at(world: World) -> None:
         ("", "object", "model_generation_failed", ("motion.missing", "needs a motion script")),
         ("swing", "object", "model_generation_failed", ("motion.wrong", "never reaches")),
         ("crash", "object", "model_generation_failed", ("motion.wrong", "arm and post")),
-        ("", "terrain", "movement_not_possible", None),
+        ("", "plant", "movement_not_possible", None),
     ],
 )
 def test_a_movement_nobody_can_show_ends_with_a_reason(
