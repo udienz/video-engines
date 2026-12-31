@@ -1,6 +1,6 @@
 # Memasang di Windows, Mac, dan ARM
 
-> **Belum diuji di komputer sungguhan.** Pemilik proyek tidak punya Windows atau Mac. Yang diperiksa hanya bagian yang bisa dijalankan otomatis di GitHub (lihat [Yang sudah diperiksa](#yang-sudah-diperiksa)). Kalau ada langkah yang gagal, laporkan di [Issues](https://github.com/udienz/video-engines/issues) beserta hasil `python3 scripts/preflight.py`.
+> **Windows 11 sudah diuji di satu laptop sungguhan** (Core i3-1215U, RAM 16 GB, WSL2 dan Docker Desktop): `./install.sh` selesai dan dashboard terbuka, dengan memori Docker 10 GB lewat `.wslconfig`. Pemasangan pertama membangun semua bagian dalam sekitar 11 menit. Mac belum diuji; untuknya hanya bagian yang bisa dijalankan otomatis di GitHub yang diperiksa (lihat [Yang sudah diperiksa](#yang-sudah-diperiksa)). Kalau ada langkah yang gagal, laporkan di [Issues](https://github.com/udienz/video-engines/issues) beserta hasil `python3 scripts/preflight.py`.
 
 Video Engines berjalan di dalam Docker. Di Windows dan Mac, Docker memakai komputer Linux kecil di dalam komputer Anda, dan komputer kecil itu hanya mendapat sebagian memori.
 

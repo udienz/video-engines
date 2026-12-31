@@ -13,6 +13,16 @@
 name: video-engines
 
 services:
+  # The database and the broker are reached by name on the control network, so a one-computer
+  # install does not publish them. Their development ports (55432, 56379) sit in the range
+  # Windows hands out dynamically and often reserves, which made `install.sh` fail on a real
+  # Windows laptop ("ports are not available").
+  postgres:
+    ports: !reset []
+
+  redis:
+    ports: !reset []
+
   migrate:
     image: video-engines/api:${VE_IMAGE_TAG:-local}
     environment:
