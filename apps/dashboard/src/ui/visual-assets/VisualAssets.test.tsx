@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "../../api/client";
 import { setLocale } from "../preferences";
+import { StudioVisuals } from "../views/StudioVisuals";
 import { gateText } from "./api";
 import { VisualAssets } from "./VisualAssets";
 
@@ -84,6 +85,37 @@ afterEach(() => {
 });
 
 describe("Visual Asset Studio", () => {
+  it("says that a drawing was refused instead of calling its scene covered", async () => {
+    const drawing = (id: string, demand_state: string, demand_reason: string | null) => ({
+      requirement_key: `vector-${id}`,
+      concept: `Rantai ${id}`,
+      category: "vector-portrait",
+      scene_ids: [id.toUpperCase()],
+      required: false,
+      source: "scenes",
+      resolution: "made",
+      resolution_reason: "its scenes have their own drawing or picture",
+      demand_id: DEMAND,
+      demand_state,
+      demand_reason,
+    });
+    replies["GET /api/v1/owner/visual-assets/videos/telur/visual-requirements"] = {
+      video_revision: 1,
+      requirements: [drawing("s7", "open", "model_generation_failed"), drawing("s8", "satisfied", null)],
+      bindings: [],
+      blocked: [],
+      ready: true,
+    };
+    render(<StudioVisuals videoId="telur" />);
+
+    expect(await screen.findByText("1 kebutuhan visual belum dibuat")).toBeTruthy();
+    const row = (id: string) => screen.getByText(`vector-${id}`).closest("tr")?.textContent;
+    expect(row("s7")).toContain("Belum dibuat");
+    expect(row("s7")).toContain("ditolak; scene memakai gambar");
+    expect(row("s7")).not.toContain("punya gambar sendiri");
+    expect(row("s8")).toContain("Digambar di scene");
+  });
+
   it("counts what the API reports and names the gate that holds work back", async () => {
     render(<VisualAssets route={["visual-assets"]} />);
 

@@ -361,7 +361,7 @@ def make_thumbnail(root: Path, video_id: str, out: Path) -> bool:
 
 
 def pictures(root: Path, video_id: str) -> None:
-    """Find each scene its picture, first setting aside the photos that carry foreign text.
+    """Find each scene its picture, first setting aside the photos a look refused.
 
     Such a photo comes back when nothing else can take its place: it never holds the package.
     """
@@ -395,9 +395,9 @@ def pictures(root: Path, video_id: str) -> None:
         kept, name = aside[scene["id"]]
         if not scene.get("assets"):
             scene["assets"] = kept
-            print(f"{scene['id']}: keeps a photo with {problems[name]}; no other picture was found")
+            print(f"{scene['id']}: keeps its photo although it shows {problems[name]}; no other picture was found")
             continue
-        print(f"{scene['id']}: photo replaced, it carries {problems[name]}")
+        print(f"{scene['id']}: photo replaced, it shows {problems[name]}")
         source = folder / "assets" / f"{Path(name).stem}.source.json"
         if source.is_file() and not any(kept == s.get("assets") for s in document["scenes"]):
             line = credit(json.loads(source.read_text(encoding="utf-8")))

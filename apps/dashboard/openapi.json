@@ -8890,6 +8890,32 @@
         "title": "PasswordReset",
         "type": "object"
       },
+      "PhotoLookBody": {
+        "additionalProperties": false,
+        "description": "``wanted``: what the photo must show, the search terms of its scene.",
+        "properties": {
+          "generation": {
+            "minimum": 1.0,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "wanted": {
+            "default": [],
+            "items": {
+              "maxLength": 80,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Wanted",
+            "type": "array"
+          }
+        },
+        "required": [
+          "generation"
+        ],
+        "title": "PhotoLookBody",
+        "type": "object"
+      },
       "PhotoLookView": {
         "description": "``checked`` is false when no picture reader answered; then nothing is known of the photo.",
         "properties": {
@@ -47822,7 +47848,7 @@
     },
     "/v1/studio/runner/attempts/{attempt_id}/photo-looks/{sha256}": {
       "post": {
-        "description": "Look at one photo of the claim for text or marks somebody else put on it.\n\nThe session chose it by its source text. An unreachable picture reader refuses nothing.",
+        "description": "Look at one photo of the claim: for text somebody else put on it, and for its object.\n\nThe session chose it by its source text. An unreachable picture reader refuses nothing.",
         "operationId": "look_at_photo_v1_studio_runner_attempts__attempt_id__photo_looks__sha256__post",
         "parameters": [
           {
@@ -47865,7 +47891,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/HeartbeatBody"
+                "$ref": "#/components/schemas/PhotoLookBody"
               }
             }
           },

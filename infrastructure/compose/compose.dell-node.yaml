@@ -78,6 +78,9 @@ services:
       VE_RENDER_TASK: tts
       VE_RENDER_CONCURRENCY: ${VE_TTS_CONCURRENCY:-1}
       VE_RENDER_VOICE_ENGINE: ${VE_RENDER_VOICE_ENGINE:-libra}
+      # Spoken scenes are kept here, so a revision speaks only the scenes that changed. The worker
+      # clears only the folder of its own attempt; this one is safe to delete.
+      VE_RENDER_SCENE_CACHE_DIR: /var/lib/ve-scratch/spoken-scenes
     volumes:
       - /etc/video-engines-node/worker-tts:/run/worker-token:ro
       - /var/lib/ve-scratch/tts:/var/lib/ve-scratch

@@ -49,7 +49,8 @@ fixtures.
 
 First the runner asks Studio to look at the chosen photos (`POST
 /v1/studio/runner/attempts/{id}/photo-looks/{sha256}`, answered by the vision route). A photo with a
-headline, watermark, logo or slide labels laid over it is set aside, so steps 1 to 3 below find the scene
+headline, watermark, logo or slide labels laid over it, or one that plainly shows another thing than
+its scene's `search_terms` (a stone for "ice cube"), is set aside, so steps 1 to 3 below find the scene
 another picture and the photo's credit goes too. The photo stays when they find none, when a shot
 sets `evidence_required`, and when no picture reader answers: the look never holds a package. The
 runner prints what it saw. Words that belong to the photographed place, such as a road sign, are fine.

@@ -158,6 +158,12 @@ def heartbeat(
     return HeartbeatView(lease_expires_at=lease, cancel_requested=cancelled)
 
 
+class PhotoLookBody(HeartbeatBody):
+    """``wanted``: what the photo must show, the search terms of its scene."""
+
+    wanted: list[Annotated[str, Field(max_length=80)]] = Field(default=[], max_length=10)
+
+
 class PhotoLookView(BaseModel):
     """``checked`` is false when no picture reader answered; then nothing is known of the photo."""
 
@@ -170,10 +176,10 @@ def look_at_photo(
     request: Request,
     attempt_id: UUID,
     sha256: str,
-    body: HeartbeatBody,
+    body: PhotoLookBody,
     caller: CurrentStudioRunner,
 ) -> PhotoLookView:
-    """Look at one photo of the claim for text or marks somebody else put on it.
+    """Look at one photo of the claim: for text somebody else put on it, and for its object.
 
     The session chose it by its source text. An unreachable picture reader refuses nothing.
     """
@@ -186,7 +192,7 @@ def look_at_photo(
         raise NotFoundError("No such file in this claim", code="studio.file_not_found")
     picture = state.store.readable_path(match.object_key).read_bytes()
     try:
-        return PhotoLookView(checked=True, problem=looks.photo_problem(state, picture))
+        return PhotoLookView(checked=True, problem=looks.photo_problem(state, picture, body.wanted))
     except (RouterError, OSError, ValueError) as exc:
         log.warning("photo not looked at: %s", getattr(exc, "code", type(exc).__name__))
         return PhotoLookView(checked=False)

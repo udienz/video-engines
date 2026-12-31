@@ -245,12 +245,14 @@ def ask[Answer: BaseModel](
 
 
 class PhotoLook(BaseModel):
-    """Whether a photograph carries words or marks that somebody put on it."""
+    """Whether a photograph carries somebody's words or marks, or shows another thing."""
 
     model_config = ConfigDict(extra="forbid")
 
     foreign_text: bool
     what: str = Field(max_length=200)
+    other_object: bool = False
+    shows: str = Field(default="", max_length=200)
 
 
 PHOTO_PROMPT = (
@@ -261,14 +263,22 @@ PHOTO_PROMPT = (
     "a screenshot or a scanned page. False for words that belong to the photographed place or "
     "object, such as a road sign, a shop front or a name on a ship, and for marks so small that a "
     "viewer would not notice them. what: the words or marks in a few plain English words, empty "
-    "when there are none."
+    "when there are none. other_object: wanted lists what the photograph was searched for; true "
+    "only when it plainly shows another kind of thing than every phrase, such as a stone where ice "
+    "is wanted. False when wanted is empty, when a phrase fits in part, and when you are not sure, "
+    "such as which place, person or event it is. shows: what the photograph shows, in a few plain "
+    "English words."
 )
 
 
-def photo_problem(deps: Any, picture: bytes) -> str | None:
-    """What was laid over the photograph, or None. Raises ``RouterError`` when nobody answered."""
-    look = ask(deps, "photo_look", PHOTO_PROMPT, {}, PhotoLook, picture)
-    return (look.what or "text or marks over the photograph") if look.foreign_text else None
+def photo_problem(deps: Any, picture: bytes, wanted: Sequence[str] = ()) -> str | None:
+    """Why the photograph should be replaced, or None. Raises ``RouterError`` without an answer."""
+    look = ask(deps, "photo_look", PHOTO_PROMPT, {"wanted": list(wanted)}, PhotoLook, picture)
+    if look.foreign_text:
+        return look.what or "text or marks over the photograph"
+    if wanted and look.other_object:
+        return f"{look.shows or 'another object'} instead of {wanted[0]}"
+    return None
 
 
 @dataclass(frozen=True)

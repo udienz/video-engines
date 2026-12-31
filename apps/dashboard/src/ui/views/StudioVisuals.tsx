@@ -12,9 +12,21 @@ import {
 import { VaBadge } from "../visual-assets/parts";
 import { Paged } from "../Paged";
 
+/**
+ * How a need stands. A scene that asked for a drawing counts as covered on the server, so that it
+ * never holds the Video; until its drawing exists it shows another picture, and the page says so.
+ */
+const standing = (item: VideoVisuals["requirements"][number]) =>
+  item.resolution === "made" && item.category.startsWith("vector-") && item.demand_state === "open"
+    ? { resolution: "capability_gap", reason: item.demand_reason, undrawn: true }
+    : { resolution: item.resolution, reason: item.resolution_reason, undrawn: false };
+
 /** The needs that no catalog model and no scene shows yet. */
 const missing = (data: VideoVisuals): number =>
-  data.requirements.filter((item) => item.required && resolutionTone(item.resolution) !== "good").length;
+  data.requirements.filter((item) => {
+    const { resolution, undrawn } = standing(item);
+    return (item.required || undrawn) && resolutionTone(resolution) !== "good";
+  }).length;
 
 /** Which scenes of the last package show their 3D model or move, and why the others do not. */
 function SceneModels({ models, summary }: { models: NonNullable<VideoVisuals["scene_models"]>; summary: string }) {
@@ -119,14 +131,14 @@ export function StudioVisuals({ videoId }: { videoId: string }) {
                           <td data-label={translate("Scene")}>{item.scene_ids.join(", ") || "—"}</td>
                           <td data-label={translate("Keadaan")}>
                             <VaBadge
-                              label={resolutionLabel(item.resolution)}
-                              tone={resolutionTone(item.resolution)}
+                              label={resolutionLabel(standing(item).resolution)}
+                              tone={resolutionTone(standing(item).resolution)}
                             />
                           </td>
                           <td data-label={translate("Alasan")}>
                             <div>
-                              {reasonText(item.resolution_reason)}
-                              {item.demand_reason && item.demand_state === "open" && (
+                              {reasonText(standing(item).reason)}
+                              {item.demand_reason && item.demand_state === "open" && !standing(item).undrawn && (
                                 <p className="muted m-0">
                                   {translate("Model: {reason}", { reason: reasonText(item.demand_reason) })}
                                 </p>

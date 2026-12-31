@@ -125,7 +125,7 @@ RUN chmod -R a+rX /opt/remotion/package.json /opt/remotion/package-lock.json /op
     && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin ve \
     && install -d -o ve /var/lib/video-engines/artifacts \
         /var/lib/video-engines/artifacts/staging /var/lib/video-engines/artifacts/objects \
-        /var/lib/video-engines/scratch \
+        /var/lib/video-engines/scratch /var/lib/video-engines/tts-cache \
         /opt/remotion/node_modules/.cache
 COPY --from=build /opt/venv /opt/venv
 COPY --from=libra / /opt/
