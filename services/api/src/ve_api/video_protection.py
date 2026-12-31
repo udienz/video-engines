@@ -447,6 +447,8 @@ class Target(BaseModel):
     state: TargetState
     # The text as this platform gets it, when that is not the plan's ``description``.
     caption: str | None = None
+    # YouTube only: who can watch after an approved, unscheduled upload (private, unlisted, public).
+    privacy: str | None = None
     provider: str | None = None
     reason_code: str | None = None
     reason: str | None = None
@@ -663,6 +665,7 @@ def _plan(
         # A published video may also go where its handoff did not ask, if the brand has a place.
         platforms += [p for p in publication.UPLOAD_PLATFORMS if p not in platforms and p in every]
     footer, missing = description_footer.snapshot(conn)
+    privacy = publishing.youtube_privacy(app_settings.stored(conn))
     targets = []
     plans: dict[str, TargetPlanView] = {}
     choices = choices or {}
@@ -738,6 +741,7 @@ def _plan(
                 caption=None
                 if platform != instagram.PLATFORM or found is None
                 else _caption(conn, store, row, found.defaults, footer),
+                privacy=privacy if platform == video_finality.FINAL_PLATFORM else None,
                 provider=provider,
                 reason_code=reason_code,
                 reason=reason,

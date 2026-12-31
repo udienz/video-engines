@@ -27,11 +27,19 @@ from test_video_finality import of_video, ready
 
 from ve_api import video_protection
 from ve_contracts import video_fingerprint
-from ve_orchestrator import artifacts, description_footer, protection, publication, publishing
+from ve_orchestrator import (
+    app_settings,
+    artifacts,
+    description_footer,
+    protection,
+    publication,
+    publishing,
+)
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution import attempts
 from ve_orchestrator.execution.dispatch import dispatch_ready
 from ve_orchestrator.publishing import Remote
+from ve_persistence import audit
 
 # The `api` fixture is imported by name, so every test that takes it "redefines" the import.
 # ruff: noqa: F811
@@ -386,6 +394,14 @@ def test_one_approval_shows_the_targets_and_hands_off_the_protected_copy(
     plan = get(f"/v1/owner/publication-plan?artifact_id={video}")
     assert (plan["mode"], plan["approve"]) == ("planned", ["youtube"])
     assert plan["missing_channels"] == ["youtube"]
+    # The owner reads who will see the video before approving, not after the upload.
+    assert plan["targets"][0]["privacy"] == "private"
+    with engine.begin() as conn:
+        app_settings.put(
+            conn, "publish.youtube.privacy", "public", actor=audit.Actor("user", "owner")
+        )
+    plan = get(f"/v1/owner/publication-plan?artifact_id={video}")
+    assert plan["targets"][0]["privacy"] == "public"
 
     footer = {
         "expected_version": None,

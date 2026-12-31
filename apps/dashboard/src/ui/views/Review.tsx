@@ -26,6 +26,12 @@ import { destinationsOf } from "../studioLabels";
 import { ApprovalConsent, TikTokPlans } from "./TikTokPlans";
 import { blocks as blockingFailure, verdict } from "./qcSeverity";
 
+const PUBLISH_AS: Record<string, () => string> = {
+  public: () => translate("Setujui & terbitkan publik"),
+  unlisted: () => translate("Setujui & terbitkan tidak terdaftar"),
+  private: () => translate("Setujui & terbitkan privat"),
+};
+
 type Item = Schemas["Review"];
 type Destination = Schemas["DestinationOut"];
 
@@ -341,6 +347,12 @@ export function Output({
         });
       }
     }
+    // One YouTube target that goes out now: the button itself says who will see it.
+    const only = approveDestinations.length === 1 && !publishAt
+      ? planned?.targets.find((target) => target.destination_id === approveDestinations[0])
+      : undefined;
+    const spoken = item.qc_passed ? PUBLISH_AS[only?.privacy ?? ""] : undefined;
+    if (spoken) return spoken();
     return item.qc_passed
       ? translate("Setujui & terbitkan")
       : translate("Override QC dan setujui");
@@ -886,7 +898,7 @@ export function Output({
                       aria-label={
                         tiktokReady
                           ? undefined
-                          : translate("Setujui & terbitkan {title}", { title: item.title })
+                          : `${approveLabel} ${item.title}`
                       }
                       aria-describedby={why || undefined}
                       disabled={

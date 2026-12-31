@@ -5,7 +5,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { wib } from "../format";
 import { translate } from "../i18n";
 import { Code, Failure } from "../parts";
-import { PLATFORMS } from "./PublicationTargets";
+import { PLATFORMS, youtubeAudience } from "./PublicationTargets";
 import {
   effectiveAiLabel,
   newTikTokChoice,
@@ -443,13 +443,19 @@ export function ApprovalConsent({
                 PLATFORMS[target.platform] ?? target.platform,
                 target.label,
                 account,
-                // YouTube follows its own privacy setting; the other two always post publicly.
+                // YouTube has a privacy setting; the other two always post publicly.
                 target.platform === "youtube"
-                  ? translate("privasi sesuai pengaturan YouTube")
+                  ? youtubeAudience(target.privacy, publishAt !== "")
                   : translate("Publik"),
               ]
                 .filter(Boolean)
                 .join(" · ")}
+              {target.platform === "youtube" && !publishAt && (
+                <>
+                  {". "}
+                  <a href="#/pengaturan/publikasi">{translate("Ubah siapa yang bisa menonton")}</a>
+                </>
+              )}
             </li>
           );
         })}
