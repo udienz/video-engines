@@ -1121,8 +1121,9 @@ describe("TikTok targets in a review", () => {
     // Approving is what makes it public: there is no separate audience step.
     expect(screen.queryByLabelText(/Mode TikTok/)).toBeNull();
     const publish = button("Setujui & terbitkan");
-    await waitFor(() => expect((publish as HTMLButtonElement).disabled).toBe(true));
-    expect(screen.getByText(/Akun tiktok-main/)).toBeTruthy();
+    // The button is off before the preview arrives too, so wait for the preview itself.
+    expect(await screen.findByText(/Akun tiktok-main/)).toBeTruthy();
+    expect((publish as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/ID bisnis/)).toBeTruthy();
     expect(screen.getByText("A TikTok story")).toBeTruthy();
 
