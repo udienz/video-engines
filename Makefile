@@ -338,7 +338,8 @@ storage-init-production: env-production ## Initialize the dedicated artifact dis
 	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE=" && exit 2)
 	@test -n "$(VE_HOST_ARTIFACTS_DIR)" || (echo "VE_HOST_ARTIFACTS_DIR is required" && exit 2)
 	@test -d "$(VE_HOST_ARTIFACTS_DIR)/staging" -a -d "$(VE_HOST_ARTIFACTS_DIR)/objects" || (echo "Create and mount VE_HOST_ARTIFACTS_DIR/{staging,objects} before initialization" && exit 2)
-	$(COMPOSE_PROD) run --rm --build --no-deps --entrypoint python storage-init -m ve_artifacts init
+	$(COMPOSE_PROD) build api
+	$(COMPOSE_PROD) run --rm --no-deps --entrypoint python storage-init -m ve_artifacts init
 
 WORKFLOW ?= production-render
 publish-workflow: ## Publish config/workflows/$(WORKFLOW).json as workflow "production" (dev topology)
@@ -403,13 +404,16 @@ smoke-production: env-production ## Run an echo smoke task using a temporary dev
 	@set -e; $(COMPOSE_PROD) --profile dev-only up --detach --build --wait worker-dev; status=0; $(COMPOSE_PROD) exec -T orchestrator python -m ve_orchestrator.smoke --timeout $(SMOKE_TIMEOUT) || status=$?; $(COMPOSE_PROD) --profile dev-only stop worker-dev || true; exit $status
 
 probe: env secrets ## Prove what a media worker can do on this host (CPU path; no device)
+	@$(COMPOSE) --profile media build --quiet worker-media
 	$(COMPOSE) --profile media run --rm media-probe
 
 probe-production: env-production ## Prove the production media worker capability on this host
 	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE=" && exit 2)
+	@$(COMPOSE_PROD) --profile media build --quiet worker-media
 	$(COMPOSE_PROD) --profile media run --rm media-probe
 
 probe-igpu: env secrets ## Same, with one render node passed in (set VE_RENDER_GID)
+	@$(COMPOSE) --profile media build --quiet worker-media
 	$(COMPOSE) -f infrastructure/compose/compose.igpu.yaml --profile media run --rm media-probe
 
 ingress-ca: ## Export the ingress root certificate and print how to trust it on each device
@@ -422,7 +426,7 @@ images-build: env ## Build the images of the dev topology without starting anyth
 	$(COMPOSE) --profile media --profile render build
 
 images-build-render: env ## Build only the render and TTS worker images
-	$(COMPOSE) --profile render build worker-render worker-tts
+	$(COMPOSE) --profile render build worker-render
 
 up: env secrets ## Build and start the dev topology, wait until healthy
 	$(COMPOSE) up --detach --build --wait
