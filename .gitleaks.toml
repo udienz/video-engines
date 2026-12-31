@@ -1,0 +1,14 @@
+# Secret scan of every pull request (.github/workflows/ci.yml). All default rules apply.
+[extend]
+useDefault = true
+
+# The generic rule only guesses from a name and a random-looking value, so it also matches the made-up
+# values of tests and examples. The rules for real key formats still apply to these files.
+[[allowlists]]
+description = "Made-up values in tests and examples"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^tests/''',
+  '''^config/\.env\.preprod\.example$''',
+  '''^docs/architecture/editorial-submission\.md$''',
+]

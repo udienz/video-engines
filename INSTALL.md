@@ -58,7 +58,7 @@ Edit `.env`:
 |---|---|---|
 | `VE_ENVIRONMENT` | `prod` | Services reject `change-me` values in prod mode |
 | `VE_INGRESS_BIND`, `VE_INGRESS_ADDRESS` | The host's LAN address | The HTTPS ingress serves the LAN; do not use `0.0.0.0` |
-| `VE_OWNER_SUBJECT`, `VE_OIDC_*`, `VE_OWNER_PUBLIC_ORIGIN` | Per [Owner Access](docs/runbooks/owner-access.md#api-configuration) | Owner sign-in |
+| `VE_OWNER_SUBJECT`, `VE_OIDC_*`, `VE_OWNER_PUBLIC_ORIGIN` | Per [Owner Access](docs/runbooks/owner-access.md#api-configuration), or empty | Owner sign-in through OIDC. Left empty, the owner signs in with a password: [Authentication](docs/runbooks/authentication.md#bootstrap-and-recovery-host-only) |
 | `VE_INTAKE_WORKFLOW_KEY` | Leave empty | The API publishes and uses the shipped workflows; name one only to choose your own |
 | `VE_NOTIFY_TELEGRAM_CHAT_ID` | Chat ID | HOLD notifications; also needs the bot token file |
 | `VE_RENDER_MEMORY_LIMIT`, `VE_RENDER_CONCURRENCY` | Values measured on the host | Compose defaults are 1500m and 1 |
@@ -122,6 +122,8 @@ make up-production \
 ```
 
 `make up-production` starts PostgreSQL, Redis, `migrate` (applies migrations), `storage-init` (checks the store), `api`, `orchestrator`, `footage`, `worker-gateway`, `dispatch-agent` under `VE_PRODUCTION_NODE_NAME`, and the ingress. The development echo worker is off by default.
+
+Without OIDC, create the first password account now with `python -m ve_api.bootstrap init` in the API container ([Authentication](docs/runbooks/authentication.md#bootstrap-and-recovery-host-only)). Until then every owner page answers `auth.not_configured`.
 
 ```bash
 make ps-production                              # every service must be healthy

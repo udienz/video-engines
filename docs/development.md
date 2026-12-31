@@ -15,7 +15,10 @@ Panduan menjalankan fondasi Milestone 1 di komputer sendiri. Semua perintah di s
 - Setiap layanan punya `/healthz` dan `/readyz`, logging JSON dengan correlation ID, format galat yang stabil, dan validasi konfigurasi saat start.
 - PostgreSQL 19 dan Redis 8.4 lewat Docker Compose.
 
-Belum ada: uji NAS dan backup di host (sisa Milestone 6), worker AI (TTS dan Remotion), dan adaptor publikasi. Daftar bukti yang masih kurang ada di [release checklist](runbooks/release-checklist.md).
+- Worker suara Libra dan render Remotion atau HyperFrames (`workers/render`).
+- Adaptor publikasi ([Publishing Adapters](architecture/publishing-adapters.md)).
+
+Belum ada: uji NAS dan backup di host (sisa Milestone 6). Daftar bukti yang masih kurang ada di [release checklist](runbooks/release-checklist.md).
 
 ## Prasyarat
 
@@ -255,6 +258,22 @@ versi yang dipin dari berkas yang mem-pin, ambil rilis stabil terbaru dari GitHu
 buat atau perbarui satu issue pelacak. Tanpa Docker, tanpa instalasi workspace, tanpa token AI,
 kurang dari satu detik. Prosedur upgrade dan rollback ada di
 [Optional Sculta authoring](decisions/sculta.md#upgrade-procedure-and-rollback).
+
+### Pemindaian rahasia dan audit dependensi
+
+Job `secret scan` di `ci.yml` memindai setiap commit pull request dengan gitleaks. Kunci yang
+di-commit lalu dihapus tetap ketahuan, karena riwayatnya publik. Nilai karangan di tes dan contoh
+didaftar di [`.gitleaks.toml`](../.gitleaks.toml), hanya untuk aturan tebakan umum; pola kunci
+sungguhan tetap diperiksa di sana. Bila yang ditemukan kunci asli: cabut kuncinya dulu, baru
+bersihkan commit-nya.
+
+`.github/workflows/dependency-audit.yml` berjalan setiap Senin dan bisa dijalankan manual. Isinya
+memeriksa berkas lock Python, dashboard, dan kedua renderer terhadap kerentanan yang sudah
+diumumkan. Temuan membuat run gagal. Pengecualian ditulis di workflow itu:
+
+| Temuan | Alasan | Tinjau lagi |
+|---|---|---|
+| CVE-2026-137940 (Pillow) | Hanya mengenai `ImageMath`, yang tidak dipakai repositori ini, dan belum ada versi perbaikannya | 31 Maret 2027 |
 
 ### Dependabot
 

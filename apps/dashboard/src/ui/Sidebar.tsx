@@ -130,7 +130,7 @@ export function Brand({
   return (
     <a
       href="#/ringkasan"
-      aria-label={t("Video Engines, ke Ringkasan")}
+      aria-label={folded ? t("Video Engines, ke Ringkasan") : undefined}
       className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-lg text-sidebar-foreground no-underline"
     >
       <span className="grid size-11 flex-none place-items-center rounded-full bg-primary text-primary-foreground">
@@ -141,9 +141,10 @@ export function Brand({
           <strong className="block truncate text-base" translate="no">
             Video Engines
           </strong>
-          <span className={cn("block truncate text-xs", environment && !environment.production ? "font-semibold text-warn" : "text-sidebar-muted")}>
+          <span className={cn("block truncate text-xs", environment && !environment.production ? "font-semibold text-sidebar-warn" : "text-sidebar-muted")}>
             {subtitle}
           </span>
+          <span className="sr-only">{t("ke Ringkasan")}</span>
         </span>
       )}
     </a>

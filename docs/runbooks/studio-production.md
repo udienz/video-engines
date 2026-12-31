@@ -1,6 +1,6 @@
 # Studio in production
 
-How Video Studio was put on the production control plane on the Dell (2026-12-12), in the order that worked, with what to check and what went wrong. The design is in [Studio](../architecture/studio.md); the runner scripts live in the workspace repository (`project/video-studio/runner/`). Evidence: Host validated for the steps below on the Dell on 2026-12-12; Production accepted is the owner's (30 days without a new `videos/` commit).
+How Video Studio was put on the production control plane on the Dell (2026-12-12), in the order that worked, with what to check and what went wrong. The design is in [Studio](../architecture/studio.md); the runner is [`runner/`](../../runner/README.md) in this repository. Evidence: Host validated for the steps below on the Dell on 2026-12-12; Production accepted is the owner's (30 days without a new `videos/` commit).
 
 ## 1. Upgrade the control plane
 
@@ -36,15 +36,15 @@ Run this in the `api` image with a video-engines checkout mounted read-only (`-v
 
 ## 4. The runner with two users
 
-The session runs `claude` with `bypassPermissions`, so two users keep the Studio token away from it: `ve-runner` holds the token and runs the script, `ve-editor` runs `claude` and never reads the token.
+The session runs `opencode` unattended, so two users keep the Studio token away from it: `ve-runner` holds the token and runs the script, `ve-editor` runs `opencode` and never reads the token.
 
 1. `useradd --system --create-home --home-dir /var/lib/ve-runner --shell /usr/sbin/nologin ve-runner`, and the same for `ve-editor` (`/var/lib/ve-editor`). Install `acl`, `python3-jsonschema`, and `python3-yaml`.
 2. Token: `docker compose <files> run --rm --no-deps --user 0:0 -v /etc/ve-studio-runner:/out api python -m ve_api.studio.credentials enroll --name studio-runner --scope runner --token-file /out/token --owner-uid <uid of ve-runner>` (the directory is `root:ve-runner`, mode 0750). `make studio-runner-production` does the same into the secrets directory; move the file.
-3. A read-only deploy key for `ve-runner` on the editorial repository, and a clone at `/var/lib/ve-runner/video-editorial`.
+3. No checkout of another repository is needed: the bundle in the next step carries everything.
 4. Install the runner **release bundle** (`runner/` of this repository, built with `python3 scripts/build_runner_bundle.py`): extract it under a versioned directory on the runner host and point the unit at `current/run-runner.sh`. Keep a copy of the `opencode` binary beside it (`ve-editor` cannot read another user's home). The settings go to `/etc/ve-studio-runner/env` (`VE_STUDIO_URL`, `VE_STUDIO_TOKEN_FILE`, `OPENCODE_BIN`, `RUN_AS=sudo -n -H -u ve-editor`, `EDITOR_USER=ve-editor`, `RUN_ROOT`, `KINDS`, `PYTHON=/usr/bin/python3`; model, endpoint and key are saved in the dashboard's chat routes, not on this host); leave `scene_visual` out of `KINDS` until `ve-editor` has the image model key. The bundle carries the client, the package builder, the schemas, the config, the templates and the skills/agents the session reads (`content/.claude/`), so a task never runs another repository's branch tip and no other checkout is required: the runner builds the session workspace from the bundle.
 5. `/etc/sudoers.d/ve-studio-runner`: `ve-runner ALL=(ve-editor) NOPASSWD: ALL`. Install the two units from the runner folder.
 6. `ve-editor` needs traverse rights on the runner's folders: `setfacl -m u:ve-editor:--x /var/lib/ve-runner /var/lib/ve-runner/runs`. Without them every task fails with `Permission denied` on `trusted/scripts/`.
-7. Log `ve-editor` in to Claude: `sudo runuser -u ve-editor -- env HOME=/var/lib/ve-editor /opt/ve-studio-runner/claude`, then `/login`. Check `... claude auth status` shows `loggedIn: true`. On the Dell `sudo -u <user>` asks for a password; use `runuser`.
+7. The host needs no AI login. Save a chat route (endpoint, model and key) in the dashboard; without one a task is held with `opencode.route_unconfigured`. To run a command as `ve-editor` where `sudo -u <user>` asks for a password, use `runuser`.
 8. `systemctl start ve-studio-runner.service` once: it must claim nothing and exit 0. Then `systemctl enable --now ve-studio-runner.timer`.
 
 ## 5. A package that did not upload

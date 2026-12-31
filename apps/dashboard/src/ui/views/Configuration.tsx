@@ -189,7 +189,7 @@ function ItemRow({
       </span>
       <div className="min-w-0 flex-1 basis-56">
         <div className="m-0 flex flex-wrap items-center gap-2.5">
-          <h3 className="m-0 text-lg font-bold">{title}</h3>
+          <h3 className="m-0 min-w-0 text-lg font-bold wrap-anywhere">{title}</h3>
           {badge}
         </div>
         <p className="muted m-0 break-words">{note}</p>

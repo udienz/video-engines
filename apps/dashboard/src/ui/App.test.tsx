@@ -1319,7 +1319,7 @@ describe("navigation and the owner", () => {
     window.location.hash = "#/jobs";
     render(<App />);
 
-    const home = await screen.findByRole("link", { name: "Video Engines, ke Ringkasan" });
+    const home = await screen.findByRole("link", { name: /^Video Engines.+ke Ringkasan$/ });
     expect(home.getAttribute("href")).toBe("#/ringkasan");
     const shortcuts = screen.getByRole("navigation", { name: "Pintasan integrasi" });
     expect(within(shortcuts).getByRole("link", { name: "YouTube" }).getAttribute("href")).toBe(

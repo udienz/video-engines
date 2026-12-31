@@ -33,6 +33,9 @@ help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
 
 setup: ## Install all workspace packages and dev tools from uv.lock
+	@case "$$($(UV) --version 2>/dev/null)" in "uv 0.13."*) ;; *) \
+		echo "This repository needs uv 0.13.x. Install it, open a new terminal, then run make setup again:"; \
+		echo "  curl -LsSf https://astral.sh/uv/0.13.10/install.sh | sh"; exit 1;; esac
 	$(UV) sync --locked --all-packages
 
 lint: ## ruff lint and format check
