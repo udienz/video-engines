@@ -65,7 +65,8 @@ runs it once and reports what FFmpeg and VA-API see on this host.
 make preprod-isolate      # idempotent; run it after preprod-up
 docker exec video-engines-preprod-api-1 python -c '
 import socket
-for host, port in [("10.77.0.2", 18000), ("10.77.0.2", 18100), ("127.0.0.1", 15432)]:
+for host, port in [("10.77.0.2", 18000), ("10.77.0.2", 18080), ("127.0.0.1", 15432),
+                   ("ve-prod-gateway", 8100), ("ve-store-rustfs", 9000), ("ve-prod-api", 8000)]:
     sock = socket.socket(); sock.settimeout(3)
     try:
         sock.connect((host, port)); print(host, port, "CONNECTED")
@@ -78,8 +79,13 @@ for host, port in [("10.77.0.2", 18000), ("10.77.0.2", 18100), ("127.0.0.1", 154
 Two chains are needed because a published port is rewritten before it reaches `DOCKER-USER`: the
 rule there matches the address the packet was sent to (`--ctorigdst`), and the `INPUT` rule covers
 the addresses the host itself owns. The target's address is `PREPROD_DENY_TARGET`, 10.77.0.2 on
-this host. Without the rules a PREPROD container reaches 10.77.0.2:18000, :18080 and :18100; with
+this host. Without the rules a PREPROD container reaches the ports production publishes there; with
 them every attempt times out while both stacks stay healthy, measured on 2026-12-17.
+
+The production Gateway and store have no host port on that address any more: they are reached over
+the Docker networks `ve-gateway`, `ve-store` and, for the edge nginx, `ve-edge`
+([Dell network](dell-network.md)). Never add a PREPROD or Visual Lab service to those three networks.
+The production names in the check above must fail to resolve (`gaierror`).
 
 PREPROD's object store is a filesystem volume (`/var/lib/video-engines/artifacts`), while
 production uses the S3 bucket `video-engines-artifacts`; its database and Redis are its own

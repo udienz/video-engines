@@ -2,7 +2,7 @@
 # render worker draws every style and runs the FFmpeg media tasks; the other speaks with Libra.
 # A footage worker runs beside them.
 # The control plane (API, Orchestrator, Gateway, Redis, PostgreSQL) moved to this host on 2026-12-09
-# (project video-engines-prod, ~/ve-prod); the Gateway is published on 10.77.0.2:18100. The workers pull assignments from the Gateway and move
+# (project video-engines-prod, ~/ve-prod); the workers reach the Gateway over the Docker network ve-gateway. The workers pull assignments from the Gateway and move
 # every byte through it; they have no artifact mount, no dispatch agent, and no Redis or store
 # credential. Inputs and outputs live on local scratch (/var/lib/ve-scratch) for one attempt.
 # Secrets live in /etc/video-engines-node (owner uid 10001, mode 0400); they are not in Git.
@@ -32,7 +32,7 @@ services:
         WITH_HYPERFRAMES: "1"
     command: ["python", "-m", "ve_worker_render"]
     restart: unless-stopped
-    networks: [uplink]
+    networks: [uplink, ve-gateway]
     # Sized for the heaviest style (3D) on the 6-core, 31 GB host; tune from measurements.
     mem_limit: ${VE_RENDER_MEMORY_LIMIT:-10g}
     cpus: ${VE_RENDER_CPUS:-5.4}
@@ -41,7 +41,7 @@ services:
       VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
       VE_SECRETS_DIR: /run/worker-token
       VE_TRANSPORT: gateway
-      VE_GATEWAY_URL: http://10.77.0.2:18100
+      VE_GATEWAY_URL: http://ve-prod-gateway:8100
       VE_SCRATCH_DIR: /var/lib/ve-scratch
       VE_HEALTH_FILE: /tmp/worker-alive
       VE_RENDER_CONCURRENCY: ${VE_RENDER_CONCURRENCY:-1}
@@ -64,7 +64,7 @@ services:
     image: video-engines/worker-render:dev-f5-hf
     command: ["python", "-m", "ve_worker_render"]
     restart: unless-stopped
-    networks: [uplink]
+    networks: [uplink, ve-gateway]
     # Starting values for a 6-core, 31 GB host; tune from measurements (workers/render/README.md).
     mem_limit: ${VE_TTS_MEMORY_LIMIT:-5g}
     cpus: ${VE_TTS_CPUS:-5.4}
@@ -72,7 +72,7 @@ services:
       VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
       VE_SECRETS_DIR: /run/worker-token
       VE_TRANSPORT: gateway
-      VE_GATEWAY_URL: http://10.77.0.2:18100
+      VE_GATEWAY_URL: http://ve-prod-gateway:8100
       VE_SCRATCH_DIR: /var/lib/ve-scratch
       VE_HEALTH_FILE: /tmp/worker-alive
       VE_RENDER_TASK: tts
@@ -92,14 +92,14 @@ services:
   worker-footage:
     image: video-engines/worker-footage:dev
     restart: unless-stopped
-    networks: [uplink]
+    networks: [uplink, ve-gateway]
     mem_limit: 256m
     cpus: 1
     environment:
       VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
       VE_SECRETS_DIR: /run/worker-token
       VE_TRANSPORT: gateway
-      VE_GATEWAY_URL: http://10.77.0.2:18100
+      VE_GATEWAY_URL: http://ve-prod-gateway:8100
       VE_SCRATCH_DIR: /var/lib/ve-scratch
       VE_HEALTH_FILE: /tmp/worker-alive
     volumes:
@@ -114,8 +114,10 @@ services:
       <<: *health
 
 networks:
-  # Route to the Gateway over WireGuard. The Gateway is not on a local network, so the workers need it.
-  # They hold no database, Redis, or store credential.
+  # Outbound access. The workers hold no database, Redis, or store credential.
   uplink: {}
+  # The Gateway of the control plane, on the same host.
+  ve-gateway:
+    external: true
   edge-net:
     external: true

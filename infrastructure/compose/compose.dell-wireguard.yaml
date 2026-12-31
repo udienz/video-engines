@@ -1,0 +1,11 @@
+# How the edge nginx reaches the control plane until it joins the ve-edge network
+# (compose.dell-edge.yaml): host ports on the WireGuard address. While these are bound, a container
+# restarted without that address does not start, not even on loopback
+# (docs/runbooks/dell-network.md).
+services:
+  api:
+    ports:
+      - "10.77.0.2:18000:8000"
+  ingress:
+    ports:
+      - "10.77.0.2:18080:8080"
