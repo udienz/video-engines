@@ -156,7 +156,8 @@ restore_credential_key() {
   printf 'Recovery code: ' >&2
   read -r -s code
   printf '\n' >&2
-  printf '%s\n' "$code" | docker run --rm -i --user 10001:10001 --network none \
+  # Runs as the owner of the sealed file (mode 0600); it needs no secret of the stack.
+  printf '%s\n' "$code" | docker run --rm -i --user "$(id -u):$(id -g)" --network none \
     -v "$sealed:/sealed.enc:ro" \
     -v "$ROOT/scripts/credential_key_backup.py:/credential_key_backup.py:ro" \
     --entrypoint python "video-engines/api:$tag" /credential_key_backup.py open --sealed /sealed.enc \
