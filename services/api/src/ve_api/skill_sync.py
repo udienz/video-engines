@@ -34,7 +34,9 @@ def configured(app: Any) -> tuple[str, str, int] | None:
     """The repository URL, branch, and interval in minutes, or ``None`` when sync is off."""
     with app.state.engine.connect() as conn:
         stored = app_settings.stored(conn)
-    url = str(stored.get("studio.skills.repo_url") or "").strip().removesuffix("/")
+    # Not stored: the project's own repository. Stored but empty: the owner turned sync off.
+    url = str(stored.get("studio.skills.repo_url", app_settings.SKILLS_REPO_DEFAULT)).strip()
+    url = url.removesuffix("/")
     if not url:
         return None
     ref = str(stored.get("studio.skills.repo_ref") or "main")

@@ -125,7 +125,7 @@ independent of the visual style; preflight refuses a skill whose frontmatter `st
 include the chosen style, an unknown, disabled, removed or internal skill, and an unverified
 skill with `studio.visual_conflict`, never replacing the choice with another skill.
 
-**Skills repository.** With `studio.skills.repo_url` set (Pengaturan, empty by default), the Studio
+**Skills repository.** With `studio.skills.repo_url` (Pengaturan; default `https://github.com/udienz/video-skills`, empty turns sync off), the Studio
 recovery loop fetches `skills/<name>/` of that GitHub repository every `studio.skills.sync_minutes`
 (15) and installs each skill like an import: validated, pinned, enabled when it passes. The source is
 `{"kind": "repo", ...}` with a content hash, so an unchanged folder is skipped. An enabled repository

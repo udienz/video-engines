@@ -2367,6 +2367,10 @@ export const en: Record<string, string> = {
   "{count} dependensi tercatat.": "{count} dependencies recorded.",
   "Skill": "Skills",
   "Skill agen": "Agent skills",
+  "status sinkron skill": "skill sync status",
+  "Sinkronkan sekarang": "Sync now",
+  "Diperbarui otomatis dari": "Updated automatically from",
+  "(cek terakhir gagal, versi lama tetap dipakai)": "(last check failed, the previous version stays in use)",
   "Skill kustom yang dipilih di Studio dan Scheduler diambil dari daftar ini. Skill sistem dari bundel runner tidak bisa diubah atau dihapus.":
     "Custom skills selectable in Studio and the Scheduler come from this list. System skills from the runner bundle cannot be edited or deleted.",
   "Skill sistem, dikelola bundel runner.": "System skill, managed by the runner bundle.",

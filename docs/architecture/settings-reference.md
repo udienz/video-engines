@@ -108,7 +108,7 @@ Generated from `DEFINITIONS` in `ve_orchestrator/app_settings.py` by `scripts/ge
 | `studio.publish.privacy` | text | - | private only: a public or unlisted video needs your approval in the Terbit tab | Who can see a Studio video that goes out without your approval; only private is allowed, a public or unlisted video needs your approval |
 | `studio.schedule.backlog_limit` | number | - | a number of Videos, more than 0; empty keeps 3 | Most Videos one schedule leaves open (not yet at intake) before it stops starting new topics; empty: 3. A Video waiting for you never stops the next topic |
 | `studio.skills.repo_ref` | text | main | a branch name such as main | Branch of the skills repository to follow |
-| `studio.skills.repo_url` | text | - | an https://github.com/owner/repo address, or empty | GitHub repository whose skills/ folder is installed and kept current; empty: off |
+| `studio.skills.repo_url` | text | https://github.com/udienz/video-skills | an https://github.com/owner/repo address, or empty | GitHub repository whose skills/ folder is installed and kept current; empty: off |
 | `studio.skills.sync_minutes` | integer | 15 | whole minutes from 1 to 1440 | Minutes between checks of the skills repository |
 | `studio.token.daily_million` | number | - | a number of million tokens, 0 or more | Most AI tokens Studio may use in one day (UTC), in millions; empty or 0: no limit |
 | `studio.token.video_million` | number | - | a number of million tokens, 0 or more | Most AI tokens one Video may use in all its AI tasks, in millions; empty: 12, 0: no limit |

@@ -360,7 +360,7 @@ def sync_now(request: Request, who: CurrentOwner) -> dict[str, Any]:
 
     if skill_sync.configured(request.app) is None:
         raise UnprocessableError(
-            "Set the skills repository in Settings first", code="skill.sync_not_configured"
+            "The skills repository is turned off in Settings", code="skill.sync_not_configured"
         )
     request.app.state.__dict__.setdefault("skill_sync", {"at": 0.0, "report": None})["at"] = 0.0
     skill_sync.run_if_due(request.app)

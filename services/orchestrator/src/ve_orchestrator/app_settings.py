@@ -93,6 +93,7 @@ def _always(_: Any) -> bool:
     return True
 
 
+SKILLS_REPO_DEFAULT = "https://github.com/udienz/video-skills"
 _REPO_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 
 
@@ -452,6 +453,7 @@ def _definitions() -> dict[str, Definition]:
             _blank_or(_repo_url),
             "an https://github.com/owner/repo address, or empty",
             "Studio",
+            default=SKILLS_REPO_DEFAULT,
             recovery="Clear the value to stop syncing; the installed skills stay as they are",
         ),
         Definition(
