@@ -153,6 +153,7 @@ def test_each_style_packages_a_bundle_the_renderer_accepts(
         ([("", True, None), ("flat", False, None)], 6, ["image", "compose@2"]),
         ([("", True, None), ("layered", False, None)], 6, ["image", "compose@2"]),
         ([("", True, None), ("s2", False, None)], 6, ["image", "compose@1"]),
+        ([("", True, "vector"), ("flat", False, None)], 6, ["image", "compose@2"]),
         (
             [("flat", False, None), ("layered", False, None), ("s2", False, None)],
             6,
@@ -203,6 +204,9 @@ def test_auto_mixes_pictures_and_drawings_the_renderer_accepts(
     assert built["schema_version"] == version
     shots = [scene["shots"][0] for scene in built["scenes"]]
     assert [shot.get("template", "image") for shot in shots] == drawn
+    for (_, _pictured, choice), shot in zip(cells, shots, strict=True):
+        if "image" in shot:  # a labelled drawing is never pushed in or panned; a photo still is
+            assert shot["motion"] == ("none" if choice == "vector" else "slow_push")
     source, public = tmp_path / "bundle.zip", tmp_path / "public"
     public.mkdir()
     build_bundle._write_bundle(source, built, files)

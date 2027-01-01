@@ -1887,6 +1887,16 @@ app_setting = Table(
     comment="Non-secret settings edited in the dashboard; the database wins over the environment",
 )
 
+illustration_look = Table(
+    "illustration_look",
+    metadata,
+    Column("sha256", Text, primary_key=True),
+    Column("problem", Text),
+    Column("looked_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
+    CheckConstraint("sha256 ~ '^[0-9a-f]{64}$'", name="sha256_format"),
+    comment="A library illustration looked at once: the problem found, or none",
+)
+
 # --- Audit ---------------------------------------------------------------------
 
 audit_event = Table(

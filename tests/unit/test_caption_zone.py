@@ -209,3 +209,20 @@ def test_an_orbit_camera_is_checked_like_the_place_it_names() -> None:
     scene = drawing(ball, behind, projection="perspective", camera=camera)
     assert caption_zone.hidden(scene) == ["behind"]
     assert caption_zone.cut_off(scene, *PORTRAIT) == []
+
+
+@pytest.mark.parametrize(("y", "names"), [(5.5, []), (-0.3, ["text"])])
+def test_a_perspective_label_in_the_caption_band_is_named_along_the_shot(
+    y: float, names: list[str]
+) -> None:
+    """covered() cannot model a perspective camera; the label is placed with the camera instead."""
+    text = {
+        "id": "text",
+        "kind": "label",
+        "text": "PUTIH PADAT",
+        "font_size": 0.5,
+        "position": [0, y, 0],
+    }
+    camera = {"move": "static", "from": {"pos": [0, 2, 10], "target": [0, 2, 0], "fov": 40}}
+    scene = drawing(text, projection="perspective", camera=camera)
+    assert caption_zone.along(scene, "", *PORTRAIT)["captioned"] == names

@@ -300,6 +300,7 @@ class AiLook(BaseModel):
     what: str = Field(max_length=200)
     malformed: bool = False
     shows: str = Field(default="", max_length=200)
+    indecent: bool = False
 
 
 AI_PROMPT = (
@@ -310,13 +311,17 @@ AI_PROMPT = (
     "plain English words, empty when there are none. malformed: true only when a main subject is "
     "plainly broken, such as extra or missing limbs, a face melted into the background, or an "
     "object that cannot exist. False when you are not sure. shows: what the picture shows, in a "
-    "few plain English words."
+    "few plain English words. indecent: true when the picture, seen without any caption, could "
+    "be taken for nudity, genitals or a sexual act, even if it is meant as a medical or "
+    "anatomical picture or as a drawing of a limb; false otherwise, and when you are not sure."
 )
 
 
 def ai_picture_problem(deps: Any, picture: bytes) -> str | None:
     """Why the AI picture should be replaced, or None. Raises ``RouterError`` without an answer."""
     look = ask(deps, "ai_picture_look", AI_PROMPT, {}, AiLook, picture)
+    if look.indecent:
+        return look.shows or "a picture that could embarrass the channel"
     if look.foreign_text:
         return look.what or "words or marks in the picture"
     if look.malformed:

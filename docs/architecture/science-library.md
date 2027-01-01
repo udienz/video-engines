@@ -96,6 +96,12 @@ A develop task in auto style receives up to eight as `library_illustrations`, wi
 session names one in `visual.library_picture`, and `runner/scripts/scene_images.py` uses that file
 without an image request.
 
+The package task has Studio look at each chosen illustration once, for words, broken subjects and
+anything that could be taken for something indecent (`kind: library` of the `photo-looks` call). The
+answer is kept by the picture's hash in `illustration_look`, so no later Video asks again. A refused
+illustration is quarantined and leaves the library; its scene looks for another picture instead of
+holding the Video. Without a picture reader nothing is kept and the illustration is used as before.
+
 To clear a model, read its terms and add it to `RIGHTS`. Pictures imported before that keep their draft.
 
 On 24 December 2026 we approved the 124 existing production pictures with unclear terms and accepted that

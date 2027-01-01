@@ -12,7 +12,7 @@ PREPROD copy no longer compete for one; the guard still refuses a second stack t
 the same port.
 
 The host units that decide whether the lab may start heavy work are described in
-[Host units](../../infrastructure/systemd/README.md).
+[Host units](../../examples/deployments/owner-homelab/systemd/README.md).
 
 ```bash
 make visual-lab-network  # create the visual-lab-edge network the edge nginx joins

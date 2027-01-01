@@ -142,8 +142,9 @@ PREPROD_LOCAL_IMAGE ?= 0
 # how a release candidate is accepted (the images were built and tagged by the release build).
 PREPROD_BUILD ?= 1
 # Where the production stack answers on this host. PREPROD is denied this address while it runs,
-# so no acceptance worker can reach a production queue, API or gateway by accident.
-PREPROD_DENY_TARGET ?= 10.77.0.2
+# so no acceptance worker can reach a production queue, API or gateway by accident. Empty (the
+# default) skips the rule: set it on a host where PREPROD shares a machine with production.
+PREPROD_DENY_TARGET ?=
 PREPROD_NETWORKS ?= control node workers
 
 preprod-secrets: ## Generate the PREPROD secret files (never reused from development or production)
@@ -169,7 +170,8 @@ ISOLATE_PROJECT ?= video-engines-preprod
 # production address also ate the reply of connections a reverse proxy forwards into a published
 # port, which is how the edge nginx reaches the Visual Lab.
 _isolate:
-	@for net in $(PREPROD_NETWORKS); do \
+	@[ -n "$(PREPROD_DENY_TARGET)" ] || { echo "PREPROD_DENY_TARGET is empty: no isolation rule"; exit 0; }; \
+	for net in $(PREPROD_NETWORKS); do \
 		subnet=$$(docker network inspect $(ISOLATE_PROJECT)_$$net -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null); \
 		[ -n "$$subnet" ] || { echo "no network $(ISOLATE_PROJECT)_$$net, start the stack first"; exit 1; }; \
 		sudo iptables -C INPUT -s $$subnet -d $(PREPROD_DENY_TARGET) -m conntrack --ctstate NEW -j DROP 2>/dev/null \
@@ -180,7 +182,8 @@ _isolate:
 	done
 
 _unisolate:
-	@for net in $(PREPROD_NETWORKS); do \
+	@[ -n "$(PREPROD_DENY_TARGET)" ] || { echo "PREPROD_DENY_TARGET is empty: no isolation rule"; exit 0; }; \
+	for net in $(PREPROD_NETWORKS); do \
 		subnet=$$(docker network inspect $(ISOLATE_PROJECT)_$$net -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null); \
 		[ -n "$$subnet" ] || continue; \
 		while sudo iptables -C INPUT -s $$subnet -d $(PREPROD_DENY_TARGET) -m conntrack --ctstate NEW -j DROP 2>/dev/null; do \

@@ -162,7 +162,9 @@ class PhotoLookBody(HeartbeatBody):
     """``wanted``: what the photo must show, the search terms of its scene."""
 
     wanted: list[Annotated[str, Field(max_length=80)]] = Field(default=[], max_length=10)
-    kind: Literal["photo", "ai"] = "photo"  # an AI picture is asked about words and malformed parts
+    kind: Literal["photo", "ai", "library"] = "photo"
+    # "ai": asked about words and malformed parts. "library": the same, once for the life of an
+    # illustration that an earlier Video made; the answer is kept by its hash.
 
 
 class PhotoLookView(BaseModel):
@@ -193,6 +195,8 @@ def look_at_photo(
         raise NotFoundError("No such file in this claim", code="studio.file_not_found")
     picture = state.store.readable_path(match.object_key).read_bytes()
     try:
+        if body.kind == "library":
+            return PhotoLookView(checked=True, problem=_library_problem(state, sha256, picture))
         problem = (
             looks.ai_picture_problem(state, picture)
             if body.kind == "ai"
@@ -202,6 +206,49 @@ def look_at_photo(
     except (RouterError, OSError, ValueError) as exc:
         log.warning("photo not looked at: %s", getattr(exc, "code", type(exc).__name__))
         return PhotoLookView(checked=False)
+
+
+def _library_problem(state: Any, sha256: str, picture: bytes) -> str | None:
+    """The problem of a library illustration: asked once, then read from what was kept.
+
+    A refused illustration is quarantined, so no later Video is offered it. Raises ``RouterError``
+    when nobody can look; nothing is kept then and the picture is used as before.
+    """
+    with state.engine.begin() as conn:
+        kept = conn.execute(
+            text("SELECT problem FROM illustration_look WHERE sha256 = :s"), {"s": sha256}
+        ).first()
+    if kept is not None:
+        return str(kept.problem) if kept.problem else None
+    problem = looks.ai_picture_problem(state, picture)
+    with state.engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO illustration_look (sha256, problem) VALUES (:s, :p) "
+                "ON CONFLICT DO NOTHING"
+            ),
+            {"s": sha256, "p": problem},
+        )
+        if problem:
+            moved = conn.execute(
+                text(
+                    "UPDATE visual_asset_version SET status = 'quarantined', reason = :why "
+                    "WHERE sha256 = :s AND status = 'approved' AND manifest ? 'generated' "
+                    "RETURNING id"
+                ),
+                {"s": sha256, "why": f"refused when looked at again: {problem}"[:300]},
+            ).all()
+            for row in moved:
+                audit.record(
+                    conn,
+                    actor=audit.Actor("system", "studio-runner:illustration-look"),
+                    action="visual_asset.version.quarantined",
+                    entity_type="visual_asset_version",
+                    entity_id=row.id,
+                    reason=problem,
+                    after={"status": "quarantined"},
+                )
+    return problem
 
 
 @router.get("/attempts/{attempt_id}/files/{sha256}", response_model=None)

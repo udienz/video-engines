@@ -356,6 +356,10 @@ def test_a_package_can_ask_whether_a_photo_carries_foreign_text(flow: Flow) -> N
     flow.api.app.state.look_router = bare  # type: ignore[attr-defined]
     answer = flow.api.post(url, headers=flow.runner, json=asked)
     assert answer.json() == {"checked": True, "problem": "a bare body"}
+    answer = flow.api.post(
+        url, headers=flow.runner, json=ai
+    )  # an AI picture is refused the same way
+    assert answer.json() == {"checked": True, "problem": "a bare body"}
 
 
 def test_a_narration_that_differs_from_the_deliverable_is_refused(flow: Flow) -> None:

@@ -24,7 +24,7 @@ services:
     # (workers/render/src/ve_worker_render/universal.py). One attempt at a time.
     image: video-engines/worker-render:dev-universal
     build:
-      context: ../..
+      context: ../../..
       dockerfile: infrastructure/docker/worker-render.Dockerfile
       target: universal
       args:

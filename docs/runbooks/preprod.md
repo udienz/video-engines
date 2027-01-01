@@ -84,7 +84,7 @@ them every attempt times out while both stacks stay healthy, measured on 2026-12
 
 The production Gateway and store have no host port on that address any more: they are reached over
 the Docker networks `ve-gateway`, `ve-store` and, for the edge nginx, `ve-edge`
-([Dell network](dell-network.md)). Never add a PREPROD or Visual Lab service to those three networks.
+([Dell network](../../examples/deployments/owner-homelab/dell-network.md)). Never add a PREPROD or Visual Lab service to those three networks.
 The production names in the check above must fail to resolve (`gaierror`).
 
 PREPROD's object store is a filesystem volume (`/var/lib/video-engines/artifacts`), while

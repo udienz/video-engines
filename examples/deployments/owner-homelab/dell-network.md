@@ -21,7 +21,7 @@ This order has been checked as Compose configuration only. It has not yet been r
 
 ## 1. Move the internal traffic
 
-Take a backup first ([backup and restore](../../infrastructure/backup/README.md)) and choose a moment without a running render.
+Take a backup first ([backup and restore](../../../infrastructure/backup/README.md)) and choose a moment without a running render.
 Run from `~/ve-prod` with the new version checked out.
 
 ```bash
@@ -65,4 +65,4 @@ forwarding container, so only remote access depends on it.
    from a LAN device and a worker task finishes.
 2. Restart the control plane while WireGuard is down. Every service comes back without a manual start.
 3. `ss -ltn` shows no Video Engines port on 10.77.0.2 or the ethernet address, only the HTTPS of the nginx.
-4. The isolation check in [PREPROD](preprod.md#prove-the-isolation) still refuses every address and name.
+4. The isolation check in [PREPROD](../../../docs/runbooks/preprod.md#prove-the-isolation) still refuses every address and name.
