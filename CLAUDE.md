@@ -85,7 +85,7 @@ Every feature must hold all three. A design that cannot needs a decision record 
 - **Auditable.** Every state change can answer who, what, when, why, and against which version. Write append-only audit events in the same transaction as the change, carry correlation IDs and stable reason codes, and never overwrite history. Logs never contain secrets.
 
 ## System boundaries
-- This repository is the only source of the runner's skills, prompts, schemas, scripts and presets (we decided this on 2026-12-22; `udienz/video-editorial` is no longer used to build or run anything).
+- This repository is the only source of the runner's skills, prompts, schemas, scripts and presets (we decided this on 2026-12-22).
 - This repository owns operational software, workflow state, workers, artifact management, QC, and publishing integrations.
 - PostgreSQL is the operational source of truth.
 - Artifact Storage owns media and file bytes; database records hold metadata and references.

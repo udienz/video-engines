@@ -10,7 +10,7 @@ Diagram ini adalah peta arsitektur MVP dengan status implementasi terakhir yang 
 
 ## Cara membaca
 
-- **Sumber dan pengguna**: Video dapat dimiliki Studio (`owner = studio`) atau katalog Git Video Editorial (`owner = git`). Jalur Studio mandiri; jalur Git dapat mengirim paket deliverable lewat intake.
+- **Sumber dan pengguna**: Video dapat dimiliki Studio (`owner = studio`) atau katalog Git (`owner = git`). Jalur Studio mandiri; jalur Git dapat mengirim paket deliverable lewat intake.
 - **Akses dan identitas**: pengguna masuk melalui HTTPS. authentik menangani identitas OIDC; Cloudflare Access/Tunnel menjadi jalur tambahan untuk akses remote.
 - **Control Plane**: mengelola definisi workflow, status pekerjaan, penjadwalan, dan sinyal dispatch. PostgreSQL adalah sumber kebenaran; Redis hanya broker pesan.
 - **Execution Plane**: Dispatch Agent menerima sinyal antrean pada setiap node. Worker berkomunikasi dengan sistem melalui Worker Gateway, bukan mengakses PostgreSQL atau Redis secara langsung.

@@ -8,7 +8,7 @@ Peta arsitektur: [Alur dan modul](video-production-overview.md). Ringkasan pemba
 
 **Tujuan:** mengubah ide/brief yang disetujui menjadi request produksi dengan scope dan parameter jelas.
 
-**Modul:** Studio/dashboard, API, resolver profil/preset, PostgreSQL; intake menerima paket dari Video Editorial/Git bila jalur itu dipakai.
+**Modul:** Studio/dashboard, API, resolver profil/preset, PostgreSQL; intake menerima paket dari katalog Git bila jalur itu dipakai.
 
 **Masukan:** konsep dan deliverable; naskah/storyboard atau dokumen sumber; bahasa, audiens, format/durasi/rasio/resolusi/codec; kebutuhan aset; tujuan distribusi; profil konfigurasi yang dipilih.
 

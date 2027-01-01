@@ -217,9 +217,7 @@ The browser verifies the registered digest and decodes embedded textures locally
 WebGL failures expose a retry and allow choosing another model.
 Confirm the selected model in an isolated render before enabling the workflow.
 
-Merge Engines #375, #377 and the Studio integration in stack order, then merge
-[Editorial #200](https://github.com/udienz/video-editorial/pull/200) after compatible
-template manifests are on Engines main and both repositories pass CI. Check
+Merge Engines #375, #377 and the Studio integration in stack order. Check
 `sha256sum -c SHA256SUMS` in each of the three catalog directories and compare
 the three checksum files byte for byte. `VE_STUDIO_3D_SELECTION` is on
 by default (we decided this on 2026-12-26; `0` switches it off). Before a rollout, verify the deployed Editorial runner

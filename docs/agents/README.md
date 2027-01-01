@@ -27,7 +27,7 @@ git log -1 --format='%h %cs %s'
 | `video-engines-dev`, only `compose.dev.yaml` | Local installation | `make up`, `make up-render`, `make ps`, `make logs` |
 | same, with `compose.production.yaml` | Production by [INSTALL.md](../../INSTALL.md) | `make up-production`, `make ps-production`, `make logs-production` |
 | `video-engines-prod`, `-node`, `-store` | The owner's own host | `examples/deployments/owner-homelab/dell-stack.sh prod`, `node` or `store` then the Compose arguments; [network](../../examples/deployments/owner-homelab/dell-network.md) |
-| `video-engines-preprod` | Disposable test copy | [PREPROD](../runbooks/preprod.md) |
+| `video-engines-preprod` | Disposable test copy | PREPROD |
 
 ## The parts
 

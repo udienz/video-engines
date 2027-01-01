@@ -27,7 +27,7 @@ COMPOSE = docker compose --env-file .env -f infrastructure/compose/compose.dev.y
 COMPOSE_SOLO = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.solo.yaml
 COMPOSE_PROD = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.production.yaml $(TELEGRAM) $(OIDC)
 # PREPROD: the same service definitions, an isolated project name, database, queue, secrets
-# directory and ports (infrastructure/compose/compose.preprod.yaml, docs/runbooks/preprod.md).
+# directory and ports (infrastructure/compose/compose.preprod.yaml).
 COMPOSE_PREPROD = docker compose --env-file .env.preprod -p video-engines-preprod -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.preprod.yaml $(if $(wildcard $(PREPROD_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
 
 .DEFAULT_GOAL := help
@@ -225,7 +225,7 @@ preprod-fixture: env-preprod ## Submit the acceptance fixture package and follow
 	python3 scripts/preprod_fixture.py --api http://127.0.0.1:$$(sed -n 's/^VE_DEV_API_PORT=//p' .env.preprod | tail -n 1) \
 		--token-file $(abspath $(PREPROD_SECRETS_DIR))/ve_submitter_token $(FIXTURE_ARGS)
 
-# --- Visual Lab: the persistent PREPROD copy (docs/runbooks/visual-lab.md) -------------------
+# --- Visual Lab: the persistent PREPROD copy -------------------
 # The same service definitions as PREPROD, its own project, secrets, node and bind-mounted data.
 # It publishes no host port: the edge nginx reaches its ingress over the dedicated
 # `visual-lab-edge` Docker network (decision X13). `visual-lab-debug` adds loopback-only ports.

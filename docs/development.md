@@ -18,7 +18,7 @@ Panduan menjalankan fondasi Milestone 1 di komputer sendiri. Semua perintah di s
 - Worker suara Libra dan render Remotion atau HyperFrames (`workers/render`).
 - Adaptor publikasi ([Publishing Adapters](architecture/publishing-adapters.md)).
 
-Belum ada: uji NAS dan backup di host (sisa Milestone 6). Daftar bukti yang masih kurang ada di [release checklist](runbooks/release-checklist.md).
+Belum ada: uji NAS dan backup di host (sisa Milestone 6). Daftar bukti yang masih kurang ada di release checklist.
 
 ## Prasyarat
 
@@ -316,7 +316,7 @@ gh workflow run ci --ref <branch-dependabot>
 Tombol ini hanya ada di branch yang workflow-nya sudah memuat `workflow_dispatch`; branch lama
 perlu di-rebase dulu (komentar `@dependabot rebase`). Image tunnel (`tunnel.Dockerfile`) tidak
 dibangun CI. Kenaikan major PostgreSQL butuh migrasi data (lihat
-[runbook VPS](runbooks/temporary-vps.md#upgrade-postgresql-16-to-19)), jadi jangan di-merge begitu
+runbook VPS), jadi jangan di-merge begitu
 saja.
 
 ## Pemeriksaan dokumentasi

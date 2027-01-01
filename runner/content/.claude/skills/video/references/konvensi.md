@@ -131,7 +131,7 @@ voice no ruling or fatwa as the narrator, and mention differing views.
 ## Photos and the render bundle
 
 Checked at commit `de1056c` (2026-12-12), issue
-`udienz/video-engines#247`; the detail is in its `docs/runbooks/footage-worker.md`.
+`udienz/video-engines#247`.
 
 - A photo stored in Git reaches the render node inside the bundle, and nowhere else.
   `build_bundle.py` copies each manifest image into the zip as `assets/<file name>`

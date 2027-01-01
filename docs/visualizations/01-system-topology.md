@@ -8,7 +8,7 @@
 
 ## Cara membaca
 
-1. Studio menyimpan materi untuk Video dengan `owner = studio`. Video dengan `owner = git` memakai katalog Git Video Editorial dan dapat mengirim paket deliverable melalui intake API.
+1. Studio menyimpan materi untuk Video dengan `owner = studio`. Video dengan `owner = git` memakai katalog Git dan dapat mengirim paket deliverable melalui intake API.
 2. Control Plane mengelola permintaan, definisi workflow, status, dan keputusan penjadwalan.
 3. PostgreSQL menyimpan status operasional. Redis hanya membawa sinyal dispatch, bukan sumber kebenaran task.
 4. Dispatch Agent adalah satu-satunya konsumen Dramatiq pada setiap node. Worker adapter tidak menerima kredensial Redis atau PostgreSQL.

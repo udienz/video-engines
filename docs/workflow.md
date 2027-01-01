@@ -46,7 +46,7 @@ Status dan artefak hasil
 
 ## Tahap 1: Permintaan dan materi editorial
 
-Permintaan dapat dibuat langsung di Studio untuk Video dengan `owner = studio`, atau diterima sebagai paket melalui intake untuk Video dengan `owner = git`. Jalur Studio tidak membutuhkan checkout Video Editorial. Satu Video hanya berada pada satu katalog pemilik.
+Permintaan dapat dibuat langsung di Studio untuk Video dengan `owner = studio`, atau diterima sebagai paket melalui intake untuk Video dengan `owner = git`. Jalur Studio tidak membutuhkan checkout repositori lain. Satu Video hanya berada pada satu katalog pemilik.
 
 Materi permintaan dapat mencakup identitas Video/Family, brief deliverable, naskah, storyboard, aset, bahasa, audiens, durasi, rasio aspek, resolusi, codec, serta tujuan distribusi. Jalur paket Git juga membawa revisi dan, bila digunakan, keputusan handoff editorial.
 

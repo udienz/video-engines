@@ -24,7 +24,7 @@ The dashboard is static and holds no data; every read goes through the owner API
 
 ## Plain listener for a proxy on the same host
 
-Port 8080 is plain HTTP, published on `127.0.0.1` only (`VE_DEV_PROXY_PORT`). It is for a reverse proxy on the same host that terminates TLS, as on the [temporary VPS](../runbooks/temporary-vps.md). It routes the dashboard and `/api/v1/owner/` and nothing else: intake, assets, the Worker Gateway, health, and metrics answer 404. The proxy must set `X-VE-Client-IP`, which the API trusts for rate limiting; the listener removes the remote-access marker.
+Port 8080 is plain HTTP, published on `127.0.0.1` only (`VE_DEV_PROXY_PORT`). It is for a reverse proxy on the same host that terminates TLS, as on the temporary VPS. It routes the dashboard and `/api/v1/owner/` and nothing else: intake, assets, the Worker Gateway, health, and metrics answer 404. The proxy must set `X-VE-Client-IP`, which the API trusts for rate limiting; the listener removes the remote-access marker.
 
 ## Addresses and certificates
 

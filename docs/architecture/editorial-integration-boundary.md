@@ -1,6 +1,6 @@
 # Editorial Integration Boundary
 
-**Status:** Changed 2026-12-22: this repository owns editorial content as well as production. The separate editorial repository is frozen.
+**Status:** This repository owns editorial content as well as production.
 
 ## Purpose
 
@@ -73,20 +73,7 @@ Editorial handoff approval is distinct from Video Engines production QC and publ
 - Do not allow reviewer disagreement to be resolved by repeated attempts until a favorable result appears.
 - Keep all intake decisions and retries attributable and idempotent.
 
-## Technical contract work to be done by Claude Code
-
-Before implementation, Claude Code should:
-- Review the editorial handoff contract and Balanced policy; identify ambiguities.
-- Propose versioned machine-readable schemas under packages/contracts/.
-- Define intake API and response semantics, including AUTO_ACCEPT, HOLD, REJECT, and authorized override references.
-- Define reviewer/decision provenance and policy-version binding.
-- Define idempotency, immutable revision, and stale-decision behavior.
-- Define Artifact Storage transfer, immutable reference, and integrity semantics.
-- Define security validation and authorization requirements.
-- Keep identity and authorization boundaries extensible so future multi-user support is possible, but do not implement user invitations, role management, per-channel ownership, delegation, or approval hierarchy in the MVP.
-- Add contract tests only after the design is approved.
-
-**Decision (2026-12-01).** We accepted the ownership split, the Deliverable Package as the unit that crosses over, idempotent import by package ID and revision, and the separation between editorial approval and publishing. Packages reach the engine automatically from a pipeline in `video-editorial` through a service credential. See MVP Editorial Intake. Intake is designed and built in issue #71 (Milestone 6). We first planned to merge its design note before any intake code, and later decided to ship both in one pull request. The note is [Editorial Intake](editorial-intake.md): it answers authentication, synchronous intake with retries, the mapping of a decision record, and correlation IDs.
+Intake is described in [Editorial Intake](editorial-intake.md).
 
 ## Remaining design questions
 

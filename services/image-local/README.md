@@ -12,6 +12,4 @@ GenAI, served over the same OpenAI image contract the Studio runner already call
 It is not a uv workspace member: no shared package is imported, and the container installs the
 engine itself. Tests live in `tests/unit/test_image_local_server.py`.
 
-Run it through the `image-local` Compose profile, not by hand; the runbook
-(`docs/runbooks/image-generation-local.md`) has the commands, the Studio settings, the measured
-benchmark and the rollback.
+Run it through the `image-local` Compose profile, not by hand.

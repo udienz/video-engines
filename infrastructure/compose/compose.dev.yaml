@@ -658,7 +658,7 @@ services:
   # profile is enabled: `docker compose --profile image-local ...`. The Studio settings point at
   # it with studio.image.base_url=http://image-local:20129/v1 and the token below as the
   # studio.image_api_key credential. One image at a time: Studio's fallback policy, not a queue,
-  # decides what happens to the next scene. Runbook: docs/runbooks/image-generation-local.md
+  # decides what happens to the next scene. See services/image-local/README.md
   image-local:
     <<: *confined
     profiles: [image-local]

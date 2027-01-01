@@ -194,7 +194,7 @@ TIKTOK_MEDIA_TTL_MAX = 1440
 # the bundle: a named one fails on a worker without it.
 IMAGE_STRATEGIES = ("ai_first", "stock_first")
 IMAGE_STRATEGY_DEFAULT = "ai_first"
-# The optional second image provider (docs/runbooks/image-generation-local.md); empty is off.
+# The optional second image provider (services/image-local/README.md); empty is off.
 FALLBACK_URL_KEY = "studio.image.fallback_base_url"
 FALLBACK_MODEL_KEY = "studio.image.fallback_model"
 RENDERERS = ("hyperframes", "remotion", "auto")
