@@ -184,6 +184,21 @@ def test_opencode_step_finish_reports_tokens_and_positive_cost() -> None:
             ),
             json.dumps(
                 {
+                    "type": "tool_use",
+                    "part": {"tool": "read", "state": {"input": {"filePath": "scenes.json"}}},
+                }
+            ),
+            json.dumps(
+                {
+                    "type": "tool_use",
+                    "part": {
+                        "tool": "write",
+                        "state": {"input": {"filePath": "videos/v/scenes.json"}},
+                    },
+                }
+            ),
+            json.dumps(
+                {
                     "type": "step_finish",
                     "part": {
                         "type": "step-finish",
@@ -211,6 +226,8 @@ def test_opencode_step_finish_reports_tokens_and_positive_cost() -> None:
     }
     assert report["num_turns"] == 2
     assert report["total_cost_usd"] == pytest.approx(0.05)
+    # Reading scenes.json marks nothing; the first write does, with the step and what was spent.
+    assert report["marks"] == {"script_turn": 2, "script_tokens": 165}
 
 
 def test_opencode_step_finish_zero_cost_stays_unknown() -> None:
