@@ -371,6 +371,44 @@ def _repair_files(files: dict[str, str] | None) -> dict[str, str]:
     return kept
 
 
+KEPT_PICTURES = 40  # the pictures of a failed attempt that a retry starts with
+
+
+def _keep_pictures(conn: Connection, attempt: Attempt, pictures: dict[str, str] | None) -> None:
+    """Remember the pictures a failed authoring attempt uploaded, so the next run need not redo them.
+
+    Only a path of the Video's own asset folders and a blob this service already holds count. The
+    pictures are stored again, and judged again, when the next attempt completes.
+    """
+    from ve_api.studio import ingest
+
+    if not pictures or attempt.kind not in ("develop", "revise"):
+        return
+    kept: dict[str, str] = {}
+    for path, digest in list(pictures.items())[:KEPT_PICTURES]:
+        try:
+            placed = ingest.place(path)
+        except UnprocessableError:
+            continue
+        held = conn.execute(
+            text(
+                "SELECT 1 FROM artifact WHERE sha256 = :s AND artifact_type = :t "
+                "AND state = 'PROMOTED' AND produced_by_attempt_id IS NULL LIMIT 1"
+            ),
+            {"s": digest, "t": ingest.artifact_type_for(placed)},
+        ).one_or_none()
+        if placed.is_asset and "/package/" not in path and held is not None:
+            kept[path] = digest
+    if kept:
+        conn.execute(
+            text(
+                "UPDATE studio_task SET input = jsonb_set(input, '{repair_pictures}', "
+                "CAST(:p AS jsonb)) WHERE task_id = :t"
+            ),
+            {"t": attempt.task_id, "p": json.dumps(kept)},
+        )
+
+
 def _grant_repair(
     conn: Connection,
     attempt: Attempt,
@@ -425,7 +463,9 @@ def fail(
     detail: str | None,
     now: datetime,
     files: dict[str, str] | None = None,
+    pictures: dict[str, str] | None = None,
 ) -> str:
+    _keep_pictures(conn, attempt, pictures)
     repair = _grant_repair(conn, attempt, reason_code, detail, files)
     if repair is not None:
         failure_class = "retryable"

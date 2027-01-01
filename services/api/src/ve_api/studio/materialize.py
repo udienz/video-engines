@@ -50,13 +50,33 @@ def mentioned_skills(input_text: str | None) -> list[str]:
 
 def without_repair_files(task_input: dict[str, Any] | None) -> dict[str, Any]:
     """The task input without the rejected documents, which arrive as files of the workdir."""
-    return {k: v for k, v in (task_input or {}).items() if k != "repair_files"}
+    skipped = ("repair_files", "repair_pictures")
+    return {k: v for k, v in (task_input or {}).items() if k not in skipped}
 
 
 def _repair_files(task_input: dict[str, Any] | None) -> list[MaterialFile]:
     """The documents a refused attempt wrote. Last in the manifest, so they win over stored ones."""
     held = (task_input or {}).get("repair_files") or {}
     return [_generated(path, "repair", body.encode()) for path, body in held.items()]
+
+
+def _repair_pictures(conn: Connection, task_input: dict[str, Any] | None) -> list[MaterialFile]:
+    """The pictures a failed attempt had made, while the blob is still held."""
+    held = (task_input or {}).get("repair_pictures") or {}
+    files = []
+    for path, digest in held.items():
+        row = conn.execute(
+            text(
+                "SELECT size_bytes, object_key FROM artifact WHERE sha256 = :s "
+                "AND state = 'PROMOTED' AND produced_by_attempt_id IS NULL LIMIT 1"
+            ),
+            {"s": digest},
+        ).one_or_none()
+        if row is not None:
+            files.append(
+                MaterialFile(path, digest, row.size_bytes, "asset", object_key=row.object_key)
+            )
+    return files
 
 
 def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
@@ -143,7 +163,7 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
             ],
         )
     if task.video_id is None:
-        return files + _repair_files(task.input)
+        return files + _repair_pictures(conn, task.input) + _repair_files(task.input)
     scopes = conn.execute(
         text(
             "SELECT 'video' AS scope_type, v.video_id AS scope_id FROM studio_video v "
@@ -215,7 +235,7 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
                 )
             )
     files += _topic_documents(conn, task.video_id)
-    files += _repair_files(task.input)
+    files += _repair_pictures(conn, task.input) + _repair_files(task.input)
     return [f for f in files if "/package/" not in f.path]  # earlier packages are not needed
 
 

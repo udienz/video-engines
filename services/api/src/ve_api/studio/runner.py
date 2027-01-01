@@ -74,6 +74,10 @@ class FailBody(BaseModel):
     detail: Annotated[str, Field(max_length=2000)] | None = None
     # The text of the documents a refused result held, so the repair run starts from them.
     files: dict[str, str] | None = Field(default=None, max_length=60)
+    # The pictures the session made and uploaded, as path to sha256, so a retry starts with them.
+    pictures: dict[str, Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]] | None = Field(
+        default=None, max_length=queue.KEPT_PICTURES
+    )
 
     @field_validator("files")
     @classmethod
@@ -417,5 +421,6 @@ def fail(
             detail=body.detail,
             now=utcnow(),
             files=body.files,
+            pictures=body.pictures,
         )
     return {"task_id": str(attempt.task_id), "status": status}

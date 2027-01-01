@@ -506,8 +506,15 @@ def rejected_documents(workdir: Path, files: list[tuple[Path, bytes]]) -> dict[s
     return kept
 
 
-def cmd_fail(args: argparse.Namespace, rejected: dict[str, str] | None = None) -> int:
-    """Report a failed attempt; ``rejected`` is the text of the documents Studio refused."""
+def cmd_fail(
+    args: argparse.Namespace,
+    rejected: dict[str, str] | None = None,
+    pictures: dict[str, str] | None = None,
+) -> int:
+    """Report a failed attempt; ``rejected`` is the text of the documents Studio refused.
+
+    ``pictures`` maps the paths of the pictures the session made to their sha256, already uploaded.
+    """
     claim = load_claim(args.claim)
     reply = call_json(
         "POST",
@@ -518,10 +525,54 @@ def cmd_fail(args: argparse.Namespace, rejected: dict[str, str] | None = None) -
             "reason_code": args.reason,
             **({"detail": args.detail[:2000]} if args.detail else {}),
             **({"files": rejected} if rejected else {}),
+            **({"pictures": pictures} if pictures else {}),
         },
     )
     print(f"failed: task is now {reply.get('status')}")
     return 0
+
+
+def put_asset(claim: dict[str, Any], rel: str, data: bytes) -> None:
+    """Upload one asset of the attempt; the same bytes twice are one blob."""
+    status, text = call(
+        "PUT",
+        f"/attempts/{claim['attempt_id']}/assets/{sha256(data)}",
+        body=data,
+        headers={
+            "X-VE-Generation": str(claim["generation"]),
+            "X-VE-Path": rel,
+            "Content-Type": "application/octet-stream",
+        },
+    )
+    if status >= 300:
+        raise StudioError(f"upload {rel}: HTTP {status}: {text.decode(errors='replace')[:300]}")
+
+
+KEPT_PICTURES = 40  # a retry starts with this many of the pictures of a failed attempt
+
+
+def kept_pictures(
+    claim: dict[str, Any], workdir: Path, files: list[tuple[Path, bytes]], *, uploaded: bool
+) -> dict[str, str]:
+    """The pictures of a failed authoring attempt, uploaded, as path to sha256.
+
+    They spare the next run the search and the paid images it would make again. Nothing here may
+    fail the report itself: a picture that cannot be uploaded is simply not kept.
+    """
+    if claim.get("kind") not in ("develop", "revise"):
+        return {}
+    kept: dict[str, str] = {}
+    for path, data in files:
+        rel = path.relative_to(workdir).as_posix()
+        if not ASSET.match(rel) or len(kept) >= KEPT_PICTURES:
+            continue
+        try:
+            if not uploaded:
+                put_asset(claim, rel, data)
+        except (StudioError, OSError):
+            continue
+        kept[rel] = sha256(data)
+    return kept
 
 
 def cmd_collect(args: argparse.Namespace) -> int:
@@ -565,26 +616,17 @@ def cmd_collect(args: argparse.Namespace) -> int:
         validate_local(workdir, files)
     except StudioError as exc:
         args.failure_class, args.reason, args.detail = "input", "scenes.invalid", str(exc)
-        return cmd_fail(args, rejected_documents(workdir, files))
+        return cmd_fail(
+            args,
+            rejected_documents(workdir, files),
+            kept_pictures(claim, workdir, files, uploaded=False),
+        )
     entries = []
     for path, data in files:
         rel = path.relative_to(workdir).as_posix()
         entry = {"path": rel, "sha256": sha256(data)}
         if ASSET.match(rel):
-            status, text = call(
-                "PUT",
-                f"{base}/assets/{entry['sha256']}",
-                body=data,
-                headers={
-                    "X-VE-Generation": str(claim["generation"]),
-                    "X-VE-Path": rel,
-                    "Content-Type": "application/octet-stream",
-                },
-            )
-            if status >= 300:
-                raise StudioError(
-                    f"upload {rel}: HTTP {status}: {text.decode(errors='replace')[:300]}"
-                )
+            put_asset(claim, rel, data)
             entry["media_type"] = "application/octet-stream"
         else:
             try:
@@ -625,7 +667,7 @@ def cmd_collect(args: argparse.Namespace) -> int:
         args.detail = str(error.get("message", "Studio rejected the editorial output"))
         if gaps:
             args.detail += ": " + "; ".join(f"{doc['path']}: {doc['problem']}" for doc in gaps)
-        return cmd_fail(args)
+        return cmd_fail(args, pictures=kept_pictures(claim, workdir, files, uploaded=True))
     if status >= 300:
         raise StudioError(f"POST {base}/complete: HTTP {status}")
     reply = json.loads(data)
