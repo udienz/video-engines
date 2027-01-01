@@ -63,6 +63,8 @@ USAGE_KEYS = (
     "modelUsage",
     "engine",
     "cost_basis",
+    "marks",
+    "skill",
 )
 
 
