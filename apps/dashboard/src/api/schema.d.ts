@@ -7999,7 +7999,7 @@ export interface components {
              * @default photo
              * @enum {string}
              */
-            kind: "photo" | "ai";
+            kind: "photo" | "ai" | "library";
             /**
              * Wanted
              * @default []

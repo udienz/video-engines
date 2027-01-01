@@ -24,9 +24,16 @@ def upgrade() -> None:
     op.execute(
         sa.text(
             "CREATE TABLE illustration_look ("
-            "sha256 text PRIMARY KEY CHECK (sha256 ~ '^[0-9a-f]{64}$'), "
+            "sha256 text PRIMARY KEY, "
             "problem text, "
-            "looked_at timestamptz NOT NULL DEFAULT now())"
+            "looked_at timestamptz NOT NULL DEFAULT now(), "
+            "CONSTRAINT ck_illustration_look_sha256_format CHECK (sha256 ~ '^[0-9a-f]{64}$'))"
+        )
+    )
+    op.execute(
+        sa.text(
+            "COMMENT ON TABLE illustration_look IS "
+            "'A library illustration looked at once: the problem found, or none'"
         )
     )
 

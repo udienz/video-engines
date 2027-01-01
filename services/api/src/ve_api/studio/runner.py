@@ -245,7 +245,7 @@ def _library_problem(state: Any, sha256: str, picture: bytes) -> str | None:
                     action="visual_asset.version.quarantined",
                     entity_type="visual_asset_version",
                     entity_id=row.id,
-                    reason_code="illustration.refused",
+                    reason=problem,
                     after={"status": "quarantined"},
                 )
     return problem
