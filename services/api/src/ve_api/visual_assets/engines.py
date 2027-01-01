@@ -186,6 +186,22 @@ def without_rig(data: bytes) -> bytes:
     return pack(doc, chunk)
 
 
+def blend_translucent(data: bytes) -> bytes:
+    """A material written with an alpha below 1 is drawn see-through, not as a solid colour.
+
+    The engines write the alpha into the colour, and a glTF viewer ignores it unless the material
+    says ``BLEND``. Without this a water shell or a glass pane hides what it covers.
+    """
+    doc, chunk = parse(data)
+    changed = False
+    for material in doc.get("materials", []):
+        colour = material.get("pbrMetallicRoughness", {}).get("baseColorFactor")
+        if colour and len(colour) == 4 and colour[3] < 1 and "alphaMode" not in material:
+            material["alphaMode"] = "BLEND"
+            changed = True
+    return pack(doc, chunk) if changed else data
+
+
 def rootcause(recipe: str) -> bytes:
     """The GLB of a RootCause recipe."""
     with tempfile.TemporaryDirectory() as folder:
@@ -545,7 +561,7 @@ def animate(data: bytes, script: str) -> tuple[bytes, list[str]]:
         for sampler in clip["samplers"]
     ):
         raise BuildError("bonedry.invalid_recipe", "nothing moves")
-    return made, _overlaps(printed, doc, chunk)
+    return blend_translucent(made), _overlaps(printed, doc, chunk)
 
 
 def pose(data: bytes, share: float) -> bytes:

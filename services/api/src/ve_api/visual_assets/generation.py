@@ -763,6 +763,7 @@ def _model(engine: str, source: str) -> tuple[Made, bytes, list[str]]:
             raise  # a damaged model is written again, with the reason
         log.warning("the model was not shrunk: %s", exc.code)
         shrunk = {}  # the contract check refuses it and says why
+    model = engines.blend_translucent(model)
     body = packs.build({"model.glb": model}).body
     try:
         picture = engines.render(body, width=512, height=512, sheet=True)

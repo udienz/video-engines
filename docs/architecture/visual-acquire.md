@@ -414,7 +414,7 @@ offline dengan fetcher palsu). Tes integrasi PostgreSQL: `tests/integration/test
 
 ## Reviewed moving recipes
 
-Two moving objects come from a recipe and a BoneDry script that a person wrote and tried with the real engines: the Earth–Moon system (the Moon orbits, the ocean layer turns with it) and the funnel-shaped bay (the water rises). When a requirement names one of them and has actions, generation takes the files from `visual_assets/recipes/` (`earth_moon`, `funnel_bay`) without a model call. The clip loops through the whole movement, so every required movement is a moment that repeats. Sessions ask for the Earth and Moon as one requirement, so that one model can move both (`runner/templates/studio-files.md`).
+Two moving objects come from a recipe and a BoneDry script that a person wrote and tried with the real engines: the Earth–Moon system (the Moon orbits, the ocean layer turns with it) and the funnel-shaped bay (the water rises). When a requirement names one of them and has actions, generation takes the files from `visual_assets/recipes/` (`earth_moon`, `funnel_bay`) without a model call. The clip loops through the whole movement, so every required movement is a moment that repeats. Sessions ask for the Earth and Moon as one requirement, so that one model can move both (`runner/templates/studio-files.md`). The Earth has simplified continents under a see-through ocean shell that stretches toward the Moon, and the Moon is grey with craters. A material written with an alpha below 1 gets `alphaMode` `BLEND` (`engines.blend_translucent`, applied after the contract check and after the motion is added), because a glTF viewer ignores the alpha otherwise and the shell would hide the land.
 
 ## Crowded labels are caught before the AI look
 
