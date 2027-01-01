@@ -285,3 +285,25 @@ def test_labels_are_kept_in_the_safe_zone_in_every_state(
             fixed, width=1080, height=1920, states=states, pivot=[540, 960]
         )
         assert again == fixed and not left  # what was moved now stands in the zone
+
+
+def test_a_guide_line_follows_the_label_it_touches() -> None:
+    """Scene 8 of the egg video: each arrow keeps pointing at its label after the label moves."""
+    script = "\n".join(
+        [
+            'rantai = text("Rantai", size=56, at=(105,370), align="left")',
+            "garis_rantai = line((105,430),(245,535)) | no_fill()",
+            'air = text("Air", size=56, at=(950,750), align="right")',
+            "garis_air = line((950,810),(825,855)) | no_fill()",
+            'putih = text("Putih padat", size=52, at=(115,1460), align="left")',
+            "garis_putih = line((115,1390),(320,1220)) | no_fill()",
+        ]
+    )
+    fixed, problems = engines.keep_labels_safe(script, width=1080, height=1920)
+    lines = dict(row.split(" = ", 1) for row in fixed.splitlines())
+    assert not problems
+    assert lines["garis_air"].startswith("line((950,810),(825,855))")  # Air did not move
+    assert lines["garis_rantai"].startswith(
+        "line((105,516),(245,535))"
+    )  # label down, far end stays
+    assert "(115,1390)" not in lines["garis_putih"] and "(320,1220)" in lines["garis_putih"]

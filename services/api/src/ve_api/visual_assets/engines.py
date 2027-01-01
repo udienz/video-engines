@@ -730,6 +730,12 @@ def label_problems(script: str) -> list[str]:
 SAFE_TOP, SAFE_BOTTOM, SIDE_MARGIN = 0.22, 0.70, 60
 # A label that must move further than this share of the height is sent back to be drawn again.
 MOST_MOVE = 0.12
+GUIDE_REACH = 150
+_NUMBER = r"-?\d+(?:\.\d+)?"
+_LINE = re.compile(
+    rf"(?P<head>\bline\s*\()\s*\(\s*(?P<x1>{_NUMBER})\s*,\s*(?P<y1>{_NUMBER})\s*\)\s*,"
+    rf"\s*\(\s*(?P<x2>{_NUMBER})\s*,\s*(?P<y2>{_NUMBER})\s*\)"
+)
 _TEXT = re.compile(
     r"text\(\s*(?P<quote>[\"'])(?P<words>.*?)(?P=quote)(?P<rest>[^)]*?\bat=\(\s*"
     r"(?P<x>-?\d+(?:\.\d+)?)\s*,\s*(?P<y>-?\d+(?:\.\d+)?)\s*\)(?P<after>[^)]*))",
@@ -791,6 +797,7 @@ def keep_labels_safe(
     centre = pivot or [width / 2, height / 2]
     top, bottom = SAFE_TOP * height, SAFE_BOTTOM * height
     problems: list[str] = []
+    moved_labels: list[tuple[tuple[float, float, float, float], list[float]]] = []
 
     def fix(match: re.Match[str]) -> str:
         box = _label_box(match)
@@ -828,12 +835,54 @@ def keep_labels_safe(
             return match[0]
         if not shift[0] and not shift[1]:
             return match[0]
+        moved_labels.append((box, shift))
         x, y = float(match["x"]) + shift[0], float(match["y"]) + shift[1]
         head = match[0][: match.start("x") - match.start()]
         tail = match[0][match.end("y") - match.start() :]
         return f"{head}{x:g}, {y:g}{tail}"
 
-    return _TEXT.sub(fix, script), problems[:6]
+    script = _TEXT.sub(fix, script)
+    return _follow_labels(script, moved_labels), problems[:6]
+
+
+def _follow_labels(
+    script: str, moved: list[tuple[tuple[float, float, float, float], list[float]]]
+) -> str:
+    """Carry the end of a guide line that touches a moved label along with the label.
+
+    An end within ``GUIDE_REACH`` px of exactly one moved label's box at rest moves by that
+    label's shift; the other end stays. An end near two moved labels is left alone.
+    """
+
+    def gap(x: float, y: float, box: tuple[float, float, float, float]) -> float:
+        gap_x = max(box[0] - x, 0.0, x - box[2])
+        gap_y = max(box[1] - y, 0.0, y - box[3])
+        return float((gap_x**2 + gap_y**2) ** 0.5)
+
+    def hits(x: str, y: str) -> list[tuple[int, float]]:
+        found = [(i, gap(float(x), float(y), box)) for i, (box, _) in enumerate(moved)]
+        return [(i, d) for i, d in found if d <= GUIDE_REACH]
+
+    def follow(m: re.Match[str]) -> str:
+        first, second = hits(m["x1"], m["y1"]), hits(m["x2"], m["y2"])
+        # Only the end nearer to the label moves, so a short arrow is not dragged by both ends.
+        if len(first) == 1 and len(second) == 1 and first[0][0] == second[0][0]:
+            if first[0][1] <= second[0][1]:
+                second = []
+            else:
+                first = []
+        ends = []
+        for x, y, found in ((m["x1"], m["y1"], first), (m["x2"], m["y2"], second)):
+            if len(found) != 1:
+                ends.append(f"({x},{y})")
+                continue
+            dx, dy = moved[found[0][0]][1]
+            ends.append(f"({float(x) + dx:g},{float(y) + dy:g})")
+        return f"{m['head']}{ends[0]},{ends[1]}"
+
+    if not moved:
+        return script
+    return _LINE.sub(follow, script)
 
 
 def draw_layers(
