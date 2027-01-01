@@ -246,3 +246,40 @@ def test_labels_that_overlap_or_run_off_the_side_are_found(
     monkeypatch.setattr(engines, "run", lambda *_a, **_k: json.dumps(report))
     script = "".join(f'{n} = text("x", size=56, at=(1,1), fill="#000")\n' for n in boxes)
     assert len(engines.label_problems(script)) == found
+
+
+_STILL = {"dx": 0.0, "dy": 0.0, "turn": 0.0, "scale": 1.0, "opacity": 1.0}
+
+
+@pytest.mark.parametrize(
+    ("script", "states", "moved", "named"),
+    [
+        # A label resting in the caption band (78% of 1920) goes up into the safe zone.
+        ('a = text("Putih padat", size=56, at=(540,1500), align="center")', None, True, False),
+        # A layer that grows carries a label past the left margin: it is pulled back at rest.
+        (
+            'a = text("Rantai protein", size=56, at=(400,800), align="center")',
+            [{**_STILL, "scale": 1.6}],
+            True,
+            False,
+        ),
+        # Already inside the safe zone in every state: nothing changes.
+        ('a = text("Air", size=56, at=(540,900), align="center")', [_STILL], False, False),
+        # Far outside the zone: named for a new drawing instead of moved across the frame.
+        ('a = text("Bawah", size=56, at=(540,1850), align="center")', None, False, True),
+    ],
+)
+def test_labels_are_kept_in_the_safe_zone_in_every_state(
+    script: str, states: list[dict[str, float]] | None, moved: bool, named: bool
+) -> None:
+    """The caption and the headline cover the frame's ends, and a moving layer carries its labels."""
+    fixed, problems = engines.keep_labels_safe(
+        script, width=1080, height=1920, states=states, pivot=[540, 960]
+    )
+    assert (fixed != script) is moved
+    assert bool(problems) is named
+    if moved:
+        again, left = engines.keep_labels_safe(
+            fixed, width=1080, height=1920, states=states, pivot=[540, 960]
+        )
+        assert again == fixed and not left  # what was moved now stands in the zone

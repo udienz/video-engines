@@ -725,6 +725,117 @@ def label_problems(script: str) -> list[str]:
     return found[:6]
 
 
+# Where a label may stand, as shares of the frame: the headline covers the top and the caption the
+# bottom. The side margin is in pixels, the drawing prompt's own "60 px from the edges".
+SAFE_TOP, SAFE_BOTTOM, SIDE_MARGIN = 0.22, 0.70, 60
+# A label that must move further than this share of the height is sent back to be drawn again.
+MOST_MOVE = 0.12
+_TEXT = re.compile(
+    r"text\(\s*(?P<quote>[\"'])(?P<words>.*?)(?P=quote)(?P<rest>[^)]*?\bat=\(\s*"
+    r"(?P<x>-?\d+(?:\.\d+)?)\s*,\s*(?P<y>-?\d+(?:\.\d+)?)\s*\))",
+    flags=re.DOTALL,
+)
+
+
+def _label_box(match: re.Match[str]) -> tuple[float, float, float, float]:
+    """The box a text() call covers at rest: about 0.7 of its size a letter, centred on ``at``."""
+    rest = match["rest"]
+    size = re.search(r"\bsize=(\d+(?:\.\d+)?)", rest)
+    size_px = float(size[1]) if size else 48.0
+    x, y = float(match["x"]), float(match["y"])
+    wide = 0.7 * size_px * len(match["words"])
+    align = re.search(r"\balign=[\"'](\w+)", rest)
+    left = (
+        x - wide / 2 if not align or align[1] == "center" else x if align[1] == "left" else x - wide
+    )
+    return left, y - size_px * 0.6, left + wide, y + size_px * 0.6
+
+
+def _moved(
+    box: tuple[float, float, float, float], state: dict[str, float], pivot: list[float]
+) -> tuple[float, float, float, float]:
+    """The box after a layer state (scaled and turned about its pivot, then moved): its bounds."""
+    turn, scale = math.radians(state["turn"]), state["scale"]
+    corners = [(box[i], box[j]) for i in (0, 2) for j in (1, 3)]
+    out = []
+    for cx, cy in corners:
+        rx, ry = (cx - pivot[0]) * scale, (cy - pivot[1]) * scale
+        out.append(
+            (
+                pivot[0] + state["dx"] + rx * math.cos(turn) - ry * math.sin(turn),
+                pivot[1] + state["dy"] + rx * math.sin(turn) + ry * math.cos(turn),
+            )
+        )
+    xs, ys = [c[0] for c in out], [c[1] for c in out]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def keep_labels_safe(
+    script: str,
+    *,
+    width: int,
+    height: int,
+    states: list[dict[str, float]] | None = None,
+    pivot: list[float] | None = None,
+) -> tuple[str, list[str]]:
+    """Move each label of a layer into the safe zone, in every state the layer takes.
+
+    ``states`` are the layer's states over the shot (none for a still drawing). The label box at
+    rest is carried through each state; the script's ``at=(x, y)`` is shifted by what sticks out of
+    the side margins or the 22% to 70% band. Whatever would have to move more than ``MOST_MOVE`` of
+    the height, or cannot fit the band at all, is named instead and left alone: the drawing is
+    sent back to be drawn again. A label the text() pattern does not read is not touched.
+    """
+    still = dict(dx=0.0, dy=0.0, turn=0.0, scale=1.0, opacity=1.0)
+    moments = [*(states or []), still]
+    centre = pivot or [width / 2, height / 2]
+    top, bottom = SAFE_TOP * height, SAFE_BOTTOM * height
+    problems: list[str] = []
+
+    def fix(match: re.Match[str]) -> str:
+        box = _label_box(match)
+        shift = [0.0, 0.0]
+        for _ in range(3):  # a scale or a turn makes one pass inexact
+            moved = [
+                _moved(
+                    (box[0] + shift[0], box[1] + shift[1], box[2] + shift[0], box[3] + shift[1]),
+                    state,
+                    centre,
+                )
+                for state in moments
+            ]
+            left = min(m[0] for m in moved)
+            right = max(m[2] for m in moved)
+            high = min(m[1] for m in moved)
+            low = max(m[3] for m in moved)
+            if right - left > width - 2 * SIDE_MARGIN or low - high > bottom - top:
+                problems.append(f"label {match['words']!r} is too large to stay in the safe zone")
+                return match[0]
+            over = max(state["scale"] for state in moments)  # a scaled layer magnifies a shift
+            sideways = (
+                SIDE_MARGIN - left if left < SIDE_MARGIN else min(0.0, width - SIDE_MARGIN - right)
+            )
+            upwards = top - high if high < top else min(0.0, bottom - low)
+            if not sideways and not upwards:
+                break
+            shift = [shift[0] + sideways / over, shift[1] + upwards / over]
+        if abs(shift[1]) > MOST_MOVE * height or abs(shift[0]) > MOST_MOVE * width:
+            problems.append(
+                f"label {match['words']!r} stands outside the safe zone (side margin "
+                f"{SIDE_MARGIN} px, {SAFE_TOP:.0%} to {SAFE_BOTTOM:.0%} of the height) in the "
+                "movement: draw it nearer the middle"
+            )
+            return match[0]
+        if not shift[0] and not shift[1]:
+            return match[0]
+        x, y = float(match["x"]) + shift[0], float(match["y"]) + shift[1]
+        head = match[0][: match.start("x") - match.start()]
+        tail = match[0][match.end("y") - match.start() :]
+        return f"{head}{x:g}, {y:g}{tail}"
+
+    return _TEXT.sub(fix, script), problems[:6]
+
+
 def draw_layers(
     scripts: list[tuple[str, str]], *, background: str, width: int, height: int
 ) -> list[bytes]:
