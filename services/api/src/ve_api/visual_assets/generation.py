@@ -53,6 +53,7 @@ log = logging.getLogger(__name__)
 
 ACTOR = audit.Actor("system", "visual-asset-studio")
 MAX_ATTEMPTS = 3
+FREE_UNREAD = 2  # recipes that did not parse and are written again without using an attempt
 ARROW = re.compile(r"\b(arrow_(?:start|end))\s*=\s*(true|false)\b")
 HYPHENATED = re.compile(r"(?m)^[ \t]*([A-Za-z_]\w*(?:-\w+)+)(?=[ \t]*=)")
 MOTION = ("motion.", "bonedry.")  # the reasons that leave the model itself standing
@@ -458,7 +459,13 @@ def exhausted(history: list[dict[str, Any]]) -> bool:
     They count apart: a model that passed keeps its look, and only its motion is written again.
     """
     motions = _motions(history)
-    return max(motions, len(history) - motions) >= MAX_ATTEMPTS
+    # A recipe that does not even parse costs one cheap author call and no look: two of them
+    # do not use up an attempt that a look would have judged.
+    unread = sum(
+        str(h.get("code")).endswith(".invalid_recipe") and not str(h.get("code")).startswith(MOTION)
+        for h in history
+    )
+    return max(motions, len(history) - motions - min(unread, FREE_UNREAD)) >= MAX_ATTEMPTS
 
 
 def _refused(checkpoint: dict[str, Any], code: str, detail: str) -> Step:
