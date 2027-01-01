@@ -75,6 +75,15 @@ Their writable places stay mounted: the artifact staging and objects volumes, an
 TTS and footage workers of `compose.dell-node.yaml` keep a writable root: Chromium, Remotion and the
 voice model write caches there, and that is not proven read-only yet.
 
+**Accepted, not proven (we decided 2027-01-01).** Proving it needs a real render and a real voice run
+with a read-only root, and the pull-request CI has no Docker render: only the tag-time release
+validation renders once, in the development topology, not in this file. The render and TTS workers
+already run with all capabilities dropped and `no-new-privileges`, and they hold no database,
+Redis or provider secret, so the remaining risk is small. Whoever wants to try it on a node: set
+`read_only: true` on one worker, add `tmpfs` for `/tmp` (Chromium, Remotion and HyperFrames use
+`HOME=/tmp`), keep the scratch and spoken-scenes volumes as they are, render one video, and revert
+if it fails.
+
 Install it like any other change: `examples/deployments/owner-homelab/dell-stack.sh prod up -d`
 after the backup. Check `docker compose ... ps` shows the five healthy and `/readyz` ready. To go back,
 remove the `read_only` and `tmpfs` lines of the service (or set `read_only: false`) and run the same
