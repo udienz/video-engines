@@ -20,7 +20,7 @@ from ve_api.studio.animation import template_capability
 from ve_artifacts import Measured
 from ve_contracts.narration import text_sha256
 from ve_worker import TaskCancelledError, TaskContext, TaskFailureError, WorkerSettings
-from ve_worker_render import audio_archive, output, segments
+from ve_worker_render import audio_archive, music, output, segments
 from ve_worker_render import bundle as render_bundle
 from ve_worker_render.adapter import RenderAdapter, RenderSettings
 
@@ -78,6 +78,7 @@ def context(
     parameters: dict[str, Any],
     cancel: threading.Event | None = None,
     narration: Path | None = None,
+    outputs: list[dict[str, str]] | None = None,
 ) -> TaskContext:
     scratch = tmp_path / "attempt"
     scratch.mkdir()
@@ -85,7 +86,10 @@ def context(
         task_id="t",
         attempt_id="a",
         generation=1,
-        spec={"parameters": parameters, "outputs": [{"name": "video", "artifact_type": "media.video"}]},
+        spec={
+            "parameters": parameters,
+            "outputs": outputs or [{"name": "video", "artifact_type": "media.video"}],
+        },
         inputs=[
             {"name": "bundle", "artifact_id": "id", "object_key": "bundle", "size_bytes": 1, "sha256": "0"},
             {"name": "narration", "artifact_id": "nid", "object_key": "narration", "size_bytes": 1, "sha256": "0"},
@@ -732,8 +736,8 @@ def hf_bundle(where: Path, images: list[str]) -> Path:
         "height": 1920,
         "renderer": "hyperframes",
         "scenes": [
-            {"narration": text, "screen_text": text, "images": [image]}
-            for text, image in zip(hf_texts(len(images)), images, strict=True)
+            {"id": f"S{index + 1}", "narration": text, "screen_text": text, "images": [image]}
+            for index, (text, image) in enumerate(zip(hf_texts(len(images)), images, strict=True))
         ],
     }
     path = where / "bundle.zip"
@@ -1073,3 +1077,172 @@ def test_cancelling_during_the_segment_path_is_not_swallowed(
         render.execute(ctx)
     assert log_lines(log) == []
     assert not (ctx.scratch / "output.mp4").exists()
+
+
+SCENES_OUTPUT = [{"name": "scenes", "artifact_type": "render.scenes"}]
+
+
+def with_hyperframes(source: Path) -> Path:
+    """The same bundle, drawn by HyperFrames."""
+    target = source.with_name(f"hf-{source.name}")
+    with zipfile.ZipFile(source) as src, zipfile.ZipFile(target, "w") as dst:
+        for item in src.infolist():
+            data = src.read(item.filename)
+            if item.filename == "bundle.json":
+                document = json.loads(data)
+                document["renderer"] = "hyperframes"
+                data = json.dumps(document).encode()
+            dst.writestr(item.filename, data)
+    return target
+
+
+def test_a_scenes_request_returns_one_muxed_preview_per_scene_in_a_zip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    modules, log, _, _ = hf_tools(tmp_path, monkeypatch)
+    frame_counter(monkeypatch)
+    cache = tmp_path / "cache"
+    render = hf_adapter(tmp_path, modules, cache=cache)
+    source = hf_bundle(tmp_path / "bundle", ["a.svg", "b.svg", "c.svg"])
+    narration = narration_zip(tmp_path / "voice.zip", hf_texts(3), seconds=2.0)
+    keys = [
+        draw_one_scene(render, tmp_path / f"prep{index}", source, narration, index)[1]
+        for index in range(3)
+    ]
+    log.write_text("")
+    ctx = hf_context(tmp_path / "run", source, narration, outputs=SCENES_OUTPUT)
+    result = render.execute(ctx)["scenes"]
+    assert result.artifact_type == "render.scenes"
+    assert result.media_type == "application/zip"
+    assert log_lines(log) == []  # every scene came from the cache
+    assert result.provenance["segments"] == {"total": 3, "reused": 3}
+    assert result.provenance["scenes"] == 3
+    with zipfile.ZipFile(result.path) as archive:
+        assert archive.namelist() == [
+            "manifest.json",
+            "scene001.mp4",
+            "scene002.mp4",
+            "scene003.mp4",
+        ]
+        manifest = json.loads(archive.read("manifest.json"))
+        assert manifest["version"] == 1
+        assert manifest["fps"] == 25
+        assert [scene["id"] for scene in manifest["scenes"]] == ["S1", "S2", "S3"]
+        assert [scene["file"] for scene in manifest["scenes"]] == [
+            "scene001.mp4",
+            "scene002.mp4",
+            "scene003.mp4",
+        ]
+        assert [scene["key"] for scene in manifest["scenes"]] == keys
+        # ceil((0.25 + 2.0 + 0.35) * 25) = 65 frames per scene
+        assert [scene["frames"] for scene in manifest["scenes"]] == [65, 65, 65]
+        assert [scene["seconds"] for scene in manifest["scenes"]] == [2.6, 2.6, 2.6]
+        assert archive.read("scene001.mp4") == b"video"
+
+
+def test_a_scenes_preview_still_draws_each_scene_with_the_cache_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    modules, log, _, _ = hf_tools(tmp_path, monkeypatch)
+    frame_counter(monkeypatch)
+    cache = tmp_path / "cache"
+    render = hf_adapter(tmp_path, modules, cache=cache, cache_mb=0)
+    source = hf_bundle(tmp_path / "bundle", ["a.svg", "b.svg", "c.svg"])
+    narration = narration_zip(tmp_path / "voice.zip", hf_texts(3))
+    ctx = hf_context(tmp_path / "run", source, narration, outputs=SCENES_OUTPUT)
+    result = render.execute(ctx)["scenes"]
+    assert result.provenance["segments"] == {"total": 3, "reused": 0}
+    assert [line.split()[0].rsplit("/", 1)[1] for line in log_lines(log)] == [
+        "000",
+        "001",
+        "002",
+    ]
+    assert not any(cache.glob("*/*.mp4"))
+    with zipfile.ZipFile(result.path) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+        assert [scene["id"] for scene in manifest["scenes"]] == ["S1", "S2", "S3"]
+
+
+def test_a_scenes_preview_never_mixes_the_music_track(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    modules, log, _, _ = hf_tools(tmp_path, monkeypatch)
+    frame_counter(monkeypatch)
+    from test_render_music import bundle_v4, good
+
+    # The probe needs a real decoder; the stand-in music file only has to pass as audio.
+    monkeypatch.setattr(music, "check", lambda *_: 3.0)
+    where = tmp_path / "v4"
+    where.mkdir()
+    source = with_hyperframes(bundle_v4(where, good(gain_db=-12)))
+    narration = narration_zip(tmp_path / "voice.zip", ["Halo dunia."])
+
+    def refuse(self: RenderAdapter, *_: Any) -> Path:
+        raise AssertionError("a scenes preview mixes music")
+
+    monkeypatch.setattr(RenderAdapter, "_mix_music", refuse)
+    render = hf_adapter(tmp_path, modules, cache=tmp_path / "cache")
+    ctx = hf_context(tmp_path / "run", source, narration, outputs=SCENES_OUTPUT)
+    result = render.execute(ctx)["scenes"]
+    assert result.provenance["music"] is None
+    assert result.provenance["segments"] == {"total": 1, "reused": 0}
+    assert len(log_lines(log)) == 1  # the scene alone, no whole-video render
+
+
+def test_a_scenes_preview_of_a_non_hyperframes_bundle_fails_as_segments_unavailable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hf_tools(tmp_path, monkeypatch)
+    render = hf_adapter(tmp_path, tmp_path / "hf-node_modules")
+    program = tmp_path / "node_modules" / ".bin" / "remotion"
+    program.parent.mkdir(parents=True)
+    program.write_text('#!/bin/sh\nprintf video > "$4"\n')
+    program.chmod(0o755)
+    where = tmp_path / "bundle"
+    where.mkdir()
+    source = bundle(where)
+    narration = spoken(tmp_path, source)
+    # The same bundle still renders the whole video on the Remotion path.
+    video = render.execute(hf_context(tmp_path / "video", source, narration))["video"]
+    assert video.path.read_text() == "video"
+    ctx = hf_context(tmp_path / "preview", source, narration, outputs=SCENES_OUTPUT)
+    with pytest.raises(TaskFailureError) as failure:
+        render.execute(ctx)
+    assert failure.value.reason_code == "render.segments_unavailable"
+    assert failure.value.failure_class == "fatal"
+    assert failure.value.detail == {"reason": "renderer", "renderer": "remotion"}
+
+
+def test_a_scenes_preview_with_a_wrong_frame_count_fails_instead_of_a_whole_render(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    modules, log, _, _ = hf_tools(tmp_path, monkeypatch)
+    frame_counter(monkeypatch, wrong="scene001.mp4")
+    render = hf_adapter(tmp_path, modules, cache=tmp_path / "cache")
+    source = hf_bundle(tmp_path / "bundle", ["a.svg", "b.svg", "c.svg"])
+    narration = narration_zip(tmp_path / "voice.zip", hf_texts(3))
+    ctx = hf_context(tmp_path / "run", source, narration, outputs=SCENES_OUTPUT)
+    with pytest.raises(TaskFailureError) as failure:
+        render.execute(ctx)
+    assert failure.value.reason_code == "render.segments_unavailable"
+    assert failure.value.failure_class == "fatal"
+    assert failure.value.detail == {"reason": "frames"}
+    lines = log_lines(log)
+    assert [line.split()[0].rsplit("/", 1)[1] for line in lines] == ["000", "001"]
+
+
+def test_an_unknown_output_slot_is_still_a_contract_mismatch(tmp_path: Path) -> None:
+    render = adapter(tmp_path, "exit 0")
+    ctx = context(
+        tmp_path,
+        bundle(tmp_path),
+        {},
+        outputs=[{"name": "clip", "artifact_type": "media.video"}],
+    )
+    with pytest.raises(TaskFailureError) as failure:
+        render.execute(ctx)
+    assert failure.value.reason_code == "task.contract_mismatch"
+    assert failure.value.detail == {
+        "inputs": ["bundle", "narration"],
+        "outputs": ["video", "scenes"],
+    }
