@@ -646,19 +646,23 @@ def test_the_runner_asks_about_every_photo_and_goes_on_without_a_picture_reader(
     (folder.parent / "scenes.json").write_text(json.dumps({"scenes": scenes}))
     answers = {
         "a": {"checked": True, "problem": "a watermark"},
+        "1": {"checked": True, "problem": "garbled words"},
         "b": {"checked": False, "problem": None},
     }
     asked: list[str] = []
     wanted: list[object] = []
+    kinds: list[object] = []
 
     def call(method: str, path: str, payload: dict | None = None, **kw: object) -> dict:
         asked.append(path.split("/")[4][0])
         wanted.append((payload or {})["wanted"])
+        kinds.append((payload or {})["kind"])
         return answers[asked[-1]]
 
     monkeypatch.setattr(studio_client, "call_json", call)
     assert studio_client.main(["photo-looks", str(claim), str(tmp_path)]) == 0
-    assert asked == ["a", "b"]  # nobody can look: the rest is not asked for
-    assert wanted == [["ice cube"], []]  # what the photo must show, as its scene says
+    assert asked == ["a", "1", "b"]  # nobody can look: the rest is not asked for
+    assert kinds == ["photo", "ai", "photo"]  # an AI picture is asked about words, not its object
+    assert wanted == [["ice cube"], [], []]  # what the photo must show, as its scene says
     written = json.loads((tmp_path / studio_client.PHOTO_LOOKS).read_text())
-    assert written == {"photo-a.jpg": "a watermark"}
+    assert written == {"photo-a.jpg": "a watermark", "ai-s1.jpg": "garbled words"}

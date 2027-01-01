@@ -334,6 +334,21 @@ def test_a_package_can_ask_whether_a_photo_carries_foreign_text(flow: Flow) -> N
     answer = flow.api.post(url, headers=flow.runner, json=asked)
     assert answer.json() == {"checked": True, "problem": "a grey stone instead of ice cube"}
 
+    # An AI picture is asked about invented words and broken subjects, never about its object.
+    def drawn(step: str, payload: dict[str, Any], picture: bytes | None) -> dict[str, Any]:
+        assert step == "ai_picture_look" and payload == {}
+        return {
+            "foreign_text": False,
+            "what": "",
+            "malformed": True,
+            "shows": "a hand with six fingers",
+        }
+
+    flow.api.app.state.look_router = drawn  # type: ignore[attr-defined]
+    ai = {"generation": claim["generation"], "kind": "ai"}
+    answer = flow.api.post(url, headers=flow.runner, json=ai)
+    assert answer.json() == {"checked": True, "problem": "a hand with six fingers is malformed"}
+
 
 def test_a_narration_that_differs_from_the_deliverable_is_refused(flow: Flow) -> None:
     flow.request()

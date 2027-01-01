@@ -162,6 +162,7 @@ class PhotoLookBody(HeartbeatBody):
     """``wanted``: what the photo must show, the search terms of its scene."""
 
     wanted: list[Annotated[str, Field(max_length=80)]] = Field(default=[], max_length=10)
+    kind: Literal["photo", "ai"] = "photo"  # an AI picture is asked about words and malformed parts
 
 
 class PhotoLookView(BaseModel):
@@ -192,7 +193,12 @@ def look_at_photo(
         raise NotFoundError("No such file in this claim", code="studio.file_not_found")
     picture = state.store.readable_path(match.object_key).read_bytes()
     try:
-        return PhotoLookView(checked=True, problem=looks.photo_problem(state, picture, body.wanted))
+        problem = (
+            looks.ai_picture_problem(state, picture)
+            if body.kind == "ai"
+            else looks.photo_problem(state, picture, body.wanted)
+        )
+        return PhotoLookView(checked=True, problem=problem)
     except (RouterError, OSError, ValueError) as exc:
         log.warning("photo not looked at: %s", getattr(exc, "code", type(exc).__name__))
         return PhotoLookView(checked=False)
