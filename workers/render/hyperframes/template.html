@@ -8,12 +8,13 @@
      picture, not a crop: the same rule the Remotion composition gets from renderScale. */
   #root { position: relative; width: __WIDTH__px; height: __HEIGHT__px; zoom: __SCALE__; overflow: hidden; background: #0b1020; color: #e8ecf6;
           font-family: "DejaVu Sans", "Noto Sans", sans-serif; }
-  /* A picture fills the frame, so the headline is written over it, on a dark fade. */
+  /* A picture fills the frame, so the headline is written over it, on a dark fade. The fade stays
+     dark behind the headline so white text reads on a white drawing too. */
   #headline { position: absolute; top: 150px; left: 60px; right: 60px; font-size: 40px; font-weight: 600; text-align: center;
               z-index: 1; text-shadow: 0 0 14px #000, 0 2px 4px #000; }
   #area { position: absolute; inset: 0; overflow: hidden; }
   #area::after { content: ""; position: absolute; inset: 0 0 auto; height: 22%;
-                 background: linear-gradient(rgba(5,10,22,.7), rgba(5,10,22,0)); }
+                 background: linear-gradient(rgba(5,10,22,.84), rgba(5,10,22,.8) 55%, rgba(5,10,22,0)); }
   #area .layer { position: absolute; inset: 0; overflow: hidden; }
   #area img { width: 100%; height: 100%; object-fit: cover; display: block; }
   /* A drawing is shown whole, over a blurred copy of itself where its shape differs. */
