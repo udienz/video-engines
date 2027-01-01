@@ -54,6 +54,12 @@ jobs:
           test "$($DC ps --format '{{.Health}}' runner)" = healthy
           $DC exec -T api python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=5)"
 
+      - name: The API has a read-only filesystem and still cuts a poster with ffmpeg
+        run: |
+          if $DC exec -T api touch /probe 2>/dev/null; then echo "the API root filesystem is writable"; exit 1; fi
+          $DC exec -T api ffmpeg -v error -f lavfi -i testsrc=size=320x180:rate=10 -t 2 -pix_fmt yuv420p -y /tmp/clip.mp4
+          $DC exec -T api python -c 'from pathlib import Path; from ve_api.visual_assets import frames; o = Path("/tmp/stills"); o.mkdir(exist_ok=True); m = frames.stills(Path("/tmp/clip.mp4"), o, count=4, columns=2); assert "poster" in m and m["poster"].stat().st_size > 0, m; print("stills:", sorted(m))'
+
       - name: The editor user cannot read the Studio token, the runner user can
         run: |
           $DC exec -T runner test -s /run/runner-token/ve_studio_runner_token
