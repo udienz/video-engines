@@ -775,6 +775,15 @@ def mark_outcome(
     )
 
 
+def _render_triangles(deps: Any) -> int:
+    """The render budget from the managed settings: the most faces a rendered model may have."""
+    engine = getattr(deps, "engine", None)
+    if engine is None:
+        return MAX_TRIANGLES
+    with engine.connect() as conn:
+        return app_settings.model3d(app_settings.stored(conn)).max_render_triangles
+
+
 def discovery_limits(deps: Any, limits: AcquireLimits) -> Any:
     settings = getattr(deps, "settings", None)
     engine = getattr(deps, "engine", None)
@@ -786,9 +795,9 @@ def discovery_limits(deps: Any, limits: AcquireLimits) -> Any:
     }
     if engine is not None:
         with engine.connect() as conn:
-            kwargs["max_source_triangles"] = app_settings.model3d(
-                app_settings.stored(conn)
-            ).max_source_triangles
+            model3d = app_settings.model3d(app_settings.stored(conn))
+        kwargs["max_source_triangles"] = model3d.max_source_triangles
+        kwargs["max_render_triangles"] = model3d.max_render_triangles
     return discovery.Limits(**kwargs)
 
 
@@ -1009,7 +1018,12 @@ def _materialize_entry(
     try:
         if member and resolved.main.lower().endswith(".glb"):
             files = {chosen: glb.member(files[resolved.main], chosen)}
-        packed = packs.build(files, chosen if member else resolved.main, oversize=True)
+        packed = packs.build(
+            files,
+            chosen if member else resolved.main,
+            oversize=True,
+            max_triangles=_render_triangles(deps),
+        )
     except packs.PackError as exc:
         raise AcquireError(exc.code, exc.message, exc.detail) from exc
     dependencies = list(packed.dependencies)
@@ -1033,10 +1047,14 @@ def _materialize_entry(
 def _shrink(deps: Any, body: bytes) -> tuple[bytes, dict[str, Any]]:
     """The model within the render contract, checked for texture and appearance."""
     with deps.engine.connect() as conn:
-        minutes = app_settings.model3d(app_settings.stored(conn)).shrink_minutes
+        model3d = app_settings.model3d(app_settings.stored(conn))
+    minutes = model3d.shrink_minutes
+    limit = model3d.max_render_triangles
     started = time.monotonic()
-    smaller, report = engines.within_contract(body, seconds=minutes * 60, nice=10)
-    smaller = packs.build({"model.glb": smaller}).body
+    smaller, report = engines.within_contract(
+        body, seconds=minutes * 60, nice=10, max_triangles=limit
+    )
+    smaller = packs.build({"model.glb": smaller}, max_triangles=limit).body
     return smaller, {
         **report,
         "engine_version": engines.VERSIONS["hullyeah"],
@@ -1139,7 +1157,9 @@ def _import_step(
 
     optimization = None
     # Only a catalog entry is packed here, and only its model may arrive over the budget.
-    if candidate.get("kind") == "source-entry" and engines.triangles(body) > MAX_TRIANGLES:
+    if candidate.get("kind") == "source-entry" and engines.triangles(body) > _render_triangles(
+        deps
+    ):
         if result.get("lane") != OPTIMIZE_LANE:
             result["lane"] = OPTIMIZE_LANE
             return StepOutcome("deferred", OPTIMIZING)

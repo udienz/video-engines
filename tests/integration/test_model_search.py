@@ -415,7 +415,7 @@ def test_a_catalog_model_over_the_budget_is_shrunk_on_its_own_lane(
     assert jobs.optimize_one(world.deps) and not jobs.optimize_one(world.deps)
     world.run(6)
     if ending == "fits":
-        assert asked == [{"seconds": 45 * 60, "nice": 10}]
+        assert asked == [{"seconds": 45 * 60, "nice": 10, "max_triangles": 50_000}]
         assert world.reason(clock)[0] == "satisfied"
         (model,) = world.models()
         optimization = model.manifest["acquired"]["optimization"]

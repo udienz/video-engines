@@ -177,6 +177,7 @@ Generated from `DEFINITIONS` in `ve_orchestrator/app_settings.py` by `scripts/ge
 | `visual.model3d.generate` | boolean | - | true, false | Generate a 3D model (Sculta) when the library and the catalogs have none |
 | `visual.model3d.generate_minutes` | integer | - | 5 to 120 | Extra time a video waits for a generated 3D model (minutes) |
 | `visual.model3d.judge_model` | text | - | Used for current text recipe authoring; also used to check images only in inherited mode. Blank uses the shared Text Router's configured model. | Model override for recipe authoring / inherited vision |
+| `visual.model3d.max_render_triangles` | integer | - | 50000 to 500000 | Most faces a 3D model may have when it is rendered; a larger catalog model is shrunk to fit |
+| `visual.model3d.max_source_triangles` | integer | - | 50000 to 500000 | Most faces a catalog model may have before it is shrunk to the render budget |
 | `visual.model3d.shrink_minutes` | integer | - | 5 to 1440 | Time limit to shrink a catalog model over the triangle budget (minutes) |
-| `visual.model3d.max_source_triangles` | integer | - | 50000 to 500000 | Most faces a catalog model may have when it is picked; a model over 50000 is shrunk to about 45000 |
 | `visual.model3d.wait_minutes` | integer | - | 0 to 240; 0 does not wait | Longest time a video waits for its 3D models before it uses pictures (minutes) |

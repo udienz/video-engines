@@ -307,6 +307,8 @@ class Model3D:
     shrink_minutes: int = 45
     # The most faces a catalogue model may have before it is shrunk to the render budget.
     max_source_triangles: int = 50_000
+    # The most faces a 3D model may have when it is rendered, in the API and the render worker.
+    max_render_triangles: int = 50_000
 
 
 def model3d(stored_values: dict[str, Any]) -> Model3D:
@@ -765,6 +767,15 @@ def _definitions() -> dict[str, Definition]:
         Definition(
             MODEL3D_PREFIX + "max_source_triangles",
             "Most faces a catalog model may have before it is shrunk to the render budget",
+            lambda value: type(value) is int and 50_000 <= value <= 500_000,
+            "50000 to 500000",
+            MODEL3D_GROUP,
+            "integer",
+        ),
+        Definition(
+            MODEL3D_PREFIX + "max_render_triangles",
+            "Most faces a 3D model may have when it is rendered; a larger catalog model is shrunk"
+            " to fit",
             lambda value: type(value) is int and 50_000 <= value <= 500_000,
             "50000 to 500000",
             MODEL3D_GROUP,

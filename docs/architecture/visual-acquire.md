@@ -150,18 +150,19 @@ GLB Sketchfab yang tidak bisa digambar utuh tetapi berisi beberapa objek bernama
 pack (`glb.members`): tiap objek menjadi kandidat (varian bernomor diwakili satu, paling banyak 400),
 dan hanya objek terpilih, dengan datanya sendiri, yang diimpor.
 
-**Model katalog di atas 50.000 segitiga.** Job `acquire` yang sama dipindah ke jalur `optimize`
+**Model katalog di atas batas render.** Job `acquire` yang sama dipindah ke jalur `optimize`
 (`result.lane`) dan dijalankan loop kedua di proses API (`jobs.run_optimizer`), satu per satu, di luar
 pass koordinator, dengan `nice` 10. Impor, pratinjau, dan pencarian lain tetap jalan. Permintaannya
 pindah ke `model_optimizing`, yang tidak ditunggu Video mana pun: scene memakai gambarnya, dan model
 yang jadi dipakai Video yang belum dipaket serta Video berikutnya.
 
-- Hullyeah menjalankan `decimate` ke 45.000, `uv_pack`, `bake_maps`. Hasilnya ditolak bila teksturnya
+- Hullyeah menjalankan `decimate` ke 90% batas render (`visual.model3d.max_render_triangles`, bawaan
+  50.000 sehingga sasarannya 45.000), `uv_pack`, `bake_maps`. Hasilnya ditolak bila teksturnya
   hilang atau warnanya berubah lebih dari batas (sama seperti model buatan), lalu diperiksa
   `ve_contracts.model` dan dilihat pemeriksa visual.
 - Manifest versi mencatat `acquired.optimization`: segitiga sebelum dan sesudah, SHA-256 sebelum
   disusutkan, versi Hullyeah, selisih warna, dan lamanya. Berkas sumber dan lisensinya tetap tercatat.
-- Batas waktunya `visual.model3d.shrink_minutes` (Settings, bawaan 45, 5 sampai 1440). Model katalog yang boleh dipilih paling banyak `visual.model3d.max_source_triangles` face (Settings, bawaan 50.000, sampai 500.000; pencarian Sketchfab memakainya sebagai `max_face_count`). Angka 500.000 belum diukur: memori Hullyeah naik dengan jumlah face (scan 194.080 hampir memenuhi 512 MiB di lab PREPROD, yang punya batas itu; container API produksi tidak punya `mem_limit`, host dell punya 15 GiB), jadi naikkan `VE_VISUAL_LAB_SERVICE_MEMORY` di lab sebelum mencoba model besar. Scan 194.080
+- Batas waktunya `visual.model3d.shrink_minutes` (Settings, bawaan 45, 5 sampai 1440). Batas rendernya `visual.model3d.max_render_triangles` (Settings, bawaan 50.000, 50.000 sampai 500.000): model katalog di atasnya disusutkan ke 90% batas itu, diperiksa `ve_contracts.model` dengan batas yang sama, dan runner menuliskannya ke `bundle.json` (`model_triangles`) hanya bila di atas bawaan, supaya worker render memvalidasi model diam dengan batas yang sama (model berig tetap 60.000). Model katalog yang boleh dipilih paling banyak `visual.model3d.max_source_triangles` face (Settings, bawaan 50.000, sampai 500.000; pencarian Sketchfab memakainya sebagai `max_face_count`). Angka 500.000 belum diukur: memori Hullyeah naik dengan jumlah face (scan 194.080 hampir memenuhi 512 MiB di lab PREPROD, yang punya batas itu; container API produksi tidak punya `mem_limit`, host dell punya 15 GiB), jadi naikkan `VE_VISUAL_LAB_SERVICE_MEMORY` di lab sebelum mencoba model besar. Scan 194.080
   segitiga butuh 1.295 detik (sekitar 22 menit) di container API 512 MiB, yang hampir penuh selama
   itu (bukti PREPROD). Lease job ini batas itu ditambah
   10 menit; batas waktu lain tidak berubah.

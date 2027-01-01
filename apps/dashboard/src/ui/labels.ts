@@ -425,6 +425,10 @@ const SETTING_TEXT: Record<string, [string, string]> = {
     "Batas face model katalog sebelum dikecilkan",
     "50000 sampai 500000; model di atas 50000 dikecilkan ke sekitar 45000",
   ],
+  "visual.model3d.max_render_triangles": [
+    "Batas face model 3D saat render",
+    "50000 sampai 500000; bawaan 50000",
+  ],
   "studio.skill.repair_attempts": [
     "Batas percobaan perbaikan skill dengan AI",
     "Pilih nol untuk memakai perbaikan otomatis tanpa AI saja",

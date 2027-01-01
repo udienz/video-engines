@@ -224,6 +224,8 @@ class Limits:
     max_redirects: int
     # The most faces a catalogue model may have when it is picked; a larger one is shrunk later.
     max_source_triangles: int = 50_000
+    # The render budget: the most faces a rendered model may have.
+    max_render_triangles: int = 50_000
 
 
 @dataclass
@@ -526,14 +528,14 @@ def _pack_models(archive: bytes) -> list[str]:
 
 
 def _require_renderable(
-    resolved: sources.Resolved, get: Callable[[str], fetch.Document]
+    resolved: sources.Resolved, get: Callable[[str], fetch.Document], max_triangles: int
 ) -> list[str]:
     """Sketchfab takes any upload, so refuse an undrawable model before a model step is paid for."""
     from ve_api.visual_assets import glb, packs
 
     body = get(resolved.files[resolved.main]).body
     try:
-        packs.build({resolved.main: body}, resolved.main)
+        packs.build({resolved.main: body}, resolved.main, max_triangles=max_triangles)
     except packs.PackError as exc:
         try:
             objects = glb.members(body)
@@ -564,7 +566,11 @@ def _discover_catalog(url: str, limits: Limits, get: Callable[[str], fetch.Docum
     if resolved is None:  # pragma: no cover - source_for answered above
         raise DiscoveryError("visual.discover_empty", "The URL belongs to no built-in source")
     # A file the renderer cannot draw whole may still be a pack of models it can.
-    objects = _require_renderable(resolved, get) if source.id == "sketchfab" else []
+    objects = (
+        _require_renderable(resolved, get, limits.max_render_triangles)
+        if source.id == "sketchfab"
+        else []
+    )
     stated = LICENSES.get(str(resolved.license_id or ""))
     candidate = Candidate(
         source_id=_stable_id(url, resolved.main),

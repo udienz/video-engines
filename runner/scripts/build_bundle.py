@@ -41,6 +41,11 @@ DIGEST = re.compile(r"^[0-9a-f]{64}$")
 MAX_CLIPS = 20
 MAX_CLIP_BYTES = 40 * 1024 * 1024
 MAX_MODEL_BYTES = 100 * 1024 * 1024  # ve_contracts.model; this script runs without it
+# The render worker validates 3D models against the face budget the owner set; the default keeps
+# the top-level bundle.json field out, so every existing bundle stays byte-identical.
+DEFAULT_MODEL_TRIANGLES = 50_000
+MIN_MODEL_TRIANGLES = 50_000
+MAX_MODEL_TRIANGLES = 500_000
 CLIP_REF = re.compile(r"^AST-(PEXELS|PIXABAY)-([0-9A-F]{16})$")
 ROW = re.compile(r"^\| (AST-\S+) \| `([^`]+)` \| (\d+) \| `([0-9a-f]{64})` \|", re.M)
 # Renderer yang boleh diminta bundel (field `renderer`, render-bundle.md di video-engines). Both
@@ -940,7 +945,25 @@ def studio_story_document(
     return document
 
 
-def _write_bundle(target: Path, document: dict, files: dict[str, bytes]) -> None:
+def task_model_triangles(root: Path) -> int:
+    """The face budget Studio set for the render, from ``.studio/task.json``; default otherwise."""
+    path = root / ".studio" / "task.json"
+    try:
+        task = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return DEFAULT_MODEL_TRIANGLES
+    value = task.get("model_triangles") if isinstance(task, dict) else None
+    if type(value) is int and MIN_MODEL_TRIANGLES <= value <= MAX_MODEL_TRIANGLES:
+        return value
+    return DEFAULT_MODEL_TRIANGLES
+
+
+def _write_bundle(
+    target: Path, document: dict, files: dict[str, bytes], root: Path | None = None
+) -> None:
+    limit = task_model_triangles(root) if root is not None else DEFAULT_MODEL_TRIANGLES
+    if limit != DEFAULT_MODEL_TRIANGLES:
+        document = {**document, "model_triangles": limit}
     files["bundle.json"] = json.dumps(document, ensure_ascii=False, indent=2).encode()
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
         for name in sorted(files):
@@ -1206,7 +1229,7 @@ def build(
         if track is not None:
             story_document["music"], files[track[1]] = track[0], track[2]
         casting.cast(root, story_document, files)
-        _write_bundle(target, story_document, files)
+        _write_bundle(target, story_document, files, root)
         return _bundle_result(root, scenes, front, passed, where, brief)
     visual = visual_plan.plan_of(scenes)
     assets = {}
@@ -1326,7 +1349,7 @@ def build(
     keep_drawings_still(document, scenes)
     choose_renderer(document, renderer)
     casting.cast(root, document, files)
-    _write_bundle(target, document, files)
+    _write_bundle(target, document, files, root)
     return {**_bundle_result(root, scenes, front, passed, where, brief), "models": models, "moving": moving, "maps": maps}
 
 

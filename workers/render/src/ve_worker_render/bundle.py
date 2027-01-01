@@ -52,6 +52,9 @@ REMOTION_DIR = Path(
     os.environ.get("VE_RENDER_REMOTION_DIR") or Path(__file__).resolve().parents[2] / "remotion"
 )
 MAX_FILE_BYTES = 8 * 1024 * 1024
+# The optional top-level ``model_triangles``: the render budget the owner set for 3D models.
+DEFAULT_MODEL_TRIANGLES = 50_000
+MAX_MODEL_TRIANGLES = 500_000
 # Version 2: shots bound to narration words (docs/architecture/render-bundle.md).
 MAX_SHOTS = 400
 MAX_DISTINCT_IMAGES = 200
@@ -473,6 +476,13 @@ def unpack(
     try:
         with zipfile.ZipFile(bundle) as archive:
             document = json.loads(_read(archive, "bundle.json"))
+            model_triangles = document.get("model_triangles", DEFAULT_MODEL_TRIANGLES)
+            if type(model_triangles) is not int or not (
+                DEFAULT_MODEL_TRIANGLES <= model_triangles <= MAX_MODEL_TRIANGLES
+            ):
+                raise BundleError(
+                    f"model_triangles must be {DEFAULT_MODEL_TRIANGLES} to {MAX_MODEL_TRIANGLES}"
+                )
             version = document.get("schema_version")
             permitted: tuple[int, ...] = (
                 (1, 2, 3, 4, 5, 6)
@@ -598,7 +608,13 @@ def unpack(
                                 raise BundleError("model.limit: use up to twelve models")
                             name = f"models/{digest}.glb"
                             try:
-                                data = _model(archive, name, digest, rigged=digest in rigs)
+                                data = _model(
+                                    archive,
+                                    name,
+                                    digest,
+                                    rigged=digest in rigs,
+                                    max_triangles=model_triangles,
+                                )
                             except BundleError as error:
                                 # A staged scene has a picture of its own: it loses the model, the
                                 # video does not fail.
@@ -687,7 +703,14 @@ def unpack(
     }
 
 
-def _model(archive: zipfile.ZipFile, name: str, digest: str, *, rigged: bool) -> bytes:
+def _model(
+    archive: zipfile.ZipFile,
+    name: str,
+    digest: str,
+    *,
+    rigged: bool,
+    max_triangles: int = DEFAULT_MODEL_TRIANGLES,
+) -> bytes:
     """The verified bytes of one registered GLB."""
     data = _read(archive, name, MAX_MODEL_BYTES)
     if hashlib.sha256(data).hexdigest() != digest:
@@ -696,7 +719,7 @@ def _model(archive: zipfile.ZipFile, name: str, digest: str, *, rigged: bool) ->
         if rigged:
             humanoid.inspect(data)
         else:
-            validate_model(data)
+            validate_model(data, max_triangles=max_triangles)
     except ValueError as error:
         raise BundleError(str(error)) from None
     return data

@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import struct
 from collections.abc import Iterator
 from importlib.resources import files
 from pathlib import Path
@@ -101,6 +102,46 @@ def test_edge_aliases_round_trip() -> None:
     model = MODELS[("workflow-definition", 1)].model_validate(document)
     dumped = model.model_dump(by_alias=True, exclude_unset=True)
     assert dumped == document
+
+
+def _face_glb(triangles: int) -> bytes:
+    """A self-contained GLB with ``triangles`` triangles over three shared vertices."""
+    points = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0)
+    indices = struct.pack("<3I", 0, 1, 2) * triangles
+    buf = points + indices
+    doc = {
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": len(buf)}],
+        "bufferViews": [
+            {"buffer": 0, "byteLength": len(points)},
+            {"buffer": 0, "byteOffset": len(points), "byteLength": len(indices)},
+        ],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+            {"bufferView": 1, "componentType": 5125, "count": 3 * triangles, "type": "SCALAR"},
+        ],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}],
+        "nodes": [{"mesh": 0}],
+        "scenes": [{"nodes": [0]}],
+    }
+    raw = json.dumps(doc).encode()
+    raw += b" " * (-len(raw) % 4)
+    return (
+        struct.pack("<4s4I", b"glTF", 2, 28 + len(raw) + len(buf), len(raw), 0x4E4F534A)
+        + raw
+        + struct.pack("<2I", len(buf), 0x004E4942)
+        + buf
+    )
+
+
+def test_a_raised_render_budget_admits_a_larger_model() -> None:
+    """The model contract takes the render budget: 60,000 faces over the default, under 100,000."""
+    from ve_contracts.model import validate
+
+    model = _face_glb(60_000)
+    with pytest.raises(ValueError, match="invalid"):
+        validate(model)
+    assert validate(model, max_triangles=100_000) == 60_000
 
 
 def test_the_accepted_editorial_schema_is_pinned_byte_for_byte() -> None:

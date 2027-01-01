@@ -46,9 +46,13 @@ def clean(value: Any) -> None:
         require(math.isfinite(value) and abs(value) <= 2**32)
 
 
-def validate(data: bytes) -> int:
-    """Return the triangle count. Reject malformed data with a stable owner-facing error."""
-    return _read(data, rigged=False)[1]
+def validate(data: bytes, *, max_triangles: int = MAX_TRIANGLES) -> int:
+    """Return the triangle count. Reject malformed data with a stable owner-facing error.
+
+    ``max_triangles`` is the render budget the owner raised in the managed settings; the geometry
+    bounds grow with it, and the default keeps the contract unchanged.
+    """
+    return _read(data, rigged=False, max_triangles=max_triangles)[1]
 
 
 def validate_rigged(data: bytes) -> tuple[dict[str, Any], int, bytes]:
@@ -56,7 +60,9 @@ def validate_rigged(data: bytes) -> tuple[dict[str, Any], int, bytes]:
     return _read(data, rigged=True)
 
 
-def _read(data: bytes, *, rigged: bool) -> tuple[dict[str, Any], int, bytes]:
+def _read(
+    data: bytes, *, rigged: bool, max_triangles: int = MAX_TRIANGLES
+) -> tuple[dict[str, Any], int, bytes]:
     try:
         require(0 < len(data) <= MAX_MODEL_BYTES)
         if data.startswith(b"glTF"):
@@ -79,7 +85,7 @@ def _read(data: bytes, *, rigged: bool) -> tuple[dict[str, Any], int, bytes]:
             require(uri.startswith(prefix))
             buf = base64.b64decode(uri[len(prefix) :], validate=True)
         clean(doc)
-        return doc, inspect_model(doc, buf, rigged=rigged), buf
+        return doc, inspect_model(doc, buf, rigged=rigged, max_triangles=max_triangles), buf
     except (
         ValueError,
         KeyError,
@@ -95,12 +101,21 @@ def _read(data: bytes, *, rigged: bool) -> tuple[dict[str, Any], int, bytes]:
         ) from exc
 
 
-def inspect_model(doc: dict[str, Any], buf: bytes, *, rigged: bool = False) -> int:
+def inspect_model(
+    doc: dict[str, Any],
+    buf: bytes,
+    *,
+    rigged: bool = False,
+    max_triangles: int = MAX_TRIANGLES,
+) -> int:
     require(doc["asset"]["version"] == "2.0" and len(doc["buffers"]) == 1)
     require(not doc.keys() & {"extensionsRequired", "extensionsUsed"})
     require(rigged or "skins" not in doc)
-    # A clip needs its own accessors for every bone it moves.
+    # A clip needs its own accessors for every bone it moves; a static model scales with its budget.
     most = 16384 if rigged else 2048
+    accessors_limit = 16384 if rigged else max(150_000, 3 * max_triangles)
+    accessor_limit = 150_000 if rigged else max(150_000, 3 * max_triangles)
+    elements_limit = 1_000_000 if rigged else max(1_000_000, 12 * max_triangles)
     length = doc["buffers"][0]["byteLength"]
     require(0 <= len(buf) - length <= 3)
     views = doc["bufferViews"]
@@ -134,7 +149,9 @@ def inspect_model(doc: dict[str, Any], buf: bytes, *, rigged: bool = False) -> i
                 if key.endswith("Texture"):
                     at(textures, val["index"])
     accessors = doc["accessors"]
-    require(len(accessors) <= most and sum(a["count"] for a in accessors) <= 1000000)
+    require(
+        len(accessors) <= accessors_limit and sum(a["count"] for a in accessors) <= elements_limit
+    )
     for a in accessors:
         view = at(views, a["bufferView"])
         fmt = {5120: "b", 5121: "B", 5122: "h", 5123: "H", 5125: "I", 5126: "f"}[a["componentType"]]
@@ -144,7 +161,7 @@ def inspect_model(doc: dict[str, Any], buf: bytes, *, rigged: bool = False) -> i
         width = struct.calcsize("<" + fmt * count)
         stride = view.get("byteStride", width)
         offset = a.get("byteOffset", 0)
-        require(0 < a["count"] <= 150000 and width <= stride <= 252 and offset >= 0)
+        require(0 < a["count"] <= accessor_limit and width <= stride <= 252 and offset >= 0)
         require(offset + (a["count"] - 1) * stride + width <= view["byteLength"])
         start = view.get("byteOffset", 0) + offset
         if fmt == "f":
@@ -175,7 +192,7 @@ def inspect_model(doc: dict[str, Any], buf: bytes, *, rigged: bool = False) -> i
                 require(indices["type"] == "SCALAR" and "byteStride" not in view)
                 start = view.get("byteOffset", 0) + indices.get("byteOffset", 0)
                 count = indices["count"]
-                require(total + count <= 150000)
+                require(total + count <= accessor_limit)
                 require(max(struct.unpack_from(f"<{count}{fmt}", buf, start)) < pos["count"])
             require(count % 3 == 0)
             total += count
@@ -193,7 +210,7 @@ def inspect_model(doc: dict[str, Any], buf: bytes, *, rigged: bool = False) -> i
         pending.extend(node.get("children", []))
         if "mesh" in node:
             triangles += at(totals, node["mesh"])
-    cap = MAX_RIGGED_TRIANGLES if rigged else MAX_TRIANGLES
+    cap = MAX_RIGGED_TRIANGLES if rigged else max_triangles
     require(len(seen) == len(nodes) and 0 < triangles <= cap)
     if not rigged:
         _node_clips(doc, nodes, accessors)

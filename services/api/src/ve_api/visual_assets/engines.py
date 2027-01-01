@@ -227,6 +227,15 @@ def _foliage(doc: dict[str, Any], primitive: dict[str, Any]) -> bool:
     return index is not None and materials[index].get("alphaMode") in {"MASK", "BLEND"}
 
 
+def shrink_target(limit: int = MAX_TRIANGLES) -> int:
+    """The face count a model over the render budget is shrunk to: 90 percent of the budget.
+
+    At the default 50,000 budget this is ``FIT_TRIANGLES``: a margin below the limit, so a later
+    step that adds a few triangles stays inside it.
+    """
+    return limit * 9 // 10
+
+
 def fit(data: bytes, *, target: int = FIT_TRIANGLES, seconds: int = 300, nice: int = 0) -> bytes:
     """The same model with fewer triangles: Hullyeah, or card thinning for foliage."""
     doc, _ = parse(data)
@@ -412,21 +421,25 @@ def thin(data: bytes, target: int) -> bytes:
 
 
 def within_contract(
-    data: bytes, *, seconds: int = 300, nice: int = 0
+    data: bytes, *, seconds: int = 300, nice: int = 0, max_triangles: int = MAX_TRIANGLES
 ) -> tuple[bytes, dict[str, Any]]:
     """The model as it can be rendered, and how it was shrunk when it was over the budget.
 
-    A model Hullyeah shrank must still look like the full one, or it is refused.
+    ``max_triangles`` is the render budget from the managed settings. A model Hullyeah shrank must
+    still look like the full one, or it is refused.
     """
     before = triangles(data)
-    if before <= MAX_TRIANGLES:
+    if before <= max_triangles:
         return data, {}
     doc, _ = parse(data)
     if any(_foliage(doc, p) for m in doc.get("meshes", []) for p in m["primitives"]):
         # Fewer, larger leaves never match pixel by pixel; the look judges the result.
-        return fit(data), {"optimizer": "leaf_thinning", "triangles_before": before}
-    smaller = fit(data, seconds=seconds, nice=nice)
-    advice = f"; build it with at most {MAX_TRIANGLES} triangles and one material per surface"
+        return fit(data, target=shrink_target(max_triangles)), {
+            "optimizer": "leaf_thinning",
+            "triangles_before": before,
+        }
+    smaller = fit(data, target=shrink_target(max_triangles), seconds=seconds, nice=nice)
+    advice = f"; build it with at most {max_triangles} triangles and one material per surface"
     if lost_texture(smaller):
         raise BuildError("hullyeah.texture_lost", f"shrinking it lost its textures{advice}")
     change = round(appearance_change(data, smaller), 1)

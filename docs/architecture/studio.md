@@ -247,7 +247,10 @@ manifest to preserve the selected settings.
 Every `.studio/task.json` carries `limit_seconds`, the longest narration the render accepts now
 (600 seconds for a short format, the owner's long limit for a long one). `studio_check.py` refuses
 a narration estimated more than 10% past it, so the session shortens it before the voice is made.
-Missing the asked length stays advice.
+Missing the asked length stays advice. It also carries `model_triangles`, the owner's setting
+`visual.model3d.max_render_triangles` (default 50000): `build_bundle.py` writes it to `bundle.json`
+only when it is above the default, so the render worker validates static 3D models against the
+budget the owner set.
 
 `GET /v1/owner/studio/presets` gives each preset's `min_seconds` and `max_seconds`, and marks as
 `preselected` the one a new form opens on: the owner's last used preset, else a short one.

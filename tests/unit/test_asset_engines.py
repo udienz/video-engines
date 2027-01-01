@@ -115,11 +115,16 @@ def test_a_damaged_shrunk_model_is_refused(
 def test_a_model_within_the_budget_and_a_plain_one_are_not_baked(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    pipes = shrinks_to(monkeypatch, ground(20, textured=False))
+    pipes = shrinks_to(monkeypatch, ground(20, textured=False), colours=("green",) * 4)
     small = ground(150)
     assert engines.within_contract(small) == (small, {}) and pipes == []
-    engines.within_contract(ground(170, textured=False))
+    full = ground(250, textured=False)
+    engines.within_contract(full)
     assert pipes == ['m = load("in.glb") | decimate(tris=45000)']
+    # A raised render budget shrinks to 90 percent of it and leaves a model under it untouched.
+    assert engines.within_contract(full, max_triangles=150_000) == (full, {})
+    engines.within_contract(full, max_triangles=70_000)
+    assert pipes[-1] == 'm = load("in.glb") | decimate(tris=63000)'
 
 
 def clip(turns: list[tuple[float, float, float, float]]) -> bytes:

@@ -1473,6 +1473,79 @@ def test_model_asset_is_bound_to_content_and_offline(tmp_path: Path) -> None:
             validate(json.dumps({**doc, **change}).encode())
 
 
+def _face_glb(triangles: int) -> bytes:
+    """A self-contained GLB with ``triangles`` triangles over three shared vertices."""
+    points = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0)
+    indices = struct.pack("<3I", 0, 1, 2) * triangles
+    buf = points + indices
+    doc = {
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": len(buf)}],
+        "bufferViews": [
+            {"buffer": 0, "byteLength": len(points)},
+            {"buffer": 0, "byteOffset": len(points), "byteLength": len(indices)},
+        ],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+            {"bufferView": 1, "componentType": 5125, "count": 3 * triangles, "type": "SCALAR"},
+        ],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}],
+        "nodes": [{"mesh": 0}],
+        "scenes": [{"nodes": [0]}],
+    }
+    raw = json.dumps(doc).encode()
+    raw += b" " * (-len(raw) % 4)
+    return (
+        struct.pack("<4s4I", b"glTF", 2, 28 + len(raw) + len(buf), len(raw), 0x4E4F534A)
+        + raw
+        + struct.pack("<2I", len(buf), 0x004E4942)
+        + buf
+    )
+
+
+def test_a_bundle_may_raise_the_model_face_budget(tmp_path: Path) -> None:
+    """A 240,000-face model renders only under its raised budget; the default refuses it."""
+    from ve_contracts.model import validate
+
+    glb = _face_glb(240_000)
+    assert validate(glb, max_triangles=250_000) == 240_000
+    digest = hashlib.sha256(glb).hexdigest()
+    shot = {
+        "id": "object",
+        "words": [0, 7],
+        "transition_in": {"type": "cut", "duration_ms": 0},
+        "template": "model_showcase@1",
+        "models": [digest],
+    }
+    public = tmp_path / "public"
+    public.mkdir()
+    for extra, accepted in (({}, False), ({"model_triangles": 250_000}, True)):
+        path = bundle(
+            tmp_path,
+            schema_version=6,
+            scenes=[{"narration": NARRATION, "screen_text": "Demo", "shots": [shot]}],
+            **extra,
+        )
+        with zipfile.ZipFile(path, "a") as archive:
+            archive.writestr(f"models/{digest}.glb", glb)
+        if accepted:
+            props = render.unpack(path, public)
+            assert props["scenes"][0]["shots"][0]["models"] == [digest]
+            assert (public / f"models/{digest}.glb").read_bytes() == glb
+        else:
+            with pytest.raises(render.BundleError, match=r"model\.invalid"):
+                render.unpack(path, public)
+
+
+@pytest.mark.parametrize("budget", [49_999, 500_001, "250000", True, 250_000.0])
+def test_a_bundle_with_an_invalid_model_face_budget_is_refused(tmp_path: Path, budget: Any) -> None:
+    public = tmp_path / "public"
+    public.mkdir()
+    path = bundle(tmp_path, model_triangles=budget)
+    with pytest.raises(render.BundleError, match="model_triangles"):
+        render.unpack(path, public)
+
+
 @pytest.mark.parametrize(
     "document, code",
     [
