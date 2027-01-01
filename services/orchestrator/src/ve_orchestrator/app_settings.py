@@ -305,6 +305,8 @@ class Model3D:
     generate_minutes: int = 20
     # How long Hullyeah may take to shrink a catalog model. No Video waits for it.
     shrink_minutes: int = 45
+    # The most faces a catalogue model may have before it is shrunk to the render budget.
+    max_source_triangles: int = 50_000
 
 
 def model3d(stored_values: dict[str, Any]) -> Model3D:
@@ -755,8 +757,16 @@ def _definitions() -> dict[str, Definition]:
         Definition(
             MODEL3D_PREFIX + "shrink_minutes",
             "Time limit to shrink a catalog model over the triangle budget (minutes)",
-            lambda value: type(value) is int and 5 <= value <= 120,
-            "5 to 120",
+            lambda value: type(value) is int and 5 <= value <= 1440,
+            "5 to 1440",
+            MODEL3D_GROUP,
+            "integer",
+        ),
+        Definition(
+            MODEL3D_PREFIX + "max_source_triangles",
+            "Most faces a catalog model may have before it is shrunk to the render budget",
+            lambda value: type(value) is int and 50_000 <= value <= 500_000,
+            "50000 to 500000",
             MODEL3D_GROUP,
             "integer",
         ),

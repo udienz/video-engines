@@ -419,7 +419,11 @@ const SETTING_TEXT: Record<string, [string, string]> = {
   ],
   "visual.model3d.shrink_minutes": [
     "Batas waktu menyusutkan model katalog yang terlalu besar (menit)",
-    "5 sampai 120",
+    "5 sampai 1440 (satu hari)",
+  ],
+  "visual.model3d.max_source_triangles": [
+    "Batas face model katalog sebelum dikecilkan",
+    "50000 sampai 500000; model di atas 50000 dikecilkan ke sekitar 45000",
   ],
   "studio.skill.repair_attempts": [
     "Batas percobaan perbaikan skill dengan AI",

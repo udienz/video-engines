@@ -171,6 +171,9 @@ LABELS: dict[str, Label] = {
         "video", A, "Tambahan waktu membuat model 3D", "", "menit"
     ),
     "visual.model3d.shrink_minutes": Label("video", A, "Waktu mengecilkan model 3D", "", "menit"),
+    "visual.model3d.max_source_triangles": Label(
+        "video", A, "Batas face model katalog sebelum dikecilkan", "", "face"
+    ),
     "visual.model3d.judge_model": Label("video", A, "Model penilai model 3D"),
     # Suara
     "studio.tts.voice": Label("suara", B, "Suara narator", "Berlaku mulai video berikutnya."),

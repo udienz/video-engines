@@ -24,7 +24,6 @@ from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
 
 from ve_api.visual_assets import fetch
-from ve_contracts.model import MAX_TRIANGLES
 
 # The agent string every request sends. Poly Haven's terms ask for an identifiable client, and one
 # constant keeps that true for every source instead of one adapter remembering it.
@@ -801,7 +800,7 @@ def _sk_browse(brief: str, limits: Any, get: Getter) -> list[Offering]:
                 "q": brief,
                 "downloadable": "true",
                 "license": slug,
-                "max_face_count": MAX_TRIANGLES,
+                "max_face_count": limits.max_source_triangles,
                 "count": min(limits.max_documents, 24),
             }
         )

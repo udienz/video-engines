@@ -222,6 +222,8 @@ class Limits:
     max_download_bytes: int
     timeout: float
     max_redirects: int
+    # The most faces a catalogue model may have when it is picked; a larger one is shrunk later.
+    max_source_triangles: int = 50_000
 
 
 @dataclass
