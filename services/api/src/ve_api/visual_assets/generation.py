@@ -420,9 +420,15 @@ def reviewed_recipe(wanted: list[str]) -> str | None:
 
 def reviewed_motion(wanted: list[str]) -> str | None:
     """The reviewed recipe name (without extension) of a moving object with one of these names."""
-    subjects = {names.subject(name) for name in wanted}
+    subjects = [set(names.subject(name)) for name in wanted]
     for stem, known in REVIEWED_MOVING.items():
-        if subjects & {names.subject(name) for name in known}:
+        # A longer name ("earth moon system tides") still holds every word of a known one, with at
+        # most two more, so "earth" alone or "tidal bay lighthouse model" never takes a recipe.
+        if any(
+            (words := set(names.subject(name))) <= subject and len(subject - words) <= 2
+            for name in known
+            for subject in subjects
+        ):
             return stem
     return None
 
@@ -763,6 +769,7 @@ def _model(engine: str, source: str) -> tuple[Made, bytes, list[str]]:
             raise  # a damaged model is written again, with the reason
         log.warning("the model was not shrunk: %s", exc.code)
         shrunk = {}  # the contract check refuses it and says why
+    model = engines.blend_translucent(model)
     body = packs.build({"model.glb": model}).body
     try:
         picture = engines.render(body, width=512, height=512, sheet=True)
