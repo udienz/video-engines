@@ -107,7 +107,8 @@ const SceneView: React.FC<{scene: Scene}> = ({scene}) => {
   const shot = scene.shots?.find((s) => frame < s.start + s.frames) ?? scene.shots?.[scene.shots.length - 1];
   const screenText = shot?.screenText ?? scene.screenText;
   // Pictures and models fill the frame, so the headline is written over them, on a dark fade over a picture.
-  const over = {zIndex: 1, textShadow: "0 0 14px #000, 0 2px 4px #000"};
+  // The dark outline keeps white titles readable over a bright picture (sky, paper), where the glow alone fades.
+  const over = {zIndex: 1, textShadow: "0 0 14px #000, 0 2px 4px #000", WebkitTextStroke: "3px rgba(0,0,0,.6)", paintOrder: "stroke fill" as const};
   const cue = scene.cues?.find((c) => frame < c.start + c.frames) ?? scene.cues?.[scene.cues.length - 1];
   const text = cue?.text ?? scene.narration;
   const span = cue?.frames ?? scene.frames;

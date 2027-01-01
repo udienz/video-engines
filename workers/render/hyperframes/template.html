@@ -11,7 +11,8 @@
   /* A picture fills the frame, so the headline is written over it, on a dark fade. The fade stays
      dark behind the headline so white text reads on a white drawing too. */
   #headline { position: absolute; top: 150px; left: 60px; right: 60px; font-size: 40px; font-weight: 600; text-align: center;
-              z-index: 1; text-shadow: 0 0 14px #000, 0 2px 4px #000; }
+              z-index: 1; text-shadow: 0 0 14px #000, 0 2px 4px #000;
+              -webkit-text-stroke: 3px rgba(0,0,0,.6); paint-order: stroke fill; }
   #area { position: absolute; inset: 0; overflow: hidden; }
   #area::after { content: ""; position: absolute; inset: 0 0 auto; height: 22%;
                  background: linear-gradient(rgba(5,10,22,.84), rgba(5,10,22,.8) 55%, rgba(5,10,22,0)); }
