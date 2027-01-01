@@ -150,6 +150,15 @@ GLB Sketchfab yang tidak bisa digambar utuh tetapi berisi beberapa objek bernama
 pack (`glb.members`): tiap objek menjadi kandidat (varian bernomor diwakili satu, paling banyak 400),
 dan hanya objek terpilih, dengan datanya sendiri, yang diimpor.
 
+Impor GLB (`visual_assets/glb.py`) hanya melepas bagian yang dapat diabaikan renderer: ekstensi
+petunjuk, varian tekstur, dan penyempurnaan shading (`KHR_materials_specular`,
+`KHR_materials_emissive_strength`) dibuang tanpa mengubah geometri, piksel gambar, maupun faktor PBR
+dasarnya; ekstensi lain dan kompresi Draco tetap ditolak (`glb.extension`, `glb.compressed`).
+Gambar JPEG diubah ke PNG dengan sisi terpanjang paling banyak 4096 piksel; lebih dari 8 gambar
+ditolak dengan `glb.images` beserta jumlah dan batasnya. Model dengan lebih dari 256 node diratakan
+menjadi satu node per material, dengan transformasi tiap node diterapkan ke posisi dan normalnya;
+model sampai 256 node dibiarkan apa adanya.
+
 **Model katalog di atas batas render.** Job `acquire` yang sama dipindah ke jalur `optimize`
 (`result.lane`) dan dijalankan loop kedua di proses API (`jobs.run_optimizer`), satu per satu, di luar
 pass koordinator, dengan `nice` 10. Impor, pratinjau, dan pencarian lain tetap jalan. Permintaannya
@@ -157,9 +166,18 @@ pindah ke `model_optimizing`, yang tidak ditunggu Video mana pun: scene memakai 
 yang jadi dipakai Video yang belum dipaket serta Video berikutnya.
 
 - Hullyeah menjalankan `decimate` ke 90% batas render (`visual.model3d.max_render_triangles`, bawaan
-  50.000 sehingga sasarannya 45.000), `uv_pack`, `bake_maps`. Hasilnya ditolak bila teksturnya
-  hilang atau warnanya berubah lebih dari batas (sama seperti model buatan), lalu diperiksa
-  `ve_contracts.model` dan dilihat pemeriksa visual.
+  50.000 sehingga sasarannya 45.000), `uv_pack`, `bake_maps` dalam satu evaluasi berurutan:
+  `decimate` lebih dulu, jadi `uv_pack` memadatkan UV mesh hasil decimate, dan `bake_maps` tetap
+  satu proses dengan mesh penuh supaya albedo aslinya menjadi sumber bake. Hasilnya ditolak bila
+  teksturnya hilang atau warnanya berubah lebih dari batas (sama seperti model buatan), lalu
+  diperiksa `ve_contracts.model` dan dilihat pemeriksa visual. Diukur pada GLB Sketchfab 240.216
+  segitiga dengan 2 CPU dan `--network none`: `decimate(tris=45000)` selesai 2–3 detik.
+- **Batas yang diketahui: model bertekstur dengan banyak chart UV di atas batas render tidak selesai
+  disusutkan.** `uv_pack` adalah tahap paling lambat: mesh 45.000 segitiga hasil decimate belum
+  selesai setelah lebih dari 900 detik (uji dihentikan di batas 900 detik), dan uji 2.000 segitiga
+  dengan 1.321 chart UV butuh 553 detik pada 2 CPU. Untuk model seperti itu, naikkan batas render
+  (`visual.model3d.max_render_triangles`, Settings, 50.000 sampai 500.000) atau batas waktu susut
+  (`visual.model3d.shrink_minutes`). Bawaan batas render tetap 50.000.
 - Manifest versi mencatat `acquired.optimization`: segitiga sebelum dan sesudah, SHA-256 sebelum
   disusutkan, versi Hullyeah, selisih warna, dan lamanya. Berkas sumber dan lisensinya tetap tercatat.
 - Batas waktunya `visual.model3d.shrink_minutes` (Settings, bawaan 45, 5 sampai 1440). Batas rendernya `visual.model3d.max_render_triangles` (Settings, bawaan 50.000, 50.000 sampai 500.000): model katalog di atasnya disusutkan ke 90% batas itu, diperiksa `ve_contracts.model` dengan batas yang sama, dan runner menuliskannya ke `bundle.json` (`model_triangles`) hanya bila di atas bawaan, supaya worker render memvalidasi model diam dengan batas yang sama (model berig tetap 60.000). Model katalog yang boleh dipilih paling banyak `visual.model3d.max_source_triangles` face (Settings, bawaan 50.000, sampai 500.000; pencarian Sketchfab memakainya sebagai `max_face_count`). Angka 500.000 belum diukur: memori Hullyeah naik dengan jumlah face (scan 194.080 hampir memenuhi 512 MiB di lab PREPROD, yang punya batas itu; container API produksi tidak punya `mem_limit`, host dell punya 15 GiB), jadi naikkan `VE_VISUAL_LAB_SERVICE_MEMORY` di lab sebelum mencoba model besar. Scan 194.080

@@ -28,6 +28,9 @@ MAX_MODEL_BYTES = 100 * 1024 * 1024
 MAX_TEXTURE_EDGE = 4096
 MAX_TRIANGLES = 50_000
 MAX_IMAGES = 8
+# One node per drawn object: a model over this is flattened per material before it is accepted
+# (``ve_api.visual_assets.glb``), because 256 is all the renderer reads.
+MAX_NODES = 256
 # A rigged figure keeps its original detail (faces, hands, woven clothing) and its skin, hair and
 # clothing maps instead of being decimated or stripped to fit the static model bounds.
 MAX_RIGGED_TRIANGLES = 60_000
@@ -196,7 +199,7 @@ def inspect_model(
             total += count
         totals.append(total // 3)
     nodes = doc["nodes"]
-    require(len(nodes) <= 256 and len(doc["scenes"]) == 1 and doc.get("scene", 0) == 0)
+    require(len(nodes) <= MAX_NODES and len(doc["scenes"]) == 1 and doc.get("scene", 0) == 0)
     pending = list(doc["scenes"][0]["nodes"])
     seen = set()
     triangles = 0

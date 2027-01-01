@@ -8,12 +8,14 @@ otherwise import bytes nothing can draw.
 
 This module removes exactly the parts a renderer can ignore safely, and refuses everything else:
 
-* an extension whose only effect is a hint or an alternative texture source is dropped, and the
-  fallback the file already carries is kept — the geometry, the image pixels and the material
-  factors stay what their authors published;
+* an extension whose only effect is a hint, an alternative texture source or a shading refinement
+  beside the standard PBR values is dropped, and the fallback the file already carries is kept —
+  the geometry, the image pixels and the base material factors stay what their authors published;
 * a texture transform that transforms nothing is dropped the same way;
-* every embedded image is re-encoded as PNG, because the contract reads PNG and nothing else, and
-  an image the pack carries beside the GLB is embedded with them;
+* every embedded image is re-encoded as PNG within the contract's edge, because the contract reads
+  PNG and nothing else, and an image the pack carries beside the GLB is embedded with them;
+* a model with more nodes than the contract reads is flattened to one node per material, with
+  every node transform applied to its positions and normals, so the same surface is drawn;
 * a compressed mesh, an animation, a skin, a sparse accessor or a file the pack lacks is a
   refusal, because dropping it would change what the asset *is*, not just how it is stored.
 
@@ -40,14 +42,26 @@ from ve_api.visual_assets.gltf import (
     _uri_path,
     drop_plain_texture_transform,
 )
-from ve_contracts.model import MAX_MODEL_BYTES, MAX_TEXTURE_EDGE
+from ve_contracts.model import MAX_MODEL_BYTES, MAX_NODES, MAX_TEXTURE_EDGE
 
 MAX_IMAGES = 8
 MAX_BYTES = MAX_MODEL_BYTES
 
 # An extension whose presence changes no geometry and whose removal keeps a fallback the file
-# already carries: a hint (unlit), or a preferred texture source beside the standard one.
-DROPPABLE = frozenset({"KHR_materials_unlit", "EXT_texture_webp"})
+# already carries: a hint (unlit), a preferred texture source beside the standard one, or a
+# shading refinement whose values the core PBR material already defaults to (the base colour,
+# metallic and roughness factors and textures stay untouched).
+DROPPABLE = frozenset(
+    {
+        "KHR_materials_unlit",
+        "EXT_texture_webp",
+        "KHR_materials_specular",
+        "KHR_materials_emissive_strength",
+    }
+)
+# Extensions a file may *require* and still be dropped: only the stored hints, never the material
+# refinements above. A file that requires one of those is refused rather than shaded differently.
+REQUIRABLE = frozenset({"KHR_materials_unlit", "EXT_texture_webp"})
 # An extension that carries the geometry itself: without it the primitives draw nothing.
 REFUSED = frozenset({"KHR_draco_mesh_compression"})
 
@@ -76,7 +90,7 @@ def _split(data: bytes) -> tuple[dict[str, Any], bytes]:
 def _strip(document: dict[str, Any]) -> None:
     """Remove the droppable extensions everywhere they are declared or used."""
     used = [name for name in document.get("extensionsUsed") or [] if name not in DROPPABLE]
-    required = [name for name in document.get("extensionsRequired") or [] if name not in DROPPABLE]
+    required = [name for name in document.get("extensionsRequired") or [] if name not in REQUIRABLE]
     if required:
         raise PackError(
             "glb.extension",
@@ -152,10 +166,294 @@ def _prune(document: dict[str, Any]) -> None:
     document["scene"] = 0
 
 
+_IDENTITY = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+_NUMBER = {5120: "b", 5121: "B", 5122: "h", 5123: "H", 5125: "I", 5126: "f"}
+_FULL = {5120: 127.0, 5121: 255.0, 5122: 32767.0, 5123: 65535.0}
+
+
+def _local(node: dict[str, Any]) -> list[float]:
+    """One node's own transform, column-major."""
+    if "matrix" in node:
+        return [float(value) for value in node["matrix"]]
+    x, y, z = (float(value) for value in node.get("translation") or (0.0, 0.0, 0.0))
+    qx, qy, qz, qw = (float(value) for value in node.get("rotation") or (0.0, 0.0, 0.0, 1.0))
+    sx, sy, sz = (float(value) for value in node.get("scale") or (1.0, 1.0, 1.0))
+    turn = [
+        1 - 2 * (qy * qy + qz * qz),
+        2 * (qx * qy + qz * qw),
+        2 * (qx * qz - qy * qw),
+        2 * (qx * qy - qz * qw),
+        1 - 2 * (qx * qx + qz * qz),
+        2 * (qy * qz + qx * qw),
+        2 * (qx * qz + qy * qw),
+        2 * (qy * qz - qx * qw),
+        1 - 2 * (qx * qx + qy * qy),
+    ]
+    return [
+        turn[0] * sx, turn[1] * sx, turn[2] * sx, 0.0,
+        turn[3] * sy, turn[4] * sy, turn[5] * sy, 0.0,
+        turn[6] * sz, turn[7] * sz, turn[8] * sz, 0.0,
+        x, y, z, 1.0,
+    ]  # fmt: skip
+
+
+def _mul(a: list[float], b: list[float]) -> list[float]:
+    """``a`` applied after ``b``, both column-major."""
+    return [
+        sum(a[k * 4 + row] * b[col * 4 + k] for k in range(4))
+        for col in range(4)
+        for row in range(4)
+    ]
+
+
+def _normal_matrix(m: list[float]) -> tuple[list[float], float] | None:
+    """The 3x3 matrix normals turn by (inverse transpose) and the transform's determinant."""
+    a = [[m[0], m[4], m[8]], [m[1], m[5], m[9]], [m[2], m[6], m[10]]]
+    cofactor = [
+        a[1][1] * a[2][2] - a[1][2] * a[2][1],
+        a[1][2] * a[2][0] - a[1][0] * a[2][2],
+        a[1][0] * a[2][1] - a[1][1] * a[2][0],
+        a[0][2] * a[2][1] - a[0][1] * a[2][2],
+        a[0][0] * a[2][2] - a[0][2] * a[2][0],
+        a[0][1] * a[2][0] - a[0][0] * a[2][1],
+        a[0][1] * a[1][2] - a[0][2] * a[1][1],
+        a[0][2] * a[1][0] - a[0][0] * a[1][2],
+        a[0][0] * a[1][1] - a[0][1] * a[1][0],
+    ]
+    det = a[0][0] * cofactor[0] + a[0][1] * cofactor[1] + a[0][2] * cofactor[2]
+    if abs(det) < 1e-20:
+        return None
+    return [value / det for value in cofactor], det
+
+
+def _check_accessor(accessor: dict[str, Any]) -> None:
+    """Refuse an accessor whose values are not stored plainly in the binary chunk."""
+    if "sparse" in accessor or "bufferView" not in accessor:
+        raise PackError("glb.sparse", "The model uses a sparse accessor the contract does not read")
+
+
+def _values(document: dict[str, Any], binary: bytes, number: int) -> list[tuple[float, ...]]:
+    """Every row of an accessor as numbers, normalized when the accessor says so."""
+    accessor = document["accessors"][number]
+    kind = int(accessor["componentType"])
+    size = _COUNTS[str(accessor["type"])]
+    if kind not in _NUMBER:
+        raise PackError("glb.attribute", "An attribute stores its values in a form not read here")
+    view = document["bufferViews"][int(accessor["bufferView"])]
+    width = _WIDTHS[kind] * size
+    stride = int(view.get("byteStride") or width)
+    start = int(view.get("byteOffset") or 0) + int(accessor.get("byteOffset") or 0)
+    scale = 0.0
+    if accessor.get("normalized") and kind != 5126:
+        scale = 1.0 / _FULL[kind]
+    pattern = f"<{_NUMBER[kind] * size}"
+    rows = []
+    for index in range(int(accessor["count"])):
+        values = struct.unpack_from(pattern, binary, start + index * stride)
+        rows.append(tuple(v * scale for v in values) if scale else values)
+    return rows
+
+
+def _texcoords(material: dict[str, Any] | None) -> set[str]:
+    """The TEXCOORD sets a material's textures read."""
+    found: set[str] = set()
+    if material is None:
+        return found
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            if type(node.get("index")) is int:
+                found.add(f"TEXCOORD_{int(node.get('texCoord') or 0)}")
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(material)
+    return found
+
+
+def _flatten(document: dict[str, Any], binary: bytes) -> tuple[dict[str, Any], bytes]:
+    """The same model in one node per material, with every node transform applied to its mesh.
+
+    A publisher splits a model into one node per editor object (402 for a Sketchfab export that
+    holds twelve materials) and the contract reads at most ``MAX_NODES`` of them. Merging the
+    primitives that share a material into one mesh, with each node's world transform applied to
+    its positions and normals, draws the same surface in twelve nodes.
+    """
+    nodes = document["nodes"]
+    scene = document["scenes"][int(document.get("scene") or 0)]
+    places: dict[int, list[float]] = {}
+    pending: list[tuple[int, list[float]]] = [
+        (int(index), _IDENTITY) for index in scene.get("nodes") or []
+    ]
+    while pending:
+        index, parent = pending.pop()
+        if index in places:
+            continue
+        world = _mul(parent, _local(nodes[index]))
+        places[index] = world
+        pending.extend((int(child), world) for child in nodes[index].get("children") or [])
+
+    # (primitive, placement, normal matrix, mirrored) per material
+    groups: dict[int | None, list[tuple[dict[str, Any], list[float], list[float], bool]]] = {}
+    for index, placement in places.items():
+        node = nodes[index]
+        if "mesh" not in node:
+            continue
+        turned = _normal_matrix(placement)
+        if turned is None:
+            continue  # a collapsed transform draws nothing
+        normals, det = turned
+        mesh = document["meshes"][int(node["mesh"])]
+        for primitive in mesh["primitives"]:
+            if primitive.get("mode", 4) != 4:
+                raise PackError(
+                    "glb.primitive_mode",
+                    "A primitive draws something other than triangles, which cannot be flattened",
+                    {"mode": primitive.get("mode")},
+                )
+            groups.setdefault(primitive.get("material"), []).append(
+                (primitive, placement, normals, det < 0)
+            )
+
+    body = bytearray()
+    views: list[dict[str, Any]] = []
+    accessors: list[dict[str, Any]] = []
+    meshes: list[dict[str, Any]] = []
+
+    def add(payload: bytes, fields: dict[str, Any]) -> int:
+        offset = _align(len(body))
+        body.extend(b"\0" * (offset - len(body)))
+        views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(payload)})
+        body.extend(payload)
+        accessors.append({**fields, "bufferView": len(views) - 1})
+        return len(accessors) - 1
+
+    materials = document.get("materials") or []
+    ordered_groups = sorted(groups.items(), key=lambda pair: -1 if pair[0] is None else pair[0])
+    for material, items in ordered_groups:
+        common = set(items[0][0]["attributes"])
+        for primitive, *_rest in items[1:]:
+            common &= set(primitive["attributes"])
+        material_body = materials[material] if material is not None else None
+        names = common | _texcoords(material_body)
+        names.add("POSITION")
+        ordered = sorted(names, key=lambda name: (name != "POSITION", name))
+        types = {
+            name: str(document["accessors"][int(items[0][0]["attributes"][name])]["type"])
+            for name in common
+        }
+        for name in ordered:
+            types.setdefault(name, "VEC2")
+        columns = {name: bytearray() for name in ordered}
+        vertices = 0
+        indices: list[int] = []
+        for primitive, placement, normals, mirrored in items:
+            attributes = primitive["attributes"]
+            if "POSITION" not in attributes:
+                raise PackError("glb.attribute", "A mesh stores no positions")
+            points = _values(document, binary, int(attributes["POSITION"]))
+            for x, y, z in points:
+                columns["POSITION"].extend(
+                    struct.pack(
+                        "<3f",
+                        placement[0] * x + placement[4] * y + placement[8] * z + placement[12],
+                        placement[1] * x + placement[5] * y + placement[9] * z + placement[13],
+                        placement[2] * x + placement[6] * y + placement[10] * z + placement[14],
+                    )
+                )
+            for name in ordered:
+                if name in ("POSITION", "NORMAL"):
+                    continue
+                if name not in attributes:
+                    columns[name].extend(b"\0" * (_COUNTS[types[name]] * 4 * len(points)))
+                    continue
+                for row in _values(document, binary, int(attributes[name])):
+                    columns[name].extend(struct.pack(f"<{len(row)}f", *row))
+            if "NORMAL" in ordered:
+                for row in _values(document, binary, int(attributes["NORMAL"])):
+                    nx = normals[0] * row[0] + normals[1] * row[1] + normals[2] * row[2]
+                    ny = normals[3] * row[0] + normals[4] * row[1] + normals[5] * row[2]
+                    nz = normals[6] * row[0] + normals[7] * row[1] + normals[8] * row[2]
+                    length = (nx * nx + ny * ny + nz * nz) ** 0.5
+                    if length:
+                        nx, ny, nz = nx / length, ny / length, nz / length
+                    columns["NORMAL"].extend(struct.pack("<3f", nx, ny, nz))
+            base = vertices
+            vertices += len(points)
+            if "indices" in primitive:
+                table = [
+                    int(row[0]) for row in _values(document, binary, int(primitive["indices"]))
+                ]
+            else:
+                table = list(range(len(points)))
+            for at in range(0, len(table), 3):
+                tri = [base + table[at], base + table[at + 1], base + table[at + 2]]
+                if mirrored:
+                    tri[1], tri[2] = tri[2], tri[1]
+                indices.extend(tri)
+
+        built: dict[str, int] = {}
+        for name in ordered:
+            payload = bytes(columns[name])
+            fields: dict[str, Any] = {
+                "componentType": 5126,
+                "count": vertices,
+                "type": types[name],
+            }
+            if name == "POSITION":
+                floats = struct.unpack(f"<{vertices * 3}f", payload)
+                fields["min"] = [min(floats[axis::3]) for axis in range(3)]
+                fields["max"] = [max(floats[axis::3]) for axis in range(3)]
+            built[name] = add(payload, fields)
+        kind, fmt = (5123, "H") if vertices <= 65535 else (5125, "I")
+        packed = b"".join(
+            struct.pack(f"<{len(chunk)}{fmt}", *chunk)
+            for chunk in (indices[at : at + 8192] for at in range(0, len(indices), 8192))
+        )
+        built["indices"] = add(
+            packed, {"componentType": kind, "count": len(indices), "type": "SCALAR"}
+        )
+        primitive = {
+            "attributes": {name: built[name] for name in ordered},
+            "indices": built["indices"],
+        }
+        if material is not None:
+            primitive["material"] = material
+        meshes.append({"primitives": [primitive]})
+
+    images = [dict(image) for image in document.get("images") or []]
+    for image in images:
+        if "bufferView" not in image:
+            continue
+        raw = _image_bytes(document["bufferViews"][int(image["bufferView"])], binary)
+        offset = _align(len(body))
+        body.extend(b"\0" * (offset - len(body)))
+        views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(raw)})
+        body.extend(raw)
+        image["bufferView"] = len(views) - 1
+
+    flattened: dict[str, Any] = {
+        **document,
+        "nodes": [{"mesh": number} for number in range(len(meshes))],
+        "meshes": meshes,
+        "scenes": [{"nodes": list(range(len(meshes)))}],
+        "scene": 0,
+        "accessors": accessors,
+        "bufferViews": views,
+        "buffers": [{"byteLength": len(body)}],
+    }
+    if "images" in document:
+        flattened["images"] = images
+    return flattened, bytes(body)
+
+
 def _png(raw: bytes) -> bytes:
     try:
         with Image.open(io.BytesIO(raw)) as image:
-            if image.width * image.height > 4096**2:
+            if image.width * image.height > MAX_TEXTURE_EDGE**2:
                 raise PackError("glb.texture_too_large", "Texture exceeds the decode limit")
             image.thumbnail((MAX_TEXTURE_EDGE, MAX_TEXTURE_EDGE), Image.Resampling.LANCZOS)
             out = io.BytesIO()
@@ -203,7 +501,11 @@ def sanitize(data: bytes, siblings: dict[str, bytes] | None = None) -> bytes:
             )
     images = document.get("images") or []
     if len(images) > MAX_IMAGES:
-        raise PackError("glb.images", "The model carries more images than one import accepts")
+        raise PackError(
+            "glb.images",
+            "The model carries more images than one import accepts",
+            {"images": len(images), "limit": MAX_IMAGES},
+        )
     for image in images:
         if "uri" in image and _uri_path(document, str(image["uri"])) not in (siblings or {}):
             raise PackError("glb.external", "An image names a file outside the model")
@@ -212,6 +514,11 @@ def sanitize(data: bytes, siblings: dict[str, bytes] | None = None) -> bytes:
     if not document.get("meshes"):
         raise PackError("glb.empty", "The model holds no mesh")
     _prune(document)
+    for accessor in document.get("accessors") or []:
+        _check_accessor(accessor)
+    if len(document["nodes"]) > MAX_NODES:
+        document, binary = _flatten(document, binary)
+    images = document.get("images") or []
 
     views = document.get("bufferViews") or []
     accessors = document.get("accessors") or []
@@ -241,12 +548,7 @@ def sanitize(data: bytes, siblings: dict[str, bytes] | None = None) -> bytes:
         return moved[index]
 
     for accessor in accessors:
-        if "sparse" in accessor:
-            raise PackError(
-                "glb.sparse", "The model uses a sparse accessor the contract does not read"
-            )
-        if "bufferView" in accessor:
-            accessor["bufferView"] = copy_view(int(accessor["bufferView"]))
+        accessor["bufferView"] = copy_view(int(accessor["bufferView"]))
     for node in document.get("nodes") or []:
         node.pop("extensions", None)
     for image in images:
