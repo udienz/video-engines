@@ -26,8 +26,6 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
 - [Pasang satu perintah](panduan/pasang.md): install, update, back up and move on one computer with `./install.sh`, runner included.
 - [Production Installation Guide](../INSTALL.md): from a fresh Linux host to the production stack and the MVP acceptance checklist.
 - [Lingkungan Developer](development.md): menjalankan layanan, tes, dan Compose di komputer sendiri.
-- [Implementation Roadmap](implementation-roadmap.md): status tiap milestone beserta buktinya.
-- [Studio calendar and roadmap implementation plan](superpowers/plans/2026-12-21-studio-calendar-and-roadmap.md): sequential I03/I04 acceptance and approved follow-on work.
 - [GitHub milestones](https://github.com/udienz/video-engines/milestones) dan [issues](https://github.com/udienz/video-engines/issues): roadmap dan daftar tugas yang sedang berjalan.
 
 ## Referensi arsitektur yang lebih rinci
@@ -41,16 +39,14 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
 - [Keputusan](decisions/): keputusan MVP, proposal, dan keputusan yang digantikan.
   - [Sculta authoring and rollout](decisions/sculta.md)
   - [Humanoid Low Poly v1 characters](../assets/humanoid/README.md)
-  - [Studio any-idea W9 survey and proposal](decisions/2026-12-15-studio-any-idea-w9-survey.md)
-  - [One-tap Telegram decisions](decisions/apo-02-telegram-control.md)
 - [Alur kerja](workflows/): alur operasional.
 - [Runbook](runbooks/): prosedur deployment, pemeliharaan, insiden, backup, dan restore.
 - [Pengujian](testing/README.md): peta skenario gangguan dan tes yang membuktikannya.
 
 ## Arsip
 
-Dokumen usang dipindahkan ke [archive/](archive/). Isinya bukan panduan saat ini dan tidak boleh dipakai agen AI untuk pekerjaan baru.
+Dokumen usang, roadmap, dan catatan pengembangan disimpan di workspace privat pemilik, bukan di repositori ini. Lihat [decision records](decisions/README.md).
 
 ## Aturan membaca
 
-Dokumentasi pengantar menjelaskan sistem secara konseptual. Untuk keputusan teknis yang mengikat, baca decision record terkait dan `IMPLEMENTATION_GUIDE.md`. Jangan menganggap desain atau TODO sebagai fitur yang sudah diimplementasikan.
+Dokumentasi pengantar menjelaskan sistem secara konseptual. Untuk keputusan teknis yang mengikat, baca [decision record](decisions/README.md) terkait. Jangan menganggap desain atau TODO sebagai fitur yang sudah diimplementasikan.

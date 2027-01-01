@@ -112,14 +112,4 @@ Pada jalur intake Git, editorial handoff AUTO_ACCEPT tidak sama dengan izin publ
 
 ## 11. Referensi keputusan
 
-- [MVP Job Queue](decisions/mvp-job-queue.md)
-- [MVP Storage Model](decisions/mvp-storage-model.md)
-- [MVP Worker Runtime](decisions/mvp-worker-runtime.md)
-- [MVP Worker Scheduling](decisions/mvp-worker-scheduling.md)
-- [MVP Resource Management](decisions/mvp-resource-management.md)
-- [MVP Worker Failure and Recovery](decisions/mvp-worker-failure-recovery.md)
-- [MVP Task Dependency and Workflow](decisions/mvp-task-dependency-workflow.md)
-- [MVP Workflow Lifecycle and Operations](decisions/mvp-workflow-lifecycle-and-operations.md)
-- [MVP Identity and Access Model](decisions/mvp-identity-access-model.md)
-
 Dokumen keputusan yang diterima tetap menjadi rujukan normatif ketika detail implementasi dibangun.

@@ -2,7 +2,7 @@
 
 Remotion and HyperFrames are both first-class render backends. They differ in what they draw and in
 how they draw it; neither is a reduced mode, and neither has to reproduce the other feature for
-feature ([decision](../decisions/renderer-capability-selection.md)). What a Studio package may ask for is decided from the
+feature (decision). What a Studio package may ask for is decided from the
 capability each deployed worker advertises, not from a hardcoded menu.
 
 Status: implemented and verified in the Visual Lab on 2026-12-19 with image

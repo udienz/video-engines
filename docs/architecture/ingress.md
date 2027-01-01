@@ -2,7 +2,7 @@
 
 - Status: Implemented in Milestone 5
 - Code: [`infrastructure/caddy/Caddyfile`](../../infrastructure/caddy/Caddyfile), [`ingress.Dockerfile`](../../infrastructure/docker/ingress.Dockerfile), the `ingress` and `tunnel` services in [`compose.dev.yaml`](../../infrastructure/compose/compose.dev.yaml), [`scripts/export_ingress_ca.py`](../../scripts/export_ingress_ca.py)
-- Decision: [MVP LAN Ingress](../decisions/mvp-lan-ingress.md); [MVP Identity and Access Model](../decisions/mvp-identity-access-model.md)
+- Decision: MVP LAN Ingress; MVP Identity and Access Model
 
 Caddy is the one HTTPS entry in front of the dashboard, the API, and the Worker Gateway. Its image carries the built dashboard, so the page and the API share an origin. Caddy issues and renews its certificates from its own internal CA, so nothing depends on public DNS or on a Cloudflare token.
 

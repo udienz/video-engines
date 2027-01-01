@@ -25,8 +25,7 @@ def render() -> str:
         "",
         "Generated from `DEFINITIONS` in `ve_orchestrator/app_settings.py`"
         " by `scripts/gen_settings_doc.py`; do not edit by hand. The dashboard Settings page edits"
-        " these keys; clearing one returns it to its environment value. Design:"
-        " [managed configuration](../decisions/mvp-managed-configuration.md).",
+        " these keys; clearing one returns it to its environment value.",
         "",
     ]
     groups: dict[str, list[Definition]] = {}

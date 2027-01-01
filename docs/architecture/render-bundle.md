@@ -114,7 +114,7 @@ A clip is untrusted, so FFmpeg and ffprobe read it as an MP4 file only (`-f mov`
 - The worker accepts versions 1, 2, and 3 and selects by `schema_version`. Any other value is refused as `render.bundle_invalid`. A worker that predates version 2 refuses a version 2 bundle the same way; no new reason code is added, because an old worker cannot emit one.
 - The workflow input must say which bundle versions it accepts. How this fits the `contract_version` mechanism of [workflow instance asset inputs](workflow-instance-assets.md) is checked at implementation.
 - The producer (`runner/scripts/build_bundle.py`) writes version 3 only when a shot's clip is in its media folder, and version 2 only when a package has a visual plan made of stills. Every other package keeps producing the same version 1 bytes.
-- Engines does not plan shots or plan animation. Those stay in the runner ([boundary](editorial-integration-boundary.md)); the engine keeps validation, storage, timeline execution, sync, rendering, and output QC. Footage search and download move to the engine as a service that editorial calls before it builds the bundle; choosing and judging stay in editorial. The bundle itself does not change: see [MVP Footage Service](../decisions/mvp-footage-service.md) (accepted, not implemented).
+- Engines does not plan shots or plan animation. Those stay in the runner ([boundary](editorial-integration-boundary.md)); the engine keeps validation, storage, timeline execution, sync, rendering, and output QC. Footage search and download move to the engine as a service that editorial calls before it builds the bundle; choosing and judging stay in editorial. The bundle itself does not change: see MVP Footage Service (accepted, not implemented).
 
 ### Choices we confirmed (2026-12-05)
 
@@ -164,7 +164,6 @@ Version 6 uses Remotion and software WebGL (`swangle`). The dedicated render wor
 
 The templates are deterministic and intentionally procedural. They do not imply a physically accurate simulation unless the selected template and its inputs model that claim. Production and target-host validation are tracked separately from contract tests.
 
-
 ### compose@1 (schema 5 and 6)
 
 A Compose shot has `id`, `words`, a zero duration cut in `transition_in`, `template: "compose@1"` and `params`. Version 6 also accepts `models` when the scene uses registered models. The list must contain exactly the unique hashes referenced by its objects. Validation failures surface as `render.bundle_invalid`.
@@ -183,7 +182,7 @@ The validator enforces limits on sizes, motion values, key counts and references
 
 Version 5 requires one template throughout a bundle. Compose accepts 1080×1920 and 1920×1080. Legacy version 5 templates retain their portrait profile. Version 6 can mix Compose and existing shot types. On the universal render worker, dispatch requires `media.render.animation.template.compose.v1`. The worker advertises it after checking the shipped components. A production 3D bundle continues to use `media.render.3d`, which the same worker also advertises.
 
-The render worker checks shots with motion for mostly static output. It records `render.motion_static` in provenance when it detects one. The warning does not change the task outcome. See the [Compose decision](../decisions/2026-12-16-compose-scene.md).
+The render worker checks shots with motion for mostly static output. It records `render.motion_static` in provenance when it detects one. The warning does not change the task outcome. See the Compose decision.
 
 ### People with a skeleton
 
@@ -396,7 +395,6 @@ sentence timings. An executed template still needs visual review.
 
 See the [development command](../../workers/render/local/README.md#adapter-preview).
 Do not send the legacy `timun-mas-chase@1` format to intake or advertise it as a production capability.
-
 
 ### Reusable story shots
 

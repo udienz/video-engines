@@ -17,7 +17,7 @@ Deployment and operations assets. Keep secrets external and document network exp
 - Register a distinct OIDC client in authentik for Cloudflare Access; never reuse the Video Engines application's client secret.
 - Do not create public WAN port-forwarding rules to the dashboard or API origin.
 - Authentication is required on both paths through the existing authentik service. LAN membership alone is not authorization. Remote access additionally passes Cloudflare Access; the app's own OIDC session remains required.
-- See [MVP Identity and Access Model](../docs/decisions/mvp-identity-access-model.md) and [udienz/auth](https://github.com/udienz/auth).
+- See MVP Identity and Access Model and [udienz/auth](https://github.com/udienz/auth).
 
 ## Artifact storage and backup
 
@@ -25,7 +25,7 @@ Deployment and operations assets. Keep secrets external and document network exp
 - Google Drive is the off-site backup/archive destination, not a live render filesystem.
 - PostgreSQL stores operational metadata and artifact references, not media bytes.
 - Keep NAS services private to the trusted homelab network. Backups must be independently recoverable and restore-tested.
-- See [MVP Storage Model](../docs/decisions/mvp-storage-model.md).
+- See MVP Storage Model.
 
 ## Task queue infrastructure
 
@@ -33,7 +33,7 @@ Deployment and operations assets. Keep secrets external and document network exp
 - Dramatiq workers consume dispatched tasks; PostgreSQL remains the authoritative task/workflow ledger.
 - Redis persistence is useful for broker recovery but does not replace PostgreSQL-backed reconciliation and task recovery.
 - Keep broker credentials and connection settings in deployment secrets/configuration, never in Git.
-- See [MVP Job Queue and Task Dispatch](../docs/decisions/mvp-job-queue.md).
+- See MVP Job Queue and Task Dispatch.
 
 ## Worker runtime and hardware access
 
@@ -43,7 +43,7 @@ Deployment and operations assets. Keep secrets external and document network exp
 - Do not use privileged containers or broad `/dev` passthrough as a convenience.
 - Keep CPU fallback available where practical and report whether a task actually used hardware acceleration.
 - Native host workers are allowed only as documented exceptions when a demonstrated compatibility requirement cannot be met reliably in Docker.
-- See [MVP Worker Runtime](../docs/decisions/mvp-worker-runtime.md).
+- See MVP Worker Runtime.
 
 ### Container privileges
 
@@ -55,7 +55,7 @@ Every service in `compose.dev.yaml`, which the other topologies build on, drops 
 - The Orchestrator makes the authoritative eligibility and assignment decision; workers claim tasks through the Worker Gateway/API.
 - A worker missing any required capability is ineligible. CPU fallback is allowed only when the task explicitly permits it.
 - Do not assume capability scheduling requires one Redis queue per capability; queue topology remains a separate decision.
-- See [MVP Worker Scheduling](../docs/decisions/mvp-worker-scheduling.md).
+- See MVP Worker Scheduling.
 
 ## Resource management
 
@@ -64,7 +64,7 @@ Every service in `compose.dev.yaml`, which the other topologies build on, drops 
 - Telemetry can restrict admission but cannot override hard concurrency limits.
 - Enforce safety both in the Orchestrator and locally in the worker; stale/missing telemetry must not be interpreted as free capacity.
 - Keep exact thresholds, concurrency numbers, and sampling intervals configurable and defer them until workload benchmarking.
-- See [MVP Resource Management](../docs/decisions/mvp-resource-management.md).
+- See MVP Resource Management.
 
 ## Worker failure and recovery
 
@@ -74,7 +74,7 @@ Every service in `compose.dev.yaml`, which the other topologies build on, drops 
 - Persist recovery-critical checkpoints and final artifacts to NAS. Local SSD scratch is not durable across node loss.
 - Use attempt-scoped temporary outputs and promote only complete, integrity-checked artifacts. Reject late results from stale worker generations.
 - Fatal, unsafe unknown, systemic repeated, and retry-budget-exhausted failures enter `HOLD` for human review.
-- See [MVP Worker Failure and Recovery](../docs/decisions/mvp-worker-failure-recovery.md).
+- See MVP Worker Failure and Recovery.
 
 ## Worker selection
 
@@ -83,7 +83,7 @@ Every service in `compose.dev.yaml`, which the other topologies build on, drops 
 - Scoring cannot override hard eligibility. Required iGPU tasks must not be assigned to CPU-only workers unless the task contract explicitly permits fallback.
 - Local cache is not durable truth; verify artifact identity/version/integrity and stage authoritative artifacts from NAS when needed.
 - Keep scoring explainable; record placement factors and rejected-candidate reasons. Defer exact weights until benchmarking.
-- See [MVP Worker Selection Algorithm](../docs/decisions/mvp-worker-selection-algorithm.md).
+- See MVP Worker Selection Algorithm.
 
 ## Task priority and fairness
 
@@ -92,7 +92,7 @@ Every service in `compose.dev.yaml`, which the other topologies build on, drops 
 - Priority cannot override capability matching, worker health, leases, hard concurrency, or dynamic resource admission.
 - MVP priority is non-preemptive; do not interrupt active renders merely because a higher-priority task arrives.
 - Dramatiq queue delivery order is not the source of truth for priority/fairness. Exact broker topology and aging parameters remain deferred.
-- See [MVP Task Priority and Fairness](../docs/decisions/mvp-task-priority-fairness.md).
+- See MVP Task Priority and Fairness.
 
 ## Task cancellation
 
@@ -101,7 +101,7 @@ Every service in `compose.dev.yaml`, which the other topologies build on, drops 
 - Keep cancellation idempotent and reject late results from cancelled/stale generations.
 - Do not promote partial outputs from cancelled attempts. Do not release execution capacity until the worker has stopped or the old generation is safely fenced.
 - MVP supports cancel only; pause/resume and priority preemption are deferred.
-- See [MVP Task Cancellation](../docs/decisions/mvp-task-cancellation.md).
+- See MVP Task Cancellation.
 
 ## Task timeout policy
 
@@ -110,7 +110,7 @@ Every service in `compose.dev.yaml`, which the other topologies build on, drops 
 - A timeout must trigger the durable cancel-only protocol; retain the request until termination is confirmed or recovery/fencing establishes that the old execution cannot publish.
 - Record timeout policy version, execution start/deadline, elapsed time, task class, worker, and termination outcome in operational state/diagnostics.
 - Do not treat timeout as an unconditional retry or promote partial outputs from timed-out attempts.
-- See [MVP Task Timeout Policy](../docs/decisions/mvp-task-timeout-policy.md).
+- See MVP Task Timeout Policy.
 
 ## Task progress and heartbeat reporting
 
@@ -120,14 +120,14 @@ Every service in `compose.dev.yaml`, which the other topologies build on, drops 
 - Authenticate worker updates and bind them to the active task attempt/generation; reject stale-generation updates.
 - Rate-limit or summarize progress history rather than retaining unbounded high-frequency events.
 - Expose stale heartbeat/reporting separately from lack of measurable progress.
-- See [MVP Task Progress Reporting](../docs/decisions/mvp-task-progress-reporting.md).
+- See MVP Task Progress Reporting.
 
 ## Task dependency and workflow model
 
-- Persist each immutable canonical workflow definition as JSONB in PostgreSQL, with derived relational projections for nodes and dependency edges to support queries and scheduling. Keep projections rebuildable from JSONB and never independently editable. Publish the definition and projections atomically; new workflow instances pin a published version, and published versions are never edited in place. Include canonical definitions, version metadata, projection-recovery capability, and migration-chain/version metadata required to reproduce normalized definitions in database backup/restore planning. Untuk MVP, semua versi definisi workflow yang sudah dipublikasikan dipertahankan tanpa batas waktu di PostgreSQL. Jangan mengarsipkan atau menghapus versi tersebut secara otomatis. Aturan ini mengikuti [MVP Workflow Lifecycle and Operations](../docs/decisions/mvp-workflow-lifecycle-and-operations.md) dan mengesampingkan teks retensi generik yang lebih lama. Git files are not the runtime source of truth.
+- Persist each immutable canonical workflow definition as JSONB in PostgreSQL, with derived relational projections for nodes and dependency edges to support queries and scheduling. Keep projections rebuildable from JSONB and never independently editable. Publish the definition and projections atomically; new workflow instances pin a published version, and published versions are never edited in place. Include canonical definitions, version metadata, projection-recovery capability, and migration-chain/version metadata required to reproduce normalized definitions in database backup/restore planning. Untuk MVP, semua versi definisi workflow yang sudah dipublikasikan dipertahankan tanpa batas waktu di PostgreSQL. Jangan mengarsipkan atau menghapus versi tersebut secara otomatis. Aturan ini mengikuti MVP Workflow Lifecycle and Operations dan mengesampingkan teks retensi generik yang lebih lama. Git files are not the runtime source of truth.
 - Use validated acyclic DAGs. Strictly validate complete graph structure and static task/input/output contracts before publication. Automatically publish and activate the version as the default for new instances atomically once all checks pass; reject the entire version if any check fails, leaving the previous active version unchanged. No separate manual approval or activation step is required. The owner can roll back by atomically reactivating a previously published immutable version for new instances; preserve audit history and do not alter existing instances. Revalidate dynamic worker capability/version, runtime compatibility, health, resource admission, and storage/artifact availability before each dispatch. The Orchestrator owns both validation stages, dependency readiness, and workflow state transitions.
 - Independent ready tasks may run concurrently, subject to priority, worker capability, health, concurrency, and resource-admission policies.
 - Downstream tasks consume validated durable artifact references; local cache is not the dependency source of truth.
 - Failed, HOLD, or cancelled prerequisites must not be treated as successful dependencies. Do not dispatch blocked descendants.
 - MVP uses static DAGs; conditional routing, loops, runtime graph mutation, dynamic fan-out, and sub-workflows are deferred.
-- See [MVP Task Dependency and Workflow](../docs/decisions/mvp-task-dependency-workflow.md).
+- See MVP Task Dependency and Workflow.

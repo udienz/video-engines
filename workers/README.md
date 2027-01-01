@@ -4,7 +4,7 @@ Execution-plane components. Each worker declares supported operations, capabilit
 
 ## MVP execution contract
 
-Workers are woken through Dramatiq + Redis by the node's dispatch agent, which is the only Dramatiq consumer on a node, and must claim and validate task eligibility through the Worker Gateway/API. Worker adapters do not connect directly to PostgreSQL or Redis. See [MVP Dispatch Agent](../docs/decisions/mvp-dispatch-agent.md). Handlers must be idempotent and tolerate duplicate delivery, retries, worker restarts, and stale results; durable outputs are promoted through the Artifact Storage Manager. See [MVP Job Queue and Task Dispatch](../docs/decisions/mvp-job-queue.md).
+Workers are woken through Dramatiq + Redis by the node's dispatch agent, which is the only Dramatiq consumer on a node, and must claim and validate task eligibility through the Worker Gateway/API. Worker adapters do not connect directly to PostgreSQL or Redis. See MVP Dispatch Agent. Handlers must be idempotent and tolerate duplicate delivery, retries, worker restarts, and stale results; durable outputs are promoted through the Artifact Storage Manager. See MVP Job Queue and Task Dispatch.
 
 ## MVP runtime policy
 
@@ -49,7 +49,7 @@ Workers are woken through Dramatiq + Redis by the node's dispatch agent, which i
 - Checkpoints needed for recovery must be persisted to NAS; local SSD scratch alone is not durable across node loss.
 - Fatal, unknown unsafe, repeated systemic, or retry-budget-exhausted failures enter `HOLD` with diagnostics and attempt history. A human action is required before resuming or cancelling.
 
-See [MVP Worker Failure and Recovery](../docs/decisions/mvp-worker-failure-recovery.md).
+See MVP Worker Failure and Recovery.
 
 ## MVP worker selection
 
@@ -60,7 +60,7 @@ See [MVP Worker Failure and Recovery](../docs/decisions/mvp-worker-failure-recov
 - Required iGPU/device capability is a hard gate; CPU fallback is allowed only when the task contract explicitly permits it.
 - Record the selected worker, decisive ranking factors, and rejected-candidate reasons. Exact weights and tie-break rules remain deferred until workload benchmarking.
 
-See [MVP Worker Selection Algorithm](../docs/decisions/mvp-worker-selection-algorithm.md).
+See MVP Worker Selection Algorithm.
 
 ## MVP task priority and fairness
 
@@ -71,7 +71,7 @@ See [MVP Worker Selection Algorithm](../docs/decisions/mvp-worker-selection-algo
 - MVP scheduling is non-preemptive: a higher-priority waiting task does not interrupt an active render or TTS task.
 - Preserve original priority and expose effective priority/dispatch reason for audit. Exact priority levels and aging parameters are deferred.
 
-See [MVP Task Priority and Fairness](../docs/decisions/mvp-task-priority-fairness.md).
+See MVP Task Priority and Fairness.
 
 ## MVP task cancellation
 
@@ -82,7 +82,7 @@ See [MVP Task Priority and Fairness](../docs/decisions/mvp-task-priority-fairnes
 - Reject late results from cancelled/stale generations. Resource slots and leases are released only when execution is stopped or safely fenced.
 - Cancellation is not a retry condition. MVP workers do not expose pause/resume.
 
-See [MVP Task Cancellation](../docs/decisions/mvp-task-cancellation.md).
+See MVP Task Cancellation.
 
 ## MVP task timeout policy
 
@@ -93,7 +93,7 @@ See [MVP Task Cancellation](../docs/decisions/mvp-task-cancellation.md).
 - Do not promote partial output from a timed-out attempt. A timeout is not an automatic retry instruction.
 - Exact timeout values are benchmark-tuned per task class.
 
-See [MVP Task Timeout Policy](../docs/decisions/mvp-task-timeout-policy.md).
+See MVP Task Timeout Policy.
 
 ## MVP task progress reporting
 
@@ -104,7 +104,7 @@ See [MVP Task Timeout Policy](../docs/decisions/mvp-task-timeout-policy.md).
 - Include attempt/generation identity with updates; stale or cancelled-generation progress must not overwrite current task status.
 - Adapter support must be validated individually: FFmpeg, Remotion, and TTS may expose different levels of progress detail.
 
-See [MVP Task Progress Reporting](../docs/decisions/mvp-task-progress-reporting.md).
+See MVP Task Progress Reporting.
 
 ## MVP workflow dependency contract
 
@@ -118,7 +118,7 @@ See [MVP Task Progress Reporting](../docs/decisions/mvp-task-progress-reporting.
 - Independent tasks may execute in parallel when the Orchestrator admits them; workers must not assume sequential workflow execution.
 - Report terminal success/failure accurately so the Orchestrator can evaluate dependent tasks. A cancellation is not a successful predecessor outcome.
 
-See [MVP Task Dependency and Workflow](../docs/decisions/mvp-task-dependency-workflow.md).
+See MVP Task Dependency and Workflow.
 
 ## Worker groups
 

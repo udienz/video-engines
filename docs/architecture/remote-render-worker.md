@@ -1,6 +1,6 @@
 # Remote Render Worker
 
-- Status: proposal by us (decision record [Remote Render Worker](../decisions/mvp-remote-render-worker.md)). Each section says whether it is implemented; the rest is design until its pull request merges. Nothing here has run on a dedicated host (acceptance levels below).
+- Status: proposal by us (decision record Remote Render Worker). Each section says whether it is implemented; the rest is design until its pull request merges. Nothing here has run on a dedicated host (acceptance levels below).
 - Tracking: [#212](https://github.com/udienz/video-engines/issues/212)
 
 ## Current architecture (verified in code, 2026-12-06)

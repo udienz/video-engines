@@ -162,7 +162,7 @@ yang jadi dipakai Video yang belum dipaket serta Video berikutnya.
   disusutkan, versi Hullyeah, selisih warna, dan lamanya. Berkas sumber dan lisensinya tetap tercatat.
 - Batas waktunya `visual.model3d.shrink_minutes` (Settings, bawaan 45, 5 sampai 120). Scan 194.080
   segitiga butuh 1.295 detik (sekitar 22 menit) di container API 512 MiB, yang hampir penuh selama
-  itu ([bukti PREPROD](../testing/catalog-model-shrink/README.md)). Lease job ini batas itu ditambah
+  itu (bukti PREPROD). Lease job ini batas itu ditambah
   10 menit; batas waktu lain tidak berubah.
 - Yang gagal (`hullyeah.timeout`, `hullyeah.texture_lost`, `hullyeah.appearance_changed`) menyimpan
   alasannya pada job (bisa dicoba lagi dari halaman job) dan pencarian lanjut ke entri berikutnya.

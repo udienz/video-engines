@@ -1,10 +1,10 @@
 # Automatic Private Handoff
 
 - Status: **Implemented** (#169) as proposed below, with the opt-in choice as the default we set (`auto_private`, off); the other choices in "Proposed, not confirmed" are still defaults we have not confirmed. The automatic path has not run against a real YouTube channel (`auto_private` is off on both destinations as of 2026-12-08); owner-approved uploads have. Written for issue [#169](https://github.com/udienz/video-engines/issues/169)
-- Decision it implements: [Automatic Private Publishing](../decisions/mvp-automatic-private-publishing.md) ([#162](https://github.com/udienz/video-engines/issues/162))
+- Decision it implements: Automatic Private Publishing ([#162](https://github.com/udienz/video-engines/issues/162))
 - Code it would change: [`ve_orchestrator.publication`](../../services/orchestrator/src/ve_orchestrator/publication.py), the `approval` and `publication` tables in [`schema.py`](../../packages/persistence/src/ve_persistence/schema.py), migration `0001` trigger `ve.publication_not_approved`
 - Related: [Quality Control, Approval, and Publishing Handoff](qc-and-approval.md), [Publishing Adapters](publishing-adapters.md)
-- Studio Videos: no Studio Video is a candidate; each waits for the owner (`auto.studio_waits_for_owner`) and the owner gets `studio.ready_to_publish`. See [Studio, "Autonomy: stop_at and the schedule switch"](studio.md#autonomy-stop_at-and-the-schedule-switch) and [the decision](../decisions/studio-manual-publication-20261216.md)
+- Studio Videos: no Studio Video is a candidate; each waits for the owner (`auto.studio_waits_for_owner`) and the owner gets `studio.ready_to_publish`. See [Studio, "Autonomy: stop_at and the schedule switch"](studio.md#autonomy-stop_at-and-the-schedule-switch) and the decision
 
 We decided that the engine may upload as private without a per-video owner approval. Today that cannot happen, on purpose: the gate refuses actors that are not people, and the database refuses a `publication` whose governing decision is not an `APPROVED` row. This note proposes what records an automatic handoff so those two guards stay meaningful instead of being switched off.
 
@@ -60,7 +60,7 @@ These are our defaults. We have not confirmed them.
 
 | Choice | Default | Why |
 |---|---|---|
-| Opt-in | A per-destination setting, `auto_private`, off by default | Deploying the change alters nothing until the owner turns it on for a destination; a leaked submitter token ([Intake Reachable from Outside](../decisions/mvp-public-intake.md)) cannot cause uploads on a destination that did not opt in |
+| Opt-in | A per-destination setting, `auto_private`, off by default | Deploying the change alters nothing until the owner turns it on for a destination; a leaked submitter token (Intake Reachable from Outside) cannot cause uploads on a destination that did not opt in |
 | Trigger | When the workflow instance reaches `SUCCEEDED` | The earliest moment at which condition 1 can hold |
 | Upload quota | Out of scope here | The decision accepts the quota risk; a rate limit per destination per day is a separate issue |
 | Visibility change later | Only through the existing owner path on the platform itself, not the engine | A handoff is final until the withdrawal arrives with the adapters |

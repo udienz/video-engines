@@ -2,7 +2,7 @@
 
 - Status: Implemented in Milestone 5; artifact handoff changed in Milestone 6
 - Code: [`services/worker-gateway`](../../services/worker-gateway/README.md), built on the fenced operations in [`ve_orchestrator.execution.attempts`](task-execution.md)
-- Decisions: [MVP Dispatch Agent](../decisions/mvp-dispatch-agent.md), [MVP Worker Transport, Dispatch Queues, and Worker Credentials](../decisions/mvp-worker-transport-and-credentials.md), [MVP Worker Scheduling](../decisions/mvp-worker-scheduling.md)
+- Decisions: MVP Dispatch Agent, MVP Worker Transport, Dispatch Queues, and Worker Credentials, MVP Worker Scheduling
 
 The Worker Gateway is the only path by which a worker changes authoritative state. A worker holds one bearer token and the Gateway URL. It holds no PostgreSQL or Redis credential. A queue message wakes a worker up and grants nothing: the worker must claim the attempt here, and the Gateway accepts the claim only if the attempt is assigned to that worker.
 
@@ -38,7 +38,7 @@ A worker that is not `ONLINE` (for example `DRAINING`) cannot claim: `409 worker
 
 ## Footage calls
 
-A worker with the validated capability `media.footage` downloads stock footage for requests the control plane has already searched, and holds no provider key. The calls are under `/v1/footage` and use the same bearer token. They are decided in [MVP Footage Worker on the Dell Node](../decisions/mvp-footage-worker-on-dell.md).
+A worker with the validated capability `media.footage` downloads stock footage for requests the control plane has already searched, and holds no provider key. The calls are under `/v1/footage` and use the same bearer token. They are decided in MVP Footage Worker on the Dell Node.
 
 | Call | Purpose |
 |---|---|

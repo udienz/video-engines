@@ -117,4 +117,4 @@ The dev server binds to `127.0.0.1` and forwards `/api` to the API on `127.0.0.1
 
 The [ingress image](../../infrastructure/docker/ingress.Dockerfile) builds the dashboard, and [Caddy](../../docs/architecture/ingress.md) serves it on the same origin as the API. Sign-in ends on it.
 
-Both LAN and remote access require application authentication, and remote access also uses Cloudflare Access ([identity model](../../docs/decisions/mvp-identity-access-model.md)). Do not expose the dashboard through public port forwarding.
+Both LAN and remote access require application authentication, and remote access also uses Cloudflare Access (identity model). Do not expose the dashboard through public port forwarding.

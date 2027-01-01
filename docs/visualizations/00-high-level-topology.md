@@ -2,7 +2,7 @@
 
 **Tujuan:** memberi gambaran satu halaman tentang batas sistem, aliran kendali, eksekusi, dan penyimpanan tanpa masuk ke detail internal setiap layanan.
 
-Diagram ini adalah peta arsitektur MVP dengan status implementasi terakhir yang tercatat pada 1 Desember 2026. Status milestone lama di bawah dipertahankan sebagai catatan historis; untuk keadaan terkini, lihat [Implementation Roadmap](../implementation-roadmap.md) dan dokumentasi Studio.
+Diagram ini adalah peta arsitektur MVP dengan status implementasi terakhir yang tercatat pada 1 Desember 2026. Status milestone lama di bawah dipertahankan sebagai catatan historis; untuk keadaan terkini, lihat Implementation Roadmap dan dokumentasi Studio.
 
 ## Diagram utama
 
@@ -20,15 +20,15 @@ Diagram ini adalah peta arsitektur MVP dengan status implementasi terakhir yang 
 
 | Area | Sumber status saat ini |
 |---|---|
-| Control Plane, Workflow Engine, Orchestrator, dan dispatch | [Implementation Roadmap](../implementation-roadmap.md) dan dokumen arsitektur terkait |
-| Worker Gateway, Dispatch Agent, dan SDK worker | [Implementation Roadmap](../implementation-roadmap.md) dan dokumentasi komponen terkait |
-| Dashboard, QC, approval, dan publishing handoff | [Implementation Roadmap](../implementation-roadmap.md) dan [publishing adapters](../architecture/publishing-adapters.md) |
-| Artifact Storage, provider, dan backup | [Implementation Roadmap](../implementation-roadmap.md) dan dokumentasi storage terkait |
-| Validasi end-to-end dan rilis MVP | [Implementation Roadmap](../implementation-roadmap.md) dan bukti acceptance terkait |
+| Control Plane, Workflow Engine, Orchestrator, dan dispatch | Implementation Roadmap dan dokumen arsitektur terkait |
+| Worker Gateway, Dispatch Agent, dan SDK worker | Implementation Roadmap dan dokumentasi komponen terkait |
+| Dashboard, QC, approval, dan publishing handoff | Implementation Roadmap dan [publishing adapters](../architecture/publishing-adapters.md) |
+| Artifact Storage, provider, dan backup | Implementation Roadmap dan dokumentasi storage terkait |
+| Validasi end-to-end dan rilis MVP | Implementation Roadmap dan bukti acceptance terkait |
 
 Warna dan garis pada diagram berasal dari snapshot desain awal, bukan indikator status terkini. Gunakan dokumentasi modul dan Implementation Roadmap untuk membedakan implementasi, validasi pengembangan, dan penerimaan host/produksi.
 
-**Catatan status:** diagram dan tabel ini berasal dari tahap awal pengembangan dan tidak menggambarkan kemampuan terkini. Gunakan dokumentasi per modul dan [Implementation Roadmap](../implementation-roadmap.md) untuk status implementasi. Diagram tetap berguna untuk melihat relasi logis; jangan memakai warna/status lama sebagai status produk saat ini.
+**Catatan status:** diagram dan tabel ini berasal dari tahap awal pengembangan dan tidak menggambarkan kemampuan terkini. Gunakan dokumentasi per modul dan Implementation Roadmap untuk status implementasi. Diagram tetap berguna untuk melihat relasi logis; jangan memakai warna/status lama sebagai status produk saat ini.
 
 ## Lihat lebih detail
 
@@ -39,9 +39,6 @@ Warna dan garis pada diagram berasal dari snapshot desain awal, bukan indikator 
 
 ## Sumber
 
-- [Implementation Roadmap](../implementation-roadmap.md)
 - [Arsitektur](../architecture.md)
 - [Worker Gateway](../architecture/worker-gateway.md)
 - [Dispatch Agent](../architecture/dispatch-agent.md)
-- [MVP Worker Transport, Dispatch Queues, and Worker Credentials](../decisions/mvp-worker-transport-and-credentials.md)
-- [MVP Storage Model](../decisions/mvp-storage-model.md)

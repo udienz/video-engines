@@ -32,5 +32,3 @@
 - [Workflow Engine](../architecture/workflow-engine.md)
 - [Task Execution](../architecture/task-execution.md)
 - [Data Model](../architecture/data-model.md)
-- [MVP Task Dependency and Workflow](../decisions/mvp-task-dependency-workflow.md)
-- [MVP Workflow Lifecycle and Operations](../decisions/mvp-workflow-lifecycle-and-operations.md)
