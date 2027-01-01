@@ -432,7 +432,12 @@ def _deck(label_x: float, move: str) -> dict[str, Any]:
 
 @pytest.mark.parametrize(
     ("label_x", "move", "kept"),
-    [(20, "zoom-in", "static"), (130, "zoom-in", "zoom-in"), (5, "pan-left", "static"), (130, "pan-left", "pan-left")],
+    [
+        (20, "zoom-in", "static"),
+        (130, "zoom-in", "zoom-in"),
+        (5, "pan-left", "static"),
+        (130, "pan-left", "pan-left"),
+    ],
 )
 def test_deck_camera_never_cuts_a_label_off(label_x: float, move: str, kept: str) -> None:
     import build_bundle
