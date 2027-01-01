@@ -337,3 +337,23 @@ def test_each_beat_of_a_scene_with_two_models_goes_to_the_one_it_names() -> None
     earth, moon = visuals._choreographed(document, facts)
     assert earth["actions"] == ["near-side ocean bulges out"]
     assert moon["actions"] == ["Moon moves along orbit"]  # "everything" names neither: no one
+
+
+@pytest.mark.parametrize(
+    ("codes", "given_up"),
+    [
+        (["model.damaged"] * 2, False),
+        (["model.damaged"] * 3, True),
+        (
+            ["clipen.invalid_recipe", "clipen.invalid_recipe", "model.damaged", "model.damaged"],
+            False,
+        ),
+        (["clipen.invalid_recipe"] * 3 + ["model.damaged"], False),
+        (["clipen.invalid_recipe"] * 4 + ["model.damaged"] * 2, True),
+        (["bonedry.invalid_recipe"] * 3, True),  # a motion that does not parse is not free
+    ],
+)
+def test_a_recipe_that_does_not_parse_is_written_again_before_an_attempt_is_used(
+    codes: list[str], given_up: bool
+) -> None:
+    assert generation.exhausted([{"code": code} for code in codes]) is given_up
