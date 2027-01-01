@@ -777,15 +777,19 @@ def mark_outcome(
 
 def discovery_limits(deps: Any, limits: AcquireLimits) -> Any:
     settings = getattr(deps, "settings", None)
-    with deps.engine.connect() as conn:
-        source_triangles = app_settings.model3d(app_settings.stored(conn)).max_source_triangles
-    return discovery.Limits(
-        max_documents=limits.max_documents,
-        max_download_bytes=limits.max_download_bytes,
-        timeout=float(getattr(settings, "download_timeout_seconds", 30.0)),
-        max_redirects=int(getattr(settings, "download_max_redirects", 3)),
-        max_source_triangles=source_triangles,
-    )
+    engine = getattr(deps, "engine", None)
+    kwargs: dict[str, Any] = {
+        "max_documents": limits.max_documents,
+        "max_download_bytes": limits.max_download_bytes,
+        "timeout": float(getattr(settings, "download_timeout_seconds", 30.0)),
+        "max_redirects": int(getattr(settings, "download_max_redirects", 3)),
+    }
+    if engine is not None:
+        with engine.connect() as conn:
+            kwargs["max_source_triangles"] = app_settings.model3d(
+                app_settings.stored(conn)
+            ).max_source_triangles
+    return discovery.Limits(**kwargs)
 
 
 def catalog_fetch(deps: Any) -> Any:
