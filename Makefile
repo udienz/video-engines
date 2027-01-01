@@ -26,6 +26,10 @@ AS_ROOT = --user 0:0 --cap-add DAC_OVERRIDE --cap-add CHOWN
 COMPOSE = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml $(TELEGRAM) $(OIDC)
 COMPOSE_SOLO = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.solo.yaml
 COMPOSE_PROD = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.production.yaml $(TELEGRAM) $(OIDC)
+# CI/proof overlay: the render worker with a read-only root filesystem (SEC-04). `make up-render-ci`
+# uses it, so the platforms and release-validation workflows prove the worker boots, registers and
+# renders with no writable root but its scratch, /tmp and the Remotion cache.
+COMPOSE_READ_ONLY = $(COMPOSE) -f infrastructure/compose/compose.read-only-render.yaml
 # PREPROD: the same service definitions, an isolated project name, database, queue, secrets
 # directory and ports (infrastructure/compose/compose.preprod.yaml).
 COMPOSE_PREPROD = docker compose --env-file .env.preprod -p video-engines-preprod -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.preprod.yaml $(if $(wildcard $(PREPROD_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
@@ -311,6 +315,7 @@ compose-config: env ## Validate both development and production Compose configur
 	$(COMPOSE) config --quiet
 	$(COMPOSE_PROD) config --quiet
 	$(COMPOSE_SOLO) config --quiet
+	$(COMPOSE_READ_ONLY) --profile render config --quiet
 	@# An overlay's `command` replaces the whole list; without its python prefix no worker can enroll.
 	@$(COMPOSE_PROD) --profile '*' config --format json | python3 -c 'import json, sys; bad = [n for n, s in json.load(sys.stdin)["services"].items() if n.startswith("enroll-") and s["command"][:3] != ["python", "-m", "ve_worker_gateway.enroll"]]; sys.exit(f"wrong enroll command: {bad}" if bad else 0)'
 
@@ -327,8 +332,8 @@ RENDER_CPUS ?= $(or $(VE_RENDER_CPUS),$(shell sed -n 's/^VE_RENDER_CPUS=//p' .en
 up-render: env secrets ## Also build and start the render worker and Libra TTS worker (after make up)
 	VE_RENDER_CPUS=$(RENDER_CPUS) $(COMPOSE) --profile render up --detach --build --wait worker-render worker-tts
 
-up-render-ci: env secrets ## Build only the render worker for CI (after make up)
-	VE_RENDER_CPUS=$(RENDER_CPUS) $(COMPOSE) --profile render up --detach --build --wait worker-render
+up-render-ci: env secrets ## Build only the render worker for CI, read-only root (after make up)
+	VE_RENDER_CPUS=$(RENDER_CPUS) $(COMPOSE_READ_ONLY) --profile render up --detach --build --wait worker-render
 
 up-production: env-production ## Build and start the production control plane (requires strict secrets and mounted artifact disk)
 	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE= (strict permissions); generate secrets separately with sudo make secrets" && exit 2)

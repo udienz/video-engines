@@ -55,9 +55,11 @@ jobs:
           grep -q '"ffmpeg.software"' probe.json
       - name: The FFmpeg worker registers and stays healthy
         run: make up-media
-      - name: The render worker registers, and its image holds everything a render needs
+      - name: The render worker registers read-only, and its image holds everything a render needs
         run: |
           make up-render-ci
+          docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml --profile render exec -T worker-render \
+            sh -c '! touch /probe 2>/dev/null && echo "read-only root confirmed"'
           docker run --rm --entrypoint sh video-engines/worker-render:dev \
             -c 'test -f /opt/remotion/src/prototype/ChaseBundle.tsx && test -f /opt/remotion/src/prototype/ChaseScene.tsx && test -f /opt/remotion/src/Caption.tsx'
           docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
@@ -96,7 +98,8 @@ jobs:
           EOF
           chmod 644 "$RUNNER_TEMP/render/narration.zip"
           chmod 644 "$RUNNER_TEMP/render/bundle.zip"
-          docker run --rm --network none --shm-size 256m -v "$RUNNER_TEMP/render:/work" \
+          docker run --rm --read-only --tmpfs /tmp --tmpfs /opt/remotion/node_modules/.cache \
+            --network none --shm-size 256m -v "$RUNNER_TEMP/render:/work" \
             video-engines/worker-render:dev sh -c 'start=$(date +%s)
               python -m ve_worker_render.bundle /work/bundle.zip /work/out.mp4 \
                 --narration /work/narration.zip || exit 1
