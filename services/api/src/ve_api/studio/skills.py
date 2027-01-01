@@ -20,6 +20,7 @@ from ve_api.visual_assets.skills import SkillMeta, production_skills
 
 AUTOMATIC = "auto"
 DEFAULT = "ve-explainer"
+STORY = "video-write"  # the short skill for a story or a finished script
 STYLES = (AUTOMATIC, "cartoon-2d", "cartoon-2.5d", "full-3d")
 
 
@@ -75,3 +76,19 @@ def default(skills: Sequence[SkillMeta]) -> SkillMeta | None:
     """The verified skill Automatic follows when the bundle provides it."""
     meta = next((item for item in skills if item.name == DEFAULT), None)
     return meta if meta is not None and selectable(meta) else None
+
+
+def automatic(
+    skills: Sequence[SkillMeta], preset_key: str, input_type: str, style: str | None
+) -> SkillMeta | None:
+    """The skill Automatic follows: the short one for a story or a finished script, else default.
+
+    A story preset or a script the owner wrote does not need the mechanism planning of the default
+    skill. When the short skill is missing, unverified or does not fit the style, the default one
+    stands in, so Automatic never blocks a video.
+    """
+    if preset_key.startswith("storytelling") or input_type == "raw_script":
+        meta = next((item for item in skills if item.name == STORY), None)
+        if meta is not None and selectable(meta) and style_conflict(meta, style) is None:
+            return meta
+    return default(skills)
