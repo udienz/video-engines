@@ -2,7 +2,7 @@
 
 - Status: Implemented in Milestone 6 (issue #71). This is the design note for that issue; we decided to ship it in the same pull request as the code.
 - Code: [`ve_api.intake`](../../services/api/src/ve_api/intake.py), [`ve_api.routes`](../../services/api/src/ve_api/routes.py), contracts [`intake-request` v1 and v2 and `intake-result` v1](../../packages/contracts/README.md)
-- Decision: [MVP Editorial Intake](../decisions/mvp-editorial-intake.md). Boundary: [Editorial Integration Boundary](editorial-integration-boundary.md)
+- Decision: MVP Editorial Intake. Boundary: [Editorial Integration Boundary](editorial-integration-boundary.md)
 
 Studio, or another system that makes packages, registers a package's assets and then submits the package. The engine checks the decision record and the assets, and starts one production for each accepted package revision. It never publishes.
 
@@ -142,7 +142,7 @@ A timeout or a network error is safe to retry. Intake is idempotent by package I
 
 ## Status
 
-`GET /v1/intake/{package_id}/{revision}` with the same token returns the status of a package that credential sent, as decided in [MVP Intake Status](../decisions/mvp-intake-status.md):
+`GET /v1/intake/{package_id}/{revision}` with the same token returns the status of a package that credential sent, as decided in MVP Intake Status:
 
 | Field | Meaning |
 |---|---|
@@ -184,7 +184,7 @@ The engine gives every request an `X-Request-ID` (or keeps the caller's) and rec
 ## Not in this version
 
 - Rights and provenance strings are stored, not validated.
-- The engine has no rate limit on uploads or intake; a host that [opens intake](../decisions/mvp-public-intake.md) limits both in nginx.
+- The engine has no rate limit on uploads or intake; a host that opens intake limits both in nginx.
 - Publishing needs the engine's own [approval gate](qc-and-approval.md).
 
 ## Render fingerprint
@@ -198,7 +198,6 @@ When a revision has the fingerprint of an earlier revision of the same package I
 ## Which workflow a package starts
 
 Intake starts the workflow named by `intake.workflow_key`. A package with an asset whose role is `render-bundle` starts `intake.render_workflow_key` instead when it is set (dashboard setting or `VE_INTAKE_RENDER_WORKFLOW_KEY`); the render fingerprint uses the key that was started. With the second key unset, nothing changes: every package starts the first workflow, and a package whose assets the workflow cannot fill is refused with 422. This lets one engine take finished videos (`production-master`) and render bundles (`production-render`, where the engine renders and makes the voice) side by side.
-
 
 ## Changelog
 

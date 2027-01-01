@@ -36,7 +36,6 @@ This page is the executable-documentation index. Use the linked runbooks as the 
 ## 5. Storage configuration
 
 - The current implementation is the filesystem adapter. `VE_STORAGE_DIR` remains the container path; the production overlay binds `VE_HOST_ARTIFACTS_DIR/staging` and `VE_HOST_ARTIFACTS_DIR/objects` from the host.
-- [Artifact Storage](../architecture/artifact-storage.md) and [Storage Evolution and Retention](../decisions/mvp-storage-evolution-and-retention.md) describe dedicated disk now and RustFS later. Owner acceptance of B2 and the actual host mount remain pending.
 - Initialize the markers once with `make storage-init-production` only after `findmnt -T VE_HOST_ARTIFACTS_DIR` proves the dedicated disk is mounted. Normal startup runs `ve_artifacts check` and fails closed if markers are absent.
 - RustFS/S3 adapter is not implemented. Keep artifact IDs and task/editorial contracts provider-neutral.
 
@@ -44,21 +43,19 @@ This page is the executable-documentation index. Use the linked runbooks as the 
 
 - For development start from `config/.env.example`; for a real host use `make env-production` and `config/.env.production.example`. The actual `.env` is untracked.
 - Use `make secrets` for generated internal secret files. Real-host secrets use `sudo make secrets NODE_NAMES=video-engine-primary SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE= SECRETS_ARGS=--external`.
-- [Secret Handling](../decisions/mvp-secret-handling.md) defines file mounts and least privilege.
 - Do not commit tokens, provider keys, database passwords, OIDC secrets, or backup passwords.
 
 ## 7. Provider configuration
 
 - Pexels and Pixabay keys are stored in the managed credential vault, not in environment files or editorial packages.
 - Provider mock tests pass; real Pexels/Pixabay search/download has not been verified. Pexels key issuance may be paused; Pixabay key requires owner setup (#185).
-- [Footage Service](../decisions/mvp-footage-service.md) defines the service and provenance contract.
 
 ## 8. TTS and voice
 
 - Piper and the selected Indonesian voice are baked into the render image at build time; no runtime network download is required.
 - Voice model license remains unconfirmed; the Piper package license and voice dataset license are separate.
 - Word-level alignment is not implemented. The current behavior uses sentence timing.
-- See [TTS Inside the Render Worker](../decisions/mvp-tts-in-render-worker.md); owner confirmation C2 and target-host profiling remain open (#159).
+- See TTS Inside the Render Worker; owner confirmation C2 and target-host profiling remain open (#159).
 
 ## 9. Engine deployment
 

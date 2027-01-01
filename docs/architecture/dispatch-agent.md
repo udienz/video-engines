@@ -2,7 +2,7 @@
 
 - Status: Implemented in Milestone 5
 - Code: [`services/dispatch-agent`](../../services/dispatch-agent/README.md)
-- Decisions: [MVP Dispatch Agent](../decisions/mvp-dispatch-agent.md), [MVP Worker Transport, Dispatch Queues, and Worker Credentials](../decisions/mvp-worker-transport-and-credentials.md)
+- Decisions: MVP Dispatch Agent, MVP Worker Transport, Dispatch Queues, and Worker Credentials
 
 Each node runs one dispatch agent. It is the only Dramatiq consumer on the node, it holds the node's Redis account, and it has no authority over tasks: no PostgreSQL credential, no claim, no lease, no result. Its job is to turn a message in the node's queue into a wake-up for one local worker.
 

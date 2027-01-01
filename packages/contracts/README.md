@@ -1,6 +1,6 @@
 # contracts
 
-Versioned contracts for data that crosses a process or repository boundary (`ve_contracts`). Decision D5 in [MVP Implementation Stack](../../docs/decisions/mvp-implementation-stack.md): the JSON Schema 2020-12 files are canonical; the Pydantic models validate the same contracts at runtime.
+Versioned contracts for data that crosses a process or repository boundary (`ve_contracts`). Decision D5 in MVP Implementation Stack: the JSON Schema 2020-12 files are canonical; the Pydantic models validate the same contracts at runtime.
 
 ## Contracts
 

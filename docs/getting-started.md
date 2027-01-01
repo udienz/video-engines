@@ -86,7 +86,7 @@ Yang belum selesai:
 - Benchmark dan tuning dari data terukur ([#49](https://github.com/udienz/video-engines/issues/49)).
 - Adaptor publikasi Instagram dan TikTok masih rancangan ([Publishing Adapters](architecture/publishing-adapters.md)).
 
-Bukti per milestone, dan yang belum dibuktikan di host, ada di [Implementation Roadmap](implementation-roadmap.md). **Jangan menganggap fitur tersedia hanya karena folder atau diagram arsitektur sudah ada.**
+Bukti per milestone, dan yang belum dibuktikan di host, ada di Implementation Roadmap. **Jangan menganggap fitur tersedia hanya karena folder atau diagram arsitektur sudah ada.**
 
 ## 6. Visualisasi sistem
 
@@ -102,11 +102,10 @@ Jika ingin memahami sistem secara visual, mulai dari [Visualisasi Video Engines]
 
 1. Baca `README.md` untuk tujuan dan aturan utama proyek.
 2. Baca `AGENTS.md` sebelum melakukan perubahan kode.
-3. Baca `IMPLEMENTATION_GUIDE.md` untuk urutan implementasi dan definisi selesai.
-4. Baca [Komponen repositori](components.md) untuk memahami folder dan batas tanggung jawab.
-5. Baca [Alur kerja](workflow.md) untuk mengikuti satu job dari intake sampai publikasi.
-6. Baca [Input dan output](inputs-and-outputs.md) untuk mengetahui data yang masuk dan hasil setiap tahap.
-7. Baca decision record terkait sebelum mengubah perilaku sistem.
+3. Baca [Komponen repositori](components.md) untuk memahami folder dan batas tanggung jawab.
+4. Baca [Alur kerja](workflow.md) untuk mengikuti satu job dari intake sampai publikasi.
+5. Baca [Input dan output](inputs-and-outputs.md) untuk mengetahui data yang masuk dan hasil setiap tahap.
+6. Baca decision record terkait sebelum mengubah perilaku sistem.
 
 ## 8. Siklus pengembangan ketika implementasi dimulai
 
@@ -139,5 +138,3 @@ Fitur baru dianggap selesai jika kode, tes otomatis, konfigurasi/dokumentasi ope
 - [Alur kerja produksi](workflow.md)
 - [Input dan output](inputs-and-outputs.md)
 - [Visualisasi sistem](visualizations/README.md)
-- [Keputusan MVP](decisions/README.md)
-- [Panduan implementasi](../IMPLEMENTATION_GUIDE.md)

@@ -2,7 +2,7 @@
 
 - Status: Implemented in `0001_initial_schema` (Milestones 2-8). It is the squash of the thirteen migrations written before the first release; see the [persistence README](../../packages/persistence/README.md#adding-a-migration)
 - Source of truth: [`packages/persistence/src/ve_persistence/schema.py`](../../packages/persistence/src/ve_persistence/schema.py) and its migrations
-- Decisions: [MVP Workflow Lifecycle and Operations](../decisions/mvp-workflow-lifecycle-and-operations.md) (section 11 lists the logical records), [MVP Task Dependency and Workflow](../decisions/mvp-task-dependency-workflow.md), [MVP Worker Failure and Recovery](../decisions/mvp-worker-failure-recovery.md), [MVP Storage Model](../decisions/mvp-storage-model.md)
+- Decisions: MVP Workflow Lifecycle and Operations (section 11 lists the logical records), MVP Task Dependency and Workflow, MVP Worker Failure and Recovery, MVP Storage Model
 
 PostgreSQL is the operational source of truth. This page describes what each table holds and which rules the database enforces on its own. Behavior that needs application logic is described in [Workflow Engine](workflow-engine.md) (publishing, rollback, projections, instances) and [Task Execution](task-execution.md) (state machine, attempts, dispatch, recovery).
 
@@ -94,7 +94,7 @@ Written by intake for an `intake-request` v2 package (finality by the publisher,
 
 ## Studio
 
-Migration `0013` ([Studio](studio.md), [decision](../decisions/mvp-studio-module.md)). All tables start with `studio_`. They are separate from the engine's `video`, `intake_record`, and `task_instance`.
+Migration `0013` ([Studio](studio.md), decision). All tables start with `studio_`. They are separate from the engine's `video`, `intake_record`, and `task_instance`.
 
 | Table | Holds | Database rules |
 |---|---|---|
@@ -179,7 +179,7 @@ Built by migrations `0006` and `0010`. A read-only register of every editorial p
 
 ## Footage service
 
-Built in issue #184 by migration `0002`. See [Footage Service Contract](footage-service-contract.md) and [MVP Footage Service](../decisions/mvp-footage-service.md).
+Built in issue #184 by migration `0002`. See [Footage Service Contract](footage-service-contract.md) and MVP Footage Service.
 
 | Table | Holds | Rules the database enforces |
 |---|---|---|
@@ -209,7 +209,7 @@ See [QC and approval](qc-and-approval.md).
 
 ## Managed configuration
 
-Proposed by [MVP Publishing Destinations](../decisions/mvp-publishing-destinations.md) and [MVP Managed Configuration](../decisions/mvp-managed-configuration.md); built in issue #127.
+Proposed by MVP Publishing Destinations and MVP Managed Configuration; built in issue #127.
 
 | Table | Holds | Rules the database enforces |
 |---|---|---|
@@ -237,7 +237,7 @@ Proposed by [MVP Publishing Destinations](../decisions/mvp-publishing-destinatio
 
 | Table | Holds | Database rules |
 |---|---|---|
-| `notification` | An owner message or a [scheduled digest](../decisions/apo-05-notifications.md) keyed by environment, chat, cadence and period, its payload, delivery attempts, last error code, and when it was sent | Unique `dedupe_key`, so one episode notifies once; partial index on unsent rows. Written in the same transaction as the event; senders deliver later |
+| `notification` | An owner message or a scheduled digest keyed by environment, chat, cadence and period, its payload, delivery attempts, last error code, and when it was sent | Unique `dedupe_key`, so one episode notifies once; partial index on unsent rows. Written in the same transaction as the event; senders deliver later |
 
 ## Audit
 

@@ -87,7 +87,7 @@ sudo install -d -o 10001 -g 10001 -m 0750 \
 
 ### Secrets
 
-Secrets are files, not environment variables ([Secret Handling](docs/decisions/mvp-secret-handling.md)). Compose mounts each file under `/run/secrets` only into the services that need it; workers receive no database or Redis secret.
+Secrets are files, not environment variables (Secret Handling). Compose mounts each file under `/run/secrets` only into the services that need it; workers receive no database or Redis secret.
 
 ```bash
 sudo make secrets \
@@ -201,7 +201,7 @@ make submitter-production \
   SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=    # writes ve_submitter_token
 ```
 
-The workflows are already published ([First start](docs/architecture/studio.md#first-start)). Give `secrets/ve_submitter_token` to the editorial scheduler through its own secret store. For a cloud scheduler, add the nginx forwarding from [Intake Reachable from Outside](docs/decisions/mvp-public-intake.md).
+The workflows are already published ([First start](docs/architecture/studio.md#first-start)). Give `secrets/ve_submitter_token` to the editorial scheduler through its own secret store. For a cloud scheduler, add the nginx forwarding from Intake Reachable from Outside.
 
 ---
 
@@ -258,7 +258,7 @@ To roll back across a new migration, restore the database taken before the upgra
 
 | Symptom | Likely cause | Do |
 |---|---|---|
-| `make up-production` stops at `migrate` | Database revision from an older schema | Recreate the database; see the [Roadmap](docs/implementation-roadmap.md) |
+| `make up-production` stops at `migrate` | Database revision from an older schema | Recreate the database; see the Roadmap |
 | `/readyz` 503 `storage.unavailable` | Store not mounted or marker missing | Verify `findmnt`; only then run `make storage-init-production` once. Never initialize an unmounted mountpoint |
 | Intake answers 503 | No intake workflow yet | Create the first owner ([Authentication](docs/runbooks/authentication.md)) or restart the API once; or choose a workflow in Settings |
 | Intake answers 401 | Submitter token missing or revoked | Run `make submitter-production` again and give the new file to editorial |
@@ -275,7 +275,7 @@ To roll back across a new migration, restore the database taken before the upgra
 
 ## MVP acceptance checklist
 
-The MVP is reached when every box has evidence (command output, run link, or a dated note). Leave a box open when it was only tested with a mock. Evidence goes in the [Implementation Roadmap](docs/implementation-roadmap.md) and the [release checklist](docs/runbooks/release-checklist.md).
+The MVP is reached when every box has evidence (command output, run link, or a dated note). Leave a box open when it was only tested with a mock. Evidence goes in the Implementation Roadmap and the [release checklist](docs/runbooks/release-checklist.md).
 
 - [ ] `scripts/preflight.py --production --render` has no `FAIL` on the target host
 - [ ] `make up-production` is healthy and `make smoke-production` ends in `SUCCEEDED` on the target host

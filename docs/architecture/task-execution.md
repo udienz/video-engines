@@ -1,7 +1,7 @@
 # Task Execution
 
 - Status: Implemented in Milestone 4 as a service layer in `ve_orchestrator.execution`. Workers are simulated in tests; the real Worker Gateway and dispatch agent arrive in Milestone 5.
-- Decisions: [Worker Failure and Recovery](../decisions/mvp-worker-failure-recovery.md), [Task Cancellation](../decisions/mvp-task-cancellation.md), [Task Timeout Policy](../decisions/mvp-task-timeout-policy.md), [Task Progress Reporting](../decisions/mvp-task-progress-reporting.md), [Task Priority and Fairness](../decisions/mvp-task-priority-fairness.md), [Worker Selection Algorithm](../decisions/mvp-worker-selection-algorithm.md), [Job Queue](../decisions/mvp-job-queue.md), [Dispatch Agent](../decisions/mvp-dispatch-agent.md), [HOLD Notifications](../decisions/mvp-hold-notifications.md), [Observability](../decisions/mvp-observability.md), [Execution Defaults](../decisions/mvp-execution-defaults.md)
+- Decisions: Worker Failure and Recovery, Task Cancellation, Task Timeout Policy, Task Progress Reporting, Task Priority and Fairness, Worker Selection Algorithm, Job Queue, Dispatch Agent, HOLD Notifications, Observability, Execution Defaults
 - Tables: [Data Model](data-model.md)
 
 PostgreSQL decides everything here. Redis carries wake-up signals. A worker has no authority until it claims an attempt, and a claim is checked against the database.
@@ -148,11 +148,11 @@ Every service serves Prometheus text at `/metrics`; it must not be routed throug
 
 The histograms use starting buckets, not measured ones, and are observed when the call is processed, so a call that is repeated after a rollback counts once more. Worker-visible detail per task stays in the owner API; these series are for trends and alerts.
 
-Which stack collects them is decided after this milestone ([Observability](../decisions/mvp-observability.md)).
+Which stack collects them is decided after this milestone (Observability).
 
 ## Configuration
 
-All values are `VE_EXEC_*` settings with the defaults of [MVP Execution Defaults](../decisions/mvp-execution-defaults.md), plus the values below that M4 added and that are not confirmed yet.
+All values are `VE_EXEC_*` settings with the defaults of MVP Execution Defaults, plus the values below that M4 added and that are not confirmed yet.
 
 | Setting | Default | Meaning |
 |---|---|---|

@@ -4,7 +4,7 @@
 - Status: frozen input for Z2, Z3, Z3.1 and Z4. No live Zernio or TikTok call was made for this version.
 - Mandate: `VE-TIKTOK-ZERNIO-COORDINATOR.md` revision 5, SHA-256 `f206c1b0a888d380f9ac66e9c227c15142a6df65b83214149e26b6dac997a92d`, sections 2, 3, 4, 5.1, 5.1.1, 5.2, Z1.
 - Baseline: engine `origin/main` `7291254dae3d1cd7c1190c41dfb5cd59470af509`; Z0 audit commit `85e80214179dc1caa9acb54f6af20bd8db2c757f`.
-- Companion documents: [publishing-adapters.md](publishing-adapters.md), [zernio-z0-audit.md](zernio-z0-audit.md).
+- Companion documents: [publishing-adapters.md](publishing-adapters.md), zernio-z0-audit.md.
 
 ## 1. Fixed decisions
 

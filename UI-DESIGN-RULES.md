@@ -10,7 +10,6 @@ The backend is the source of truth. The UI is responsible for presenting those c
 
 A visually attractive UI is not acceptable if it introduces invalid configurations, unsupported workflows, or production failures.
 
-
 ## 1. Inspect Before Designing
 
 Before creating or modifying any UI:

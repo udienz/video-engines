@@ -117,7 +117,7 @@ Kelompok worker pemeriksaan kualitas. Hasil QC harus dapat ditelusuri ke artefak
 
 ### `workers/publishing/`
 
-Kelompok worker integrasi distribusi/publikasi. Eksekusi publikasi hanya boleh dilakukan setelah gerbang persetujuan produksi terpenuhi, kecuali unggahan otomatis sebagai private ([Automatic Private Publishing](decisions/mvp-automatic-private-publishing.md), sudah diimplementasikan, mati sampai `auto_private` dinyalakan).
+Kelompok worker integrasi distribusi/publikasi. Eksekusi publikasi hanya boleh dilakukan setelah gerbang persetujuan produksi terpenuhi, kecuali unggahan otomatis sebagai private (Automatic Private Publishing, sudah diimplementasikan, mati sampai `auto_private` dinyalakan).
 
 ### Kontrak eksekusi worker
 
@@ -173,7 +173,7 @@ Hanya untuk contoh konfigurasi, nilai default yang aman, dan skema. Jangan perna
 | Folder | Isi |
 |---|---|
 | `docs/architecture/` | Arsitektur sistem dan batas domain |
-| `docs/decisions/` | Keputusan yang diterima, proposal, atau keputusan yang digantikan |
+| `docs/decisions/` | Penunjuk ke decision record (disimpan di workspace privat pemilik) |
 | `docs/workflows/` | Alur intake, produksi, QC, approval, publikasi, backup, dan recovery |
 | `docs/runbooks/` | Prosedur operasi, pemeliharaan, insiden, backup, dan restore |
 
@@ -199,7 +199,6 @@ Tempat utilitas pengembangan, validasi, migrasi, dan pemeliharaan yang dapat diu
 | `README.md` | Pintu masuk proyek dan prinsip arsitektur |
 | `AGENTS.md` | Instruksi untuk agen coding |
 | `CLAUDE.md` | Panduan khusus Claude Code |
-| `IMPLEMENTATION_GUIDE.md` | Urutan implementasi, batas keputusan, dan definisi selesai |
 | `Makefile` | Perintah developer: setup, lint, tes, pemeriksaan dokumentasi, Compose |
 
 ## 11. Hubungan antarkomponen

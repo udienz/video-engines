@@ -139,6 +139,5 @@ Request / handoff
 - [Studio architecture](studio.md)
 - [Data model](data-model.md)
 - [Narration lifecycle](narration-lifecycle.md)
-- [Keputusan publishing auto-private](../decisions/mvp-automatic-private-publishing.md)
 - [Visual Asset Studio plan](https://github.com/udienz/claude-project/blob/main/project/video-studio/VISUAL-ASSET-STUDIO-PLAN.md)
 - [Visual Asset Studio execution](https://github.com/udienz/claude-project/blob/main/project/video-studio/VISUAL-ASSET-STUDIO-EXECUTION.md)

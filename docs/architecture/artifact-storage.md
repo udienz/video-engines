@@ -2,7 +2,7 @@
 
 - Status: Filesystem and S3-compatible adapters are implemented. RustFS is the intended S3-compatible deployment target; NFS/NAS mounts are not a deployment requirement.
 - Code: [`packages/artifact-storage`](../../packages/artifact-storage/README.md) (the store) and [`ve_orchestrator.artifacts`](../../services/orchestrator/src/ve_orchestrator/artifacts.py) (records, promotion, recovery)
-- Decision: [MVP Storage Model](../decisions/mvp-storage-model.md)
+- Decision: MVP Storage Model
 
 Artifact Storage owns file bytes. PostgreSQL holds each artifact's identity, type, size, SHA-256, provider, object key, state, and provenance. A downstream task or an intake request can use an artifact only when it is `PROMOTED`.
 

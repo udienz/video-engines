@@ -140,8 +140,8 @@ strengthens the working method and applies to all agents, including coordinators
 1. A feature, contract, configuration variable, or operational change is not done until its documentation ships in the same pull request: folder README, `docs/`, decision record, or runbook, whichever applies.
 2. Documentation must match the code at every merge. When behavior changes, find every document that describes it and update it.
 3. No orphan documents. Every Markdown file must be reachable by links starting from `README.md`, `CLAUDE.md`, or `AGENTS.md`. Link a new document from its folder README or from `docs/README.md`.
-4. Outdated documents move to `docs/archive/` instead of being deleted: `git mv` the file, add a note at the top (date, reason, replacement), and list it in `docs/archive/README.md`. Active documents link only to `docs/archive/README.md`, never to an archived file.
-5. Do not read `docs/archive/` for current guidance, decisions, or status. Open it only when the user explicitly asks about history.
+4. Outdated documents, decision records and development notes move to the owner's private workspace instead of being deleted (see [decision records](../decisions/README.md)). They are not kept in this public repository.
+5. Do not use an outdated document for current guidance, decisions, or status.
 6. `make docs-check` (`scripts/check_docs.py`) checks links, anchors, orphans, and archive links. It runs in CI and must pass.
 
 ## Platform adapters: agree the fields first

@@ -1,6 +1,6 @@
 # Lingkungan Developer
 
-Panduan menjalankan fondasi Milestone 1 di komputer sendiri. Semua perintah di sini sudah dijalankan pada 1 Desember 2026 (lihat [Implementation Roadmap](implementation-roadmap.md) untuk buktinya). Stack mengikuti [MVP Implementation Stack](decisions/mvp-implementation-stack.md).
+Panduan menjalankan fondasi Milestone 1 di komputer sendiri. Semua perintah di sini sudah dijalankan pada 1 Desember 2026 (lihat Implementation Roadmap untuk buktinya). Stack mengikuti MVP Implementation Stack.
 
 ## Yang sudah ada
 
@@ -95,7 +95,7 @@ Perintah `enroll` aman diulang: kalau berkas sudah berisi token yang masih berla
 
 ## Secret
 
-Setiap secret adalah satu berkas, bukan variabel lingkungan (keputusan di [MVP Secret Handling](decisions/mvp-secret-handling.md)). Compose memasang tiap berkas di `/run/secrets` hanya pada layanan yang memerlukannya: worker tidak menerima secret database atau Redis. Nilai tidak muncul di `docker inspect`.
+Setiap secret adalah satu berkas, bukan variabel lingkungan (keputusan di MVP Secret Handling). Compose memasang tiap berkas di `/run/secrets` hanya pada layanan yang memerlukannya: worker tidak menerima secret database atau Redis. Nilai tidak muncul di `docker inspect`.
 
 ```bash
 make secrets                                   # development: ./secrets, berkas bisa dibaca semua user

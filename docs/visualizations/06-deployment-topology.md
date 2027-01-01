@@ -24,8 +24,3 @@
 ## Sumber
 
 - [Lingkungan Developer](../development.md)
-- [MVP Identity and Access Model](../decisions/mvp-identity-access-model.md)
-- [MVP LAN Ingress](../decisions/mvp-lan-ingress.md)
-- [MVP Dispatch Agent](../decisions/mvp-dispatch-agent.md)
-- [MVP Worker Runtime](../decisions/mvp-worker-runtime.md)
-- [MVP Storage Model](../decisions/mvp-storage-model.md)

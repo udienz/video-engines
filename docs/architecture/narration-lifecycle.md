@@ -2,7 +2,7 @@
 
 - Status: Implemented and tested with a stand-in voice (`tests/integration/conformance/test_narration_lifecycle.py`); F5 on the target host is not run yet
 - Code: [`ve_worker_render.narration`](../../workers/render/src/ve_worker_render/narration.py) (`media.tts`), [`ve_worker_render.audio_archive`](../../workers/render/src/ve_worker_render/audio_archive.py), [`ve_contracts.narration`](../../packages/contracts/src/ve_contracts/narration.py), [`ve_orchestrator.narration_reuse`](../../services/orchestrator/src/ve_orchestrator/narration_reuse.py)
-- Decision: [Narration Is Spoken Once](../decisions/mvp-narration-spoken-once.md)
+- Decision: Narration Is Spoken Once
 - Operations: [Narration runbook](../runbooks/narration.md)
 - Related: [Render Bundle](render-bundle.md), [Workflow Instance Asset Inputs](workflow-instance-assets.md)
 
