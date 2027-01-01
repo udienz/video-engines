@@ -27,7 +27,7 @@ SLOTS = ("skin", "hair", "top", "bottom")
 # The capability a render worker advertises when its page or composition plays these models.
 FEATURE = "humanoid-rig"
 
-MAX_TRIANGLES = 20_000
+MAX_TRIANGLES = model.MAX_RIGGED_TRIANGLES
 MAX_JOINTS = 128
 MAX_CLIPS = 64
 MAX_CLIP_SECONDS = 60

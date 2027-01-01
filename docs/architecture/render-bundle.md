@@ -197,7 +197,7 @@ A biped `figure` of `compose@1` or `compose@2` may be drawn with a rigged GLB, i
 
 `height`, `position`, `facing`, `accessory` and every motion keep their meaning, so a figure without `rig` and an old bundle render exactly as before. The pose is a function of the frame: both renderers read `shared/scene-3d-rig.js`, set the clip time from the shot time and blend at an action's edges, so seeking to a frame twice gives the same picture.
 
-The model follows `ve_contracts.humanoid`: one skeleton of at most 128 joints, at most 20,000 triangles and 64 clips of 60 seconds, a clip named `idle`, no extensions, no morph targets, embedded PNG only. `Armature|Walk` counts as `walk`. The worker inspects it again before rendering and refuses a bundle whose bytes do not match (`render.bundle_invalid`).
+The model follows `ve_contracts.humanoid`: one skeleton of at most 128 joints, at most 60,000 triangles and 64 clips of 60 seconds, a clip named `idle`, no extensions, no morph targets, embedded PNG only. `Armature|Walk` counts as `walk`. The worker inspects it again before rendering and refuses a bundle whose bytes do not match (`render.bundle_invalid`).
 
 A bundle that uses `rig` needs the renderer feature `humanoid-rig`. The top-level `cast` list records who drew whom: `{id, character, sha256, asset, version}`, with `reason` when the first choice did not draw that person. Reasons are `missing_clips:<actions>`, `too_many_models`, `model_unreadable`, `no_model`, `not_human`, `procedural`, `no_render_worker`, `render_worker_outdated` and the `visual.humanoid_*` codes. No reason stops a package; the person is then drawn by the approved character or the built-in figure.
 
