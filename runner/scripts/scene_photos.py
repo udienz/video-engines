@@ -165,7 +165,7 @@ def library(root: Path, terms: list[str], size: tuple[int, int]) -> list[dict[st
     for item in offered:
         words = set(re.findall(r"[a-z0-9]{3,}", " ".join([item["name"], *item["keywords"]]).casefold()))
         path = root / item["file"]
-        if len(wanted & words) < max(1, min(2, len(wanted))) or not path.is_file():
+        if not wanted & words or not path.is_file():
             continue
         width, height, _ = probe_candidate(path)
         gap = (width / height) / (area[0] / area[1])

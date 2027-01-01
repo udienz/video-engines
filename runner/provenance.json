@@ -122,7 +122,7 @@
     "scripts/plan_visuals.py": "610041996acd3d8e1087cc8ca58ffa8e492b217fb45bbed947fced4c570767ef",
     "scripts/scene_images.py": "89cc3ef83ea468afce3b6e6cf800f542fd76eff4296c20d8d67c34cb007e32e4",
     "scripts/scene_maps.py": "7ddd7fec139e715cca321da27b118d6d0b5444d823d77dc370bd176c48791c87",
-    "scripts/scene_photos.py": "ea1b8cc9e237962bdee4a56c97ef0a3dc8e74bc0ddfa9ffcee87b6c86428516c",
+    "scripts/scene_photos.py": "3b352940885e4e72456061f2d45c0dacecf2d16584309ab16c476fc42ecdc2bf",
     "scripts/science_scene.py": "1bf1dd69f23ce2f5805cb27b7c65546d297d8548a4a48eaffb660de258b8da10",
     "scripts/science_templates.py": "b1085aded775427a23918da6ec07544092d9255c14b23abfc854a7d505857b20",
     "scripts/send_handoff.py": "c9639d9a68d78c8ffdd0f91dbb21ca811d7f7a6f5bccfa668b60f70f237be3a8",
