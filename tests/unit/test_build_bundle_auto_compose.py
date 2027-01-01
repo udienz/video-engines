@@ -423,3 +423,25 @@ def test_a_person_without_a_usable_model_keeps_the_built_in_figure(
     assert "rig" not in drawn(document, 0)["budi"]
     assert "models" not in document["scenes"][0]["shots"][0] and not files
     assert document["cast"] == [{"id": "budi", "character": "man", "reason": reason}]
+
+
+def _deck(label_x: float, move: str) -> dict[str, Any]:
+    label = {"id": "l", "type": "label", "x": label_x, "y": 100, "width": 100, "height": 30}
+    return {"camera": {"move": move}, "elements": [label]}
+
+
+@pytest.mark.parametrize(
+    ("label_x", "move", "kept"),
+    [
+        (20, "zoom-in", "static"),
+        (130, "zoom-in", "zoom-in"),
+        (5, "pan-left", "static"),
+        (130, "pan-left", "pan-left"),
+    ],
+)
+def test_deck_camera_never_cuts_a_label_off(label_x: float, move: str, kept: str) -> None:
+    import build_bundle
+
+    params = _deck(label_x, move)
+    build_bundle.keep_deck_labels_in_frame(params)
+    assert params["camera"]["move"] == kept
