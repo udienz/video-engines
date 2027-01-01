@@ -1541,3 +1541,53 @@ def test_a_rigged_figure_travels_as_a_verified_humanoid(
     assert humanoid.FEATURE in render.required_features(props)
     with pytest.raises(render.BundleError, match="integrity"):
         unpacked(glb + b" ")
+
+
+def test_a_rigged_figure_keeps_its_detail_and_pictures_up_to_the_rigged_bounds() -> None:
+    """A detailed person is drawn whole: 16 pictures and up to 60,000 triangles, not more."""
+    from ve_contracts import humanoid
+
+    root = Path(__file__).resolve().parents[2] / "assets" / "humanoid"
+    raw = (root / "humanoid-boy-v1.glb").read_bytes()
+    length = struct.unpack_from("<I", raw, 12)[0]
+    document = json.loads(raw[20 : 20 + length])
+    binary = raw[28 + length :]
+    picture = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGPkEpFjYGBgYmBgYGBg"
+        "AAAC5gBAXKUgWwAAAABJRU5ErkJggg=="
+    )
+
+    def variant(*, nodes: int = 0, images: int = 0) -> bytes:
+        doc, body = deepcopy(document), bytearray(binary)
+        if nodes:
+            owner = next(i for i, node in enumerate(doc["nodes"]) if "mesh" in node)
+            for _ in range(nodes):
+                doc["nodes"].append(deepcopy(doc["nodes"][owner]))
+                doc["scenes"][0]["nodes"].append(len(doc["nodes"]) - 1)
+        if images:
+            offset = len(body)
+            body += picture + b"\0" * (-len(picture) % 4)
+            doc["bufferViews"].append(
+                {"buffer": 0, "byteOffset": offset, "byteLength": len(picture)}
+            )
+            doc["images"] = [
+                {"bufferView": len(doc["bufferViews"]) - 1, "mimeType": "image/png"}
+            ] * (images)
+            doc["buffers"][0]["byteLength"] = len(body)
+        encoded = json.dumps(doc).encode("utf-8")
+        encoded += b" " * (-len(encoded) % 4)
+        return (
+            struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(encoded) + 8 + len(body))
+            + struct.pack("<II", len(encoded), 0x4E4F534A)
+            + encoded
+            + struct.pack("<II", len(body), 0x004E4942)
+            + bytes(body)
+        )
+
+    # The boy has 3,606 triangles: with 15 copies the scene draws 57,696, with 16 it draws 61,302.
+    assert humanoid.inspect(variant(nodes=15)).triangles == 57_696
+    with pytest.raises(ValueError, match=r"humanoid\.invalid"):
+        humanoid.inspect(variant(nodes=16))
+    assert humanoid.inspect(variant(images=16)).joints == 27
+    with pytest.raises(ValueError, match=r"humanoid\.invalid"):
+        humanoid.inspect(variant(images=17))

@@ -27,6 +27,11 @@ MAX_MODEL_BYTES = 100 * 1024 * 1024
 # The import preflight default (``max_texture_dimension``).
 MAX_TEXTURE_EDGE = 4096
 MAX_TRIANGLES = 50_000
+MAX_IMAGES = 8
+# A rigged figure keeps its original detail (faces, hands, woven clothing) and its skin, hair and
+# clothing maps instead of being decimated or stripped to fit the static model bounds.
+MAX_RIGGED_TRIANGLES = 60_000
+MAX_RIGGED_IMAGES = 16
 
 
 def clean(value: Any) -> None:
@@ -104,7 +109,7 @@ def inspect_model(doc: dict[str, Any], buf: bytes, *, rigged: bool = False) -> i
         offset = view.get("byteOffset", 0)
         require(view["buffer"] == 0 and 0 <= offset < offset + view["byteLength"] <= length)
     images = doc.get("images", [])
-    require(len(images) <= 8)
+    require(len(images) <= (MAX_RIGGED_IMAGES if rigged else MAX_IMAGES))
     for image in images:
         view = at(views, image["bufferView"])
         start = view.get("byteOffset", 0)
@@ -188,7 +193,8 @@ def inspect_model(doc: dict[str, Any], buf: bytes, *, rigged: bool = False) -> i
         pending.extend(node.get("children", []))
         if "mesh" in node:
             triangles += at(totals, node["mesh"])
-    require(len(seen) == len(nodes) and 0 < triangles <= MAX_TRIANGLES)
+    cap = MAX_RIGGED_TRIANGLES if rigged else MAX_TRIANGLES
+    require(len(seen) == len(nodes) and 0 < triangles <= cap)
     if not rigged:
         _node_clips(doc, nodes, accessors)
     return triangles
