@@ -422,8 +422,13 @@ def reviewed_motion(wanted: list[str]) -> str | None:
     """The reviewed recipe name (without extension) of a moving object with one of these names."""
     subjects = [set(names.subject(name)) for name in wanted]
     for stem, known in REVIEWED_MOVING.items():
-        # A longer name ("earth moon system tides") still holds every word of a known one.
-        if any(set(names.subject(name)) <= subject for name in known for subject in subjects):
+        # A longer name ("earth moon system tides") still holds every word of a known one, with at
+        # most two more, so "earth" alone or "tidal bay lighthouse model" never takes a recipe.
+        if any(
+            (words := set(names.subject(name))) <= subject and len(subject - words) <= 2
+            for name in known
+            for subject in subjects
+        ):
             return stem
     return None
 
