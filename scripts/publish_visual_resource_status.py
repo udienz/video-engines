@@ -15,7 +15,8 @@ production, no credential is used, and no database is touched.
 If any measurement fails, the published status says production is busy. A lab that cannot tell
 whether production is working must keep out of the way.
 
-Run it from a timer (see ``infrastructure/systemd/``) with ``--once``, or with ``--interval`` for a
+Run it from a timer (see ``examples/deployments/owner-homelab/systemd/``) with ``--once``, or with
+``--interval`` for a
 foreground loop. The write is atomic, so a reader never sees a partial document.
 """
 

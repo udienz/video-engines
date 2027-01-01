@@ -6,7 +6,7 @@ How Video Studio was put on the production control plane on the Dell (2026-12-12
 
 1. Back up: `pg_dump --format=custom` of the production database to a file you keep, and a copy of `.env`. The scheduled restic backup also works, but if its repository holds a stale lock the job fails after saving the dump (`restic unlock` once you know no backup runs).
 2. Check out the release commit in the production checkout and set `VE_IMAGE_TAG` in `.env` to its first 12 characters.
-3. Build and start with the compose files the running project uses (on the Dell: `compose.dev.yaml`, `compose.oidc.yaml`, `compose.production.yaml`, `compose.s3.yaml`, `compose.dell.yaml` and the edge overlay that `scripts/dell-stack.sh` picks; `make up-production` does not include the last three): `docker compose --env-file .env <files> build migrate worker-gateway footage api ingress orchestrator dispatch-agent`, then `up --detach --wait`. The `migrate` service applies the schema; PostgreSQL and Redis keep running.
+3. Build and start with the compose files the running project uses (on the Dell: `compose.dev.yaml`, `compose.oidc.yaml`, `compose.production.yaml`, `compose.s3.yaml`, `compose.dell.yaml` and the edge overlay that `examples/deployments/owner-homelab/dell-stack.sh` picks; `make up-production` does not include the last three): `docker compose --env-file .env <files> build migrate worker-gateway footage api ingress orchestrator dispatch-agent`, then `up --detach --wait`. The `migrate` service applies the schema; PostgreSQL and Redis keep running.
 4. Check: `select version_num from alembic_version`, the intake record count is unchanged, `/readyz` answers 200, and every container is healthy.
 
 ### Record the release manifest
@@ -60,7 +60,7 @@ The session runs `opencode` unattended, so two users keep the Studio token away 
 The node runs two permanent roles: a universal render worker that also transcodes and checks
 media, and the Libra TTS worker. The universal worker sets `VE_RENDER_UNIVERSAL=1` and is built
 from the Docker target `universal`, which is also the Dockerfile's default target; the Dell
-Compose service `worker-render` in `infrastructure/compose/compose.dell-node.yaml` is that role. It advertises `media.render`,
+Compose service `worker-render` in `examples/deployments/owner-homelab/compose.dell-node.yaml` is that role. It advertises `media.render`,
 `media.render.3d` and `media.render.animation` with their template capabilities, plus `media.qc`
 and `media.transcode`, and draws each bundle with the composition its schema version names. The
 `worker-media`, `worker-render-3d` and `worker-render-animation` services are retired; their

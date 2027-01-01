@@ -7,7 +7,7 @@ Local-first Docker Compose definitions for single-node deployment and developmen
 
 ## Dell 5070 (production host)
 
-All three projects are driven from one checkout (`~/ve-prod`) by `scripts/dell-stack.sh <prod|node|store|all> <compose args>`.
+All three projects are driven from one checkout (`~/ve-prod`) by `examples/deployments/owner-homelab/dell-stack.sh <prod|node|store|all> <compose args>`.
 Project names are fixed so volumes and networks keep their names:
 
 | Target | Project | Files |
@@ -16,6 +16,6 @@ Project names are fixed so volumes and networks keep their names:
 | `node` | `video-engines-node` | `compose.dell-node.yaml` (workers; secrets under `/etc/video-engines-node`) |
 | `store` | `video-engines-store` | `compose.rustfs.yaml` (RustFS, data on `/srv/ve-artifacts`) |
 
-The projects talk over the external Docker networks `ve-store` and `ve-gateway`, not over a host address, so production does not stop when WireGuard is down. How to move a running host, and how the edge nginx follows: [Dell network runbook](../../docs/runbooks/dell-network.md).
+The projects talk over the external Docker networks `ve-store` and `ve-gateway`, not over a host address, so production does not stop when WireGuard is down. How to move a running host, and how the edge nginx follows: [Dell network runbook](../../examples/deployments/owner-homelab/dell-network.md).
 
 The review stack `video-engines-dev` stays separate (`compose.dev.yaml` alone).
