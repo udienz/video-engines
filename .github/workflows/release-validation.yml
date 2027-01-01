@@ -55,17 +55,23 @@ jobs:
           grep -q '"ffmpeg.software"' probe.json
       - name: The FFmpeg worker registers and stays healthy
         run: make up-media
-      - name: The render worker registers read-only, and its image holds everything a render needs
+      - name: The render and TTS workers register read-only, and the image holds everything they need
         run: |
-          make up-render-ci
-          docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml --profile render exec -T worker-render \
-            sh -c '! touch /probe 2>/dev/null && echo "read-only root confirmed"'
+          VE_RENDER_WITH_HYPERFRAMES=1 VE_RENDER_RENDERERS=remotion,hyperframes make up-render-ci
+          for worker in worker-render worker-tts; do
+            docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml --profile render exec -T "$worker" \
+              sh -c '! touch /probe 2>/dev/null && echo "read-only root confirmed"'
+          done
           docker run --rm --entrypoint sh video-engines/worker-render:dev \
             -c 'test -f /opt/remotion/src/prototype/ChaseBundle.tsx && test -f /opt/remotion/src/prototype/ChaseScene.tsx && test -f /opt/remotion/src/Caption.tsx'
           docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
             --profile render exec -T worker-render python -c \
             "from ve_worker import WorkerSettings as S; from ve_worker_render.adapter import RenderAdapter as A; \
-             r = A(S()).capabilities()[0]; print(r); raise SystemExit(r['status'] != 'validated')"
+             r = A(S()).capabilities()[0]; print(r); raise SystemExit(r['status'] != 'validated' or 'hyperframes' not in r['details']['renderers'])"
+          docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
+            --profile render exec -T worker-tts python -c \
+            "from ve_worker import WorkerSettings as S; from ve_worker_render.narration import TtsAdapter as T; \
+             r = T(S()).capabilities()[0]; print(r); raise SystemExit(r['status'] != 'validated')"
       # Remotion and the browser for real, on a network-less container. The log keeps the
       # time and peak memory, which are measurements of this runner and not of a target host.
       # The narration is a silent stand-in for media.tts output: the render worker takes audio,
@@ -73,15 +79,21 @@ jobs:
       - name: The render image renders a bundle offline at 1080x1920
         run: |
           mkdir -p "$RUNNER_TEMP/render" && chmod 777 "$RUNNER_TEMP/render"
-          python3 - "$RUNNER_TEMP/render/bundle.zip" <<'EOF'
+          python3 - "$RUNNER_TEMP/render" <<'EOF'
           import hashlib, io, json, sys, wave, zipfile
+          from pathlib import Path
+          work = Path(sys.argv[1])
           scene = {"narration": "Halo. Ini uji render singkat.", "screen_text": "Uji", "images": ["a.svg"]}
-          bundle = {"schema_version": 1, "title": "CI", "fps": 25, "width": 1080, "height": 1920,
-                    "scenes": [scene]}
           svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><circle cx="5" cy="5" r="4" fill="white"/></svg>'
-          with zipfile.ZipFile(sys.argv[1], "w") as archive:
-              archive.writestr("bundle.json", json.dumps(bundle))
-              archive.writestr("a.svg", svg)
+          # The Remotion bundle leaves renderer out; the HyperFrames bundle asks for it by name.
+          for name, renderer in (("bundle", None), ("bundle-hyperframes", "hyperframes")):
+              bundle = {"schema_version": 1, "title": "CI", "fps": 25, "width": 1080, "height": 1920,
+                        "scenes": [scene]}
+              if renderer is not None:
+                  bundle["renderer"] = renderer
+              with zipfile.ZipFile(work / f"{name}.zip", "w") as archive:
+                  archive.writestr("bundle.json", json.dumps(bundle))
+                  archive.writestr("a.svg", svg)
           wav = io.BytesIO()
           with wave.open(wav, "wb") as out:
               out.setnchannels(1); out.setsampwidth(2); out.setframerate(24000)
@@ -92,12 +104,13 @@ jobs:
                       "reuse_key": "ci",
                       "scenes": [{"id": "S0", "file": "scene0.wav", "seconds": 2.0, "sentence_seconds": None,
                                   "text_sha256": hashlib.sha256(scene["narration"].encode()).hexdigest()}]}
-          with zipfile.ZipFile(sys.argv[1].replace("bundle", "narration"), "w") as archive:
+          with zipfile.ZipFile(work / "narration.zip", "w") as archive:
               archive.writestr("narration.json", json.dumps(manifest))
               archive.writestr("scene0.wav", wav.getvalue())
           EOF
           chmod 644 "$RUNNER_TEMP/render/narration.zip"
           chmod 644 "$RUNNER_TEMP/render/bundle.zip"
+          chmod 644 "$RUNNER_TEMP/render/bundle-hyperframes.zip"
           docker run --rm --read-only --tmpfs /tmp --tmpfs /opt/remotion/node_modules/.cache \
             --network none --shm-size 256m -v "$RUNNER_TEMP/render:/work" \
             video-engines/worker-render:dev sh -c 'start=$(date +%s)
@@ -108,9 +121,161 @@ jobs:
             sh -c 'ffprobe -v error -show_entries format=duration:stream=codec_name,width,height \
               -of compact /work/out.mp4 | tee /tmp/p && grep -q "h264|width=1080|height=1920" /tmp/p \
               && grep -q aac /tmp/p && ffmpeg -v error -i /work/out.mp4 -f null -'
+      # HyperFrames is the Dell node's second renderer. The image was built with it above and the
+      # bundle asks for it by name. The run keeps the Dell render worker's writable paths: /tmp,
+      # the Remotion cache, and a tmpfs standing in for the scratch volume.
+      - name: The HyperFrames renderer draws a bundle offline under a read-only root
+        run: |
+          docker run --rm -i --read-only --tmpfs /tmp --tmpfs /opt/remotion/node_modules/.cache \
+            --tmpfs /var/lib/ve-scratch --network none --shm-size 256m \
+            -v "$RUNNER_TEMP/render:/work:ro" \
+            -e VE_TRANSPORT=gateway -e VE_GATEWAY_URL=http://offline.invalid -e VE_WORKER_TOKEN=offline \
+            -e VE_SCRATCH_DIR=/var/lib/ve-scratch -e VE_RENDER_RENDERERS=remotion,hyperframes \
+            --entrypoint sh video-engines/worker-render:dev -s <<'SH'
+          set -e
+          ! touch /probe 2>/dev/null
+          echo "read-only root confirmed"
+          python - <<'PY'
+          import hashlib, json, subprocess, threading
+          from pathlib import Path
+          from ve_worker import TaskContext, WorkerSettings
+          from ve_worker_render.adapter import RenderAdapter, RenderSettings
+
+          class Store:
+              def fetch(self, key, destination, expected):
+                  destination.write_bytes((Path("/work") / key).read_bytes())
+
+          settings = WorkerSettings()
+          adapter = RenderAdapter(settings, RenderSettings(renderers="remotion,hyperframes"))
+          report = adapter.capabilities()[0]
+          assert report["status"] == "validated", report
+          assert "hyperframes" in report["details"]["renderers"], report
+          scratch = settings.scratch_dir / "attempt"
+          scratch.mkdir(parents=True)
+          inputs = []
+          for name, key in (("bundle", "bundle-hyperframes.zip"), ("narration", "narration.zip")):
+              data = (Path("/work") / key).read_bytes()
+              inputs.append({"name": name, "artifact_id": key, "object_key": key,
+                             "size_bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+          ctx = TaskContext(
+              task_id="t", attempt_id="a", generation=1,
+              spec={"parameters": {}, "outputs": [{"name": "video", "artifact_type": "media.video"}]},
+              inputs=inputs, scratch=scratch, _store=Store(), _progress=lambda *_: None,
+              _cancel=threading.Event(), _fenced=threading.Event(),
+          )
+          out = adapter.execute(ctx)["video"]
+          assert out.provenance["renderer"] == "hyperframes", out.provenance
+          probe = subprocess.run(
+              ["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height",
+               "-of", "compact", str(out.path)],
+              capture_output=True, text=True, check=True,
+          ).stdout
+          assert "codec_name=h264" in probe and "width=1080" in probe and "height=1920" in probe, probe
+          print(json.dumps({"bytes": out.path.stat().st_size, "renderer": out.provenance["renderer"]}))
+          PY
+          SH
+      # Libra is in the image (WITH_LIBRA=1 in the development topology). Speak one short scene
+      # offline with the Dell TTS worker's writable paths: /tmp and a tmpfs standing in for the
+      # scratch volume that also holds VE_RENDER_SCENE_CACHE_DIR.
+      - name: The TTS image speaks a script offline under a read-only root
+        run: |
+          docker run --rm -i --read-only --tmpfs /tmp --tmpfs /var/lib/ve-scratch --network none \
+            -e VE_TRANSPORT=gateway -e VE_GATEWAY_URL=http://offline.invalid -e VE_WORKER_TOKEN=offline \
+            -e VE_SCRATCH_DIR=/var/lib/ve-scratch -e VE_HEALTH_FILE=/tmp/worker-alive \
+            -e VE_RENDER_TASK=tts -e VE_RENDER_SCENE_CACHE_DIR=/var/lib/ve-scratch/spoken-scenes \
+            --entrypoint sh video-engines/worker-render:dev -s <<'SH'
+          set -e
+          ! touch /probe 2>/dev/null
+          echo "read-only root confirmed"
+          python - <<'PY'
+          import hashlib, json, threading
+          from ve_worker import TaskContext, WorkerSettings
+          from ve_worker_render.narration import TtsAdapter, TtsSettings
+
+          script = {"schema_version": 1, "language": "id", "pronunciation": {},
+                    "scenes": [{"id": "S0", "narration": "Halo."}]}
+          data = json.dumps(script).encode()
+
+          class Store:
+              def fetch(self, key, destination, expected):
+                  destination.write_bytes(data)
+
+          settings = WorkerSettings()
+          adapter = TtsAdapter(settings, TtsSettings())
+          report = adapter.capabilities()[0]
+          assert report["status"] == "validated", report
+          scratch = settings.scratch_dir / "attempt"
+          scratch.mkdir(parents=True)
+          ctx = TaskContext(
+              task_id="t", attempt_id="a", generation=1,
+              spec={"parameters": {"engine": "libra", "model": "Libra-TTS", "voice": "nina"},
+                    "outputs": [{"name": "narration", "artifact_type": "audio.narration"}]},
+              inputs=[{"name": "script", "artifact_id": "id", "object_key": "script",
+                       "size_bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}],
+              scratch=scratch, _store=Store(), _progress=lambda *_: None,
+              _cancel=threading.Event(), _fenced=threading.Event(),
+          )
+          out = adapter.execute(ctx)["narration"]
+          assert out.provenance["engine"] == "libra", out.provenance
+          assert out.provenance["duration_seconds"] > 0, out.provenance
+          assert out.path.stat().st_size > 0
+          assert list((settings.scratch_dir / "spoken-scenes").rglob("*.wav")), "no spoken scene cache"
+          print(json.dumps({"bytes": out.path.stat().st_size,
+                            "duration_seconds": out.provenance["duration_seconds"]}))
+          PY
+          SH
+      # No development compose service or enrolled token exists for the footage worker, and CI has
+      # no provider egress. Release validation builds the image and runs the worker's own startup
+      # path with a stub Gateway under a read-only root, with the Dell worker's writable paths:
+      # /tmp and a tmpfs standing in for the scratch volume.
+      - name: The footage image starts and reports its capability offline under a read-only root
+        run: |
+          docker build -f infrastructure/docker/python-service.Dockerfile \
+            --build-arg SERVICE_PACKAGE=ve-worker-footage \
+            --build-arg SERVICE_MODULE=ve_worker_footage \
+            -t video-engines/worker-footage:dev .
+          docker run --rm -i --read-only --tmpfs /tmp --tmpfs /var/lib/ve-scratch --network none \
+            -e VE_TRANSPORT=gateway -e VE_GATEWAY_URL=http://offline.invalid -e VE_WORKER_TOKEN=offline \
+            -e VE_SCRATCH_DIR=/var/lib/ve-scratch -e VE_HEALTH_FILE=/tmp/worker-alive \
+            --entrypoint sh video-engines/worker-footage:dev -s <<'SH'
+          set -e
+          ! touch /probe 2>/dev/null
+          echo "read-only root confirmed"
+          python - <<'PY'
+          import json, threading
+          from ve_worker import WorkerSettings
+          from ve_worker_footage.runtime import FootageWorker
+
+          class GatewayStub:
+              def __init__(self):
+                  self.registered = None
+              def register(self, max_concurrency, capabilities, runtime):
+                  self.registered = {"max_concurrency": max_concurrency,
+                                     "capabilities": capabilities, "runtime": runtime}
+                  return {"worker_id": "offline", "heartbeat_interval_seconds": 15.0}
+              def worker_heartbeat(self, telemetry, capabilities):
+                  pass
+
+          settings = WorkerSettings()
+          gateway = GatewayStub()
+          worker = FootageWorker(settings, gateway=gateway)
+          stop = threading.Event()
+          stop.set()
+          worker.run_forever(stop)
+          telemetry = worker.profiler.telemetry()
+          assert settings.scratch_dir.is_dir(), "scratch directory was not created"
+          assert settings.health_file.is_file(), "health file was not written"
+          assert telemetry["storage_ready"] and telemetry["scratch_mb_free"] > 0, telemetry
+          assert gateway.registered["capabilities"] == [{
+              "capability": "media.footage", "version": "1", "status": "failed",
+              "reason_code": "footage.egress_blocked",
+          }], gateway.registered
+          print(json.dumps({"registered": gateway.registered, "telemetry": telemetry}))
+          PY
+          SH
       - name: The workers cannot write promoted objects
         run: |
-          for worker in worker-dev worker-media worker-render; do
+          for worker in worker-dev worker-media worker-render worker-tts; do
             docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
               --profile media --profile render exec -T "$worker" sh -c \
               '! touch /var/lib/video-engines/artifacts/objects/probe 2>/dev/null'

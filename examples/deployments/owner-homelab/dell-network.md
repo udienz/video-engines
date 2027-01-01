@@ -73,26 +73,45 @@ forwarding container, so only remote access depends on it.
 read-only root filesystem with a scratch `/tmp`, as the one-computer install does (proven there in CI).
 Their writable places stay mounted: the artifact staging and objects volumes, and `/tmp`.
 
-`compose.dell-node.yaml` gives `worker-render` a read-only root filesystem. Its only writable places
-are the mounted scratch volume (`/var/lib/ve-scratch`), `/tmp` (health file and `HOME`, which Chromium
-and HyperFrames use) and `/opt/remotion/node_modules/.cache` (the Remotion Webpack cache). The
-tag-time release validation proves it: `make up-render-ci` applies
-`infrastructure/compose/compose.read-only-render.yaml`, checks that `touch /probe` fails inside the
-running worker, checks that the worker registers `media.render` as validated, and renders a bundle
-offline under `docker run --read-only --tmpfs /tmp --tmpfs /opt/remotion/node_modules/.cache`. That
-job runs the development topology with Remotion only (`WITH_HYPERFRAMES=0`), so the Remotion path and
-worker boot/registration are proven read-only; HyperFrames, which this file enables, is not built
-there and its read-only execution is not directly exercised.
+`compose.dell-node.yaml` gives all three node workers a read-only root filesystem with only their
+own writable paths kept:
 
-`worker-tts` and `worker-footage` keep a writable root. Release validation never starts `worker-tts`
-and never synthesizes with Libra: the offline render uses a silent WAV stand-in for `media.tts`
-output. No CI job builds or starts the `worker-footage` image either. With neither path proven under
-a read-only root, both stay writable; dropping capabilities and `no-new-privileges` already apply,
-and neither worker holds a database, Redis or provider secret.
+- `worker-render`: the mounted scratch volume (`/var/lib/ve-scratch`), `/tmp` (health file and `HOME`,
+  which Chromium and HyperFrames use) and `/opt/remotion/node_modules/.cache` (the Remotion Webpack
+  cache).
+- `worker-tts`: the mounted scratch volume (`/var/lib/ve-scratch`, which also holds
+  `VE_RENDER_SCENE_CACHE_DIR=/var/lib/ve-scratch/spoken-scenes`) and `/tmp` for the health file.
+  Libra lives read-only under `/opt/libra` in the image and writes nothing at run time.
+- `worker-footage`: the mounted scratch volume (`/var/lib/ve-scratch`) and `/tmp` for the health
+  file. It downloads into memory and sends the bytes through the Gateway; it has no store mount.
+
+Release validation proves each one. `make up-render-ci` applies
+`infrastructure/compose/compose.read-only-render.yaml` and starts `worker-render` and `worker-tts`
+with a read-only root; the job checks that `touch /probe` fails inside both and that both register
+their capability as validated. The render image is built with `WITH_HYPERFRAMES=1` and runs with
+`VE_RENDER_RENDERERS=remotion,hyperframes`, so the running worker reports both renderers.
+
+The same job renders the offline fixture under `docker run --read-only` with the Dell render
+worker's writable paths (`/tmp`, `/opt/remotion/node_modules/.cache` and a tmpfs standing in for the
+scratch volume), once with Remotion and once with a bundle that names `renderer: hyperframes`; it
+checks the HyperFrames output provenance and codec and that `touch /probe` fails. It also speaks a
+short script offline with the image's Libra under the Dell TTS worker's writable paths (`/tmp` and a
+tmpfs scratch volume that also holds the spoken-scene cache), checks the narration archive and cache,
+and checks `touch /probe` fails. The Remotion render still uses the silent WAV fixture for its
+narration; it does not speak.
+
+Release validation cannot start `worker-footage` against a Gateway: the development topology has no
+enroll step or service for it and CI has no provider egress. It builds
+`video-engines/worker-footage:dev` and runs the worker's own startup path with a stub Gateway under
+`docker run --read-only --tmpfs /tmp --tmpfs /var/lib/ve-scratch` (the tmpfs stands in for the
+mounted scratch volume). It checks scratch creation, the health file, telemetry, the
+`media.footage` capability (reported `failed` with `footage.egress_blocked` without network), and
+that `touch /probe` fails. Not proven here: a real provider download and upload through the Gateway;
+no test has called Pexels or Pixabay.
 
 Install it like any other change: `examples/deployments/owner-homelab/dell-stack.sh prod up -d`
 after the backup. Check `docker compose ... ps` shows the services healthy and `/readyz` ready. To go
-back, remove the `read_only` and `tmpfs` lines of `worker-render` (or set `read_only: false`) and run
-the same `up -d`; no data changes either way.
+back, remove the `read_only` and `tmpfs` lines of a worker (or set `read_only: false`) and run the
+same `up -d`; no data changes either way.
 
 Host units for this installation: [systemd](systemd/README.md).

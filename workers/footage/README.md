@@ -30,4 +30,4 @@ It holds one bearer token and nothing else: no database, Redis, store, vault, or
 
 ## Not yet
 
-The container image and the `worker-footage` service in the Dell node compose file come with the cutover. Not run against Pexels or Pixabay.
+The container image and the `worker-footage` service in the Dell node compose file come with the cutover. Not run against Pexels or Pixabay. Release validation builds the image and runs the worker's startup, telemetry and capability paths offline under a read-only root (no enrolled token or provider egress in CI).
