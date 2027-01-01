@@ -28,6 +28,12 @@ A zip file with `bundle.json` at the top and the image files it names.
 
 Fields the renderer does not read (the editorial producer adds `handoff_id`, `revision`, `language`, and a scene `id`) are ignored. They do not change the contract, but a renderer must not depend on them.
 
+One optional top-level field is read in every version:
+
+| Field | Rule |
+|---|---|
+| `model_triangles` | Integer from 50000 to 500000, default 50000: the face budget for registered static 3D models, from the managed setting `visual.model3d.max_render_triangles`. The producer writes it only when Studio's task carries a value above the default, so other bundles are byte-identical to before. The worker validates static models against it; rigged figures keep their 60000-face contract. Any other type or value fails as `render.bundle_invalid` |
+
 ## Limits and trust
 
 The bundle is data from outside the platform. Nothing in it is executed.

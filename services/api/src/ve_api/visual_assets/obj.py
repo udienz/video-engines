@@ -81,7 +81,7 @@ def _material_library(
 
 
 def _triangles(
-    faces: list[tuple[str, str]], vertices: int, uvs: int
+    faces: list[tuple[str, str]], vertices: int, uvs: int, *, max_triangles: int = MAX_TRIANGLES
 ) -> dict[str, list[tuple[Corner, Corner, Corner]]]:
     """Faces become triangles per material; a polygon fans from its first corner."""
     out: dict[str, list[tuple[Corner, Corner, Corner]]] = {}
@@ -106,14 +106,16 @@ def _triangles(
         for step in range(1, len(corners) - 1):
             group.append((corners[0], corners[step], corners[step + 1]))
         total += len(corners) - 2
-        if total > MAX_TRIANGLES:
+        if total > max_triangles:
             raise PackError("obj.too_many_triangles", "The model has more triangles than allowed")
     if not out:
         raise PackError("obj.no_faces", "The model declares no triangles")
     return out
 
 
-def _read(files: dict[str, bytes], main: str) -> dict[str, Any]:
+def _read(
+    files: dict[str, bytes], main: str, *, max_triangles: int = MAX_TRIANGLES
+) -> dict[str, Any]:
     try:
         text = files[main].decode("utf-8", "replace")
     except KeyError as exc:
@@ -147,14 +149,14 @@ def _read(files: dict[str, bytes], main: str) -> dict[str, Any]:
                     raise PackError("obj.materials", "The model uses more materials than allowed")
         except ValueError as exc:
             raise PackError("obj.unreadable", "A line of the model is not a number") from exc
-        if len(positions) > MAX_VERTICES:
+        if len(positions) > max(MAX_VERTICES, 3 * max_triangles):
             raise PackError("obj.too_many_vertices", "The model has more vertices than allowed")
     if not positions:
         raise PackError("obj.no_vertices", "The model declares no vertices")
     return {
         "positions": positions,
         "uvs": uvs,
-        "triangles": _triangles(faces, len(positions), len(uvs)),
+        "triangles": _triangles(faces, len(positions), len(uvs), max_triangles=max_triangles),
         "libraries": libraries[:1],
         "used": used,
     }
@@ -177,9 +179,9 @@ def _glb(document: dict[str, Any], body: bytearray) -> bytes:
     return bytes(out)
 
 
-def pack(files: dict[str, bytes], main: str) -> bytes:
+def pack(files: dict[str, bytes], main: str, *, max_triangles: int = MAX_TRIANGLES) -> bytes:
     """Return a self-contained GLB built from ``main`` and the files it names."""
-    read = _read(files, main)
+    read = _read(files, main, max_triangles=max_triangles)
     parent = main.rsplit("/", 1)[0] if "/" in main else ""
     positions: list[tuple[float, float, float]] = read["positions"]
     uvs: list[tuple[float, float]] = read["uvs"]

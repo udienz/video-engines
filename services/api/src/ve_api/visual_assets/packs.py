@@ -95,7 +95,13 @@ def _relative(files: dict[str, bytes], main: str) -> dict[str, bytes]:
     }
 
 
-def build(files: dict[str, bytes], main: str | None = None, *, oversize: bool = False) -> Packed:
+def build(
+    files: dict[str, bytes],
+    main: str | None = None,
+    *,
+    oversize: bool = False,
+    max_triangles: int = model.MAX_TRIANGLES,
+) -> Packed:
     """One self-contained GLB from the files a source entry names.
 
     Whatever shape the source published, the result is the one model the render contract accepts:
@@ -103,6 +109,7 @@ def build(files: dict[str, bytes], main: str | None = None, *, oversize: bool = 
     published a plain GLB is normalized first, because a publisher's export routinely carries a
     hint or a second texture format whose fallback is already in the file.
 
+    ``max_triangles``: the render budget the owner set; the default keeps the contract limit.
     ``oversize``: hand back a model over the triangle budget unvalidated, for the optimizer.
     """
     if not files:
@@ -130,11 +137,13 @@ def build(files: dict[str, bytes], main: str | None = None, *, oversize: bool = 
     elif lowered.endswith(".gltf"):
         body = gltf.pack(_relative(files, chosen), chosen.rsplit("/", 1)[-1])
     else:
-        body = obj.pack(_relative(files, chosen), chosen.rsplit("/", 1)[-1])
+        body = obj.pack(
+            _relative(files, chosen), chosen.rsplit("/", 1)[-1], max_triangles=max_triangles
+        )
     try:
         body = normalizer.sanitize(body, siblings)
-        if not (oversize and engines.triangles(body) > model.MAX_TRIANGLES):
-            model.validate(body)
+        if not (oversize and engines.triangles(body) > max_triangles):
+            model.validate(body, max_triangles=max_triangles)
     except PackError:
         raise
     except ValueError as exc:

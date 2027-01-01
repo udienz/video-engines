@@ -301,11 +301,21 @@ def test_owner_gets_preset_mode_and_lists_presets(
         assert task["input"]["local_visuals"] == []
         assert task["input"]["visual_plan"]["seconds"] == 60
         assert task["limit_seconds"] == 600  # what the render accepts, not what was asked
+        assert task["model_triangles"] == 50_000
         assert task["input"]["input_type"] == "brief"
         assert task["overrides"]["content_category"] == "Legenda"
         assert task["production_skill"] is None
         assert task["facts"] == "given"  # a person wrote it and answers for it
         assert conn.execute(text("SELECT mode FROM studio_request")).scalar_one() == "assisted"
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO app_setting (key, value, updated_by) VALUES (:k, '250000', 'test')"),
+            {"k": "visual.model3d.max_render_triangles"},
+        )
+    with engine.connect() as conn:
+        files = build_manifest(conn, task_id)
+        task = json.loads(next(f.body for f in files if f.path == ".studio/task.json" and f.body))
+        assert task["model_triangles"] == 250_000
     unknown = api.post(
         "/v1/owner/studio/requests",
         json={**BODY, "preset_key": "nope"},

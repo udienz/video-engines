@@ -246,6 +246,9 @@ def test_only_known_and_valid_settings_are_stored(engine: Engine) -> None:
             ("max_source_triangles", "500001"),
             ("max_source_triangles", "49999"),
             ("max_source_triangles", "many"),
+            ("max_render_triangles", "500001"),
+            ("max_render_triangles", "49999"),
+            ("max_render_triangles", "many"),
         ):
             raises_code(
                 "setting.invalid",
@@ -256,11 +259,15 @@ def test_only_known_and_valid_settings_are_stored(engine: Engine) -> None:
                 actor=OWNER,
             )
         assert app_settings.model3d(app_settings.stored(conn)).max_source_triangles == 50_000
+        assert app_settings.model3d(app_settings.stored(conn)).max_render_triangles == 50_000
         app_settings.put(conn, "visual.model3d.shrink_minutes", "1440", actor=OWNER)
         app_settings.put(conn, "visual.model3d.max_source_triangles", "500000", actor=OWNER)
+        app_settings.put(conn, "visual.model3d.max_render_triangles", "500000", actor=OWNER)
         assert app_settings.model3d(app_settings.stored(conn)).max_source_triangles == 500_000
+        assert app_settings.model3d(app_settings.stored(conn)).max_render_triangles == 500_000
         app_settings.put(conn, "visual.model3d.shrink_minutes", None, actor=OWNER)
         app_settings.put(conn, "visual.model3d.max_source_triangles", None, actor=OWNER)
+        app_settings.put(conn, "visual.model3d.max_render_triangles", None, actor=OWNER)
         app_settings.put(conn, "notify.daily", "true", actor=OWNER)
         assert app_settings.stored(conn)["notify.daily"] is True
         app_settings.put(conn, "notify.daily", None, actor=OWNER)

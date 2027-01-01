@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -279,3 +280,23 @@ def test_an_auto_style_builds_a_compose2_story(tmp_path: Path) -> None:
     assert document is not None
     assert document["renderer"] == "hyperframes"
     assert [scene["shots"][0]["template"] for scene in document["scenes"]] == ["compose@2"]
+
+
+def test_the_studio_render_budget_travels_in_the_bundle(tmp_path: Path) -> None:
+    """A raised face budget from the Studio task is written to bundle.json; the default is not."""
+    document = {"schema_version": 1, "title": "Demo"}
+    files = {"assets/a.svg": b"<svg/>"}
+    (tmp_path / ".studio").mkdir()
+    for task, expected in (
+        ({}, None),
+        ({"model_triangles": 50_000}, None),
+        ({"model_triangles": 250_000}, 250_000),
+    ):
+        (tmp_path / ".studio/task.json").write_text(json.dumps(task))
+        target = tmp_path / "bundle.zip"
+        build_bundle._write_bundle(target, document, dict(files), tmp_path)
+        with zipfile.ZipFile(target) as archive:
+            bundled = json.loads(archive.read("bundle.json"))
+        assert bundled.get("model_triangles") == expected
+        if expected is None:
+            assert "model_triangles" not in bundled

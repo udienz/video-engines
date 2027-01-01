@@ -174,6 +174,9 @@ LABELS: dict[str, Label] = {
     "visual.model3d.max_source_triangles": Label(
         "video", A, "Batas face model katalog sebelum dikecilkan", "", "face"
     ),
+    "visual.model3d.max_render_triangles": Label(
+        "video", A, "Batas face model 3D saat render", "", "face"
+    ),
     "visual.model3d.judge_model": Label("video", A, "Model penilai model 3D"),
     # Suara
     "studio.tts.voice": Label("suara", B, "Suara narator", "Berlaku mulai video berikutnya."),
