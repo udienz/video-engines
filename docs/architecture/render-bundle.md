@@ -267,7 +267,8 @@ what moves, what it does, its start and end, why, and the words of the narration
    (`ve_contracts.choreography.is_rotation`): the beat may name its rate in `rpm` (0.1 to 30,
    negative turns the other way), otherwise `visual.model3d.spin_rpm` (5.6) applies. The runner
    turns it about the thinnest axis of its bounding box with a `spin` motion bounded by the beat's
-   words, framed on the circle the object sweeps, with a fixed `static` camera. When any beat asks
+   words, framed on the circle the object sweeps, with a fixed `static` camera that looks along the
+   axis of a flat model, so a ring is seen face-on and its turn shows. When any beat asks
    for more than a rigid rotation, the still model is shown without moving and the report says
    `motion.not_made`.
 2. The answer is validated: every beat has a movement that is really there, every value is bounded. A
