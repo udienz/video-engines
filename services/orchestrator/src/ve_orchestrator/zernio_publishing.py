@@ -1346,7 +1346,11 @@ def _advance(
             with engine.begin() as conn:
                 if not _upload_owned(conn, claimed):
                     return
-                conn.execute(insert_upload(created.id, claimed, snapshot, size, now))
+                inserted = conn.execute(
+                    insert_upload(created.id, claimed, snapshot, size, now).on_conflict_do_nothing()
+                )
+                if inserted.rowcount == 0:
+                    return  # a concurrent claim of this attempt recorded the same upload first
                 conn.execute(
                     update(tiktok_attempt)
                     .where(tiktok_attempt.c.id == claimed.attempt_id)
