@@ -334,6 +334,14 @@ def test_a_package_can_ask_whether_a_photo_carries_foreign_text(flow: Flow) -> N
     answer = flow.api.post(url, headers=flow.runner, json=asked)
     assert answer.json() == {"checked": True, "problem": "a grey stone instead of ice cube"}
 
+    # A picture that a stranger could take for something indecent is refused before anything else.
+    def bare(step: str, payload: dict[str, Any], picture: bytes | None) -> dict[str, Any]:
+        return {"foreign_text": False, "what": "", "indecent": True, "shows": "a bare body"}
+
+    flow.api.app.state.look_router = bare  # type: ignore[attr-defined]
+    answer = flow.api.post(url, headers=flow.runner, json=asked)
+    assert answer.json() == {"checked": True, "problem": "a bare body"}
+
 
 def test_a_narration_that_differs_from_the_deliverable_is_refused(flow: Flow) -> None:
     flow.request()

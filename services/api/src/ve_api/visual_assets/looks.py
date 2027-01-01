@@ -253,6 +253,7 @@ class PhotoLook(BaseModel):
     what: str = Field(max_length=200)
     other_object: bool = False
     shows: str = Field(default="", max_length=200)
+    indecent: bool = False
 
 
 PHOTO_PROMPT = (
@@ -267,13 +268,17 @@ PHOTO_PROMPT = (
     "only when it plainly shows another kind of thing than every phrase, such as a stone where ice "
     "is wanted. False when wanted is empty, when a phrase fits in part, and when you are not sure, "
     "such as which place, person or event it is. shows: what the photograph shows, in a few plain "
-    "English words."
+    "English words. indecent: true when the photograph, seen without any caption, could be taken "
+    "for nudity, genitals or a sexual act, even if it is a medical or anatomical picture; false "
+    "otherwise, and when you are not sure whether it is."
 )
 
 
 def photo_problem(deps: Any, picture: bytes, wanted: Sequence[str] = ()) -> str | None:
     """Why the photograph should be replaced, or None. Raises ``RouterError`` without an answer."""
     look = ask(deps, "photo_look", PHOTO_PROMPT, {"wanted": list(wanted)}, PhotoLook, picture)
+    if look.indecent:
+        return look.shows or "a picture that could embarrass the channel"
     if look.foreign_text:
         return look.what or "text or marks over the photograph"
     if wanted and look.other_object:
