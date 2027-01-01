@@ -5,9 +5,13 @@ from __future__ import annotations
 import http.client
 import http.server
 import importlib.util
+import os
+import subprocess
 import sys
 import threading
 from pathlib import Path
+
+import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "runner" / "scripts" / "key_proxy.py"
 spec = importlib.util.spec_from_file_location("key_proxy", SCRIPT)
@@ -87,3 +91,29 @@ def test_proxy_adds_key_streams_and_refuses_other_paths(tmp_path):
     finally:
         proxy.shutdown()
         router.shutdown()
+
+
+@pytest.mark.parametrize("files", [["chat-key-0"], ["chat-key-0", "image-key"], []])
+def test_runner_grants_only_the_keys_that_exist(tmp_path: Path, files: list[str]) -> None:
+    """A task without an image key (topic research) must start although the chat key stays back."""
+    runner = (SCRIPT.parents[1] / "run-runner.sh").read_text("utf-8")
+    head = 'if [ -n "${EDITOR_USER:-}" ] && [ -d "$RUN_DIR/secrets" ]; then\n  KEY_FILES=()'
+    block = head + runner.split(head, 1)[1].split("\nfi\n", 1)[0] + "\nfi\n"
+    secrets = tmp_path / "secrets"
+    secrets.mkdir()
+    for name in files:
+        (secrets / name).write_text("synthetic-only")
+    # Like the real setfacl, the stand-in refuses a call that names no file.
+    stub = tmp_path / "setfacl"
+    stub.write_text('#!/bin/sh\n[ "$#" -ge 3 ] || exit 2\necho "$@" >> "$0.log"\n')
+    stub.chmod(0o700)
+    subprocess.run(
+        ["bash", "-euc", "fail() { exit 1; }\n" + block],
+        env={"PATH": f"{tmp_path}:{os.environ['PATH']}", "EDITOR_USER": "editor"}
+        | {"RUN_DIR": str(tmp_path)},
+        check=True,
+    )
+    log = tmp_path / "setfacl.log"
+    calls = log.read_text() if log.exists() else ""
+    assert "chat-key" not in calls
+    assert ("image-key" in calls) is ("image-key" in files)
