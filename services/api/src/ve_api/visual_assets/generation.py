@@ -73,6 +73,8 @@ REVIEWED: dict[str, tuple[str, ...]] = {
     "seismogram.sculta": ("seismogram",),
     "sea_level_station.sculta": ("sea level station", "stasiun muka laut", "tide gauge station"),
     "egg.sculta": ("egg", "chicken egg", "hen egg", "telur", "telur ayam"),
+    "candle.sculta": ("candle", "lilin"),
+    "rock.sculta": ("rock", "boulder", "batu"),
 }
 
 # Moving objects whose recipe and BoneDry script a person wrote and tried. The clip loops through
@@ -532,6 +534,14 @@ def _beats(conn: Connection, row: Any) -> list[dict[str, str]]:
     return [found.get(action, {"action": action}) for action in row.actions or []]
 
 
+def _played(drawing: dict[str, Any]) -> list[dict[str, Any]]:
+    """For each beat, which layers move and how often they go there and back."""
+    return [
+        {"beat": m["beat"], "layer": m["layer"], "times": m["times"]}
+        for m in sorted(drawing["motions"], key=lambda m: m["beat"])
+    ]
+
+
 def _brief(
     row: Any, engine: str, narration: str, beats: list[dict[str, str]]
 ) -> tuple[str, type[BaseModel], dict[str, Any]]:
@@ -859,7 +869,7 @@ def _moving_drawing(deps: Any, claim: Any, row: Any, source: str, last: bool) ->
             deps,
             "look_at_motion",
             looks.DRAWING_MOTION_PROMPT,
-            {"beats": beats, "narration": narration},
+            {"beats": beats, "narration": narration, "played": _played(drawing)},
             looks.Motion,
             sheet,
         )
