@@ -419,3 +419,7 @@ Two moving objects come from a recipe and a BoneDry script that a person wrote a
 ## Crowded labels are caught before the AI look
 
 For a still Clipen drawing, `engines.label_problems` asks Clipen where each `name = text(...)` label lies. Two labels whose boxes cross, or a label less than 40 px from a side, refuse the attempt as `model.damaged` with the exact labels named, so the next attempt is told what to move and no look call is spent. A drawing that cannot be inspected has no findings and goes to the AI look as before.
+
+## Recipes that do not parse
+
+A model recipe that the engine cannot read (`*.invalid_recipe`, not a motion) costs one author call and no look. Up to two of them per job do not use up an attempt (`generation.FREE_UNREAD`); the third and later count like any refusal, so the number of calls stays bounded.
