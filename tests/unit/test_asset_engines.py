@@ -93,7 +93,12 @@ def test_a_shrunk_model_keeps_its_texture(monkeypatch: pytest.MonkeyPatch) -> No
     model, facts = engines.within_contract(full)
     assert contract.validate(model) == 800
     assert facts == {"optimizer": "hullyeah", "triangles_before": 57_800, "appearance_change": 0.0}
-    assert pipes[0].endswith("| uv_pack(angle=45, margin=0.01) | bake_maps(res=1024)")
+    # One eval: decimate runs first, so uv_pack repacks the decimated mesh, and bake_maps keeps
+    # the full textured model in the same process as its albedo source.
+    assert pipes == [
+        'm = load("in.glb") | decimate(tris=45000)'
+        " | uv_pack(angle=45, margin=0.01) | bake_maps(res=1024)"
+    ]
 
 
 @pytest.mark.parametrize(

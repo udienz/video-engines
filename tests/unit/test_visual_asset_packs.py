@@ -12,6 +12,7 @@ from PIL import Image
 
 from ve_api.visual_assets import glb as glb_models
 from ve_api.visual_assets import packs
+from ve_contracts import model as contract
 
 OBJ = """mtllib my kit.mtl
 v 0 0 0
@@ -138,6 +139,159 @@ def test_a_glb_with_a_plain_transform_and_a_texture_beside_it(
     assert "extensionsUsed" not in document
     assert document["images"][0]["mimeType"] == "image/png"
     assert "uri" not in document["images"][0]
+
+
+def jpeg() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (8, 8), "orange").save(out, format="JPEG")
+    return out.getvalue()
+
+
+def painted_triangles(nodes: int) -> bytes:
+    """One orange textured triangle drawn once per node, the nodes one metre apart."""
+    chunks = [
+        struct.pack("<9f", 0, 0, 0, 2, 0, 0, 0, 2, 0),
+        struct.pack("<9f", 0, 0, 1, 0, 0, 1, 0, 0, 1),
+        struct.pack("<6f", 0, 0, 1, 0, 0, 1),
+        struct.pack("<3H", 0, 1, 2),
+        jpeg(),
+    ]
+    views, binary = [], b""
+    for chunk in chunks:
+        views.append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(chunk)})
+        binary += chunk + b"\0" * (-len(chunk) % 4)
+    return glb(
+        {
+            "asset": {"version": "2.0"},
+            "extensionsUsed": ["KHR_materials_specular", "KHR_materials_emissive_strength"],
+            "scenes": [{"nodes": list(range(nodes))}],
+            "nodes": [{"mesh": 0, "translation": [float(i), 0.0, 0.0]} for i in range(nodes)],
+            "meshes": [
+                {
+                    "primitives": [
+                        {
+                            "attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2},
+                            "indices": 3,
+                            "material": 0,
+                        }
+                    ]
+                }
+            ],
+            "materials": [
+                {
+                    "name": "paint",
+                    "pbrMetallicRoughness": {
+                        "baseColorTexture": {"index": 0},
+                        "metallicFactor": 0.25,
+                        "roughnessFactor": 0.5,
+                    },
+                    "emissiveFactor": [0.1, 0.2, 0.3],
+                    "extensions": {
+                        "KHR_materials_specular": {"specularFactor": 0.6},
+                        "KHR_materials_emissive_strength": {"emissiveStrength": 2.0},
+                    },
+                }
+            ],
+            "textures": [{"source": 0}],
+            "images": [{"mimeType": "image/jpeg", "bufferView": 4}],
+            "accessors": [
+                {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+                {"bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC3"},
+                {"bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC2"},
+                {"bufferView": 3, "componentType": 5123, "count": 3, "type": "SCALAR"},
+            ],
+            "bufferViews": views,
+            "buffers": [{"byteLength": len(binary)}],
+        },
+        binary,
+    )
+
+
+def test_a_glb_with_many_nodes_a_jpeg_and_shading_extensions_is_flattened() -> None:
+    body = packs.build({"kit/paint.glb": painted_triangles(300)}, "kit/paint.glb").body
+    document, binary = read(body)
+    assert document["nodes"] == [{"mesh": 0}]
+    assert "extensionsUsed" not in document
+    paint = document["materials"][0]
+    assert "extensions" not in paint
+    assert paint["pbrMetallicRoughness"] == {
+        "baseColorTexture": {"index": 0},
+        "metallicFactor": 0.25,
+        "roughnessFactor": 0.5,
+    }
+    assert paint["emissiveFactor"] == [0.1, 0.2, 0.3]
+    image = document["images"][0]
+    assert image["mimeType"] == "image/png"
+    view = document["bufferViews"][image["bufferView"]]
+    assert binary[view["byteOffset"] :][:8] == b"\x89PNG\r\n\x1a\n"
+    primitive = document["meshes"][0]["primitives"][0]
+    spot = document["accessors"][primitive["attributes"]["POSITION"]]
+    assert spot["count"] == 900
+    # Every node's translation reached its vertices: 299 m for the last node, plus its triangle.
+    assert spot["min"] == [0.0, 0.0, 0.0] and spot["max"] == [301.0, 2.0, 0.0]
+    assert contract.validate(body) == 300
+
+
+def test_a_glb_within_the_node_limit_keeps_its_nodes() -> None:
+    body = packs.build({"kit/paint.glb": painted_triangles(2)}, "kit/paint.glb").body
+    document, _ = read(body)
+    assert document["nodes"] == [
+        {"mesh": 0, "translation": [0.0, 0.0, 0.0]},
+        {"mesh": 0, "translation": [1.0, 0.0, 0.0]},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("source", "required", "code"),
+    [
+        ("KHR_materials_transmission", True, "glb.extension"),
+        ("KHR_materials_specular", True, "glb.extension"),
+        ("KHR_draco_mesh_compression", True, "glb.compressed"),
+        ("KHR_materials_transmission", False, "pack.not_renderable"),
+    ],
+)
+def test_a_glb_with_an_extension_beyond_shading_refinements_is_refused(
+    source: str, required: bool, code: str
+) -> None:
+    binary = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0) + struct.pack("<3H", 0, 1, 2) + b"\0\0"
+    document: dict[str, Any] = {
+        "asset": {"version": "2.0"},
+        "extensionsUsed": [source],
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}]}],
+        "materials": [{"name": "paint", "extensions": {source: {}}}],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+            {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"},
+        ],
+        "bufferViews": [
+            {"buffer": 0, "byteOffset": 0, "byteLength": 36},
+            {"buffer": 0, "byteOffset": 36, "byteLength": 6},
+        ],
+        "buffers": [{"byteLength": len(binary)}],
+    }
+    if required:
+        document["extensionsRequired"] = [source]
+    model = glb(document, binary)
+    with pytest.raises(packs.PackError) as refused:
+        packs.build({"kit/a.glb": model}, "kit/a.glb")
+    assert refused.value.code == code
+
+
+def test_a_glb_with_more_images_than_one_import_holds_says_how_many() -> None:
+    model = glb(
+        {
+            "asset": {"version": "2.0"},
+            "images": [{"uri": f"texture{i}.png"} for i in range(9)],
+            "buffers": [{"byteLength": 4}],
+        },
+        b"\0\0\0\0",
+    )
+    with pytest.raises(packs.PackError) as refused:
+        packs.build({"kit/a.glb": model}, "kit/a.glb")
+    assert refused.value.code == "glb.images"
+    assert refused.value.detail == {"images": 9, "limit": 8}
 
 
 def test_a_pack_in_one_glb_gives_each_object_alone_with_only_its_own_data() -> None:
