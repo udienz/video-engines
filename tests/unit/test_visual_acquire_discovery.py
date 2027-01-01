@@ -331,6 +331,8 @@ def test_licence_verdict_refuses_non_commercial_and_unknown() -> None:
     assert discovery.reuse_verdict("MIT") == (True, None)
     assert discovery.reuse_verdict("CC-BY-NC-4.0") == (False, "visual.license_not_commercial")
     assert discovery.reuse_verdict("CC-BY-ND-4.0") == (False, "visual.license_no_derivative")
+    assert discovery.reuse_verdict("LicenseRef-Sketchfab-Free-Standard") == (True, None)
+    assert discovery.reuse_verdict("PROPRIETARY")[0] is False
     assert discovery.reuse_verdict(None) == (False, "visual.license_unknown")
 
 
@@ -449,6 +451,19 @@ def test_sketchfab_offers_a_licensed_glb_and_sends_the_token_only_to_its_downloa
     answers[f"{api}/download"] = _doc(json.dumps({"glb": {"url": "https://m/x?s=2"}}).encode())
     again = sources.resolve(page, LIMITS, answers.__getitem__)
     assert again is not None and again.manifest_bytes() == found.manifest_bytes()
+
+    model["license"] = {"slug": "free-st"}
+    answers[api] = _doc(json.dumps(model).encode())
+    free = sources.resolve(page, LIMITS, answers.__getitem__)
+    assert free is not None and (free.license_id, free.attribution) == (
+        "LicenseRef-Sketchfab-Free-Standard",
+        '"Mosque" by Ada (sketchfab.com), Sketchfab Free Standard',
+    )
+    model["tags"] = [{"name": "NoAI"}]
+    answers[api] = _doc(json.dumps(model).encode())
+    with pytest.raises(sources.SourceError):
+        sources.resolve(page, LIMITS, answers.__getitem__)
+    del model["tags"]
 
     model["license"] = {"slug": "by-nc"}
     answers[api] = _doc(json.dumps(model).encode())

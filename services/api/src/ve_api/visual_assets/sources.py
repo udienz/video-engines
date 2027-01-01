@@ -776,15 +776,23 @@ def _si_media(scene: Any, url: str, name: str, evidence: str, get: Getter) -> Re
 
 SK_API = "https://api.sketchfab.com/v3"
 SK_TOKEN = "visual.sketchfab_api_token"  # noqa: S105  the name of a credential
-# Only these two licences are offered: no share-alike, non-commercial or no-derivatives terms.
+# No share-alike, non-commercial or no-derivatives terms. "free-st" is the free Standard licence:
+# any commercial use and derivative works, but the file itself is not passed on (the paid "st" one
+# cannot be downloaded through this API).
 SK_LICENSES = {
     "cc0": ("CC0-1.0", "https://creativecommons.org/publicdomain/zero/1.0/"),
     "by": ("CC-BY-4.0", "https://creativecommons.org/licenses/by/4.0/"),
+    "free-st": ("LicenseRef-Sketchfab-Free-Standard", "https://sketchfab.com/licenses"),
 }
 
 
+def _sk_no_ai(model: dict[str, Any]) -> bool:
+    """The author's NoAI tag; the acquisition shows models to an AI, so they are left alone."""
+    return any(str(tag.get("name")).lower() == "noai" for tag in model.get("tags") or ())
+
+
 def _sk_browse(brief: str, limits: Any, get: Getter) -> list[Offering]:
-    """Downloadable models within the render triangle limit, CC0 before CC-BY. Search is public."""
+    """Downloadable models within the triangle limit: CC0, CC-BY, then Free Standard."""
     found: list[Offering] = []
     for slug, (license_id, _) in SK_LICENSES.items():
         query = urlencode(
@@ -805,7 +813,7 @@ def _sk_browse(brief: str, limits: Any, get: Getter) -> list[Offering]:
             size = ((entry.get("archives") or {}).get("glb") or {}).get("size")
             # No faces is a point cloud or lines; the renderer draws neither those nor motion.
             drawable = entry.get("faceCount") and not entry.get("animationCount")
-            if not size or size > limits.max_download_bytes or not drawable:
+            if not size or size > limits.max_download_bytes or not drawable or _sk_no_ai(entry):
                 continue
             found.append(
                 Offering(
@@ -833,8 +841,11 @@ def _sk_resolve(url: str, limits: Any, get: Getter) -> Resolved:
     if not isinstance(model, dict) or model.get("uid") != uid:
         raise SourceError("source.unknown_entry", "The catalogue returned another model")
     terms = SK_LICENSES.get(str((model.get("license") or {}).get("slug")))
-    if terms is None:
-        raise SourceError("source.license_not_allowed", "Only CC0 and CC BY models are imported")
+    if terms is None or _sk_no_ai(model):
+        raise SourceError(
+            "source.license_not_allowed",
+            "Only CC0, CC BY and free Standard models without a NoAI tag are imported",
+        )
     if not model.get("isDownloadable"):
         raise SourceError("source.no_compatible_file", "The author does not allow downloads")
     endpoint = f"{SK_API}/models/{uid}/download"
@@ -851,7 +862,8 @@ def _sk_resolve(url: str, limits: Any, get: Getter) -> Resolved:
         files={name: str(target)},
         license_id=terms[0],
         license_url=terms[1],
-        attribution=f'"{title}" by {author} (sketchfab.com), {terms[0]}',
+        attribution=f'"{title}" by {author} (sketchfab.com), '
+        f"{'Sketchfab Free Standard' if terms[0].startswith('LicenseRef-') else terms[0]}",
         note=f"Sketchfab {uid}",
         # The file address is signed again on every request.
         pinned={name: endpoint},
