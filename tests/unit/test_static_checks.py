@@ -37,24 +37,31 @@ def test_mypy_checks_the_runner_packaging_and_the_footage_worker() -> None:
     } <= files
 
 
-def test_dell_node_render_worker_is_read_only_and_tts_and_footage_stay_writable() -> None:
+def test_dell_node_workers_are_read_only() -> None:
     compose = yaml.safe_load(
         (ROOT / "examples" / "deployments" / "owner-homelab" / "compose.dell-node.yaml").read_text(
             encoding="utf-8"
         )
     )
     services = compose["services"]
-    render = services["worker-render"]
-    assert render["read_only"] is True
-    assert {"/tmp", "/opt/remotion/node_modules/.cache"} <= set(render["tmpfs"])  # noqa: S108
-    # Writable scratch stays mounted; only the two cache/home paths are tmpfs.
-    assert "/var/lib/ve-scratch/render:/var/lib/ve-scratch" in render["volumes"]
+    expected_tmpfs = {
+        "worker-render": {"/tmp", "/opt/remotion/node_modules/.cache"},  # noqa: S108 - tmpfs path
+        "worker-tts": {"/tmp"},  # noqa: S108 - tmpfs path, not a temp file
+        "worker-footage": {"/tmp"},  # noqa: S108 - tmpfs path, not a temp file
+    }
+    for name, tmpfs_paths in expected_tmpfs.items():
+        service = services[name]
+        assert service["read_only"] is True, name
+        assert tmpfs_paths <= set(service["tmpfs"]), name
+    # Writable scratch stays mounted; only the home/cache paths are tmpfs.
+    assert "/var/lib/ve-scratch/render:/var/lib/ve-scratch" in services["worker-render"]["volumes"]
+    assert "/var/lib/ve-scratch/tts:/var/lib/ve-scratch" in services["worker-tts"]["volumes"]
+    assert (
+        "/var/lib/ve-scratch/footage:/var/lib/ve-scratch" in services["worker-footage"]["volumes"]
+    )
 
-    for name in ("worker-tts", "worker-footage"):
-        assert services[name].get("read_only") in (None, False), name
 
-
-def test_ci_render_worker_runs_read_only_and_proves_it() -> None:
+def test_ci_workers_run_read_only_and_prove_it() -> None:
     overlay = yaml.safe_load(
         (ROOT / "infrastructure" / "compose" / "compose.read-only-render.yaml").read_text(
             encoding="utf-8"
@@ -68,15 +75,23 @@ def test_ci_render_worker_runs_read_only_and_proves_it() -> None:
         "/opt/remotion/node_modules/.cache",
     }
     assert expected_tmpfs <= set(render["tmpfs"])
+    tts = overlay["services"]["worker-tts"]
+    assert tts["read_only"] is True
+    assert {"/tmp", "/var/lib/video-engines/scratch"} <= set(tts["tmpfs"])  # noqa: S108
 
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
     assert "compose.read-only-render.yaml" in makefile
     assert (
-        "$(COMPOSE_READ_ONLY) --profile render up --detach --build --wait worker-render" in makefile
+        "$(COMPOSE_READ_ONLY) --profile render up --detach --build --wait worker-render worker-tts"
+        in makefile
     )
 
     workflow = (ROOT / ".github" / "workflows" / "release-validation.yml").read_text(
         encoding="utf-8"
     )
     assert "! touch /probe" in workflow
+    assert "VE_RENDER_WITH_HYPERFRAMES=1" in workflow
     assert "--read-only --tmpfs /tmp --tmpfs /opt/remotion/node_modules/.cache" in workflow
+    assert "--read-only --tmpfs /tmp --tmpfs /var/lib/ve-scratch" in workflow
+    assert "bundle-hyperframes" in workflow
+    assert "worker-footage:dev" in workflow

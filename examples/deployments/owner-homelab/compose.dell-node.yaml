@@ -25,8 +25,9 @@ services:
     # SEC-04: read-only root filesystem. The worker writes only to its scratch volume
     # (/var/lib/ve-scratch), its health file (HOME=/tmp) and the Remotion Webpack cache
     # (/opt/remotion/node_modules/.cache); tmpfs covers those last two. Proven in the
-    # release-validation CI job (make up-render-ci). To go back, delete the read_only and
-    # tmpfs lines of this service, or set `read_only: false`, and run the same `up -d`.
+    # release-validation CI job (make up-render-ci and the offline HyperFrames render).
+    # To go back, delete the read_only and tmpfs lines of this service, or set
+    # `read_only: false`, and run the same `up -d`.
     read_only: true
     tmpfs:
       - /tmp
@@ -73,8 +74,13 @@ services:
       <<: *health
 
   worker-tts:
-    # SEC-04: left writable. Release validation never starts this worker or runs Libra synthesis,
-    # so read-only is not proven for it (dell-network.md, "Read-only root filesystem (SEC-04)").
+    # SEC-04: read-only root filesystem. The Libra model and packages are baked into the image and
+    # read-only; the worker writes only to its scratch volume (/var/lib/ve-scratch, including
+    # VE_RENDER_SCENE_CACHE_DIR) and its health file in /tmp (HOME). Proven in release validation
+    # by starting worker-tts read-only and by synthesizing offline under --read-only.
+    read_only: true
+    tmpfs:
+      - /tmp
     image: video-engines/worker-render:dev-f5-hf
     command: ["python", "-m", "ve_worker_render"]
     restart: unless-stopped
@@ -109,8 +115,14 @@ services:
       <<: *health
 
   worker-footage:
-    # SEC-04: left writable. No CI job builds or starts this image, so read-only is not proven
-    # for it (dell-network.md, "Read-only root filesystem (SEC-04)").
+    # SEC-04: read-only root filesystem. The worker writes only to its scratch volume
+    # (/var/lib/ve-scratch) and its health file in /tmp; it holds no store mount. Release
+    # validation cannot start it against a Gateway (no enrolled token or provider egress), so it
+    # builds the image and runs the worker's own startup, telemetry and capability code offline
+    # under --read-only with the same tmpfs list (dell-network.md, "SEC-04").
+    read_only: true
+    tmpfs:
+      - /tmp
     image: video-engines/worker-footage:dev
     restart: unless-stopped
     cap_drop: [ALL]

@@ -26,9 +26,9 @@ AS_ROOT = --user 0:0 --cap-add DAC_OVERRIDE --cap-add CHOWN
 COMPOSE = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml $(TELEGRAM) $(OIDC)
 COMPOSE_SOLO = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.solo.yaml
 COMPOSE_PROD = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.production.yaml $(TELEGRAM) $(OIDC)
-# CI/proof overlay: the render worker with a read-only root filesystem (SEC-04). `make up-render-ci`
-# uses it, so the platforms and release-validation workflows prove the worker boots, registers and
-# renders with no writable root but its scratch, /tmp and the Remotion cache.
+# CI/proof overlay: the render and TTS workers with a read-only root filesystem (SEC-04).
+# `make up-render-ci` uses it, so the platforms and release-validation workflows prove both
+# workers boot and register with no writable root but their scratch, /tmp and the Remotion cache.
 COMPOSE_READ_ONLY = $(COMPOSE) -f infrastructure/compose/compose.read-only-render.yaml
 # PREPROD: the same service definitions, an isolated project name, database, queue, secrets
 # directory and ports (infrastructure/compose/compose.preprod.yaml).
@@ -332,8 +332,8 @@ RENDER_CPUS ?= $(or $(VE_RENDER_CPUS),$(shell sed -n 's/^VE_RENDER_CPUS=//p' .en
 up-render: env secrets ## Also build and start the render worker and Libra TTS worker (after make up)
 	VE_RENDER_CPUS=$(RENDER_CPUS) $(COMPOSE) --profile render up --detach --build --wait worker-render worker-tts
 
-up-render-ci: env secrets ## Build only the render worker for CI, read-only root (after make up)
-	VE_RENDER_CPUS=$(RENDER_CPUS) $(COMPOSE_READ_ONLY) --profile render up --detach --build --wait worker-render
+up-render-ci: env secrets ## Build and start the render and TTS workers for CI, read-only root (after make up)
+	VE_RENDER_CPUS=$(RENDER_CPUS) $(COMPOSE_READ_ONLY) --profile render up --detach --build --wait worker-render worker-tts
 
 up-production: env-production ## Build and start the production control plane (requires strict secrets and mounted artifact disk)
 	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE= (strict permissions); generate secrets separately with sudo make secrets" && exit 2)

@@ -1,9 +1,9 @@
-# CI-only overlay for the render worker: prove it runs with a read-only root filesystem.
+# CI-only overlay: prove the render and TTS workers run with a read-only root filesystem.
 # Applied by `make up-render-ci` (and therefore by the release-validation and platforms
-# workflows). The render worker writes only to its scratch directory, its health file
-# (/tmp/worker-alive) and the Remotion Webpack cache, so those are the only writable
-# places. `/var/lib/video-engines/scratch` is tmpfs here because the development topology
-# does not mount a scratch volume for this service; production mounts a volume there.
+# workflows). Both workers write only to their scratch directory and their health file
+# (/tmp/worker-alive); the render worker also uses the Remotion Webpack cache. Those are the
+# only writable places. `/var/lib/video-engines/scratch` is tmpfs here because the development
+# topology does not mount a scratch volume for these services; the Dell node mounts volumes.
 services:
   worker-render:
     read_only: true
@@ -11,3 +11,9 @@ services:
       - /tmp
       - /var/lib/video-engines/scratch
       - /opt/remotion/node_modules/.cache
+
+  worker-tts:
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/lib/video-engines/scratch
