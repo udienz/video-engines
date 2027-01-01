@@ -1,7 +1,7 @@
 # Visual Lab overlay over the shared service definitions in compose.dev.yaml.
 # Use with: docker compose --env-file .env.visual-lab -p video-engines-visual-lab \
 #   -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.visual-lab.yaml ...
-# or, more simply, `make visual-lab-up` / `make visual-lab-stop` (docs/runbooks/visual-lab.md).
+# or, more simply, `make visual-lab-up` / `make visual-lab-stop`.
 #
 # The Visual Lab is the *persistent* PREPROD copy of the platform (execution runbook decision
 # X01): the same service definitions and the same release images as PREPROD and production, but

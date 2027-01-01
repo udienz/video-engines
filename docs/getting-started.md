@@ -4,11 +4,11 @@ Panduan ini ditujukan untuk pembaca yang belum mengenal Video Engines maupun ars
 
 ## 1. Apa itu Video Engines?
 
-Video Engines adalah platform untuk mengelola produksi video dari permintaan sampai hasil. Studio di dalamnya dapat menyimpan definisi editorial sekaligus mengatur pekerjaan teknis; jalur lain dapat memakai katalog Git Video Editorial. Platform ini bukan satu program render tunggal.
+Video Engines adalah platform untuk mengelola produksi video dari permintaan sampai hasil. Studio di dalamnya dapat menyimpan definisi editorial sekaligus mengatur pekerjaan teknis; jalur lain dapat memakai katalog Git. Platform ini bukan satu program render tunggal.
 
 Bayangkan sebuah studio produksi:
 
-- Pemilik Video menyiapkan materi melalui Studio, atau melalui katalog Git untuk Video yang dimiliki Video Editorial.
+- Pemilik Video menyiapkan materi melalui Studio, atau melalui katalog Git untuk Video dengan `owner = git`.
 - Manajer produksi menerima pekerjaan, memecahnya menjadi tahapan, menentukan urutan, dan memilih perangkat yang tersedia.
 - Operator menjalankan pekerjaan khusus seperti membuat suara, mengolah gambar, merender video, atau memeriksa hasil.
 - Gudang menyimpan file hasil dan versi yang sudah tervalidasi.

@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Measure one render on this machine and write a report.
 
-Runbook: docs/runbooks/remote-render-worker.md.
-
     benchmark_render.py --host-class dedicated-worker --bundle bundle.zip --narration narration.zip
     benchmark_render.py --host-class local-dev --stub-renderer --bundle bundle.zip
 

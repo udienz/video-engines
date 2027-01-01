@@ -25,7 +25,7 @@ If one fails, fix it through a pull request and make a new tag; never move a tag
 - A dedicated artifact disk mounted before store initialization. Set `VE_HOST_ARTIFACTS_DIR` to an absolute path on that disk; the overlay binds its `staging/` and `objects/` subdirectories into the application container.
 - A production `.env` created from `config/.env.production.example`. The file contains settings only, not credentials. If a development `.env` already exists, back it up and replace it deliberately.
 - Strict file secrets outside Git. Use `sudo make secrets NODE_NAMES=video-engine-primary SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE= SECRETS_ARGS=--external`; never use `--dev` on a real host.
-- Owner login, OIDC client secret, Telegram bot token/chat ID (if notifications are enabled), provider keys, YouTube OAuth, and backup remote credentials as described in [Owner Actions](owner-actions.md).
+- Owner login, OIDC client secret, Telegram bot token/chat ID (if notifications are enabled), provider keys, YouTube OAuth, and backup remote credentials as described in Owner Actions.
 - Current host resource evidence is incomplete: the temporary VPS has measured the control plane only; media, Piper, and Remotion must be measured on the target host (#49).
 
 ## First deployment
@@ -100,7 +100,7 @@ Run from the repository root. Replace the example node name, artifact path, ingr
    make restic-password-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=
    ```
 
-9. Follow [Production Intake](production-intake.md) for one real master handoff. A successful development smoke test is not a production E2E.
+9. Follow Production Intake for one real master handoff. A successful development smoke test is not a production E2E.
 
 ## Upgrade
 

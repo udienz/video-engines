@@ -11,7 +11,7 @@ files mounted read-only from `config/workflows`.
 
 Intake starts `VE_INTAKE_WORKFLOW_KEY`, not the definition's file name, so the render definition
 is also published under `production` and `production-render`; the acceptance package carries a
-render bundle (docs/runbooks/production-intake.md).
+render bundle.
 """
 
 from __future__ import annotations

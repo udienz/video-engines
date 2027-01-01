@@ -60,7 +60,7 @@ Edit `.env`:
 |---|---|---|
 | `VE_ENVIRONMENT` | `prod` | Services reject `change-me` values in prod mode |
 | `VE_INGRESS_BIND`, `VE_INGRESS_ADDRESS` | The host's LAN address | The HTTPS ingress serves the LAN; do not use `0.0.0.0` |
-| `VE_OWNER_SUBJECT`, `VE_OIDC_*`, `VE_OWNER_PUBLIC_ORIGIN` | Per [Owner Access](docs/runbooks/owner-access.md#api-configuration), or empty | Owner sign-in through OIDC. Left empty, the owner signs in with a password: [Authentication](docs/runbooks/authentication.md#bootstrap-and-recovery-host-only) |
+| `VE_OWNER_SUBJECT`, `VE_OIDC_*`, `VE_OWNER_PUBLIC_ORIGIN` | Per [Authentication and accounts](docs/runbooks/authentication.md), or empty | Owner sign-in through OIDC. Left empty, the owner signs in with a password: [Authentication](docs/runbooks/authentication.md#bootstrap-and-recovery-host-only) |
 | `VE_INTAKE_WORKFLOW_KEY` | Leave empty | The API publishes and uses the shipped workflows; name one only to choose your own |
 | `VE_NOTIFY_TELEGRAM_CHAT_ID` | Chat ID | HOLD notifications; also needs the bot token file |
 | `VE_RENDER_MEMORY_LIMIT`, `VE_RENDER_CONCURRENCY` | Values measured on the host | Compose defaults are 1500m and 1 |
@@ -162,7 +162,7 @@ Credentials live in the database, are entered once in the dashboard (**Settings*
 
 | Credential | Where | What you need | Status |
 |---|---|---|---|
-| Owner sign-in | authentik client per [Owner Access](docs/runbooks/owner-access.md) | OIDC client and the owner's `sub` | Worked on the temporary VPS; the LAN path and Cloudflare Access are untested |
+| Owner sign-in | authentik client per [Authentication and accounts](docs/runbooks/authentication.md) | OIDC client and the owner's `sub` | Worked on the temporary VPS; the LAN path and Cloudflare Access are untested |
 | Pexels key `footage.pexels_api_key` | Settings | Pexels API key | Never run against Pexels |
 | Pixabay key `footage.pixabay_api_key` | Settings | Pixabay API key | Never run against Pixabay |
 | Google OAuth, then connect each YouTube destination | Settings, Publishing tab | Google Cloud project, redirect `<address of the dashboard>/api/v1/owner/oauth/callback`; the address is `https://127.0.0.1:8443` or an HTTPS name, never another IP address | [Terbitkan video](docs/panduan/terbitkan.md) (Indonesian) has the steps |
@@ -275,7 +275,7 @@ To roll back across a new migration, restore the database taken before the upgra
 
 ## MVP acceptance checklist
 
-The MVP is reached when every box has evidence (command output, run link, or a dated note). Leave a box open when it was only tested with a mock. Evidence goes in the Implementation Roadmap and the [release checklist](docs/runbooks/release-checklist.md).
+The MVP is reached when every box has evidence (command output, run link, or a dated note). Leave a box open when it was only tested with a mock. Evidence goes in the Implementation Roadmap and the release checklist.
 
 - [ ] `scripts/preflight.py --production --render` has no `FAIL` on the target host
 - [ ] `make up-production` is healthy and `make smoke-production` ends in `SUCCEEDED` on the target host
@@ -298,7 +298,7 @@ The MVP is reached when every box has evidence (command output, run link, or a d
 ## Next steps
 
 - [Developer Environment](docs/development.md): run on a local machine without a dedicated disk.
-- [Owner Access](docs/runbooks/owner-access.md): set up owner sign-in.
+- [Authentication and accounts](docs/runbooks/authentication.md): set up owner sign-in.
 - [Narration Runbook](docs/runbooks/narration.md): choosing and configuring the TTS engine.
 - [Backup](infrastructure/backup/README.md): the full backup and restore procedure.
 - [AGENTS.md](AGENTS.md): working rules for contributors.

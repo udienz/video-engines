@@ -7,7 +7,7 @@
     python3 scripts/visual_lab.py backup                # dump the database and the object store
     python3 scripts/visual_lab.py restore-check DUMP    # restore a dump into a throwaway database
 
-`make visual-lab-*` wraps these (docs/runbooks/visual-lab.md). The script reads the same
+`make visual-lab-*` wraps these. The script reads the same
 `.env.visual-lab` the Makefile passes to Compose, so a deployment directory keeps its own copy.
 
 Only the standard library is used and nothing here needs root except `prepare`, which asks for

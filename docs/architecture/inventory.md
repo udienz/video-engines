@@ -4,7 +4,7 @@
 - Code: [`ve_api.inventory`](../../services/api/src/ve_api/inventory.py) (producer route), [`ve_api.inventory_register`](../../services/api/src/ve_api/inventory_register.py), [`ve_api.inventory_query`](../../services/api/src/ve_api/inventory_query.py), [`ve_api.inventory_owner`](../../services/api/src/ve_api/inventory_owner.py), [`ve_api.inventory_producers`](../../services/api/src/ve_api/inventory_producers.py)
 - Tables: [Data Model](data-model.md#inventory)
 
-The inventory lists every Video known to the engine and what happened to it, from authoring or handoff through production and publication. Studio-owned Videos use the Studio catalog and queue; Git-owned Videos can arrive from Video Editorial or another registered producer. The inventory records source and ownership without making one editorial repository a prerequisite.
+The inventory lists every Video known to the engine and what happened to it, from authoring or handoff through production and publication. Studio-owned Videos use the Studio catalog and queue; Git-owned Videos can arrive from a registered producer. The inventory records source and ownership; no external repository is a prerequisite.
 
 ```
 Studio catalog or Git producer -> POST /v1/inventory / Studio API -> PostgreSQL -> dashboard
@@ -14,7 +14,7 @@ The producer registry supports `video_editorial`, `git_repository`, and `studio`
 
 ## Who writes what
 
-One row per `(package_id, package_revision)`, compared as exact text (`1.1` and `1.10` are two items). Each field has one authority; Studio and Video Editorial both hold editorial-field authority for their own Videos, while `git_repository` owns repository metadata.
+One row per `(package_id, package_revision)`, compared as exact text (`1.1` and `1.10` are two items). Each field has one authority; Studio and the `video_editorial` producer both hold editorial-field authority for their own Videos, while `git_repository` owns repository metadata.
 
 | Producer | May write | Event kinds |
 |---|---|---|
@@ -26,7 +26,7 @@ A request outside that authority is refused whole with 403 `inventory.field_not_
 
 Every row is one artifact of the editorial pipeline, not only a handoff. `artifact_type` is `topic`, `research`, `concept`, `treatment`, `deliverable`, or `handoff`. Without it the stage is taken from the ID prefix when the item is created (`TOP-`, `RES-`, `CON-`, `TRT-`, `DEL-`, `PH-`); an ID with none of them and no `artifact_type` is a 422. `topic_id` links the artifact to its Topic so the dashboard can group them. Either producer may send both. They are set once: repeating the same value changes nothing, a different one is a 409 `inventory.link_conflict`, and a `topic_id` can be added to an item that has none.
 
-When a Git producer reports editorial status, the inventory can display the producer's lifecycle value (the Video Editorial values include `draft`, `in_research`, `in_review`, `revision_required`, `approved`, `approved_for_handoff`, `on_hold`, `rejected`, `superseded`). Studio-owned Videos use Studio's own editorial and production state.
+When a Git producer reports editorial status, the inventory can display the producer's lifecycle value (the `video_editorial` values include `draft`, `in_research`, `in_review`, `revision_required`, `approved`, `approved_for_handoff`, `on_hold`, `rejected`, `superseded`). Studio-owned Videos use Studio's own editorial and production state.
 
 `observed_at` is required with `title` or `repository` and allowed only then. It is when the producer saw the value. The item keeps one observed time for the title and one for the repository, and a value observed before (or at the same instant as) the stored one is ignored, so a replayed old request cannot bring back an old title or commit. An ignored value is not an error: the answer is `unchanged`. Like event times, `observed_at` more than 5 minutes ahead is a 422.
 
@@ -134,4 +134,4 @@ Inventory code is not imported by intake, the orchestrator, QC, approval, or pub
 
 ## Not done
 
-Producer adapters and any run on a host remain to be validated; the Video Editorial adapter is one optional Git integration.
+Producer adapters and any run on a host remain to be validated; a Git adapter is one optional integration.

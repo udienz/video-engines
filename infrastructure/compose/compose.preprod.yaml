@@ -1,7 +1,7 @@
 # PREPROD overlay over the shared service definitions in compose.dev.yaml.
 # Use with: docker compose --env-file .env.preprod -p video-engines-preprod \
 #   -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.preprod.yaml ...
-# or, more simply, `make preprod-up` / `make preprod-down` (docs/runbooks/preprod.md).
+# or, more simply, `make preprod-up` / `make preprod-down`.
 #
 # PREPROD is an on-demand, isolated copy of the platform used to accept a release before it is
 # promoted: the same images, migrations and service definitions as production, with its own

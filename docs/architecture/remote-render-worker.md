@@ -92,7 +92,7 @@ The existing recovery covers a remote worker unchanged; the table says which rul
 | Graceful shutdown | A stop signal ends polling at once; the running attempt gets `VE_SHUTDOWN_GRACE_SECONDS` to finish, then is cancelled and returned as transient `worker.shutdown` so the task is retried without waiting for its lease; scratch is cleaned either way. There is no deregistration call: the worker's heartbeat simply stops | `test_remote_worker.py`, `test_remote_worker_sdk.py` |
 | Scratch cleanup | Attempt scratch is removed on every exit path | `test_remote_worker.py` (the scratch directory is empty after a chain), `test_remote_worker_sdk.py` |
 | Capability mismatch | Placement refuses a worker without a validated capability; the task stays `READY` with `no_eligible_worker` | existing `tests/unit/test_scheduling.py`; `test_remote_transport.py` (a pull worker without the capability is offered nothing and the task keeps the reason) |
-| Gateway or network down | Polling and heartbeats fail and are retried; a running attempt stops by itself at its deadline plus two heartbeat intervals (`task.timeout`); leases expire and the control plane reconciles | deadline: `test_remote_worker_sdk.py`; a live outage is not tested here: it is a host check (L3) in the [runbook](../runbooks/remote-render-worker.md#what-only-the-worker-host-can-prove-l3-and-the-owner-l4) |
+| Gateway or network down | Polling and heartbeats fail and are retried; a running attempt stops by itself at its deadline plus two heartbeat intervals (`task.timeout`); leases expire and the control plane reconciles | deadline: `test_remote_worker_sdk.py`; a live outage is not tested here: it is a host check (L3) in the runbook |
 
 ## Resource-aware execution
 
@@ -115,41 +115,3 @@ Already present: worker state and last heartbeat (`worker`), telemetry (`worker.
 - TLS terminates at ingress. A worker on the public internet needs the ingress certificate to be publicly trusted or pinned; this is an owner decision recorded as open.
 - Bandwidth abuse: size limits, one upload per slot, and the existing per-worker token give the control plane a place to throttle; no rate limiter is added yet.
 
-## Ownership matrix
-
-Checked 2026-12-06. No open pull request or branch of another implementer touches these files.
-
-| Area | Files | Owner for this work | Active elsewhere |
-|---|---|---|---|
-| Gateway routes and schemas | `services/worker-gateway/src/ve_worker_gateway/{routes,attempts,schemas}.py` | this work, batch 2 | none |
-| Worker SDK | `packages/worker-sdk/src/ve_worker/{runtime,client,config}.py`, new `remote_store.py` | this work, batch 2 | none |
-| Artifact store protocol and filesystem adapter | `packages/artifact-storage/src/ve_artifacts/{store,filesystem}.py` | this work, batch 2 (one new method) | none |
-| Dispatch | `services/orchestrator/src/ve_orchestrator/execution/{dispatch,settings}.py` | this work, batch 2 (pull nodes) | none |
-| Render adapter | `workers/render/` | this work only where a gap is proven | [#175](https://github.com/udienz/video-engines/issues/175) HyperFrames merged; no open PR |
-| Intake status | `services/api/src/ve_api/intake_status.py` | this work, batch 3 | [#75](https://github.com/udienz/video-editorial/pull/75) reads it from editorial; read-only |
-| Runbooks and test matrix | `docs/runbooks/`, `docs/testing/test-matrix.md` | this work | PR [#210](https://github.com/udienz/video-engines/pull/210) edits [Production installation guide](../../INSTALL.md) and `production-intake.md`; batch 4 waits for it to merge, no overlap in batches 1 to 3 |
-| Editorial sender | `video-editorial/scripts/send_handoff.py` | not touched | [#70](https://github.com/udienz/video-editorial/pull/70) (draft) |
-| Editorial research drafts | `video-editorial` research | not touched | [#59](https://github.com/udienz/video-editorial/pull/59) (draft) |
-| Owner regression test | `tests/integration/test_owner_operations.py` | not touched | [#211](https://github.com/udienz/video-engines/pull/211) (draft) |
-
-## Work split
-
-1. **Batch 1** (this change): decision record, this document, links, and the issue. No code.
-2. **Batch 2**: pull assignment, transfer routes, `RemoteArtifactStore`, worker transport switch, restart recovery, graceful shutdown, resource check, and their tests.
-3. **Batch 3** (intake status stages and output, metrics, SDK runtime keys, editorial ledger): the submitter's status keeps render, QC, approval, and publication apart and carries the produced video as an artifact reference, without hostnames or paths.
-4. **Batch 4**: the scenarios not yet covered (kill and lease recovery, duplicate delivery, cut upload, capability mismatch, scratch cleanup), `scripts/benchmark_render.py`, and the [runbook](../runbooks/remote-render-worker.md) with the host acceptance checklist.
-
-## Acceptance levels
-
-| Level | Meaning | State |
-|---|---|---|
-| L1 software complete | Code and tests merged, CI green | batches 1 to 3 merged; batch 4 in review |
-| L2 development validated | Run on the development setup with a second process or host playing the render worker | partial: live tests on one machine with a real worker process; not on the development VPS, which we may not use |
-| L3 host validated | Run on the dedicated worker host with measured benchmarks | needs the host |
-| L4 production accepted | Owner approval after L3 | needs the owner |
-
-A pull request here claims at most L1, and L2 only after its evidence is recorded in the test matrix. None claims L3 or L4.
-
-## Benchmark plan
-
-One script runs a representative bundle (the 110 s version 2 bundle and one short clip bundle) and records peak RSS and CPU time of the worker process tree, peak scratch use, wall time of each phase (fetch, FFmpeg preparation, narration, render, encode, upload), output size, and recovery time after the worker process is killed. Reports carry the host class (`local-dev`, `temporary-vps`, `dedicated-worker`) in their header, and a table row from one class is never shown as another. The script is `scripts/benchmark_render.py`; usage and the checklist for the real host are in the [runbook](../runbooks/remote-render-worker.md). Upload time comes from the Gateway metric, not from the script, and recovery time after a kill is asserted (under 15 s with the test's 3 s lease) but not recorded as a measurement. No real render has been benchmarked yet: it needs the Piper voice and a host that is not the development VPS. The provisional sizing (4 vCPU, 8 GB RAM, 100 GB scratch SSD, no GPU, Linux 64-bit) is a starting point for procurement, not a result.

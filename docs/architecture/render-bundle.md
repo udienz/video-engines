@@ -41,11 +41,11 @@ Any breach makes the task fail with `render.bundle_invalid`, a fatal error: the 
 
 ## Changing the contract
 
-Adding an optional field that the renderer ignores keeps version 1. A change that a version 1 bundle would fail, or that a version 1 renderer would misread (word timings, another canvas size, audio supplied by the producer), needs `schema_version` 2 and a new `contract_version` on the workflow input, and the producer and the renderer must support both until old packages are gone. `video-editorial` builds the bundle, so change both repositories together.
+Adding an optional field that the renderer ignores keeps version 1. A change that a version 1 bundle would fail, or that a version 1 renderer would misread (word timings, another canvas size, audio supplied by the producer), needs `schema_version` 2 and a new `contract_version` on the workflow input, and the producer and the renderer must support both until old packages are gone. The runner builds the bundle (`runner/scripts/build_bundle.py`), so change producer and renderer together.
 
 ## Version 2
 
-- Status: **Implemented and rendered once on a development host; not run through the worker, not measured on the target host.** The consumer (`ve_worker_render.bundle`) and the Remotion composition read version 2; unit tests cover validation and timing, and a 33-shot bundle rendered from the command line and passed the QC checks (see [Implementation status](#implementation-status), step 2). We confirmed the choices in the table below on 2026-12-05. Issue [#177](https://github.com/udienz/video-engines/issues/177). The producer side is the Visual Plan of `udienz/video-editorial` (`visual-plan.v1`, DEC-2026-12-05-001), which already exists there and decides shot count, kind, duration, and transitions.
+- Status: **Implemented and rendered once on a development host; not run through the worker, not measured on the target host.** The consumer (`ve_worker_render.bundle`) and the Remotion composition read version 2; unit tests cover validation and timing, and a 33-shot bundle rendered from the command line and passed the QC checks (see [Implementation status](#implementation-status), step 2). We confirmed the choices in the table below on 2026-12-05. Issue [#177](https://github.com/udienz/video-engines/issues/177). The producer side is the Visual Plan (`visual-plan.v1`), which decides shot count, kind, duration, and transitions.
 
 ### Why
 
@@ -130,10 +130,10 @@ A clip is untrusted, so FFmpeg and ffprobe read it as an MP4 file only (`-f mov`
 
 1. **Contract and consumer: done.** Tests in `tests/unit/test_render_bundle.py` cover valid and invalid version 2 bundles, word-to-time placement, fades, and refusals, and the version 1 tests pass untouched.
 2. **Remotion: rendered and checked (2026-12-05).** `ShotView` and `dipOpacity` in `workers/render/remotion/src/index.tsx` pass `tsc --strict`. One version 1 and one version 2 bundle of `PH-FRACTAL-004-001` (7 scenes, about 110 s; the version 2 one with 33 shots) rendered from the command line at 1080x1920 and passed the `production-render` QC checks (H.264, AAC, 1080x1920, decodes without errors). Measured on the frames: `dip` reaches black at the shot boundary, `crossfade` blends over its duration, both fade in from the background at a scene start as described above, `slow_push` enlarges over the shot, and 16:9, 1:1, 9:16, and 4:3 photos are cropped, not stretched. Times and memory are in the [render worker README](../../workers/render/README.md#resources).
-3. **Producer: merged** in `udienz/video-editorial` ([#53](https://github.com/udienz/video-editorial/pull/53), `scripts/build_bundle.py`), which writes version 2 only for a valid visual plan made of stills. Version 1 output for packages without a plan is covered by that repository's tests; we did not re-check it here.
+3. **Producer: done.** `runner/scripts/build_bundle.py` writes version 2 only for a valid visual plan made of stills.
 4. **Measurement: not done.** One 60 s bundle of about 13 shots, both renderers, on the target host: peak memory of the whole process group, wall time, frames per second, output size (the same protocol as the renderer section below). Bounds and limits are set from the result.
 
-Documents that change at implementation: this note, the [render worker README](../../workers/render/README.md) (reason codes, limits, measurements), and the producer's workflow document.
+Documents that change at implementation: this note, the [render worker README](../../workers/render/README.md) (reason codes, limits, measurements), and the runner.
 
 ## Version 4: background music
 

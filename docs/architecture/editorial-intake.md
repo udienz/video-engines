@@ -80,7 +80,7 @@ A v2 package names the video it belongs to, following the video domain model we 
 | `video_revision` | Content version, from 1 |
 | `package_revision` | `<video_revision>.<n>`, for example `1.0`, `1.1`, `2.0` |
 
-The [v2 JSON Schema](../../packages/contracts/src/ve_contracts/schemas/intake-request.v2.schema.json) checks each field; the model also checks the rules that tie fields together (the ID from slug, language, format, and edition; the revision prefix; the audio language). It does not use the pinned editorial schema yet: `video-editorial` adds its own v2 schema in a later step, and the pin follows.
+The [v2 JSON Schema](../../packages/contracts/src/ve_contracts/schemas/intake-request.v2.schema.json) checks each field; the model also checks the rules that tie fields together (the ID from slug, language, format, and edition; the revision prefix; the audio language).
 
 In the acceptance transaction, intake creates the family and the video the first time it sees them and adds a `video_package` row ([Data Model](data-model.md#videos)). It refuses with 409:
 
