@@ -1,6 +1,6 @@
 # render
 
-The render worker (`ve_worker_render`): one editorial render bundle in, one portrait or landscape MP4 out. Remotion draws the scenes over a narration that was spoken once by the TTS task (or HyperFrames, when the bundle asks for it and the worker offers it). Part of M9 ([#160](https://github.com/udienz/video-engines/issues/160)).
+The render worker (`ve_worker_render`): one editorial render bundle in, one portrait or landscape MP4 out, or a zip of one preview MP4 per scene for a `scenes` output. Remotion draws the scenes over a narration that was spoken once by the TTS task (or HyperFrames, when the bundle asks for it and the worker offers it). Part of M9 ([#160](https://github.com/udienz/video-engines/issues/160)).
 
 Start it with `make up-render` in development, or `python -m ve_worker_render` with the [worker settings](../../packages/worker-sdk/README.md). CI uses `make up-render-ci` to build only the render worker; it does not start the TTS worker. This does not change the development or production voice configuration.
 
@@ -11,18 +11,20 @@ Start it with `make up-render` in development, or `python -m ve_worker_render` w
 | Task type and class | `media.render`, `render` |
 | Capability | `media.render` version `1`, `validated` only when every enabled renderer is present |
 | Input slots | `bundle`: a `render.bundle` artifact; `narration`: the `audio.narration` artifact of the `media.tts` task |
-| Output slot | `video`: MP4 with H.264 and AAC |
+| Output slot | `video`: MP4 with H.264 and AAC; `scenes`: `render.scenes` zip of `manifest.json` and one H.264/AAC MP4 per scene with that scene's narration and no music (HyperFrames only, see [Scene segments](../../docs/architecture/render-bundle.md#scene-segments)) |
 | Parameters | `scale` (0.25 to 1, default 1 uses the bundle dimensions), `max_seconds` (longest narration, up to 3600, default 600; Studio sends the owner's limit for a long video) |
 | Timeout | The central `render` task class timeout (`VE_EXEC_TIMEOUTS_SECONDS`, 90 minutes by default), longer in proportion when `max_seconds` is over 600 |
 | Progress | Phases `stage`, `narrate` (read the narration), `render`. No percentage |
 | Cancellation | The renderer's process group, browser included, is terminated, then killed after 5 seconds |
-| Provenance | Adapter version, narration engine, model and reuse key, parameters, input artifact IDs, scene count, duration, timeline |
+| Provenance | Adapter version, narration engine, model and reuse key, parameters, input artifact IDs, scene count, duration, timeline; `segments` (`total`, `reused`) when drawn scene by scene; warnings for the whole video |
+
+An output spec holding only `scenes` returns a preview instead of the video ([Scene segments](../../docs/architecture/render-bundle.md#scene-segments)). The adapter draws each scene alone on HyperFrames, even for a short video or `VE_RENDER_SEGMENT_CACHE_MB=0`, pairs it with that scene's narration only and no music, and zips `manifest.json` (`version`, `fps`, and per scene `id`, `file`, `key`, `frames`, `seconds`) with `sceneNNN.mp4` per scene, H.264 and AAC 48 kHz. With the cache enabled the preview fills the same cache as a full render. It never falls back to a whole video: a bundle that cannot be segmented fails as `render.segments_unavailable` (fatal, `detail.reason`).
 
 This task never speaks. It refuses audio spoken from other text than the bundle's.
 
 | Reason code | Class |
 |---|---|
-| `render.invalid_parameters`, `task.contract_mismatch`, `render.bundle_invalid`, `render.narration_mismatch`, `render.renderer_unavailable` (the bundle names a renderer this worker does not offer), `render.capability_gap` (the bundle names HyperFrames for a feature the page does not draw; `detail.gaps` names it), `render.animation_story_required` (the isolated animation worker received a bundle without a supported animation template), `render.too_long`, `render.failed`, `render.output_invalid`, `render.music_failed` (the mix of a version 4 music track did not finish) | fatal |
+| `render.invalid_parameters`, `task.contract_mismatch`, `render.bundle_invalid`, `render.narration_mismatch`, `render.renderer_unavailable` (the bundle names a renderer this worker does not offer), `render.capability_gap` (the bundle names HyperFrames for a feature the page does not draw; `detail.gaps` names it), `render.animation_story_required` (the isolated animation worker received a bundle without a supported animation template), `render.too_long`, `render.failed`, `render.output_invalid`, `render.music_failed` (the mix of a version 4 music track did not finish), `render.segments_unavailable` (a `scenes` preview could not draw a scene on its own, `detail.reason` names the failure; a whole-video render instead warns with this code) | fatal |
 | `render.killed` (stopped by a signal, for example the memory limit), `storage.scratch_full`, `storage.unavailable` | transient |
 
 The workflow [`production-render`](../../config/workflows/production-render.json) runs `narrate` (`media.tts`), then this task, then `media.qc`. It has no transcode step: the renderer already writes H.264 and AAC at the delivery size.
@@ -74,7 +76,7 @@ The same image runs [the Libra narrator](src/ve_worker_render/narration.py) with
 | `VE_RENDER_NODE_MODULES` | `node_modules` of the Remotion project | Where `remotion` is installed |
 | `VE_RENDER_RENDERERS` | `remotion` | Renderers this worker offers, comma-separated: `remotion`, `hyperframes`. A bundle's `renderer` field must be one of them, except that `hyperframes` is drawn by Remotion when only Remotion is offered (`renderer_requested` and `renderer_fallback: unavailable` in the provenance) |
 | `VE_RENDER_HYPERFRAMES_DIR`, `VE_RENDER_HYPERFRAMES_NODE_MODULES` | `workers/render/hyperframes` in a checkout | The HyperFrames project and its `node_modules`; the image sets the first |
-| `VE_RENDER_SEGMENT_CACHE_MB` | `5120` | Megabytes of rendered scene segments kept on `VE_SCRATCH_DIR/scene-segments`; a video of 5 minutes or more, or a shorter video with one scene already cached, is drawn scene by scene and the segments are joined without re-encoding. `0` draws whole videos. A scene with an edited picture, text or model is the only one redrawn ([render-bundle](../../docs/architecture/render-bundle.md#scene-segments)) |
+| `VE_RENDER_SEGMENT_CACHE_MB` | `5120` | Megabytes of rendered scene segments kept on `VE_SCRATCH_DIR/scene-segments`; a video of 5 minutes or more, or a shorter video with one scene already cached, is drawn scene by scene and the segments are joined without re-encoding. `0` draws whole videos and leaves the cache unused; a `scenes` preview still draws one scene at a time. A scene with an edited picture, text or model is the only one redrawn ([render-bundle](../../docs/architecture/render-bundle.md#scene-segments)) |
 | `VE_RENDER_REMOTION_DIR` | `workers/render/remotion` in a checkout | The Remotion project; the image sets it |
 | `VE_RENDER_VOICE_ENGINE` | `libra` | Workers reject any other value at startup. |
 | `VE_RENDER_CPU_FRACTION` | 0.9 | Share of the usable cores for Libra inference |

@@ -4,7 +4,8 @@ Contract (task type ``media.render``, task class ``render``, so the central ``re
 applies):
 
 - input slots ``bundle`` (a zip, see :mod:`ve_worker_render.bundle`) and ``narration`` (an
-  ``audio.narration`` zip) and output slot ``video``;
+  ``audio.narration`` zip) and output slot ``video``, or ``scenes`` for the per-scene preview
+  zip (``render.scenes``, HyperFrames only);
 - parameters in :class:`RenderParameters`;
 - capability ``media.render``, reported ``validated`` only when every enabled renderer (Remotion,
   and HyperFrames with FFmpeg when ``VE_RENDER_RENDERERS`` lists it) are present;
@@ -27,6 +28,7 @@ import os
 import shutil
 import signal
 import subprocess
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -129,8 +131,49 @@ def renderer_templates(enabled: tuple[str, ...]) -> dict[str, list[str]]:
 INPUT_SLOT = "bundle"
 NARRATION_SLOT = "narration"
 OUTPUT_SLOT = "video"
+SCENES_SLOT = "scenes"
 STOP_GRACE_SECONDS = 5.0
 POLL_SECONDS = 1.0
+
+
+def _scene_names(source: Path, scenes: list[dict[str, Any]]) -> list[str]:
+    """The scene ids of a preview manifest: the bundle's own ids where its scenes carry one.
+
+    ``bundle.unpack`` names the drawn scenes ``scene0``..; a Studio package names them ``S1``..
+    in ``bundle.json``, and the preview API addresses each scene by that editorial id.
+    """
+    names = [str(scene["id"]) for scene in scenes]
+    try:
+        with zipfile.ZipFile(source) as archive:
+            info = archive.getinfo("bundle.json")
+            if info.file_size > bundle.MAX_FILE_BYTES:
+                return names
+            document = json.loads(archive.read(info))
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+        return names
+    original = document.get("scenes") if isinstance(document, dict) else None
+    if not isinstance(original, list) or len(original) != len(names):
+        return names
+    return [
+        scene["id"]
+        if isinstance(scene, dict) and isinstance(scene.get("id"), str) and scene["id"]
+        else fallback
+        for fallback, scene in zip(names, original, strict=True)
+    ]
+
+
+def _write_scenes(target: Path, manifest: dict[str, Any], files: list[tuple[str, Path]]) -> None:
+    """Write a ``render.scenes`` zip: ``manifest.json`` and each scene's MP4, copied as it is."""
+    stamp = (1980, 1, 1, 0, 0, 0)
+    with zipfile.ZipFile(target, "w") as archive:
+        entry = zipfile.ZipInfo("manifest.json", stamp)
+        entry.compress_type = zipfile.ZIP_DEFLATED
+        archive.writestr(entry, json.dumps(manifest, ensure_ascii=False, indent=1).encode())
+        for name, path in files:
+            entry = zipfile.ZipInfo(name, stamp)
+            entry.compress_type = zipfile.ZIP_STORED
+            with path.open("rb") as source, archive.open(entry, "w") as scene:
+                shutil.copyfileobj(source, scene)
 
 
 def _motion_warnings(target: Path, props: dict[str, Any], ctx: TaskContext) -> list[dict[str, str]]:
@@ -520,13 +563,17 @@ class RenderAdapter:
                 "render.invalid_parameters", failure_class="fatal", detail={"fields": problems}
             ) from None
         outputs = {slot["name"]: slot for slot in ctx.spec.get("outputs", [])}
-        if set(outputs) != {OUTPUT_SLOT} or sorted(i["name"] for i in ctx.inputs) != sorted(
-            [INPUT_SLOT, NARRATION_SLOT]
-        ):
+        preview = set(outputs) == {SCENES_SLOT}
+        if (not preview and set(outputs) != {OUTPUT_SLOT}) or sorted(
+            i["name"] for i in ctx.inputs
+        ) != sorted([INPUT_SLOT, NARRATION_SLOT]):
             raise TaskFailureError(
                 "task.contract_mismatch",
                 failure_class="fatal",
-                detail={"inputs": [INPUT_SLOT, NARRATION_SLOT], "outputs": [OUTPUT_SLOT]},
+                detail={
+                    "inputs": [INPUT_SLOT, NARRATION_SLOT],
+                    "outputs": [OUTPUT_SLOT, SCENES_SLOT],
+                },
             )
 
         ctx.progress("stage")
@@ -558,6 +605,13 @@ class RenderAdapter:
                     "render.renderer_unavailable",
                     failure_class="fatal",
                     detail={"renderer": renderer, "offered": list(self._render.enabled)},
+                )
+            # A preview is drawn scene by scene and never falls back to the whole video.
+            if preview and renderer != "hyperframes":
+                raise TaskFailureError(
+                    "render.segments_unavailable",
+                    failure_class="fatal",
+                    detail={"reason": "renderer", "renderer": renderer},
                 )
             templates = [
                 shot.get("template")
@@ -638,6 +692,46 @@ class RenderAdapter:
 
         target = ctx.scratch / "output.mp4"
         errors = ctx.scratch / f"{renderer}.log"
+
+        if preview:
+            try:
+                archive, counts = self._preview_scenes(
+                    source, props, public, ctx, errors, params.scale
+                )
+            except segments.SegmentUnavailableError as exc:
+                log.error("a scene preview cannot be drawn on its own: %s", exc.reason)
+                raise TaskFailureError(
+                    "render.segments_unavailable",
+                    failure_class="fatal",
+                    detail={"reason": exc.reason},
+                ) from None
+            return {
+                SCENES_SLOT: OutputObject(
+                    artifact_type=outputs[SCENES_SLOT]["artifact_type"],
+                    path=archive,
+                    media_type="application/zip",
+                    provenance={
+                        "adapter": ADAPTER,
+                        "adapter_version": ADAPTER_VERSION,
+                        "renderer": renderer,
+                        **({"renderer_requested": requested} if requested != renderer else {}),
+                        **({"renderer_choice": choice} if choice else {}),
+                        "renderer_fallback": fallback,
+                        "narration": {
+                            k: spoken.get(k)
+                            for k in ("engine", "model", "nfe", "voice", "reuse_key")
+                        },
+                        "music": None,
+                        "acceleration": "cpu",
+                        "parameters": params.model_dump(),
+                        "inputs": [i["artifact_id"] for i in ctx.inputs],
+                        "scenes": len(props["scenes"]),
+                        "duration_seconds": round(seconds, 3),
+                        "timeline": bundle.timeline(props),
+                        "segments": counts,
+                    },
+                )
+            }
 
         def draw() -> int:
             ctx.progress("render")
@@ -753,6 +847,65 @@ class RenderAdapter:
                 },
             )
         }
+
+    def _preview_scenes(
+        self,
+        source: Path,
+        props: dict[str, Any],
+        public: Path,
+        ctx: TaskContext,
+        errors: Path,
+        scale: float = 1.0,
+    ) -> tuple[Path, dict[str, int]]:
+        """One muxed MP4 per scene, zipped with its manifest: the ``render.scenes`` preview.
+
+        Each scene is drawn alone and paired with its own narration, without music. A preview
+        never falls back to the whole video: a scene that cannot be drawn alone raises
+        :class:`segments.SegmentUnavailableError`.
+        """
+        scenes = props["scenes"]
+        names = _scene_names(source, scenes)
+        ctx.progress("render")
+        folder = ctx.scratch / "scene-previews"
+        folder.mkdir(parents=True)
+        files: list[tuple[str, Path]] = []
+        entries: list[dict[str, Any]] = []
+        reused = 0
+        for index, scene in enumerate(scenes):
+            ctx.check()
+            part, key, kept = self._segment(props, index, public, ctx, errors, scale)
+            reused += int(kept)
+            audio = ctx.scratch / "hf-segments" / f"scene{index:03d}.wav"
+            try:
+                hyperframes.narration({**props, "scenes": [scene]}, public, audio)
+            except bundle.BundleError as exc:
+                log.warning("narration refused: %s", json.dumps(str(exc))[1:-1])
+                raise segments.SegmentUnavailableError("narration") from None
+            ctx.check()
+            name = f"scene{index + 1:03d}.mp4"
+            target = folder / name
+            code = run_renderer(hyperframes.mux(part, audio, target), ctx, errors, append=True)
+            if code != 0 or not target.is_file() or target.stat().st_size == 0:
+                raise segments.SegmentUnavailableError("mux")
+            try:
+                self._inspect(target, scale, (props["width"], props["height"]))
+            except output.OutputError as exc:
+                log.error("scene preview refused: %s", exc.reason)
+                raise segments.SegmentUnavailableError("output") from None
+            files.append((name, target))
+            entries.append(
+                {
+                    "id": names[index],
+                    "file": name,
+                    "key": key,
+                    "frames": scene["frames"],
+                    "seconds": round(scene["frames"] / props["fps"], 3),
+                }
+            )
+        manifest = {"version": 1, "fps": props["fps"], "scenes": entries}
+        archive = ctx.scratch / "scenes.zip"
+        _write_scenes(archive, manifest, files)
+        return archive, {"total": len(scenes), "reused": reused}
 
     def _mix_music(
         self, track: dict[str, Any], public: Path, rendered: Path, ctx: TaskContext, errors: Path
