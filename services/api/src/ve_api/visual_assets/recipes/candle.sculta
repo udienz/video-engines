@@ -1,0 +1,7 @@
+# A candle: a smooth wax column with a melted hollow at the top, a wick, a teardrop flame and two drips.
+wax = cyl(0.5, 2.2, segs=64, at=(0,0,1.1)) | cut(sphere(0.42, segs=48, rings=24, at=(0,0,2.38))) | smooth(angle=50) | mat("wax", color=(0.96,0.92,0.80), roughness=0.55)
+drip_a = sphere(0.09, segs=24, rings=12) | scale(0.7,0.7,3.2) | move(0.47,0,1.92) | smooth(angle=60) | mat("wax", color=(0.96,0.92,0.80), roughness=0.55)
+drip_b = sphere(0.07, segs=24, rings=12) | scale(0.8,0.8,2.6) | move(-0.30,0.38,1.97) | smooth(angle=60) | mat("wax", color=(0.96,0.92,0.80), roughness=0.55)
+wick = cyl(0.025, 0.32, segs=16, at=(0,0,2.42)) | mat("wick", color=(0.10,0.08,0.07), roughness=0.9)
+flame = sphere(0.17, segs=48, rings=24) | scale(0.8,0.8,1.8) | move(0,0,2.82) | smooth(angle=60) | mat("flame", color=(1.0,0.72,0.18), roughness=0.3)
+core = sphere(0.08, segs=32, rings=16) | scale(0.8,0.8,1.5) | move(0,0,2.68) | smooth(angle=60) | mat("core", color=(0.55,0.75,1.0), roughness=0.3)

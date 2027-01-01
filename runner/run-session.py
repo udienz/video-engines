@@ -52,11 +52,23 @@ def opencode_step(part):
     return tokens, cost
 
 
+def writes_scenes(part):
+    """Whether a tool call of the session writes ``scenes.json``, the first sign of a script."""
+    if not isinstance(part, dict):
+        return False
+    tool = str(part.get("tool", ""))
+    shown = json.dumps(part.get("state", part))
+    if tool in ("write", "edit", "patch", "apply_patch"):
+        return "scenes.json" in shown
+    return tool == "bash" and re.search(r">>?\s*\S*scenes\.json", shown) is not None
+
+
 def decode(output, status):
     # Never feed tool transcripts or raw stderr to Studio.
     error = ""
     started = False
     report = {}
+    marks = {}
     text = False
     tokens: dict[str, int] = {}
     cost = 0.0
@@ -70,6 +82,12 @@ def decode(output, status):
         if event.get("type") == "tool_use":
             started = True
             report["tool_events"] = report.get("tool_events", 0) + 1
+            if "script_turn" not in marks and writes_scenes(event.get("part")):
+                # The step number and the tokens spent before the script exists (no extra request).
+                marks = {
+                    "script_turn": report.get("num_turns", 0) + 1,
+                    "script_tokens": sum(tokens.values()),
+                }
         elif event.get("type") == "step_finish":
             report["num_turns"] = report.get("num_turns", 0) + 1
             counted, charged = opencode_step(event.get("part"))
@@ -110,6 +128,8 @@ def decode(output, status):
                 return "invalid_result", report
     if tokens:
         report["usage"] = tokens
+    if marks:
+        report["marks"] = marks
     if cost:
         report["total_cost_usd"] = cost
     complete = text and not error
@@ -374,7 +394,7 @@ def main():
                 reason, report = "invalid_result", {}
         if proc.returncode == 124:
             # What it used before it was stopped still counts; its events decide nothing else.
-            kept = ("usage", "num_turns", "total_cost_usd")
+            kept = ("usage", "num_turns", "total_cost_usd", "marks")
             reason, report = "timeout", {k: report[k] for k in kept if k in report}
         tokens = report.get("usage") or {}
         # A session stopped after it wrote its result is finished work, not a lost attempt.
@@ -398,6 +418,10 @@ def main():
         if cost is not None:
             report["total_cost_usd"] = cost
         report["usage"] = {**tokens, "agents": history}
+        # Which skill the request followed, so a comparison of two runs names it.
+        skill = ((claim.get("input") or {}).get("visual_plan") or {}).get("skill")
+        if isinstance(skill, str):
+            report["skill"] = skill
         report["duration_ms"] = int((time.monotonic() - start) * 1000)
         # How sure we are about what it cost: a reported amount is "actual", none stays
         # "unknown" rather than a guess.

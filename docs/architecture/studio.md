@@ -850,6 +850,8 @@ started for the Video's packages, money from `studio_cost` only, and recovery fr
 The runner client also forwards `engine` and `cost_basis` with an attempt's usage, so the ledger
 names the engine for attempts finished by the updated runner bundle.
 
+It also forwards `skill` (the production skill the request followed) and `marks`: `script_turn` and `script_tokens` are the step number and the tokens spent before the session first wrote `scenes.json`, read from the session's own events without another request. They show how much of a develop session goes before the script exists.
+
 ### What the installation still lacks
 
 `GET /v1/owner/studio/setup` says for each part a Video needs whether it is `ready`, `offline`, `missing` or `unknown`; the create form and the overview list what is not ready with a link to where it is set up. `missing` means the part never reported to this installation: no runner ever asked for work, no worker ever declared `media.tts`, `media.render` or `media.qc`, or no AI connection (`studio.chat_routes`) is saved for the script, which the runner cannot replace with a setting of its own. Only that sets `can_create` to false, which turns off the **Buat Video** button before a script is paid for. `offline` worked here before, so a request waits in the queue. `unknown` is for the image provider, which is optional. The API itself still accepts a request: agents and schedules queue as before, and nothing here loses a request.

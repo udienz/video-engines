@@ -126,7 +126,7 @@
     "scripts/science_templates.py": "b1085aded775427a23918da6ec07544092d9255c14b23abfc854a7d505857b20",
     "scripts/send_handoff.py": "c9639d9a68d78c8ffdd0f91dbb21ca811d7f7a6f5bccfa668b60f70f237be3a8",
     "scripts/studio_check.py": "daa32c2f29cccdda07bf31f9ad96c286e638d3398ac77cdb715cca6c7cfde9ef",
-    "scripts/studio_client.py": "fa473df3233504db84598b576665d3e733dd1843c59610fe20745e434959b1e4",
+    "scripts/studio_client.py": "7d389370fdbcf302fa5eaee002844f1d1db95fbbae9f1bded42c7c0673d7b007",
     "scripts/studio_package.py": "611bbfbc33a87e039c8efe498580379321ce3441b733a1e386eafb0321cb314a",
     "scripts/submit_handoff.py": "30a93fbdb16fffd935d502429472ddb34294165779347df601edacce31e45a53",
     "scripts/sync_inventory.py": "e9d4f3b52137882bab87ad6b48ed532da3dac6a7b10738924d493cc150024959",
