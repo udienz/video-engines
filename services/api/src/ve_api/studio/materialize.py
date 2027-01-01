@@ -96,6 +96,8 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
         ),
         # The render worker validates 3D models against this face budget, not the default 50,000.
         "model_triangles": app_settings.model3d(app_settings.stored(conn)).max_render_triangles,
+        # The default rotation speed of a still model when its beat names no rpm.
+        "spin_rpm": app_settings.model3d(app_settings.stored(conn)).spin_rpm,
         "requested_skills": mentioned_skills(task.input_text),
         # The verified production skill this Video follows, with its pinned digest; null means no
         # skill is pinned (Automatic when the bundle has none). On a develop task the Video does

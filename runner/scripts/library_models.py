@@ -295,6 +295,75 @@ def clip_motions(
     return motions
 
 
+def task_spin_rpm(root: Path) -> float:
+    """The default turns per minute of a still model, from the task the server wrote."""
+    task = root / ".studio" / "task.json"
+    if not task.is_file():
+        return choreography.RPM_DEFAULT
+    try:
+        value = json.loads(task.read_text()).get("spin_rpm", choreography.RPM_DEFAULT)
+    except (OSError, ValueError, AttributeError):
+        return choreography.RPM_DEFAULT
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int | float)
+        or not choreography.RPM_MIN <= value <= choreography.RPM_MAX
+    ):
+        return choreography.RPM_DEFAULT
+    return float(value)
+
+
+def spin_axis(points: list[Point]) -> str:
+    """The axis a still model turns about: its thinnest axis when it is clearly a disc or ring,
+    otherwise upright."""
+    spans = [max(p[a] for p in points) - min(p[a] for p in points) for a in range(3)]
+    order = sorted(range(3), key=lambda a: spans[a])
+    thinnest, next_one = order[0], order[1]
+    return "xyz"[thinnest] if spans[thinnest] <= 0.5 * spans[next_one] else "y"
+
+
+def _swept(points: list[Point], axis: str, steps: int = 8) -> list[Point]:
+    """The points a model covers while it turns a full circle about ``axis``."""
+    i, j = {"x": (1, 2), "y": (0, 2), "z": (0, 1)}[axis]
+    out: list[Point] = []
+    for step in range(steps):
+        angle = 2 * math.pi * step / steps
+        cos, sin = math.cos(angle), math.sin(angle)
+        for p in points:
+            a, b = p[i] * cos - p[j] * sin, p[i] * sin + p[j] * cos
+            q = [p[0], p[1], p[2]]
+            q[i], q[j] = a, b
+            out.append((q[0], q[1], q[2]))
+    return out
+
+
+def spin_motions(
+    scene: dict[str, Any], words: list[int], axis: str, rpm_default: float
+) -> list[dict[str, Any]]:
+    """Rigid rotation of a still model during each beat, bounded by the words of the beat.
+
+    A still model has no clip to play: what moves is the whole object, about one axis. Every beat
+    must ask for a rotation; a beat that asks for something else is not made up here.
+    """
+    beats = choreography.readable_beats(scene)
+    if not beats or not all(choreography.is_rotation(beat["action"]) for beat in beats):
+        return []
+    spans = choreography.windows(scene["narration"], beats)
+    motions: list[dict[str, Any]] = []
+    for span, beat in sorted(zip(spans, beats, strict=True), key=lambda item: item[0]):
+        start, end = max(span[0], words[0]), min(span[1], words[1])
+        if start >= end:
+            continue
+        rate = float(beat.get("rpm", rpm_default))
+        motions.append(
+            {
+                "type": "spin", "target": "model", "axis": axis,
+                "turns_per_s": rate / 60, "words": [start, end],
+            }
+        )  # fmt: skip
+    return motions
+
+
 def _is_flat(points: list[Point]) -> bool:
     """Whether the model is a slab, such as a block of terrain: much wider than it is tall."""
     height = max(p[1] for p in points) - min(p[1] for p in points)
@@ -305,27 +374,46 @@ def _is_flat(points: list[Point]) -> bool:
 def model_shot(
     name: str, words: list[int], digest: str, points: list[Point], picture: str | None,
     index: int, portrait: bool, motions: list[dict[str, Any]] | None = None,
+    spin: str | None = None,
 ) -> dict[str, Any]:
-    """One compose@2 shot of one model, checked by the contract the render worker checks."""
+    """One compose@2 shot of one model, checked by the contract the render worker checks.
+
+    ``spin`` is the axis a still model turns about: the camera is then fixed, and the model is
+    framed at every angle it reaches while turning.
+    """
     move = MOVES[index % len(MOVES)]
+    if spin:
+        points = _swept(points, spin)
     if _is_flat(points):
         # A slab seen from a low angle shows only its edge; look down on it instead.
         move = {end: {**pose, "height": pose["height"] + FLAT_LIFT} for end, pose in move.items()}
+    if spin:
+        # The model turns and the view holds still, so its shapes stay readable on screen.
+        move = {"from": move["to"], "to": move["to"]}
     size, drop = frame(points, move, portrait)
     size = round(size - 0.005, 2)
     target = [0, round(drop, 3), 0]
     stage: dict[str, Any] = {"floor": round(min(p[1] for p in points) * size, 3)}
     if picture:
         stage["picture"] = picture
+    camera: dict[str, Any]
+    if spin:
+        eye, _ = _camera(move, 0.0, drop)
+        camera = {
+            "move": "static", "ease": "linear",
+            "from": {"pos": [round(v, 3) for v in eye], "target": target, "fov": FOV},
+        }
+    else:
+        camera = {
+            "move": "orbit", "ease": "linear",
+            "from": {**move["from"], "target": target, "fov": FOV},
+            "to": {**move["to"], "target": target},
+        }
     params = {
         "projection": "perspective",
         "background": BACKGROUND,
         "stage": stage,
-        "camera": {
-            "move": "orbit", "ease": "linear",
-            "from": {**move["from"], "target": target, "fov": FOV},
-            "to": {**move["to"], "target": target},
-        },
+        "camera": camera,
         "objects": [{"id": "model", "kind": "model", "model": digest, "size": size}],
         "motions": motions or [],
     }
@@ -404,6 +492,7 @@ def show(
     report: list[dict[str, Any]] = []
     outlines: dict[str, list[Point]] = {}
     pictures: list[str] = []
+    rpm = task_spin_rpm(root)
     shown = spoken = 0
     for scene in document["scenes"]:
         shots: list[dict[str, Any]] = []
@@ -433,13 +522,19 @@ def show(
             for n, (digest, _, data) in enumerate(usable):
                 words = [total * n // len(usable), total * (n + 1) // len(usable)]
                 motions = []
-                if scene["id"] in asked and (moments := clip_of(data)) is not None:
-                    motions = clip_motions(asked[scene["id"]], words, moments)
+                spin: str | None = None
+                if scene["id"] in asked:
+                    if (moments := clip_of(data)) is not None:
+                        motions = clip_motions(asked[scene["id"]], words, moments)
+                    else:
+                        axis = spin_axis(outlines[digest])
+                        motions = spin_motions(asked[scene["id"]], words, axis, rpm)
+                        spin = axis if motions else None
                     if motions:
                         moves[scene["id"]] = ""
                 shots.append(model_shot(
                     f"{scene['id']}-M{n + 1}", words, digest, outlines[digest], picture,
-                    shown + n, size[0] < size[1], motions,
+                    shown + n, size[0] < size[1], motions, spin,
                 ))
         except ValueError as exc:
             print(f"{scene['id']}: keeps its picture: {exc}")

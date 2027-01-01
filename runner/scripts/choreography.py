@@ -7,7 +7,9 @@ or which file it comes from. Whoever makes the asset knows that:
 * a drawing is made in layers, and its maker says how each layer moves for each beat
   (:func:`check_drawing`);
 * a 3D model carries one clip, and its maker says which stretch of the clip shows each movement
-  (:func:`check_moments`).
+  (:func:`check_moments`);
+* a still 3D model turns rigidly about one axis, at the beat's ``rpm`` or the server's default
+  (:func:`is_rotation`).
 
 The package step joins the two and writes ordinary ``compose@2`` motions bounded by words. All of it
 is bounded data: no expression, no script, no URL.
@@ -30,8 +32,29 @@ MAX_TIMES = 12
 BLEED = 0.15
 PATHS = ("straight", "x_first", "y_first")
 EASES = ("linear", "smooth", "in", "out")
-# Text of a beat and how long it may be. Everything but ``until`` is required.
+# Text of a beat and how long it may be. Everything but ``until`` and ``rpm`` is required.
 BEAT = {"moves": 40, "action": 75, "from": 120, "to": 120, "purpose": 200, "cue": 120, "until": 120}
+BEAT_FIELDS = frozenset(BEAT) | {"rpm"}
+# A rigid rotation of the whole object needs no moving parts in the model: the renderer turns it.
+# A beat may set its own ``rpm`` (negative turns the other way); otherwise the server's default
+# applies. Ambiguous English words such as "turn" (which can mean "becomes") are left out.
+RPM_MIN, RPM_MAX, RPM_DEFAULT = 0.1, 30.0, 5.6
+ROTATION = frozenset(
+    {
+        "rotate",
+        "rotates",
+        "rotating",
+        "rotation",
+        "spin",
+        "spins",
+        "spinning",
+        "berputar",
+        "berputarnya",
+        "putar",
+        "memutar",
+        "diputar",
+    }
+)
 LAYER_NAME = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 SENTENCE_END = re.compile(r"[.!?][\"\u201d\u2019)]*$")
 STATE = ("dx", "dy", "turn", "scale", "opacity")
@@ -53,7 +76,12 @@ def _find(words: list[str], phrase: str, start: int = 0) -> tuple[int, int] | No
     return None
 
 
-def beats(scene: dict[str, Any]) -> list[dict[str, str]]:
+def is_rotation(text: str) -> bool:
+    """Whether an action or beat phrase asks for one whole object to turn about an axis."""
+    return any(_word(word) in ROTATION for word in str(text).split())
+
+
+def beats(scene: dict[str, Any]) -> list[dict[str, Any]]:
     """The checked beats of one scene, in order. ``ValueError`` names the first problem."""
     visual = scene.get("visual")
     raw = visual.get("choreography") if isinstance(visual, dict) else None
@@ -62,14 +90,14 @@ def beats(scene: dict[str, Any]) -> list[dict[str, str]]:
     if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_BEATS:
         raise ValueError(f"choreography: expected 1 to {MAX_BEATS} beats")
     words = [_word(word) for word in str(scene.get("narration") or "").split()]
-    found: list[dict[str, str]] = []
+    found: list[dict[str, Any]] = []
     for number, item in enumerate(raw, 1):
         path = f"choreography beat {number}"
         if not isinstance(item, dict):
             raise ValueError(f"{path}: expected an object")
-        if unknown := sorted(set(item) - set(BEAT)):
+        if unknown := sorted(set(item) - BEAT_FIELDS):
             raise ValueError(f"{path}: unknown field {unknown[0]!r}")
-        beat: dict[str, str] = {}
+        beat: dict[str, Any] = {}
         for name, longest in BEAT.items():
             value = item.get(name)
             if value is None and name == "until":
@@ -77,6 +105,10 @@ def beats(scene: dict[str, Any]) -> list[dict[str, str]]:
             if not isinstance(value, str) or not 1 <= len(value.strip()) <= longest:
                 raise ValueError(f"{path}: {name} needs 1 to {longest} characters")
             beat[name] = " ".join(value.split())
+        if "rpm" in item and item["rpm"] is not None:
+            if not is_rotation(beat["action"]):
+                raise ValueError(f"{path}: rpm belongs to a beat that rotates the object")
+            beat["rpm"] = _rpm(item["rpm"], f"{path}.rpm")
         cue = _find(words, beat["cue"])
         if cue is None:
             raise ValueError(f"{path}: the narration does not say its cue {beat['cue']!r}")
@@ -90,7 +122,7 @@ def beats(scene: dict[str, Any]) -> list[dict[str, str]]:
     return found
 
 
-def readable_beats(scene: dict[str, Any]) -> list[dict[str, str]]:
+def readable_beats(scene: dict[str, Any]) -> list[dict[str, Any]]:
     """The beats, or none when they do not hold: a scene is never lost over its choreography."""
     try:
         return beats(scene)
@@ -98,12 +130,12 @@ def readable_beats(scene: dict[str, Any]) -> list[dict[str, str]]:
         return []
 
 
-def action_of(beat: dict[str, str]) -> str:
+def action_of(beat: dict[str, Any]) -> str:
     """The movement as one phrase, the way a visual requirement names it in ``actions``."""
     return f"{beat['moves']} {beat['action']}"
 
 
-def windows(narration: str, found: list[dict[str, str]]) -> list[tuple[int, int]]:
+def windows(narration: str, found: list[dict[str, Any]]) -> list[tuple[int, int]]:
     """The words ``[first, last)`` during which each beat moves.
 
     A beat starts at the first word of its cue. It ends with ``until``, or else with the sentence
@@ -135,6 +167,20 @@ def margins(width: int, height: int) -> tuple[int, int]:
 def _number(value: Any, path: str, low: float, high: float) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float) or not low <= value <= high:
         raise ValueError(f"{path}: expected a number from {low:g} to {high:g}")
+    return float(value)
+
+
+def _rpm(value: Any, path: str) -> float:
+    """Turns per minute; a negative rate turns the other way around the axis."""
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int | float)
+        or not RPM_MIN <= abs(value) <= RPM_MAX
+    ):
+        raise ValueError(
+            f"{path}: expected a number from {RPM_MIN:g} to {RPM_MAX:g},"
+            " negative turns the other way"
+        )
     return float(value)
 
 

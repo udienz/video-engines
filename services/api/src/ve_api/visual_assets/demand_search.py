@@ -242,7 +242,8 @@ def _after_search(conn: Connection, row: Any, search: dict[str, Any], now: datet
         _move(conn, row.id, NONE_FOUND, search, now)
     elif row.factuality == "documentary":  # a generated model is schematic, never evidence
         _move(conn, row.id, DOCUMENTARY, search, now)
-    elif row.actions and search.get("form") in STILL:  # RootCause makes models that stand still
+    elif visuals.moving_actions(row.actions or []) and search.get("form") in STILL:
+        # RootCause makes models that stand still; a rigid spin needs no moving parts.
         _move(conn, row.id, NO_MOVEMENT, search, now)
     else:
         _queue_generation(conn, row, search, now)
@@ -259,7 +260,8 @@ def _queue_generation(
     if row.category.startswith(visuals.VECTOR):
         engine = "clipen"
     else:
-        still = search.get("form") in NATURE and not (row.actions and search["form"] == "terrain")
+        movement = bool(visuals.moving_actions(row.actions or []))
+        still = search.get("form") in NATURE and not (movement and search["form"] == "terrain")
         engine = "rootcause" if still else "sculta"
     round_ = int(search.get("round") or 0) + (1 if history is None else 0)
     minutes = app_settings.model3d(app_settings.stored(conn)).generate_minutes
@@ -351,7 +353,9 @@ def search_one(deps: Any, now: datetime) -> bool:
         if _reuse(conn, row, search, now):
             return True
         # A system that a reviewed recipe moves as one model (the Earth and the Moon) is one object.
-        if spec.actions and generation.reviewed_motion([spec.concept, *search["names"]]):
+        if visuals.moving_actions(spec.actions) and generation.reviewed_motion(
+            [spec.concept, *search["names"]]
+        ):
             search["rough"] = True
         # A landform is built as one piece of ground, even when its name is plural (a dune field).
         elif not search["single_object"] and search.get("form") != "terrain":
@@ -367,8 +371,14 @@ def search_one(deps: Any, now: datetime) -> bool:
         acquiring = acquisition.acquire_enabled(conn, deps.settings)
     # A demand whose Video already waited its full time goes on to generation after one try.
     hurried = bool(tried) and "generate_until" in search
-    # The catalogs hold models that stand still, which never show a movement the scene explains.
-    if acquiring and len(tried) < CATALOG_TRIES and not hurried and not spec.actions:
+    # The catalogs hold models that stand still, which never show a movement of parts; a rigid
+    # rotation of the whole object is shown by the renderer.
+    if (
+        acquiring
+        and len(tried) < CATALOG_TRIES
+        and not hurried
+        and not visuals.moving_actions(spec.actions)
+    ):
         try:
             found = _search_catalogs(deps, spec, search["names"], tried)
         except Exception:  # a catalog that cannot be read must not keep the model from being made

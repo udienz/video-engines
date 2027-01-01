@@ -59,8 +59,9 @@ conservative default and note it in the QA note.
      particular named place).
      When the scene explains a movement of such an object (a beam tips, a wheel turns, a piston
      pumps), use `model`, describe that movement in `choreography` and say in `picture` how it moves:
-     only a model whose parts really move is then shown. The engine makes one when it has none, and
-     the scene keeps its picture when none can be made.
+     only a model whose parts really move is then shown. A whole object turning rigidly (a ring
+     spinning about its axis) is not a movement of parts: a still model turns with a `spin` motion.
+     The engine makes one when it has none, and the scene keeps its picture when none can be made.
    - `render`: one object, plant or rock as a crisp studio-lit still, when detail matters more
      than turning it (a close view of a specimen, an instrument, a finished product). Same rules,
      `picture` and requirement as `model`, in a vertical and in a landscape Video.
@@ -103,7 +104,10 @@ conservative default and note it in the QA note.
    "until": "<optional: the exact words at which it ends>"}`. Without `until` a beat lasts to the end
    of its sentence. `moves` and `action` are English, at most 40 and 75 characters, for example
    `"moves": "left seafloor block", "action": "jumps straight up by a step"`. Name real things of the
-   picture, one movement per beat, cause before effect, and no camera moves. The engine draws a
+   picture, one movement per beat, cause before effect, and no camera moves. A beat that turns the
+   whole object rigidly (its `action` says rotate, spin or berputar) may set its own `"rpm"` from
+   0.1 to 30, negative turning the other way; without it the server's `visual.model3d.spin_rpm`
+   applies, and a still model turns about its thinnest axis with a fixed camera. The engine draws a
    `vector` scene in layers, or makes a model with those moving parts, and times each beat to the
    voice. It keeps the still picture and says so when it cannot. Write the narration of such a scene
    so that each step has its own words, and let `picture` describe the whole picture with every part
@@ -193,10 +197,11 @@ conservative default and note it in the QA note.
    Beside `scenes.json`, write `visual-requirements.json` (contract `visual-requirements@1`):
    one entry per subject, prop, place or texture the Video must actually show, with
    `requirement_key`, `concept`, `category`, the `scene_ids` that need it, and the `features` and
-   `actions` an asset must support. `actions` lists only movement of parts against each other that the
-   narration explains, one short phrase each that names the part ("pestle rises and falls"). Leave it
-   empty for a turning camera, for an object that only turns or travels as a whole, and when nothing
-   moves, and also when the scene has a `choreography`: its beats are used. Never name an asset, file or asset ID: the engine resolves the
+   `actions` an asset must support. `actions` lists movement of parts against each other that the
+   narration explains, one short phrase each that names the part ("pestle rises and falls"), or a
+   rigid rotation of the whole object ("ring spins about its axis"). Leave it empty for a turning
+   camera, for an object that only travels as a whole, and when nothing moves, and also when the
+   scene has a `choreography`: its beats are used. Never name an asset, file or asset ID: the engine resolves the
    need against the approved registry. Every requirement must be made: each scene in its
    `scene_ids` shows it, as a photo or a picture, and none is left for later. Write `concept` in English and
    start it with the plain name of the thing ("wall clock with ..."). A `vector` scene needs none.
@@ -206,7 +211,7 @@ conservative default and note it in the QA note.
    visible for the scene to be true. For an object of `input.local_visuals`, copy its `category`
    and `features` exactly, including `asset:...`, which is the only asset name allowed. Its `actions`
    lists what its parts do; an empty list is a model that stands still, so do not copy its `asset:...`
-   for a scene that needs `actions`. One scene
+   for a scene that needs `actions` other than a rigid rotation. One scene
    shows at most two objects, never in contact with each other. Otherwise use the category `prop`
    for one rigid object, `character` for a person or an animal with a role, and otherwise the word
    that fits (`place`, `diagram`, `texture`).

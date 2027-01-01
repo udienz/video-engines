@@ -66,6 +66,57 @@ def test_the_runner_carries_the_same_contract() -> None:
     assert (ROOT / "runner/scripts/choreography.py").read_bytes() == contract.read_bytes()
 
 
+SPIN = {
+    "moves": "cincin", "action": "berputar pada porosnya", "from": "diam", "to": "berputar",
+    "purpose": "Menunjukkan bentuk cincin.", "cue": "Mikroskop tua",
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("text", "rotates"),
+    [
+        ("ring spins", True),
+        ("berputar pelan", True),
+        ("Endurance rotates about its axis", True),
+        ("cincin berputarnya pelan", True),
+        ("turns red", False),  # "turn" is ambiguous: it can mean "becomes"
+        ("the ground jumps up", False),
+    ],
+)
+def test_a_rotation_beat_is_recognised_by_its_words(text: str, rotates: bool) -> None:
+    assert choreography.is_rotation(text) is rotates
+
+
+def test_a_rotation_beat_may_name_its_rate_or_leave_the_default() -> None:
+    (plain,) = choreography.beats(scene([SPIN]))
+    assert "rpm" not in plain
+    (slow,) = choreography.beats(scene([{**SPIN, "rpm": 0.1}]))
+    assert slow["rpm"] == 0.1
+    (reverse,) = choreography.beats(scene([{**SPIN, "rpm": -12.5}]))
+    assert reverse["rpm"] == -12.5
+    assert choreography.RPM_DEFAULT == 5.6
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        ({"rpm": 0}, "expected a number from 0.1 to 30"),
+        ({"rpm": 31}, "expected a number from 0.1 to 30"),
+        ({"rpm": -31}, "expected a number from 0.1 to 30"),
+        ({"rpm": "fast"}, "expected a number from 0.1 to 30"),
+        ({"rpm": True}, "expected a number from 0.1 to 30"),
+    ],
+)
+def test_an_rpm_that_does_not_hold_is_refused(change: dict[str, Any], why: str) -> None:
+    with pytest.raises(ValueError, match=why):
+        choreography.beats(scene([{**SPIN, **change}]))
+
+
+def test_an_rpm_belongs_only_to_a_beat_that_rotates_the_object() -> None:
+    with pytest.raises(ValueError, match="rpm belongs to a beat that rotates"):
+        choreography.beats(scene([{**GROUND, "rpm": 5.6}]))
+
+
 def test_a_beat_lasts_from_its_cue_to_the_next_one_or_the_end_of_its_sentence() -> None:
     beats = choreography.beats(scene([GROUND, WATER]))
     assert choreography.windows(NARRATION, beats) == [(3, 6), (6, 9)]

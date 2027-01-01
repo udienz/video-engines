@@ -736,6 +736,11 @@ def _shows(actions: set[str], needed: str) -> bool:
     return normal(needed) in actions or any(words & set(action.split()) for action in actions)
 
 
+def moving_actions(actions: Iterable[str]) -> list[str]:
+    """Actions that need parts moving against each other, not the whole object turning rigidly."""
+    return [action for action in actions if not choreography.is_rotation(action)]
+
+
 def _failing_validation(conn: Connection, version_id: UUID) -> bool:
     return (
         conn.execute(
@@ -817,9 +822,13 @@ def _incompatible(spec: Spec, asset: Any, version: Any, named: bool = False) -> 
         return f"features:{','.join(missing)}"
     actions = _actions_of(version)
     if model and normal(spec.category) != "character":
-        # A need lists only movement of parts. A model that stands still never shows it, and one
-        # that moves shows it when its clip was made for a movement of the same part.
-        lacking = [action for action in spec.actions if not _shows(actions, action)]
+        # A need lists movement of parts, or a rigid rotation of the whole object. A still model
+        # shows the latter with a spin motion, without moving parts in its clip.
+        lacking = [
+            action
+            for action in spec.actions
+            if not (choreography.is_rotation(action) or _shows(actions, action))
+        ]
     elif spec.category.startswith(VECTOR):
         # A drawing moves only in the layers it was made with. One whose motion was tried for
         # these very movements and refused serves as a still: another try would end the same way.
@@ -894,7 +903,7 @@ def replaceable(conn: Connection, spec: Spec, row: Any) -> bool:
 
     if (
         row.format != "glb"
-        or spec.actions
+        or moving_actions(spec.actions)
         or spec.factuality == "documentary"
         or _look(row).get("detail") == "detailed"
         or _reviewed_by(row)
