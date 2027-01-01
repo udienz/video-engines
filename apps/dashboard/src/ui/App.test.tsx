@@ -200,6 +200,7 @@ beforeEach(() => {
     "GET /api/v1/owner/instances": { items: [job], next: null },
     "GET /api/v1/owner/tasks": { items: [task], next: null, server_time: NOW },
     "GET /api/v1/owner/reviews": { items: [], next: null },
+    "GET /api/v1/owner/inventory": { items: [{}], total: 1, page: 1, page_size: 1 },
     "GET /api/v1/owner/workers": { items: [], server_time: NOW },
     "GET /api/v1/owner/audit": { items: [], next: null },
     "GET /api/v1/owner/destinations": [],
@@ -519,6 +520,19 @@ describe("dashboard", () => {
     render(<App />);
     const again = await screen.findByRole("navigation", { name: "Menu utama" });
     expect(await within(again).findByRole("link", { name: "QC & Persetujuan" })).toBeTruthy();
+  });
+
+  it("hides the Inventaris menu while nothing was handed in from outside or the Git catalogue", async () => {
+    const link = (m: HTMLElement) => within(m).queryByRole("link", { name: "Inventaris", hidden: true });
+    render(<App />);
+    const menu = await screen.findByRole("navigation", { name: "Menu utama" });
+    await waitFor(() => expect(link(menu)).toBeTruthy());
+    cleanup();
+
+    replies["GET /api/v1/owner/inventory"] = { items: [], total: 0, page: 1, page_size: 1 };
+    render(<App />);
+    const again = await screen.findByRole("navigation", { name: "Menu utama" });
+    await waitFor(() => expect(link(again)).toBeNull());
   });
 
   it("moves an old QC link of a Studio Video to that Video's Terbit tab", async () => {

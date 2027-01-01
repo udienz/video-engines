@@ -300,7 +300,11 @@ describe("Inventaris", () => {
 
     const table = await screen.findByRole("table", { name: "Daftar inventaris" });
     expect(within(table).queryByRole("columnheader", { name: "Sumber" })).toBeNull();
-    const asked = () => urls.filter((url) => new URL(url).pathname === "/api/v1/owner/inventory");
+    const asked = () =>
+      urls.filter((url) => {
+        const u = new URL(url);
+        return u.pathname === "/api/v1/owner/inventory" && u.searchParams.get("page_size") !== "1";
+      });
     // Asked once, with the stored view, not first with the defaults.
     expect(asked()).toHaveLength(1);
     expect(asked()[0]).toContain("posisi=terbit");
