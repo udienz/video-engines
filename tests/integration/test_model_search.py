@@ -27,7 +27,7 @@ from test_visual_asset_work import glb
 
 from ve_api.studio import sculta, visuals
 from ve_api.studio.owner import retry_studio_task
-from ve_api.visual_assets import demand_search, engines, imports, jobs, looks, stills
+from ve_api.visual_assets import demand_search, engines, generation, imports, jobs, looks, stills
 from ve_api.visual_assets.fetch import Document, DownloadError
 from ve_api.visual_assets.imports import Deps
 from ve_api.visual_assets.settings import VisualAssetSettings
@@ -684,6 +684,10 @@ def test_a_moving_object_comes_from_a_reviewed_recipe_without_a_model_call(
     (model,) = world.models()
     assert model.manifest["actions"] == list(actions)
     assert model.manifest["procedural"]["reviewed_recipe"] == recipe
+    # A longer wording still holds every word of the known name.
+    assert generation.reviewed_motion([f"{concept} seen from above"]) == recipe.removesuffix(
+        ".sculta"
+    )
 
 
 @pytest.mark.parametrize(
