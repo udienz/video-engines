@@ -184,7 +184,10 @@ IMAGE_ENV=()
 [ -n "$IMAGE_LINES" ] && mapfile -t IMAGE_ENV <<< "$IMAGE_LINES"
 if [ -n "${EDITOR_USER:-}" ] && [ -d "$RUN_DIR/secrets" ]; then
   KEY_FILES=()
-  for key in "$RUN_DIR/secrets/"{image-key,image-fallback-key,chat-key-*}; do
+  # The chat key stays readable by the runner user only: run-session.py proxies it (SEC-05).
+  CHAT_KEYS="none-"
+  [ "${VE_RUNNER_KEY_PROXY:-1}" = 0 ] && CHAT_KEYS="chat-key-*"
+  for key in "$RUN_DIR/secrets/"{image-key,image-fallback-key,$CHAT_KEYS}; do
     if [ -f "$key" ]; then KEY_FILES+=("$key"); fi
   done
   setfacl -m "u:$EDITOR_USER:x" "$RUN_DIR/secrets" \

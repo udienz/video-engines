@@ -103,3 +103,11 @@ An empty or rejected candidate goes to the task's existing hold and retry flow.
   last night" a manifest diff, and stops a content commit from changing what a session is told to do.
 - Content that a session *reads as instructions* (skills, agents) is shipped in the bundle too;
   content a session *produces* (videos, families, assets) still arrives from Studio at task time.
+
+## Chat router key (SEC-05)
+
+The chat router key is a 0600 file owned by the runner user. `run-session.py` starts a small local
+proxy (`scripts/key_proxy.py`, 127.0.0.1, only `/chat/completions`, `/responses` and `/models`) that
+adds the key, and the session user's agent gets a placeholder key and the proxy's address. The
+session user can use the router through the proxy but cannot read the key. `VE_RUNNER_KEY_PROXY=0`
+turns it off and gives the session user the key file again.
