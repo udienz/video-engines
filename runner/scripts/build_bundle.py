@@ -641,8 +641,11 @@ def auto_document(
                     raise BundleError(f"{ref} tidak ada di manifest")
                 target, data = manifest_picture(manifest, rows, ref)
                 files[target] = data
+                # A drawing with labels is made at the frame's own size: a push-in or a pan would cut
+                # its labels at the edges and carry them into the caption.
+                motion = "none" if visual_choice(scene) == "vector" else "slow_push"
                 shots.append({
-                    "id": f"{scene['id']}-{n + 1}", "image": target, "motion": "slow_push",
+                    "id": f"{scene['id']}-{n + 1}", "image": target, "motion": motion,
                     "words": [words * n // len(refs), words * (n + 1) // len(refs)], "transition_in": cut,
                 })
         built = {"id": scene["id"], "narration": scene["narration"], "shots": shots}
