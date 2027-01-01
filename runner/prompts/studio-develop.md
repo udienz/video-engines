@@ -34,7 +34,8 @@ conservative default and note it in the QA note.
      an `ai_image` without an evidence claim instead.
    - `ai_image`: what no suitable photo, model or drawing shows: a legend, a character, a crowd, an
      inside view. Not the default: first ask whether `model`, `render` or `vector` explains the
-     scene. Never present it as evidence, and never ask for a map of real
+     scene. An image painter cannot draw a size comparison, a labelled scene or exact shapes (it paints a swirl of light
+     instead): a scene that compares scales or needs labels is a `vector`. Never present it as evidence, and never ask for a map of real
      places: its coasts are wrong; use a satellite `photo`. Show what this sentence says, not scenery
      of the topic. Add `"picture"`: one or two English sentences
      that say what fills the frame, from where it is seen, and what it must not look like.
@@ -134,13 +135,6 @@ conservative default and note it in the QA note.
    `ai_image`. A named place, event or piece of evidence keeps its name.
    It registers the photo and its credit; keep the credit lines when you edit
    `publish.description`. For `none`, set `ai_image` and say in the QA note what was searched.
-   If that scene has a shot with `evidence_required: true` in `video.visual_plan`, a photo nobody
-   found leaves the package without a picture for it, and no other scene's picture may stand in.
-   Write the scene as an honest explainer from the start: set that shot's `evidence_required` to
-   `false` with an illustrative kind and the `ilustratif` label, choose `vector` (or `ai_image`
-   without an evidence claim), and word the narration so it does not say a photograph, footage or
-   a recording shows the event ("this diagram shows how...", not "the footage shows..."). Say in the
-   QA note which scenes you did this for. Keep `evidence_required` where a photo was found.
    `input.library_illustrations` lists AI pictures Studio made earlier for the same subject. Read
    them before you ask for a new one. When the `shows` of one is what an `ai_image` scene needs, put
    its `file` in that scene as `"visual": {"type": "ai_image", "library_picture": "<file>", ...}` and run
