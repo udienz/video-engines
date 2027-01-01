@@ -226,6 +226,12 @@ def _normal_matrix(m: list[float]) -> tuple[list[float], float] | None:
     return [value / det for value in cofactor], det
 
 
+def _check_accessor(accessor: dict[str, Any]) -> None:
+    """Refuse an accessor whose values are not stored plainly in the binary chunk."""
+    if "sparse" in accessor or "bufferView" not in accessor:
+        raise PackError("glb.sparse", "The model uses a sparse accessor the contract does not read")
+
+
 def _values(document: dict[str, Any], binary: bytes, number: int) -> list[tuple[float, ...]]:
     """Every row of an accessor as numbers, normalized when the accessor says so."""
     accessor = document["accessors"][number]
@@ -302,6 +308,12 @@ def _flatten(document: dict[str, Any], binary: bytes) -> tuple[dict[str, Any], b
         normals, det = turned
         mesh = document["meshes"][int(node["mesh"])]
         for primitive in mesh["primitives"]:
+            if primitive.get("mode", 4) != 4:
+                raise PackError(
+                    "glb.primitive_mode",
+                    "A primitive draws something other than triangles, which cannot be flattened",
+                    {"mode": primitive.get("mode")},
+                )
             groups.setdefault(primitive.get("material"), []).append(
                 (primitive, placement, normals, det < 0)
             )
@@ -502,6 +514,8 @@ def sanitize(data: bytes, siblings: dict[str, bytes] | None = None) -> bytes:
     if not document.get("meshes"):
         raise PackError("glb.empty", "The model holds no mesh")
     _prune(document)
+    for accessor in document.get("accessors") or []:
+        _check_accessor(accessor)
     if len(document["nodes"]) > MAX_NODES:
         document, binary = _flatten(document, binary)
     images = document.get("images") or []
@@ -534,12 +548,7 @@ def sanitize(data: bytes, siblings: dict[str, bytes] | None = None) -> bytes:
         return moved[index]
 
     for accessor in accessors:
-        if "sparse" in accessor:
-            raise PackError(
-                "glb.sparse", "The model uses a sparse accessor the contract does not read"
-            )
-        if "bufferView" in accessor:
-            accessor["bufferView"] = copy_view(int(accessor["bufferView"]))
+        accessor["bufferView"] = copy_view(int(accessor["bufferView"]))
     for node in document.get("nodes") or []:
         node.pop("extensions", None)
     for image in images:

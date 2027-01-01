@@ -242,6 +242,26 @@ def test_a_glb_within_the_node_limit_keeps_its_nodes() -> None:
 
 
 @pytest.mark.parametrize(
+    ("sparse", "mode", "code"),
+    [(True, 4, "glb.sparse"), (False, 1, "glb.primitive_mode")],
+)
+def test_a_large_glb_whose_geometry_the_flatten_cannot_read_is_refused(
+    sparse: bool, mode: int, code: str
+) -> None:
+    document, binary = read(painted_triangles(300))
+    if sparse:
+        document["accessors"][0]["sparse"] = {
+            "count": 1,
+            "indices": {"bufferView": 3, "componentType": 5123},
+            "values": {"bufferView": 0, "componentType": 5126},
+        }
+    document["meshes"][0]["primitives"][0]["mode"] = mode
+    with pytest.raises(packs.PackError) as refused:
+        packs.build({"kit/paint.glb": glb(document, binary)}, "kit/paint.glb")
+    assert refused.value.code == code
+
+
+@pytest.mark.parametrize(
     ("source", "required", "code"),
     [
         ("KHR_materials_transmission", True, "glb.extension"),
