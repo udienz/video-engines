@@ -49,6 +49,10 @@ FINDINGS = {
     ),
     "small": ("label lebih kecil dari caption", "Perbesar font_size atau ringkas teksnya"),
     "above": ("label terpotong tepi atas", "Turunkan label atau jauhkan kamera"),
+    "captioned": (
+        "label tertimpa caption",
+        "Naikkan label di atas pita caption, atau jauhkan kamera atau kurangi zoom",
+    ),
     "sunk": ("label tenggelam di tanah", "Naikkan y sampai seluruh huruf di atas y = 0"),
     "floating": (
         "panah tidak menyentuh objek",
@@ -652,6 +656,21 @@ def above(scene: dict[str, Any], width: int, height: int) -> list[str]:
     return [o["id"] for o in scene["objects"] if o["kind"] == "label" and screen.label(o)[0][1] < 0]
 
 
+def captioned(scene: dict[str, Any], width: int, height: int) -> list[str]:
+    """Labels of a frozen perspective scene that stand in the caption band, as the camera sees them."""
+    if scene["projection"] != "perspective":
+        return []  # flat and layered drawings are read by covered()
+    top, bottom = BANDS["landscape" if width > height else "portrait"]
+    screen, names = Screen(scene, width, height), []
+    for obj in scene["objects"]:
+        if obj["kind"] != "label" or obj.get("opacity", 1) <= 0:
+            continue
+        box = screen.label(obj)[0]
+        if box[1] < bottom and box[3] > top and box[0] < 0.94 and box[2] > 0.06:
+            names.append(obj["id"])
+    return names
+
+
 def sunk(scene: dict[str, Any]) -> list[str]:
     """Labels of a frozen perspective scene that the ground, a plane at y = 0, cuts or hides."""
     if scene["projection"] != "perspective" or not scene.get("ground"):
@@ -715,7 +734,7 @@ def rescaled(scene: dict[str, Any]) -> list[str]:
 def along(scene: dict[str, Any], narration: str, width: int, height: int) -> dict[str, list[str]]:
     """What goes wrong at any moment of the shot, by kind of finding."""
     found: dict[str, dict[str, None]] = {
-        k: {} for k in ("over", "struck", "touched", "small", "above", "sunk")
+        k: {} for k in ("over", "struck", "touched", "small", "above", "sunk", "captioned")
     }
     adrift: set[str] | None = None
     for step in range(STEPS + 1):
@@ -727,6 +746,7 @@ def along(scene: dict[str, Any], narration: str, width: int, height: int) -> dic
         found["touched"] |= dict.fromkeys(touched(still, width, height))
         found["small"] |= dict.fromkeys(small(still, width, height))
         found["above"] |= dict.fromkeys(above(still, width, height))
+        found["captioned"] |= dict.fromkeys(captioned(still, width, height))
         found["sunk"] |= dict.fromkeys(sunk(still))
         loose = set(floating(still, width, height))
         adrift = loose if adrift is None else adrift & loose
