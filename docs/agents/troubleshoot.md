@@ -2,7 +2,7 @@
 
 Work from the top. Every command on this page only reads. The rules in the [agent guide](README.md) apply.
 
-Set `dc` to the compose files of the installation, for example:
+Set `dc` to the compose files of the installation (`docker compose ls` prints them). A one-computer install by `./install.sh` also needs `-f infrastructure/compose/compose.solo.yaml`; without it `dc ps` prints nothing. For example:
 
 ```bash
 dc() { docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml "$@"; }
