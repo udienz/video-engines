@@ -1,59 +1,8 @@
-# decisions
+# Decision records
 
-Decision records with proposed/accepted/rejected/superseded status, context, consequences and date.
+Decision records, the implementation roadmap and other development notes are kept in the owner's private workspace, not in this repository. A record named in a code comment or in a document here (for example `mvp-job-queue.md`, or "MVP Job Queue") refers to that workspace.
 
-- [Studio editorial profiles](studio-editorial-profiles.md) (I02 / VE-FUTURE-020, 2026-12-21)
-- [Telegram categories and production digests](apo-05-notifications.md) (APO-05, 2026-12-20)
-- [Declarative Studio scenes](2026-12-16-compose-scene.md)
-- [Bounded automatic recovery for Studio tasks](studio-automatic-recovery.md): accepted 2026-12-20 (H01 / APO-01): recovery classification from stable reason codes, eligible-only automatic repair with a bounded budget and replay key, lease expiry settled in the API lifecycle, and router transient codes with provider retry hints.
+Records that the application or the licence still point to stay here:
 
-- [MVP Identity and Access Model](mvp-identity-access-model.md): accepted single-user MVP with an extensible boundary for future multi-user support.
-- [Temporary VPS Access](mvp-temporary-vps-access.md): accepted temporary exception: until the mini PC is ready, the owner API on a VPS is protected by the application login alone, without Cloudflare Access.
-- [MVP Storage Model](mvp-storage-model.md): accepted hybrid storage baseline: NAS durable artifact store, local SSD workspace/scratch, Google Drive off-site backup. [RustFS storage migration proposal](mvp-storage-evolution-and-retention.md): use a dedicated local disk with the existing filesystem adapter now, then add a RustFS/S3 adapter for migration to a new server; pending owner acceptance.
-- [MVP Job Queue and Task Dispatch](mvp-job-queue.md): accepted Dramatiq + Redis dispatch with PostgreSQL as the authoritative task ledger.
-- [MVP Worker Runtime](mvp-worker-runtime.md): accepted controlled hybrid runtime: Docker default, iGPU device passthrough for selected containers, native only by exception.
-- [MVP Worker Scheduling](mvp-worker-scheduling.md): accepted capability-based task-to-worker selection.
-- [MVP Resource Management](mvp-resource-management.md): accepted hybrid policy combining hard concurrency limits with dynamic resource-aware admission.
-- [MVP Worker Failure and Recovery](mvp-worker-failure-recovery.md): accepted bounded automatic retries; fatal, repeated, or exhausted failures enter HOLD for human review.
-- [MVP Worker Selection Algorithm](mvp-worker-selection-algorithm.md): accepted hybrid scoring among eligible workers, combining capacity, load, data locality, and device suitability.
-- [MVP Task Priority and Fairness](mvp-task-priority-fairness.md): accepted priority-based scheduling with anti-starvation and non-preemptive MVP execution.
-- [MVP Task Cancellation](mvp-task-cancellation.md): accepted cancel-only task control for MVP; pause/resume deferred.
-- [MVP Task Timeout Policy](mvp-task-timeout-policy.md): accepted task-class-specific execution timeouts, benchmark-tuned; exact values deferred.
-- [MVP Task Progress Reporting](mvp-task-progress-reporting.md): accepted hybrid reporting: phase-based baseline, optional trustworthy percentage, heartbeat, and status.
-- [MVP Task Dependency and Workflow](mvp-task-dependency-workflow.md): accepted database-first versioned DAG workflows with canonical JSONB definitions and derived relational node/edge projections; automatic deterministic schema migration for older supported definitions while preserving immutable source payloads; automatic atomic publishing and activation as the default version for new instances after successful strict validation; owner-controlled rollback reactivates a previously published immutable version for new instances; reference-based retention protects versions needed by workflow instances, rollback, audit, and recovery, with runtime checks before dispatch.
-- [MVP Implementation Stack and Delivery Conventions](mvp-implementation-stack.md): accepted Python/FastAPI/SQLAlchemy/Alembic backend, React/Vite/TypeScript dashboard (from Milestone 7), uv workspace, JSON Schema 2020-12 contracts, BFF session model, deferred intake, configurable defaults for deferred values, one branch and draft PR per milestone.
-- [MVP Dispatch Agent](mvp-dispatch-agent.md): accepted per-node dispatch agent as the only Dramatiq consumer on a node; worker adapters hold no Redis or PostgreSQL credentials and still claim through the Worker Gateway.
-- [MVP Workflow Lifecycle and Operations](mvp-workflow-lifecycle-and-operations.md): accepted rollback eligibility, indefinite MVP definition retention, N-2 schema support, normalized-definition caching, projection recovery, single-owner authoring, all-of dependency semantics, workflow failure/cancellation aggregation, graph limits, migration-chain packaging, and cleanup/audit safeguards.
-- [MVP Secret Handling](mvp-secret-handling.md): accepted file-based secrets generated automatically (`make secrets`), owned by the container user, mounted only where needed; no secrets in environment variables.
-- [MVP LAN Ingress](mvp-lan-ingress.md): accepted Caddy with its internal certificate authority for HTTPS on the LAN, automatic issuance and renewal, one certificate trust step per device.
-- [MVP Hardware Discovery](mvp-hardware-discovery.md): accepted automatic discovery: workers profile themselves and probe iGPU acceleration at startup; the NAS is a mount path.
-- [MVP HOLD Notifications](mvp-hold-notifications.md): accepted notification table written with the HOLD transition, pluggable senders, Telegram first.
-- [MVP Observability](mvp-observability.md): accepted Prometheus-format `/metrics` on every service; after Milestone 4 we chose to add no collection stack yet.
-- [MVP Instagram Reels Publishing](mvp-instagram-reels.md): accepted one approval for all targets, Facebook Login for Business with direct upload, one Instagram account shared by brands, owner-triggered protection of published videos, and finality narrowed to new content.
-- [MVP Editorial Intake](mvp-editorial-intake.md): accepted editorial boundary and automatic service-to-service intake from `video-editorial`.
-- [MVP Execution Defaults](mvp-execution-defaults.md): accepted starting values for heartbeat, lease, retry, priority aging, concurrency, timeouts, and ranking weights; all configurable, replaced by measurements in Milestone 8.
-- [MVP Worker Transport, Dispatch Queues, and Worker Credentials](mvp-worker-transport-and-credentials.md): accepted long-poll from workers to the per-node agent, signal-only agent, one queue and one Redis account per node, per-worker enrolled tokens stored hashed.
-- [MVP Remote Render Worker](mvp-remote-render-worker.md): proposal, not confirmed: workers on another host pull assignments and move artifact bytes through the Gateway; no second queue, no protocol change (#212).
-- [Automatic Private Publishing](mvp-automatic-private-publishing.md): accepted upload without a per-video approval as private only; public, unlisted, and scheduled still need the owner; built in #169 and off until the owner turns on `auto_private` for a destination.
-- [Intake Reachable from Outside](mvp-public-intake.md): accepted opt-in nginx forwarding of intake and asset upload, behind the submitter token and rate limits, so the cloud scheduler can send packages.
-- [MVP Publishing Destinations](mvp-publishing-destinations.md): accepted brand-to-destination routing for YouTube (two channels), Instagram Reels, and TikTok; destinations in the database and dashboard, platform tokens encrypted in the database, readiness check before approval, no match means HOLD; the YouTube adapter is built (not yet run against YouTube), Instagram and TikTok are not.
-- [MVP Managed Configuration](mvp-managed-configuration.md): accepted split of configuration: bootstrap secrets stay files, service credentials and settings move to the database and dashboard (database wins), restic password entered in the dashboard with a required copy outside the database; `VE_EXEC_*` values, key rotation, and the restic copy are built.
-- [MVP Footage Service](mvp-footage-service.md): accepted: the engine searches, downloads, and stores stock photos and video clips on request, with Pexels and Pixabay keys in the dashboard; editorial judges candidates before handoff; provenance-based credits are shown on approval and in YouTube descriptions. Photo/clip code and still/video credits are merged (#184, #185, #191); live-provider checks and footage-service redeployment remain open (#185, #192).
-- [Studio any-idea W9 survey and proposal](2026-12-15-studio-any-idea-w9-survey.md)
-- [One-tap Telegram decisions](apo-02-telegram-control.md)
-- [QC repair quarantine](mvp-qc-repair-quarantine.md)
-- [Licence of this repository](public-licence.md)
-- [Renderer capability selection](renderer-capability-selection.md)
 - [Sculta authoring and rollout](sculta.md)
-- [MVP Footage Worker on the Dell Node](mvp-footage-worker-on-dell.md): proposed: search stays in the control plane and a Dell pull worker only downloads, through the Worker Gateway; no provider key, database, or vault credential reaches the Dell.
-- [The Image Router Key Travels in the Studio Claim](studio-image-key-in-claim.md): default we set on 2026-12-12, not confirmed: the 9Router key is a service credential entered in the dashboard and sent to the runner only in the claim of a picture task, so no host file holds it; a host file was rejected because the dashboard could not set it.
-- [Studio Automatic Videos Upload as Private Only](studio-automatic-private-only.md): superseded on 2026-12-16 by [Every Studio Publication Waits for the Owner](studio-manual-publication-20261216.md). It had left no human gate before a scheduled or token Video's private upload.
-- [Every Studio Publication Waits for the Owner](studio-manual-publication-20261216.md): accepted: no Studio Video goes out without an explicit owner action, private upload included; the automatic private upload stays for productions outside Studio; `studio.publish.privacy` accepts `private` only.
-- [Editorial Packages from Outside Agents](external-editorial-submission.md): accepted: a token with its own scope sends a finished package in one call; it becomes an ordinary Studio Video at the package step, checked by the runner's own script.
-- [MVP Studio Module](mvp-studio-module.md): accepted: one Studio entry point for creating videos, inside this repository as `ve_api.studio`; PostgreSQL is the source of truth for editorial records of `owner = studio` Videos; Claude Code sessions are Studio clients; intake is unchanged.
-- [MVP Intake Status for Submitters](mvp-intake-status.md): accepted: a submitter polls `GET /v1/intake/{package_id}/{revision}` for the status of a package it sent (accepted, in progress, awaiting approval, hold, done, failed, cancelled), derived from the workflow; other packages look missing; polling, not callback.
-- [Narration Is Spoken Once](mvp-narration-spoken-once.md): we decided on 2026-12-08: narration is spoken by a `media.tts` task of its own with F5 (Piper only by name), the artifact is reused, and the render task has no voice. Replaces the two records below.
-- [F5-TTS Narration in the Render Worker](mvp-f5-in-render-worker.md): superseded by Narration Is Spoken Once. We decided on 2026-12-08: F5-TTS Indonesia v2 is the narrator inside `media.render` (opt-in image build, 90% CPU cap, 90-minute timeout).
-- [TTS Inside the Render Worker](mvp-tts-in-render-worker.md): superseded by Narration Is Spoken Once. Default, not confirmed: narration stays inside the `media.render` task; a separate TTS worker only after a measurement shows a reason.
-- [Storage Evolution, Object Storage, and Retention](mvp-storage-evolution-and-retention.md): default, not confirmed: filesystem adapter for the MVP, object storage as a later adapter without contract changes, how to move hosts, and proposed retention (nothing deletes yet).
-- [MVP Render Reuse by Fingerprint](mvp-render-reuse.md): proposal, not confirmed: a revision with the same render fingerprint adopts the earlier render and QC results into its own instance instead of rendering again.
+- [Public licence](public-licence.md)

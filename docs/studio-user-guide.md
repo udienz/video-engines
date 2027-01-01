@@ -29,7 +29,7 @@ setting that opens it is off. **Check the plan** shows the style, size, length, 
 skill the server will use, and lists what blocks production, without creating anything.
 **Create a Video** runs the same checks.
 
-You can also write the length or the language in the brief ("duration 60 seconds", "in English").
+You can also write the length or the language in the brief ("duration 60 seconds", "in 55 seconds", "dalam 45 detik", "in English"); a span under 20 seconds inside a sentence is read as part of a scene, not as the length.
 When you left that field empty, Studio takes it from the brief, within what the preset allows. When
 you filled the field, the field wins. Studio tells you what it did in both cases and goes on. A
 different orientation still stops the request, because the preset decides it: choose another preset.

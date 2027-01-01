@@ -20,7 +20,7 @@ from functools import lru_cache
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Connection, select
+from sqlalchemy import Connection, or_, select
 
 from ve_artifacts import ArtifactStore
 from ve_persistence.schema import (
@@ -103,7 +103,10 @@ def for_assets(
         )
         .join(visual_asset_source, visual_asset_source.c.id == visual_asset_version.c.source_id)
         .where(
-            visual_asset_source.c.license_id.startswith("CC-BY"),
+            or_(
+                visual_asset_source.c.license_id.startswith("CC-BY"),
+                visual_asset_source.c.license_id == "LicenseRef-Sketchfab-Free-Standard",
+            ),
             visual_asset_version.c.format.in_(("glb", "gltf")),
         )
         .order_by(visual_asset_version.c.sha256, visual_asset_version.c.version)

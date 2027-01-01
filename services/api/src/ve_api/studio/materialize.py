@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -20,6 +21,8 @@ from ve_api.studio import animation, visuals
 from ve_api.visual_assets import humanoids, stills
 from ve_artifacts import object_key
 from ve_orchestrator import app_settings
+
+log = logging.getLogger(__name__)
 
 ORIGINAL_INPUT_PATH = "original-input.md"
 TASK_PATH = ".studio/task.json"
@@ -129,10 +132,19 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
             )
             for row in people
         ]
-    files.append(_generated(TASK_PATH, "task", json.dumps(info, sort_keys=True, indent=2).encode()))
     skill_name, skill_digest, skill_version = _chosen_skill(task)
-    if skill_name and skill_digest and skill_version:
-        files += _skill_files(conn, skill_name, skill_digest, int(skill_version))
+    if skill_name and skill_digest:
+        moved = _current_instead(conn, skill_name, skill_digest)
+        if moved is not None:
+            skill_digest, skill_version = moved
+            info["production_skill"] = {
+                "name": skill_name,
+                "digest": skill_digest,
+                "version": skill_version,
+            }
+    files.append(_generated(TASK_PATH, "task", json.dumps(info, sort_keys=True, indent=2).encode()))
+    if skill_name and skill_digest:
+        files += _pinned_skill_files(conn, skill_name, skill_digest, skill_version)
     if task.kind == "develop":
         offers = task.input or {}
         files += _library_pictures(
@@ -227,6 +239,63 @@ def _chosen_skill(task: Any) -> tuple[str | None, str | None, int | None]:
     if isinstance(plan, dict) and plan.get("skill") and plan.get("skill_digest"):
         return plan["skill"], plan["skill_digest"], plan.get("skill_version")
     return None, None, None
+
+
+def _current_instead(conn: Connection, name: str, digest: str) -> tuple[str, int] | None:
+    """The current version of a skill, for a task pinned to bytes that no version of it holds.
+
+    A pin made when the skill had another source names a SKILL.md that was never stored under this
+    name, so the pinned bytes cannot be delivered and the task would stop. A pin that a stored
+    version holds is never replaced, even when that version cannot be delivered.
+    """
+    held = conn.execute(
+        text("SELECT 1 FROM studio_skill_version WHERE skill_name = :n AND skill_md_sha256 = :d"),
+        {"n": name, "d": digest},
+    ).first()
+    if held is not None:
+        return None
+    current = conn.execute(
+        text(
+            "SELECT v.skill_md_sha256, v.version FROM studio_skill s "
+            "JOIN studio_skill_version v ON v.skill_name = s.name "
+            "AND v.version = s.current_version "
+            "WHERE s.name = :n AND s.enabled AND s.removed_at IS NULL "
+            "AND v.validation->>'status' = 'validated'"
+        ),
+        {"n": name},
+    ).first()
+    if current is None:
+        return None
+    log.warning("skill %s: pinned bytes are in no version; using version %s", name, current.version)
+    return str(current.skill_md_sha256), int(current.version)
+
+
+def _pinned_skill_files(
+    conn: Connection, name: str, digest: str, version: int | None
+) -> list[MaterialFile]:
+    """The files of the skill bytes a task pinned, found by digest if the version cannot.
+
+    A Video pinned before versions were recorded has a digest and no version number, and two
+    versions can hold the same SKILL.md. Either way the bytes are the pinned ones (same digest), so
+    any validated version holding that digest delivers them. Without this the runner keeps its
+    bundled copy of the skill, whose digest differs, and stops the task with skill.unavailable.
+    """
+    if version:
+        files = _skill_files(conn, name, digest, int(version))
+        if files:
+            return files
+    others = conn.execute(
+        text(
+            "SELECT version FROM studio_skill_version WHERE skill_name = :n "
+            "AND skill_md_sha256 = :d AND version <> :v ORDER BY version DESC"
+        ),
+        {"n": name, "d": digest, "v": int(version or 0)},
+    ).all()
+    for row in others:
+        files = _skill_files(conn, name, digest, int(row.version))
+        if files:
+            return files
+    return []
 
 
 def _skill_files(conn: Connection, name: str, digest: str, version: int) -> list[MaterialFile]:

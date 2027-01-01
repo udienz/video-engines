@@ -1,6 +1,6 @@
 # Narration Runbook
 
-How to run, check, and recover the step that speaks the narration. Design: [Narration Lifecycle](../architecture/narration-lifecycle.md). Decision: [Narration Is Spoken Once](../decisions/mvp-narration-spoken-once.md).
+How to run, check, and recover the step that speaks the narration. Design: [Narration Lifecycle](../architecture/narration-lifecycle.md). Decision: Narration Is Spoken Once.
 
 ## What runs
 

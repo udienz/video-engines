@@ -124,6 +124,9 @@ def visual_styles(available_2d: bool, available_2_5d: bool, available_3d: bool) 
     }
 
 
+MIN_SPOKEN_LENGTH = 20  # seconds: a shorter span in a brief is part of a scene, not the length
+
+
 def preset_defaults(conn: Connection, body: StudioRequestV1) -> dict[str, Any]:
     row = conn.execute(
         text(
@@ -174,13 +177,34 @@ def inspect_request(
     # Either way the difference is a note: it never stops the Video.
     seconds = options.get("target_duration_seconds", defaults["target_seconds"])
     low, high = defaults.get("_bounds", (5, 3600))
-    asked = {
-        int(value) * (60 if unit.startswith("m") else 1)
-        for value, unit in re.findall(
-            r"\b(?:durasi|berdurasi|duration)\s*:?\s*(\d{1,5})\s*(detik|menit|seconds?|minutes?)\b",
-            brief,
-        )
-    }
+    asked = (
+        {
+            int(value) * (60 if unit.startswith("m") else 1)
+            for value, unit in re.findall(
+                r"\b(?:durasi|berdurasi|duration)\s*:?\s*(\d{1,5})\s*(detik|menit|seconds?|minutes?)\b",
+                brief,
+            )
+        }
+        | {
+            # "in 55 seconds" names a length only when it is one a video can have: "in 5 seconds the
+            # ball falls" describes a scene.
+            length
+            for value, unit in re.findall(
+                r"\b(?:dalam|selama|sekitar|kurang dari|maksimal|in|within|under|about|around|max)"
+                r"\s+(\d{1,5})\s*(detik|menit|seconds?|minutes?)\b",
+                brief,
+            )
+            if (length := int(value) * (60 if unit.startswith("m") else 1)) >= MIN_SPOKEN_LENGTH
+        }
+        | {
+            # A length standing alone at the end: "..., langkah demi langkah, 55 detik."
+            length
+            for value, unit in re.findall(
+                r",\s*(\d{1,5})\s*(detik|menit|seconds?|minutes?)\s*[.!]?\s*$", brief
+            )
+            if (length := int(value) * (60 if unit.startswith("m") else 1)) >= MIN_SPOKEN_LENGTH
+        }
+    )
     if len(asked) == 1 and "target_duration_seconds" not in options:
         wanted = asked.pop()
         seconds = min(max(wanted, low), high)

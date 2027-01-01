@@ -43,8 +43,6 @@ Mulai dari [Lingkungan Developer](docs/development.md) dan [prinsip arsitektur](
 | [`tests/`](tests/) | Pengujian unit, integrasi, kontrak, pemulihan, dan end-to-end |
 | [`scripts/`](scripts/) | Utilitas pengembangan, validasi, migrasi, dan pemeliharaan |
 
-- [Decision records](docs/decisions/README.md) adalah sumber keputusan arsitektur, dan [Implementation Guide](IMPLEMENTATION_GUIDE.md) mengatur urutan pengerjaan. Bila dokumen bertentangan, ikuti hierarki di Implementation Guide dan laporkan konfliknya.
-- [Implementation Roadmap](docs/implementation-roadmap.md) memuat status dan buktinya; [milestones](https://github.com/udienz/video-engines/milestones) dan [issues](https://github.com/udienz/video-engines/issues) memuat daftar pekerjaan.
 - [AGENTS.md](AGENTS.md) berisi aturan untuk agen coding, dan [UI Design Guardrails](UI-DESIGN-RULES.md) aturan tampilan.
 - [udienz/auth](https://github.com/udienz/auth) adalah layanan login OIDC yang bisa dipakai bersama sistem ini.
 

@@ -211,7 +211,7 @@ def test_the_bundled_ve_explainer_is_the_selectable_default() -> None:
     assert document.metadata["user_invocable"] is True
     skill = content / "ve-explainer"
     assert "Package loading and conditional routing" in (skill / "SKILL.md").read_text()
-    assert len(list((skill / "references").glob("*.md"))) == 10
+    assert len(list((skill / "references").glob("*.md"))) == 11
     assert (skill / "scripts/plan_validator.py").is_file()
     assert (skill / "tests/plan_checks.py").is_file()
     routed = skills.load_skill(

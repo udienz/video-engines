@@ -202,9 +202,12 @@ if [ -n "${EDITOR_USER:-}" ] && [ -d "$RUN_DIR/secrets" ]; then
   for key in "$RUN_DIR/secrets/"{image-key,image-fallback-key,$CHAT_KEYS}; do
     if [ -f "$key" ]; then KEY_FILES+=("$key"); fi
   done
-  setfacl -m "u:$EDITOR_USER:x" "$RUN_DIR/secrets" \
-    && setfacl -m "u:$EDITOR_USER:r" "${KEY_FILES[@]}" \
-    || { fail fatal acl.error "could not give $EDITOR_USER the image key"; exit 1; }
+  # A task without an image key has nothing to grant, and setfacl refuses a call with no file.
+  if [ "${#KEY_FILES[@]}" -gt 0 ]; then
+    setfacl -m "u:$EDITOR_USER:x" "$RUN_DIR/secrets" \
+      && setfacl -m "u:$EDITOR_USER:r" "${KEY_FILES[@]}" \
+      || { fail fatal acl.error "could not give $EDITOR_USER the image key"; exit 1; }
+  fi
 fi
 
 if [ "$KIND" = "package" ]; then

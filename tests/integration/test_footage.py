@@ -487,3 +487,15 @@ def test_credits_come_from_stored_provenance_of_this_submitter_only(service: Ser
         unsent = footage_credits.for_assets(conn, service.api.store, assets, None)
     assert [c.author for c in both] == ["Mosque by Bo", "Ada"]
     assert [c.author for c in unsent] == ["Mosque by Bo"]
+
+    # So is a free Standard model of Sketchfab.
+    with service.api.engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE visual_asset_source SET license_id = 'LicenseRef-Sketchfab-Free-Standard' "
+                "WHERE source_url = 'https://sketchfab.com/m'"
+            )
+        )
+    with service.api.engine.connect() as conn:
+        free = footage_credits.for_assets(conn, service.api.store, assets, None)
+    assert [c.author for c in free] == ["Mosque by Bo"]

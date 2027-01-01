@@ -2,7 +2,7 @@
 """Write the release manifest of one running production control plane.
 
     python3 scripts/release_manifest.py --project video-engines-prod \\
-        --runner /srv/video.udienz.web.id/prod/runner/current \\
+        --runner /path/to/runner/current \\
         --db-container video-engines-prod-api-1 --out release-manifest.json
 
 The manifest is the record the deployment is checked against afterwards: which source commit and
@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -148,7 +149,11 @@ def manifest(args: argparse.Namespace) -> dict[str, object]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", default="video-engines-prod")
-    parser.add_argument("--runner", default="/srv/video.udienz.web.id/prod/runner/current")
+    parser.add_argument(
+        "--runner",
+        default=os.environ.get("VE_RUNNER_CURRENT", "runner"),
+        help="the runner release directory (default: $VE_RUNNER_CURRENT, else ./runner)",
+    )
     parser.add_argument(
         "--db-container",
         default="video-engines-prod-api-1",

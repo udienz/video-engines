@@ -22,7 +22,6 @@ For all agents:
 
 PREPROD-only changes may be deployed to PREPROD before their pull request, collected in one summary PR; anything that reaches production still needs its green PR. Full text: [engineering rules](docs/agents/engineering-rules.md#preprod-changes-do-not-wait-for-a-pull-request-2026-12-17).
 
-
 ## Mission
 You are working in **Video Engines**, the production platform for the Video Engine ecosystem. Your responsibility is to implement and maintain the software that accepts approved editorial handoffs, orchestrates production, manages workers and artifacts, performs quality checks, and supports controlled distribution.
 
@@ -38,7 +37,7 @@ At the start of a new or resumed session, if `HANDOVER.md` exists, read it first
 Before substantive work, read:
 1. `README.md`
 2. Relevant architecture documents under `docs/architecture/`
-3. Relevant decision records under `docs/decisions/`
+3. Relevant decision records. They live in the owner's private workspace, see [decision records](docs/decisions/README.md)
 4. The contract or package README closest to the affected code
 5. Existing tests and implementation before proposing a replacement
 6. Before creating or changing any frontend UI, read and follow [UI-DESIGN-RULES.md](UI-DESIGN-RULES.md):
@@ -92,7 +91,7 @@ Every feature must hold all three. A design that cannot needs a decision record 
 - Artifact Storage owns media and file bytes; database records hold metadata and references.
 - Git stores source code, schemas, configuration examples, and reviewed technical documentation, not live job state or media outputs.
 
-The Studio module (`ve_api.studio`) is the single editorial catalog for Videos with `owner = studio`. Videos with `owner = git` are a read-only archive of the old Git catalogue. See [Studio module](docs/decisions/mvp-studio-module.md). Studio also keeps the cost ledger (`studio_cost`; limits are managed settings `studio.cost.*`, and a claim skips AI tasks over a limit), the Family's pronunciation lexicon, and the scene pictures; see `docs/architecture/studio.md`.
+The Studio module (`ve_api.studio`) is the single editorial catalog for Videos with `owner = studio`. Videos with `owner = git` are a read-only archive of the old Git catalogue. Studio also keeps the cost ledger (`studio_cost`; limits are managed settings `studio.cost.*`, and a claim skips AI tasks over a limit), the Family's pronunciation lexicon, and the scene pictures; see `docs/architecture/studio.md`.
 
 ## Architectural invariants
 - Start with a modular monolith and explicit domain boundaries; do not introduce microservices or Kubernetes without an approved need.
@@ -102,7 +101,7 @@ The Studio module (`ve_api.studio`) is the single editorial catalog for Videos w
 - Model task leases, heartbeat, expiry, generation/fencing, idempotency, retry, and stale-result rejection where distributed execution is involved.
 - Treat PostgreSQL as authoritative; queues and events are delivery mechanisms, not the sole source of truth.
 - Do not assume local storage and Google Drive are interchangeable. Local storage is the working provider; Drive is suitable for backup/archive workflows. Stage remote inputs to worker-local scratch before processing. Do not render directly to a mounted Google Drive filesystem.
-- Human approval is required before publishing. The one exception is an automatic private upload ([Automatic Private Publishing](docs/decisions/mvp-automatic-private-publishing.md)).
+- Human approval is required before publishing. The one exception is an automatic private upload.
 - Platform-specific constraints belong to a deliverable/job profile, not global constants.
 
 ## Working method
@@ -124,7 +123,7 @@ Agree every platform field with the owner before writing an adapter. Full text: 
 ## Work tracking
 - The roadmap is the GitHub milestones M0-M9 (https://github.com/udienz/video-engines/milestones). Tasks are issues in a milestone with an `area:*` label. Open owner decisions are issues labelled `decision-needed`.
 - A pull request names the issues it closes (`Closes #n`). Open an issue for new work before starting it.
-- `docs/implementation-roadmap.md` holds milestone status and the evidence. Close a milestone only after its exit criteria and evidence are recorded there.
+- The implementation roadmap in the owner's private workspace holds milestone status and the evidence. Close a milestone only after its exit criteria and evidence are recorded there.
 
 ## Change safety
 

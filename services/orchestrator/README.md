@@ -8,7 +8,7 @@ Own job/task lifecycle coordination, state transitions, scheduling requests, rec
 
 ## MVP task dispatch
 
-The Orchestrator owns authoritative job/task state transitions, eligibility, scheduling, lease policy, retries, and reconciliation in PostgreSQL. It dispatches eligible work through Dramatiq using Redis as the broker. Queue messages are transient dispatch signals (prefer task IDs and contract versions), not workflow state. A PostgreSQL-backed recovery/reconciliation path must safely re-enqueue eligible or expired work. See [MVP Job Queue and Task Dispatch](../../docs/decisions/mvp-job-queue.md).
+The Orchestrator owns authoritative job/task state transitions, eligibility, scheduling, lease policy, retries, and reconciliation in PostgreSQL. It dispatches eligible work through Dramatiq using Redis as the broker. Queue messages are transient dispatch signals (prefer task IDs and contract versions), not workflow state. A PostgreSQL-backed recovery/reconciliation path must safely re-enqueue eligible or expired work. See MVP Job Queue and Task Dispatch.
 
 ## MVP worker scheduling
 
@@ -34,7 +34,7 @@ Fatal failures, unsafe unknown failures, repeated systemic failures, and exhaust
 
 Redis/Dramatiq messages remain transient dispatch signals; PostgreSQL-backed reconciliation must be able to redispatch eligible recovery attempts after broker or node interruption.
 
-See [MVP Worker Failure and Recovery](../../docs/decisions/mvp-worker-failure-recovery.md).
+See MVP Worker Failure and Recovery.
 
 ## MVP worker selection
 
@@ -44,7 +44,7 @@ Local cache is only an optimization; validate artifact identity/version/integrit
 
 Exact score weights, normalization, and tie-break policy remain deferred until representative workloads are benchmarked.
 
-See [MVP Worker Selection Algorithm](../../docs/decisions/mvp-worker-selection-algorithm.md).
+See MVP Worker Selection Algorithm.
 
 ## MVP task priority and fairness
 
@@ -54,7 +54,7 @@ Priority affects waiting-task order only; it never overrides workflow/dependency
 
 MVP priority is non-preemptive: a higher-priority task does not interrupt a running render/TTS task. Record original/effective priority and dispatch rationale. Exact levels, aging formula, tie-breakers, and Dramatiq queue topology remain deferred.
 
-See [MVP Task Priority and Fairness](../../docs/decisions/mvp-task-priority-fairness.md).
+See MVP Task Priority and Fairness.
 
 ## MVP task cancellation
 
@@ -62,7 +62,7 @@ The project owner can cancel queued or running tasks. A task not yet started bec
 
 Cancellation is idempotent and is not an automatic retry condition. Resolve completion/cancellation races without overwriting a validated completed artifact. Keep cancellation requests durable across worker/network interruption; do not claim success merely because a signal was sent. Pause/resume and preemption are out of scope for MVP.
 
-See [MVP Task Cancellation](../../docs/decisions/mvp-task-cancellation.md).
+See MVP Task Cancellation.
 
 ## MVP task timeout policy
 
@@ -72,7 +72,7 @@ The Orchestrator owns deadline evaluation and timeout transitions in PostgreSQL.
 
 Timeout is not automatically retryable. Apply the existing bounded retry policy only when the failure is classified as safe to retry; otherwise transition to HOLD. Preserve timeout reason, task class, configured limit, elapsed time, worker, and attempt diagnostics. Exact class values are deferred until representative benchmarks.
 
-See [MVP Task Timeout Policy](../../docs/decisions/mvp-task-timeout-policy.md).
+See MVP Task Timeout Policy.
 
 ## MVP task progress reporting
 
@@ -82,7 +82,7 @@ The Orchestrator remains authoritative for lifecycle state, timeout, cancellatio
 
 Persist the latest progress snapshot and relevant timestamps in PostgreSQL. Progress history may be rate-limited or summarized. Distinguish queue wait, staging, active execution, finalization, retry backoff, cancellation, and terminal outcomes where applicable.
 
-See [MVP Task Progress Reporting](../../docs/decisions/mvp-task-progress-reporting.md).
+See MVP Task Progress Reporting.
 
 ## MVP task dependency and workflow
 
@@ -100,7 +100,7 @@ Failed or HOLD prerequisites block dependent tasks until successfully recovered.
 
 MVP supports static validated DAGs; conditional branches, loops, dynamic graph mutation/fan-out, sub-workflows, and workflow-wide cancellation semantics are deferred.
 
-See [MVP Task Dependency and Workflow](../../docs/decisions/mvp-task-dependency-workflow.md).
+See MVP Task Dependency and Workflow.
 
 ## Task execution
 
@@ -122,4 +122,4 @@ Retain published definition versions indefinitely in PostgreSQL for MVP. Support
 
 Definition authoring is single-owner/single-editor with one draft per workflow and optimistic concurrency. MVP dependency edges are required all-of (AND): every predecessor must succeed and promote validated durable artifacts. Retry is task-scoped; explicit workflow cancellation fans out durable cancellation to nonterminal tasks. Workflow success requires every required task to succeed; partial branch outputs remain available but do not count as success.
 
-Strict validation enforces initial limits of 100 task nodes, 500 edges, and dependency depth 20. Conditional routing, loops, dynamic fan-out/graph mutation, map/reduce, and sub-workflows remain deferred. The complete policy, logical PostgreSQL schema contract, migration packaging/testing, and retention/audit safeguards are recorded in [MVP Workflow Lifecycle and Operations](../../docs/decisions/mvp-workflow-lifecycle-and-operations.md).
+Strict validation enforces initial limits of 100 task nodes, 500 edges, and dependency depth 20. Conditional routing, loops, dynamic fan-out/graph mutation, map/reduce, and sub-workflows remain deferred. The complete policy, logical PostgreSQL schema contract, migration packaging/testing, and retention/audit safeguards are recorded in MVP Workflow Lifecycle and Operations.

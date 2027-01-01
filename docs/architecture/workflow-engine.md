@@ -1,7 +1,7 @@
 # Workflow Engine
 
 - Status: Implemented in Milestone 3 as a service layer in `ve_orchestrator`
-- Decisions: [MVP Workflow Lifecycle and Operations](../decisions/mvp-workflow-lifecycle-and-operations.md), [MVP Task Dependency and Workflow](../decisions/mvp-task-dependency-workflow.md)
+- Decisions: MVP Workflow Lifecycle and Operations, MVP Task Dependency and Workflow
 - Tables: [Data Model](data-model.md)
 
 The engine turns a draft into an immutable published version, keeps its node/edge projection consistent, rolls back to an earlier version, and creates workflow instances pinned to the active version. What happens to the tasks it creates (state machine, scheduling, dispatch, recovery) is described in [Task Execution](task-execution.md).

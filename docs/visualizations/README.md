@@ -8,7 +8,7 @@ Diagram disimpan sebagai gambar PNG agar tampil konsisten di GitHub dan pembaca 
 
 ## Status implementasi
 
-Status di bawah mengikuti [Implementation Roadmap](../implementation-roadmap.md) dan dokumentasi teknis pada branch `main` yang menjadi dasar visualisasi ini.
+Status di bawah mengikuti Implementation Roadmap dan dokumentasi teknis pada branch `main` yang menjadi dasar visualisasi ini.
 
 | Area | Status | Keterangan |
 |---|---|---|
@@ -17,7 +17,7 @@ Status di bawah mengikuti [Implementation Roadmap](../implementation-roadmap.md)
 | Workflow definition dan instance engine | Selesai (M3) | Berjalan sebagai lapisan layanan Python |
 | Orchestrator, dispatch, recovery | Selesai (M4) | State machine, penjadwal, outbox, rekonsiliasi, dan notifikasi HOLD |
 | Worker Gateway dan runtime worker | Selesai (M5) | Gateway, dispatch agent, SDK worker, secrets, dan ingress HTTPS; worker produksi masih terbatas |
-| Artifact Storage Manager, adaptor media, intake editorial | Snapshot historis (M6) | Status aktif mengikuti [Implementation Roadmap](../implementation-roadmap.md) dan dokumentasi per modul. Gambar belum digambar ulang |
+| Artifact Storage Manager, adaptor media, intake editorial | Snapshot historis (M6) | Status aktif mengikuti Implementation Roadmap dan dokumentasi per modul. Gambar belum digambar ulang |
 | Dashboard, QC, approval, publishing | Belum dimulai (M7) | Termasuk dashboard dan gerbang persetujuan publikasi |
 | Validasi end-to-end dan rilis MVP | Belum dimulai (M8) | Pipeline produksi menyeluruh belum tersedia |
 
@@ -44,9 +44,8 @@ Status milestone bukan status setiap fungsi. Periksa roadmap dan dokumen sumber 
 
 Diagram merupakan ringkasan visual, bukan spesifikasi normatif. Jika ada perbedaan, ikuti:
 1. Decision records yang berstatus diterima.
-2. `IMPLEMENTATION_GUIDE.md`.
-3. Dokumentasi arsitektur dan implementasi yang merujuk kode aktual.
-4. Diagram ini.
+2. Dokumentasi arsitektur dan implementasi yang merujuk kode aktual.
+3. Diagram ini.
 
 ## Pemeliharaan
 

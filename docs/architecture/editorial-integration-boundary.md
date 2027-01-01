@@ -8,7 +8,7 @@ This document records the boundary between editorial work and production inside 
 
 ## Ownership
 
-- The Studio module (`ve_api.studio`) and the runner (`runner/`) own brand rules, topics, research, scripts, storyboards, deliverable briefs and handoff decisions. Studio keeps the editorial record in PostgreSQL ([Studio module](../decisions/mvp-studio-module.md)).
+- The Studio module (`ve_api.studio`) and the runner (`runner/`) own brand rules, topics, research, scripts, storyboards, deliverable briefs and handoff decisions. Studio keeps the editorial record in PostgreSQL (Studio module).
 - Production owns intake validation, job records, workflow state, task orchestration, worker scheduling, artifact registration, QC, approvals and publishing.
 - Artifact Storage owns file bytes; Video Engines owns artifact metadata and lifecycle.
 - `packages/contracts/` owns the API, event, job, task, artifact, handoff and intake-decision schemas.
@@ -86,7 +86,7 @@ Before implementation, Claude Code should:
 - Keep identity and authorization boundaries extensible so future multi-user support is possible, but do not implement user invitations, role management, per-channel ownership, delegation, or approval hierarchy in the MVP.
 - Add contract tests only after the design is approved.
 
-**Decision (2026-12-01).** We accepted the ownership split, the Deliverable Package as the unit that crosses over, idempotent import by package ID and revision, and the separation between editorial approval and publishing. Packages reach the engine automatically from a pipeline in `video-editorial` through a service credential. See [MVP Editorial Intake](../decisions/mvp-editorial-intake.md). Intake is designed and built in issue #71 (Milestone 6). We first planned to merge its design note before any intake code, and later decided to ship both in one pull request. The note is [Editorial Intake](editorial-intake.md): it answers authentication, synchronous intake with retries, the mapping of a decision record, and correlation IDs.
+**Decision (2026-12-01).** We accepted the ownership split, the Deliverable Package as the unit that crosses over, idempotent import by package ID and revision, and the separation between editorial approval and publishing. Packages reach the engine automatically from a pipeline in `video-editorial` through a service credential. See MVP Editorial Intake. Intake is designed and built in issue #71 (Milestone 6). We first planned to merge its design note before any intake code, and later decided to ship both in one pull request. The note is [Editorial Intake](editorial-intake.md): it answers authentication, synchronous intake with retries, the mapping of a decision record, and correlation IDs.
 
 ## Remaining design questions
 

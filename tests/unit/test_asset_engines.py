@@ -246,3 +246,64 @@ def test_labels_that_overlap_or_run_off_the_side_are_found(
     monkeypatch.setattr(engines, "run", lambda *_a, **_k: json.dumps(report))
     script = "".join(f'{n} = text("x", size=56, at=(1,1), fill="#000")\n' for n in boxes)
     assert len(engines.label_problems(script)) == found
+
+
+_STILL = {"dx": 0.0, "dy": 0.0, "turn": 0.0, "scale": 1.0, "opacity": 1.0}
+
+
+@pytest.mark.parametrize(
+    ("script", "states", "moved", "named"),
+    [
+        # A label resting in the caption band (78% of 1920) goes up into the safe zone.
+        ('a = text("Putih padat", size=56, at=(540,1500), align="center")', None, True, False),
+        # A layer that grows carries a label past the left margin: it is pulled back at rest.
+        (
+            'a = text("Rantai protein", size=56, at=(400,800), align="center")',
+            [{**_STILL, "scale": 1.6}],
+            True,
+            False,
+        ),
+        # Already inside the safe zone in every state: nothing changes.
+        ('a = text("Air", size=56, at=(540,900), align="center")', [_STILL], False, False),
+        # align comes after at=(...): a left-aligned label at 105 px is inside the margin already.
+        ('a = text("Rantai", size=56, at=(105,500), align="left")', None, False, False),
+        # Far outside the zone: named for a new drawing instead of moved across the frame.
+        ('a = text("Bawah", size=56, at=(540,1850), align="center")', None, False, True),
+    ],
+)
+def test_labels_are_kept_in_the_safe_zone_in_every_state(
+    script: str, states: list[dict[str, float]] | None, moved: bool, named: bool
+) -> None:
+    """The caption and the headline cover the frame's ends, and a moving layer carries its labels."""
+    fixed, problems = engines.keep_labels_safe(
+        script, width=1080, height=1920, states=states, pivot=[540, 960]
+    )
+    assert (fixed != script) is moved
+    assert bool(problems) is named
+    if moved:
+        again, left = engines.keep_labels_safe(
+            fixed, width=1080, height=1920, states=states, pivot=[540, 960]
+        )
+        assert again == fixed and not left  # what was moved now stands in the zone
+
+
+def test_a_guide_line_follows_the_label_it_touches() -> None:
+    """Scene 8 of the egg video: each arrow keeps pointing at its label after the label moves."""
+    script = "\n".join(
+        [
+            'rantai = text("Rantai", size=56, at=(105,370), align="left")',
+            "garis_rantai = line((105,430),(245,535)) | no_fill()",
+            'air = text("Air", size=56, at=(950,750), align="right")',
+            "garis_air = line((950,810),(825,855)) | no_fill()",
+            'putih = text("Putih padat", size=52, at=(115,1460), align="left")',
+            "garis_putih = line((115,1390),(320,1220)) | no_fill()",
+        ]
+    )
+    fixed, problems = engines.keep_labels_safe(script, width=1080, height=1920)
+    lines = dict(row.split(" = ", 1) for row in fixed.splitlines())
+    assert not problems
+    assert lines["garis_air"].startswith("line((950,810),(825,855))")  # Air did not move
+    assert lines["garis_rantai"].startswith(
+        "line((105,516),(245,535))"
+    )  # label down, far end stays
+    assert "(115,1390)" not in lines["garis_putih"] and "(320,1220)" in lines["garis_putih"]

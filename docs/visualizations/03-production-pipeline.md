@@ -2,7 +2,7 @@
 
 **Pertanyaan yang dijawab:** bagaimana permintaan Studio atau paket Git bergerak menjadi hasil produksi yang siap dipublikasikan?
 
-> Diagram ini adalah alur konseptual lintas modul. Permintaan dapat berasal dari Studio atau paket Git melalui intake. Status implementasi setiap tahap berubah seiring pengembangan; rujuk dokumen modul dan [Implementation Roadmap](../implementation-roadmap.md), bukan catatan milestone lama.
+> Diagram ini adalah alur konseptual lintas modul. Permintaan dapat berasal dari Studio atau paket Git melalui intake. Status implementasi setiap tahap berubah seiring pengembangan; rujuk dokumen modul dan Implementation Roadmap, bukan catatan milestone lama.
 
 ## Diagram
 
@@ -28,4 +28,3 @@ Satu konsep dapat menghasilkan beberapa deliverable. Permintaan Studio maupun pa
 - [Alur kerja produksi](../workflow.md)
 - [Input dan output](../inputs-and-outputs.md)
 - [Editorial integration boundary](../architecture/editorial-integration-boundary.md)
-- [MVP Editorial Intake](../decisions/mvp-editorial-intake.md)

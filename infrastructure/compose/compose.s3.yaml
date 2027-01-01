@@ -1,5 +1,5 @@
 # The artifact store is an S3 bucket on the Dell 5070 (RustFS on its dedicated disk), reached over the
-# Docker network ve-store. Tracked in Git since 2026-12-12 (apply with scripts/dell-stack.sh). The keys are files in the secrets directory.
+# Docker network ve-store. Tracked in Git since 2026-12-12 (apply with examples/deployments/owner-homelab/dell-stack.sh). The keys are files in the secrets directory.
 x-s3: &s3
   environment:
     VE_STORAGE_BACKEND: s3

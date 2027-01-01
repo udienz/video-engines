@@ -175,6 +175,7 @@ def check(root: Path) -> Report:
             report.add(f"{doc}: archived document missing from {ARCHIVE_INDEX}")
 
     check_notices(root, report)
+    check_owner_host(root, report)
     return report
 
 
@@ -210,6 +211,34 @@ def check_notices(root: Path, report: Report) -> None:
             report.add(f"THIRD_PARTY_NOTICES.md: {name} ({arg}) is bundled but not listed")
         elif value[:12] not in row:
             report.add(f"THIRD_PARTY_NOTICES.md: {name} is listed at another version than {value}")
+
+
+_OWNER_HOST = re.compile(r"udienz\.web\.id|dell-5070|10\.77\.0\.")
+_PRODUCT_DIRS = ("apps", "services", "packages", "workers")
+
+
+def check_owner_host(root: Path, report: Report) -> None:
+    """The product code names no host of its owner; that belongs in examples/deployments/."""
+    for folder in _PRODUCT_DIRS:
+        for path in sorted((root / folder).rglob("*")):
+            if not path.is_file() or path.suffix not in {
+                ".py",
+                ".ts",
+                ".tsx",
+                ".yaml",
+                ".yml",
+                ".sh",
+            }:
+                continue
+            if "node_modules" in path.parts or "dist" in path.parts or "tests" in path.parts:
+                continue
+            for number, line in enumerate(
+                path.read_text(encoding="utf-8", errors="ignore").splitlines(), 1
+            ):
+                if _OWNER_HOST.search(line):
+                    report.add(
+                        f"{path.relative_to(root)}:{number}: names the owner's host; use a setting"
+                    )
 
 
 def main(argv: list[str]) -> int:

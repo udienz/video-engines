@@ -153,6 +153,7 @@ def test_each_style_packages_a_bundle_the_renderer_accepts(
         ([("", True, None), ("flat", False, None)], 6, ["image", "compose@2"]),
         ([("", True, None), ("layered", False, None)], 6, ["image", "compose@2"]),
         ([("", True, None), ("s2", False, None)], 6, ["image", "compose@1"]),
+        ([("", True, "vector"), ("flat", False, None)], 6, ["image", "compose@2"]),
         (
             [("flat", False, None), ("layered", False, None), ("s2", False, None)],
             6,
@@ -203,6 +204,9 @@ def test_auto_mixes_pictures_and_drawings_the_renderer_accepts(
     assert built["schema_version"] == version
     shots = [scene["shots"][0] for scene in built["scenes"]]
     assert [shot.get("template", "image") for shot in shots] == drawn
+    for (_, _pictured, choice), shot in zip(cells, shots, strict=True):
+        if "image" in shot:  # a labelled drawing is never pushed in or panned; a photo still is
+            assert shot["motion"] == ("none" if choice == "vector" else "slow_push")
     source, public = tmp_path / "bundle.zip", tmp_path / "public"
     public.mkdir()
     build_bundle._write_bundle(source, built, files)
@@ -419,3 +423,25 @@ def test_a_person_without_a_usable_model_keeps_the_built_in_figure(
     assert "rig" not in drawn(document, 0)["budi"]
     assert "models" not in document["scenes"][0]["shots"][0] and not files
     assert document["cast"] == [{"id": "budi", "character": "man", "reason": reason}]
+
+
+def _deck(label_x: float, move: str) -> dict[str, Any]:
+    label = {"id": "l", "type": "label", "x": label_x, "y": 100, "width": 100, "height": 30}
+    return {"camera": {"move": move}, "elements": [label]}
+
+
+@pytest.mark.parametrize(
+    ("label_x", "move", "kept"),
+    [
+        (20, "zoom-in", "static"),
+        (130, "zoom-in", "zoom-in"),
+        (5, "pan-left", "static"),
+        (130, "pan-left", "pan-left"),
+    ],
+)
+def test_deck_camera_never_cuts_a_label_off(label_x: float, move: str, kept: str) -> None:
+    import build_bundle
+
+    params = _deck(label_x, move)
+    build_bundle.keep_deck_labels_in_frame(params)
+    assert params["camera"]["move"] == kept

@@ -12,7 +12,7 @@ owner decision (approval, per artifact and destination)
                                      publication (handoff)
 ```
 
-We later decided to allow an automatic private upload without this approval ([Automatic Private Publishing](../decisions/mvp-automatic-private-publishing.md), design in [Automatic Private Handoff](automatic-private-handoff.md)). It is implemented and **off until the owner turns on `auto_private` for a destination**. Everything below still applies to every other upload: a person approves, and only a person can make a video public, unlisted, or scheduled.
+We later decided to allow an automatic private upload without this approval (Automatic Private Publishing, design in [Automatic Private Handoff](automatic-private-handoff.md)). It is implemented and **off until the owner turns on `auto_private` for a destination**. Everything below still applies to every other upload: a person approves, and only a person can make a video public, unlisted, or scheduled.
 
 ## QC results
 
@@ -20,7 +20,7 @@ A task output of artifact type `qc.report` is a [`qc-report` v1](../../packages/
 
 When the worker reports the result, the Gateway reads the report from the store (at most 256 KiB) and the engine accepts it only if it satisfies the contract and its subject is an input of that task with the same content. Otherwise the whole result is refused with `result.report_invalid` and nothing changes. An accepted report becomes an immutable `qc_result` row bound to the task, the attempt, the report artifact, and the checked artifact, with a `qc.recorded` audit event.
 
-A failed check is a successful task with a `FAIL` verdict. What happens next depends on the severity of the finding that failed ([decision D30](../decisions/mvp-qc-repair-quarantine.md)):
+A failed check is a successful task with a `FAIL` verdict. What happens next depends on the severity of the finding that failed (decision D30):
 
 | Failed severity | What the orchestrator does |
 |---|---|
@@ -36,7 +36,7 @@ A later pass does not undo an earlier failure, because two checks may share a ch
 
 | Step | Allowed when |
 |---|---|
-| Decide `APPROVED` | The destination is enabled and holds a credential ([destinations](../decisions/mvp-publishing-destinations.md)); for an intake package, the destination serves its `brand_id`: that brand's own destination, or one for every brand (`destination.brand_mismatch`, and `destination.brand_unknown` when the package names none); the actor is a person, the artifact is a promoted output of a workflow that succeeded, nothing was handed off to that destination, and the production itself checked it. Every QC result must be `PASS` unless the owner records an explicit QC override with a reason. |
+| Decide `APPROVED` | The destination is enabled and holds a credential (destinations); for an intake package, the destination serves its `brand_id`: that brand's own destination, or one for every brand (`destination.brand_mismatch`, and `destination.brand_unknown` when the package names none); the actor is a person, the artifact is a promoted output of a workflow that succeeded, nothing was handed off to that destination, and the production itself checked it. Every QC result must be `PASS` unless the owner records an explicit QC override with a reason. |
 | Decide `REJECTED` | The same, without the QC conditions |
 | Hand off | The latest decision for that artifact and destination is `APPROVED`; QC passes, or the approval contains a current owner override covering the exact QC result IDs |
 

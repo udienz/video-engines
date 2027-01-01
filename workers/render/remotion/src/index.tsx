@@ -107,7 +107,8 @@ const SceneView: React.FC<{scene: Scene}> = ({scene}) => {
   const shot = scene.shots?.find((s) => frame < s.start + s.frames) ?? scene.shots?.[scene.shots.length - 1];
   const screenText = shot?.screenText ?? scene.screenText;
   // Pictures and models fill the frame, so the headline is written over them, on a dark fade over a picture.
-  const over = {zIndex: 1, textShadow: "0 0 14px #000, 0 2px 4px #000"};
+  // The dark outline keeps white titles readable over a bright picture (sky, paper), where the glow alone fades.
+  const over = {zIndex: 1, textShadow: "0 0 14px #000, 0 2px 4px #000", WebkitTextStroke: "3px rgba(0,0,0,.6)", paintOrder: "stroke fill" as const};
   const cue = scene.cues?.find((c) => frame < c.start + c.frames) ?? scene.cues?.[scene.cues.length - 1];
   const text = cue?.text ?? scene.narration;
   const span = cue?.frames ?? scene.frames;
@@ -124,7 +125,7 @@ const SceneView: React.FC<{scene: Scene}> = ({scene}) => {
         const opacity = i === 0 ? 1 : interpolate(frame, [i * each - 8, i * each + 8], [0, 1], {extrapolateLeft: "clamp", extrapolateRight: "clamp"});
         return <AbsoluteFill key={i} style={{opacity, overflow: "hidden"}}><Picture src={image} view={pictureView({image, start: 0, frames: scene.frames, motion: "none"}, [], frame, fps)} /></AbsoluteFill>;
       })}
-      {!shot?.template && <div style={{position: "absolute", inset: "0 0 auto", height: "22%", background: "linear-gradient(rgba(5,10,22,.7), rgba(5,10,22,0))"}} />}
+      {!shot?.template && <div style={{position: "absolute", inset: "0 0 auto", height: "22%", background: "linear-gradient(rgba(5,10,22,.84), rgba(5,10,22,.8) 55%, rgba(5,10,22,0))"}} />}
       <div style={{position: "absolute", top: wide ? height * 0.84 : height * 0.78, left: "6%", right: "6%", textAlign: "center"}}>
         <Caption words={captionWords} fontSize={wide ? height * 0.043 : 46} />
       </div>

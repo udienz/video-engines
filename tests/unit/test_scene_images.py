@@ -182,7 +182,7 @@ def test_a_chosen_library_picture_is_used_without_the_router(
     library = tmp_path / ".studio" / "library"
     library.mkdir(parents=True)
     offers = []
-    for name, sent in (("good", b"picture"), ("changed", b"other")):
+    for name, sent in (("good", b"picture"), ("changed", b"other"), ("refused", b"picture")):
         (library / f"{name}.jpg").write_bytes(b"picture")
         offers.append(
             {
@@ -193,21 +193,28 @@ def test_a_chosen_library_picture_is_used_without_the_router(
     (tmp_path / ".studio" / "task.json").write_text(
         json.dumps({"input": {"library_illustrations": offers}}), encoding="utf-8"
     )
+    (tmp_path / ".studio" / "photo-looks.json").write_text(  # what Studio said when it looked
+        json.dumps({"refused.jpg": "a bare body"}), encoding="utf-8"
+    )
     document = json.loads((folder / "scenes.json").read_text(encoding="utf-8"))
-    for scene, offer in zip(document["scenes"], offers, strict=False):
-        scene["visual"] = {"type": "ai_image", "library_picture": offer["file"]}
+    document["scenes"].append({"id": "S4", "narration": "Gambar yang ditolak."})
+    for scene, offer in zip(document["scenes"], [*offers[:2], None, offers[2]], strict=True):
+        if offer:
+            scene["visual"] = {"type": "ai_image", "library_picture": offer["file"]}
     (folder / "scenes.json").write_text(json.dumps(document), encoding="utf-8")
     monkeypatch.chdir(tmp_path)
 
     assert scene_images.main([str(folder)]) == 0
 
     scenes = json.loads((folder / "scenes.json").read_text(encoding="utf-8"))["scenes"]
-    assert [scene.get("assets") for scene in scenes] == [["AST-AI-S1"], None, ["AST-1"]]
+    assert [scene.get("assets") for scene in scenes] == [["AST-AI-S1"], None, ["AST-1"], None]
     assert (folder / "assets" / "ai-s1.jpg").read_bytes() == b"picture"
     assert "gambar buatan AI" in (folder / "assets" / "ASSET-MANIFEST.md").read_text("utf-8")
     logged = (tmp_path / ".studio" / "image-provenance.jsonl").read_text("utf-8")
     assert json.loads(logged)["model"] == "m"
-    assert "S2: .studio/library/changed.jpg tidak dipakai" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "S2: .studio/library/changed.jpg tidak dipakai" in err
+    assert "S4: .studio/library/refused.jpg tidak dipakai: ditolak saat dilihat: a bare body" in err
 
 
 def test_without_a_router_nothing_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

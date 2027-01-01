@@ -850,6 +850,30 @@ def _moving_drawing(deps: Any, claim: Any, row: Any, source: str, last: bool) ->
     scripts = [(str(layer["name"]), str(layer["script"])) for layer in answer["layers"]]
     if len(scripts) < choreography.MIN_LAYERS or not answer["background"]:
         raise sculta.BuildError("motion.invalid", "it needs a background and at least two layers")
+    try:  # a label that the movement carries out of the safe zone is moved back before it is drawn
+        plan = choreography.check_drawing(
+            answer, width=width, height=height, count=len(row.actions)
+        ) | {"width": width, "height": height}
+        moments = choreography.states(plan)
+        pivots = {layer["name"]: layer["pivot"] for layer in plan["layers"]}
+    except ValueError:
+        moments, pivots = [], {}  # the checks below name what is wrong with the motion
+    crowded: list[str] = []
+    if moments:
+        for layer, (name, script) in zip(answer["layers"], scripts, strict=True):
+            fixed, found = engines.keep_labels_safe(
+                script,
+                width=width,
+                height=height,
+                states=[state[name] for state in moments if name in state],
+                pivot=pivots.get(name),
+            )
+            layer["script"] = fixed
+            crowded += found
+        scripts = [(str(layer["name"]), str(layer["script"])) for layer in answer["layers"]]
+        source = json.dumps(answer)
+    if crowded and not last:
+        raise sculta.BuildError("motion.wrong", "; ".join(crowded))
     layers = engines.draw_layers(
         scripts, background=answer["background"], width=width, height=height
     )
@@ -919,6 +943,7 @@ def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: 
                 last = _motions(checkpoint["history"]) == MAX_ATTEMPTS - 1
                 made, picture = _moving_drawing(deps, claim, row, source, last)
             else:
+                source, _ = engines.keep_labels_safe(source, width=width, height=height)
                 picture = engines.illustrate(source, width=width, height=height)
                 made = Made(picture, source.encode(), "clp", {"width": width, "height": height})
                 if checkpoint.get("passed") != source and (

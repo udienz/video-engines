@@ -7,11 +7,12 @@
 # The projects meet on external networks, made here when missing: ve-store (services and RustFS) and
 # ve-gateway (Gateway and workers). VE_DELL_EDGE says how the edge nginx reaches the API and ingress:
 # "wireguard" (default, host ports on 10.77.0.2) or "network" (it joins ve-edge). Set it in .env, so
-# every call uses the same choice; docs/runbooks/dell-network.md has the order of the change.
-# Usage: scripts/dell-stack.sh <prod|node|store|all> <compose args...>   e.g. `prod up -d`, `all ps`
+# every call uses the same choice; examples/deployments/owner-homelab/dell-network.md has the order of the change.
+# Usage: examples/deployments/owner-homelab/dell-stack.sh <prod|node|store|all> <compose args...>   e.g. `prod up -d`, `all ps`
 set -euo pipefail
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 c="$here/infrastructure/compose"
+o="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 edge="${VE_DELL_EDGE:-$(sed -n 's/^VE_DELL_EDGE=//p' "$here/.env" 2>/dev/null | tail -n 1)}"
 edge="${edge:-wireguard}"
@@ -32,8 +33,8 @@ run() {
   case "$1" in
     prod)  shift; docker compose -p video-engines-prod --project-directory "$c" --env-file "$here/.env" \
              -f "$c/compose.dev.yaml" -f "$c/compose.oidc.yaml" -f "$c/compose.production.yaml" \
-             -f "$c/compose.s3.yaml" -f "$c/compose.dell.yaml" -f "$c/$edge_file" "$@" ;;
-    node)  shift; docker compose -p video-engines-node -f "$c/compose.dell-node.yaml" "$@" ;;
+             -f "$c/compose.s3.yaml" -f "$o/compose.dell.yaml" -f "$o/$edge_file" "$@" ;;
+    node)  shift; docker compose -p video-engines-node -f "$o/compose.dell-node.yaml" "$@" ;;
     store) shift; docker compose -p video-engines-store -f "$c/compose.rustfs.yaml" "$@" ;;
   esac
 }

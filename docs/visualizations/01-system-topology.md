@@ -14,18 +14,14 @@
 4. Dispatch Agent adalah satu-satunya konsumen Dramatiq pada setiap node. Worker adapter tidak menerima kredensial Redis atau PostgreSQL.
 5. Worker adapter melakukan claim dan melaporkan hasil melalui Worker Gateway.
 6. Artifact Storage Manager mengabstraksikan promosi artefak ke storage tahan lama; detail provider dan statusnya mengikuti dokumentasi Artifact Storage.
-7. Komponen pada diagram menunjukkan batas tanggung jawab, bukan status selesai/belum selesai. Lihat [Implementation Roadmap](../implementation-roadmap.md) untuk snapshot implementasi yang ditinjau terakhir.
+7. Komponen pada diagram menunjukkan batas tanggung jawab, bukan status selesai/belum selesai. Lihat Implementation Roadmap untuk snapshot implementasi yang ditinjau terakhir.
 
 ## Status implementasi
 
-Diagram ini menggambarkan relasi komponen secara konseptual, bukan daftar status terkini. Untuk status implementasi per modul, lihat [Implementation Roadmap](../implementation-roadmap.md) dan dokumen arsitektur terkait; jangan menafsirkan pewarnaan diagram sebagai status produk saat ini.
+Diagram ini menggambarkan relasi komponen secara konseptual, bukan daftar status terkini. Untuk status implementasi per modul, lihat Implementation Roadmap dan dokumen arsitektur terkait; jangan menafsirkan pewarnaan diagram sebagai status produk saat ini.
 
 ## Sumber
 
 - [Arsitektur](../architecture.md)
 - [Komponen repositori](../components.md)
-- [MVP Dispatch Agent](../decisions/mvp-dispatch-agent.md)
-- [MVP Job Queue](../decisions/mvp-job-queue.md)
-- [MVP Storage Model](../decisions/mvp-storage-model.md)
 - [Task Execution](../architecture/task-execution.md)
-- [Implementation Roadmap](../implementation-roadmap.md)

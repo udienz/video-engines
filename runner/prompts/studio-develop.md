@@ -34,7 +34,8 @@ conservative default and note it in the QA note.
      an `ai_image` without an evidence claim instead.
    - `ai_image`: what no suitable photo, model or drawing shows: a legend, a character, a crowd, an
      inside view. Not the default: first ask whether `model`, `render` or `vector` explains the
-     scene. Never present it as evidence, and never ask for a map of real
+     scene. An image painter cannot draw a size comparison, a labelled scene or exact shapes (it paints a swirl of light
+     instead): a scene that compares scales or needs labels is a `vector`. Never present it as evidence, and never ask for a map of real
      places: its coasts are wrong; use a satellite `photo`. Show what this sentence says, not scenery
      of the topic. Add `"picture"`: one or two English sentences
      that say what fills the frame, from where it is seen, and what it must not look like.

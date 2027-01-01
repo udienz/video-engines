@@ -1,6 +1,6 @@
 # Configure owner access
 
-This runbook configures the two separate authentik clients required by [MVP Identity and Access Model](../decisions/mvp-identity-access-model.md). Do not use either client's credentials for the other integration.
+This runbook configures the two separate authentik clients required by MVP Identity and Access Model. Do not use either client's credentials for the other integration.
 
 ## Authentik applications
 

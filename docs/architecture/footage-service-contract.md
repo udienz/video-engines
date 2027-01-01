@@ -1,6 +1,6 @@
 # Footage Service Contract
 
-The request and result documents of the footage service decided in [MVP Footage Service](../decisions/mvp-footage-service.md), and how the service works. Photos are built in [#184](https://github.com/udienz/video-engines/issues/184); video clips in [#185](https://github.com/udienz/video-engines/issues/185). It has been tested against a fake provider only, never against Pexels or Pixabay.
+The request and result documents of the footage service decided in MVP Footage Service, and how the service works. Photos are built in [#184](https://github.com/udienz/video-engines/issues/184); video clips in [#185](https://github.com/udienz/video-engines/issues/185). It has been tested against a fake provider only, never against Pexels or Pixabay.
 
 The schemas are `footage-request.v1` and `footage-result.v1` in [contracts](../../packages/contracts/README.md). Editorial can build its client against them before the service exists.
 
@@ -121,4 +121,4 @@ The fixtures in `tests/contract/fixtures/footage-request/` and `footage-result/`
 ## Not in the schema
 
 - Uniqueness of item `id` values and the match between `status` and the item states: the service checks them.
-- Judging whether a picture fits its shot, the score threshold, and the choice among candidates: editorial ([decision](../decisions/mvp-footage-service.md)).
+- Judging whether a picture fits its shot, the score threshold, and the choice among candidates: editorial (decision).

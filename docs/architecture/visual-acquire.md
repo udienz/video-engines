@@ -133,12 +133,13 @@ Urutannya: pustaka yang sudah disetujui, katalog gratis bawaan (`sources.py`), l
 
 Dalam scene `model` dengan beberapa objek (bumi dan bulan), tiap beat koreografi diberikan ke objek yang namanya disebut di `moves` (kata sama dengan konsep, kunci, atau ciri kebutuhan). Beat yang tidak menyebut satu objek pun, atau menyebut dua sama kuat, tidak ditambahkan ke objek mana pun. Sebelumnya scene seperti itu tidak memberi gerak ke objek mana pun, jadi model diam dari pustaka dipakai.
 
-**Sketchfab** adalah katalog terakhir. Hanya model downloadable berlisensi CC0 atau CC BY, dalam batas
+**Sketchfab** adalah katalog terakhir. Hanya model downloadable berlisensi CC0, CC BY, atau Free Standard (`free-st`; boleh komersial dan diubah, berkasnya tidak
+diteruskan ke orang lain, tag NoAI dilewati), dalam batas
 segitiga render, yang ditawarkan. Cari bersifat publik; unduh memakai token pemilik
 (`visual.sketchfab_api_token`, Settings, dari sketchfab.com/settings/password) yang hanya dikirim ke
 `api.sketchfab.com/v3/models/<uid>/download`. Tanpa token, pencarian otomatis melewati Sketchfab, dan
 impor manual berhenti dengan `source.sketchfab_token_missing` (token ditolak:
-`source.sketchfab_token_rejected`). Model CC BY dikreditkan otomatis di deskripsi YouTube dari catatan
+`source.sketchfab_token_rejected`). Model CC BY dan Free Standard dikreditkan otomatis di deskripsi YouTube dari catatan
 sumber di registry (`footage_credits.py`).
 
 Siapa pun bisa mengunggah ke Sketchfab, jadi pencarian melewati point cloud dan model beranimasi, dan
@@ -162,7 +163,7 @@ yang jadi dipakai Video yang belum dipaket serta Video berikutnya.
   disusutkan, versi Hullyeah, selisih warna, dan lamanya. Berkas sumber dan lisensinya tetap tercatat.
 - Batas waktunya `visual.model3d.shrink_minutes` (Settings, bawaan 45, 5 sampai 120). Scan 194.080
   segitiga butuh 1.295 detik (sekitar 22 menit) di container API 512 MiB, yang hampir penuh selama
-  itu ([bukti PREPROD](../testing/catalog-model-shrink/README.md)). Lease job ini batas itu ditambah
+  itu (bukti PREPROD). Lease job ini batas itu ditambah
   10 menit; batas waktu lain tidak berubah.
 - Yang gagal (`hullyeah.timeout`, `hullyeah.texture_lost`, `hullyeah.appearance_changed`) menyimpan
   alasannya pada job (bisa dicoba lagi dari halaman job) dan pencarian lanjut ke entri berikutnya.
@@ -416,7 +417,7 @@ offline dengan fetcher palsu). Tes integrasi PostgreSQL: `tests/integration/test
 
 Two moving objects come from a recipe and a BoneDry script that a person wrote and tried with the real engines: the Earth–Moon system (the Moon orbits, the ocean layer turns with it) and the funnel-shaped bay (the water rises). When a requirement names one of them and has actions, generation takes the files from `visual_assets/recipes/` (`earth_moon`, `funnel_bay`) without a model call. The clip loops through the whole movement, so every required movement is a moment that repeats. A need whose name holds every word of a known name plus at most two more also takes the recipe; "Earth" or "Moon" alone does not. Sessions ask for the Earth and Moon as one requirement, so that one model can move both (`runner/templates/studio-files.md`). The Earth has continents built from Natural Earth 110m land (public domain), sampled once into about 350 small spheres that sit in the recipe text, under a see-through ocean shell (turned so Southeast Asia and Australia face the camera at the start) that stretches toward the Moon, and the Moon is grey with craters. A material written with an alpha below 1 gets `alphaMode` `BLEND` (`engines.blend_translucent`, applied after the contract check and after the motion is added), because a glTF viewer ignores the alpha otherwise and the shell would hide the land.
 
-Still objects with a reviewed recipe (`REVIEWED` in `generation.py`: egg, thermometer, candle, rock and others) replace a low-poly library model of the same name, so a model of a few dozen triangles never fills the screen. The look at an animated drawing is told which layers move and how often (`played`): a shake or a pulse goes there and back, and a still sheet can show only its farthest point, so the look judges that point instead of asking to see the oscillation.
+Still objects with a reviewed recipe (`REVIEWED` in `generation.py`: egg, thermometer, candle, rock and others) replace a low-poly library model of the same name, so a model of a few dozen triangles never fills the screen. Where no recipe exists, an approved low-poly model is reused only by a need that allows no image (Full 3D); a scene that may also be an image (`auto`) keeps its picture. The look at an animated drawing is told which layers move and how often (`played`): a shake or a pulse goes there and back, and a still sheet can show only its farthest point, so the look judges that point instead of asking to see the oscillation.
 
 ## Crowded labels are caught before the AI look
 

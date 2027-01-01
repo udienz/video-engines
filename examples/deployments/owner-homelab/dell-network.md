@@ -21,7 +21,7 @@ This order has been checked as Compose configuration only. It has not yet been r
 
 ## 1. Move the internal traffic
 
-Take a backup first ([backup and restore](../../infrastructure/backup/README.md)) and choose a moment without a running render.
+Take a backup first ([backup and restore](../../../infrastructure/backup/README.md)) and choose a moment without a running render.
 Run from `~/ve-prod` with the new version checked out.
 
 ```bash
@@ -65,4 +65,26 @@ forwarding container, so only remote access depends on it.
    from a LAN device and a worker task finishes.
 2. Restart the control plane while WireGuard is down. Every service comes back without a manual start.
 3. `ss -ltn` shows no Video Engines port on 10.77.0.2 or the ethernet address, only the HTTPS of the nginx.
-4. The isolation check in [PREPROD](preprod.md#prove-the-isolation) still refuses every address and name.
+4. The isolation check in [PREPROD](../../../docs/runbooks/preprod.md#prove-the-isolation) still refuses every address and name.
+
+## Read-only root filesystem (SEC-04)
+
+`compose.dell.yaml` gives `api`, `orchestrator`, `footage`, `worker-gateway` and `dispatch-agent` a
+read-only root filesystem with a scratch `/tmp`, as the one-computer install does (proven there in CI).
+Their writable places stay mounted: the artifact staging and objects volumes, and `/tmp`. The render,
+TTS and footage workers of `compose.dell-node.yaml` keep a writable root: Chromium, Remotion and the
+voice model write caches there, and that is not proven read-only yet.
+
+**Accepted, not proven (we decided 2027-01-01).** Proving it needs a real render and a real voice run
+with a read-only root, and the pull-request CI has no Docker render: only the tag-time release
+validation renders once, in the development topology, not in this file. The render and TTS workers
+already run with all capabilities dropped and `no-new-privileges`, and they hold no database,
+Redis or provider secret, so the remaining risk is small. Whoever wants to try it on a node: set
+`read_only: true` on one worker, add `tmpfs` for `/tmp` (Chromium, Remotion and HyperFrames use
+`HOME=/tmp`), keep the scratch and spoken-scenes volumes as they are, render one video, and revert
+if it fails.
+
+Install it like any other change: `examples/deployments/owner-homelab/dell-stack.sh prod up -d`
+after the backup. Check `docker compose ... ps` shows the five healthy and `/readyz` ready. To go back,
+remove the `read_only` and `tmpfs` lines of the service (or set `read_only: false`) and run the same
+`up -d`; no data changes either way.

@@ -291,3 +291,24 @@ def test_without_a_chat_route_no_agent_starts(
     monkeypatch.setattr(sys, "argv", [str(SCRIPT), str(tmp_path), "unused", "30"])
     with pytest.raises(SystemExit, match="route_unconfigured"):
         session.main()
+
+
+@pytest.mark.parametrize(
+    ("style", "overrides", "dropped"),
+    [
+        ("cartoon-2d", None, True),
+        ("cartoon-2.5d", {"visual_style": "cartoon-2.5d"}, True),
+        ("auto", None, False),
+        ("full-3d", None, False),
+        (None, None, False),  # an unknown style keeps every rule
+        ("cartoon-2d", {"visual_style": "full-3d"}, False),  # an override that says otherwise
+    ],
+)
+def test_a_2d_video_is_not_sent_the_model_rules(
+    style: str | None, overrides: dict[str, str] | None, dropped: bool
+) -> None:
+    prompt = (SCRIPT.parent / "prompts" / "studio-develop.md").read_text()
+    text = session.without_model_rules(prompt, style, overrides)
+    assert ("the scene is about one rigid object" not in text) is dropped
+    assert "`render`: one object, plant or rock" in text  # the next bullet is never cut
+    assert (len(text) < len(prompt)) is dropped

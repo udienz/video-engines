@@ -1,6 +1,6 @@
 # Production Workflow and Intake
 
-From a running engine to packages that arrive on their own. Background: [Editorial Intake](../architecture/editorial-intake.md), [Intake Reachable from Outside](../decisions/mvp-public-intake.md). These steps have not been run on a deployed host yet; the parts were tested separately, as [the roadmap](../implementation-roadmap.md#milestone-9-hands-off-production) records.
+From a running engine to packages that arrive on their own. Background: [Editorial Intake](../architecture/editorial-intake.md), Intake Reachable from Outside. These steps have not been run on a deployed host yet; the parts were tested separately, as the roadmap records.
 
 Needs: [owner access](owner-access.md) configured, the production control plane up (`make up-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=`), the FFmpeg worker (`make up-production-media SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=`), and for render-bundle packages the render worker (`make up-production-render SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=`, [resource needs](../../workers/render/README.md#resources)). The production overlay must be configured with a dedicated artifact disk before this step.
 
@@ -63,7 +63,7 @@ python3 <video-engines checkout>/runner/scripts/send_handoff.py PH-DEMO-001 --ma
   --root .
 ```
 
-Expect 201, then a production that reaches `SUCCEEDED` and appears under reviews with a passing check. Record the result in [the roadmap](../implementation-roadmap.md#milestone-9-hands-off-production). `send_handoff.py --master` sends a master MP4 and needs the workflow `production-master`. Publish `production-render` only for a package that contains role `render-bundle`; that path requires the render worker (`make up-production-render SECRETS_MODE=`) and a separately tested handoff.
+Expect 201, then a production that reaches `SUCCEEDED` and appears under reviews with a passing check. Record the result in the roadmap. `send_handoff.py --master` sends a master MP4 and needs the workflow `production-master`. Publish `production-render` only for a package that contains role `render-bundle`; that path requires the render worker (`make up-production-render SECRETS_MODE=`) and a separately tested handoff.
 
 ## 5. Let the cloud scheduler reach intake
 

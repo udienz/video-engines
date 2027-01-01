@@ -1,6 +1,6 @@
 # Studio
 
-The Studio is the single editorial catalog and queue for Videos with `owner = studio` ([decision](../decisions/mvp-studio-module.md)). It is the `ve_api.studio` subpackage of the API and uses the same PostgreSQL. Videos with `owner = git` are a read-only archive of the old Git catalog; a Video is never in both.
+The Studio is the single editorial catalog and queue for Videos with `owner = studio` (decision). It is the `ve_api.studio` subpackage of the API and uses the same PostgreSQL. Videos with `owner = git` are a read-only archive of the old Git catalog; a Video is never in both.
 
 This page describes what is built. Shots are tracked in milestone M12.
 
@@ -414,7 +414,6 @@ occurrence stops at script review. Publication still requires the existing autho
 Migration `0035` adds optional schedule configuration and an archive timestamp.
 The CLI remains available for existing installations.
 
-
 ## Built in I02: editorial profiles
 
 An editorial profile is a reusable set of choices the owner applies to a manual Video or a
@@ -772,7 +771,7 @@ The group "Studio: Produksi" of the managed settings (dashboard Pengaturan: the 
 | `studio.package.nearby_picture` | `true` | The claim of a `package` task carries `production.nearby_picture`; see [Visual coverage of a scene](#visual-coverage-of-a-scene) |
 | `studio.tts.engine`, `model`, `voice` (Libra) | empty | Applied when Studio sends a package; the dashboard offers only the [supported values](#production-settings) |
 
-**Image router and its key.** The key is an encrypted service credential, entered in the same tab and never returned ([decision](../decisions/studio-image-key-in-claim.md)). Only a `runner` claim of a picture task carries it; it is not stored with the task and not audited or logged. The editorial runner (`studio_client.py image-env`) writes it to a 0600 file in the task's scratch folder for the session (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`, `VE_IMAGE_KEY_FILE`, `VE_IMAGE_COST_USD`) and deletes it at the end; a claim without image settings leaves the session with its user's own variables. The optional second provider travels the same way (`VE_IMAGE_FALLBACK_URL`, `VE_IMAGE_FALLBACK_MODEL`, `VE_IMAGE_FALLBACK_KEY_FILE`) and is tried per scene only when the primary fails. "Uji koneksi" (`POST /v1/owner/image-router/test`) asks `GET {base_url}/models` from the API with the saved key and offers the model list as a dropdown; `?source=fallback` tests the second provider with its own address and key. The address must therefore be reachable from both the API and the runner host. `GET /v1/models` of the local provider advertises `capabilities.sizes`, and `generate_image.py` picks the size whose ratio matches the scene instead of asking for a square; a provider that answers HTTP 400 to `size` is retried once without it.
+**Image router and its key.** The key is an encrypted service credential, entered in the same tab and never returned (decision). Only a `runner` claim of a picture task carries it; it is not stored with the task and not audited or logged. The editorial runner (`studio_client.py image-env`) writes it to a 0600 file in the task's scratch folder for the session (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`, `VE_IMAGE_KEY_FILE`, `VE_IMAGE_COST_USD`) and deletes it at the end; a claim without image settings leaves the session with its user's own variables. The optional second provider travels the same way (`VE_IMAGE_FALLBACK_URL`, `VE_IMAGE_FALLBACK_MODEL`, `VE_IMAGE_FALLBACK_KEY_FILE`) and is tried per scene only when the primary fails. "Uji koneksi" (`POST /v1/owner/image-router/test`) asks `GET {base_url}/models` from the API with the saved key and offers the model list as a dropdown; `?source=fallback` tests the second provider with its own address and key. The address must therefore be reachable from both the API and the runner host. `GET /v1/models` of the local provider advertises `capabilities.sizes`, and `generate_image.py` picks the size whose ratio matches the scene instead of asking for a square; a provider that answers HTTP 400 to `size` is retried once without it.
 
 **Picture provenance.** `generate_image.py` appends `{sha256, model, prompt}` per image to `.studio/image-provenance.jsonl`; `collect` sends them as `reports.images` (at most 100; a model name of up to 100 characters, a prompt of up to 2000), and `complete` merges `generator`, `model`, and `prompt` into the provenance of the task Video's assets with that hash.
 
@@ -796,7 +795,7 @@ We set the default to `hyperframes` because its path for a bundle without clips 
 
 ## Telegram messages about Studio Videos
 
-The `notification` table and the senders of [HOLD notifications](../decisions/mvp-hold-notifications.md) also carry these kinds (Indonesian text, ids and reason codes only, never content; the link is `<VE_NOTIFY_DASHBOARD_BASE_URL>/#/studio/<video_id>`). Each row is written in the transaction of the event and has a `dedupe_key`, so a scheduler cycle or a replay never repeats a message.
+The `notification` table and the senders of HOLD notifications also carry these kinds (Indonesian text, ids and reason codes only, never content; the link is `<VE_NOTIFY_DASHBOARD_BASE_URL>/#/studio/<video_id>`). Each row is written in the transaction of the event and has a `dedupe_key`, so a scheduler cycle or a replay never repeats a message.
 
 | Kind | Written when | `dedupe_key` |
 |------|--------------|--------------|
@@ -862,7 +861,7 @@ It also forwards `skill` (the production skill the request followed) and `marks`
 
 ## Autonomy: stop_at and the schedule switch
 
-No human gate blocks a step that a machine can take, except the last one: every Studio Video waits for the owner before any publication, including a private upload ([decision](../decisions/studio-manual-publication-20261216.md)). A Video records where it stops in `gate_policy.stop_at`, set when development or translation creates it (`workflow.stop_at_for`, always `ready` now); a Video made earlier keeps its stored value, and publication reads it only to explain itself.
+No human gate blocks a step that a machine can take, except the last one: every Studio Video waits for the owner before any publication, including a private upload (decision). A Video records where it stops in `gate_policy.stop_at`, set when development or translation creates it (`workflow.stop_at_for`, always `ready` now); a Video made earlier keeps its stored value, and publication reads it only to explain itself.
 
 | Who asked, mode | `stop_at` | Script gate | Pre-handoff gate | Publication |
 |---|---|---|---|---|
@@ -935,7 +934,6 @@ against the mounted copy and use scheduler eligibility for both tasks.
 Only one preview may run at a time. Reload the page to see the latest run.
 On success the player reads the promoted MP4 through the owner artifact endpoint.
 The ordinary brief form and the production worker retain their existing limits.
-
 
 ### Two-scene preview
 

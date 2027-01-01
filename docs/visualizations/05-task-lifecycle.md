@@ -37,7 +37,3 @@ State machine, attempt dengan lease dan fencing, penjadwal, outbox ke Dramatiq, 
 - [Task Execution](../architecture/task-execution.md)
 - [Workflow Engine](../architecture/workflow-engine.md)
 - [Data Model](../architecture/data-model.md)
-- [MVP Worker Failure and Recovery](../decisions/mvp-worker-failure-recovery.md)
-- [MVP Task Cancellation](../decisions/mvp-task-cancellation.md)
-- [MVP Task Timeout Policy](../decisions/mvp-task-timeout-policy.md)
-- [MVP Task Progress Reporting](../decisions/mvp-task-progress-reporting.md)

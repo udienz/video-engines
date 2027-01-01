@@ -255,6 +255,30 @@ def validate_scene_deck(params: dict, narration: str) -> dict:
     return params
 
 
+def keep_deck_labels_in_frame(params: dict) -> None:
+    """A camera move that would push a label past the frame edge is dropped: the deck stays still.
+
+    The camera zooms to 1.18 around the middle or pans 12 units (cameraAt in scene-deck.js), so a
+    label nearer the edge than that is cut off by the end of the scene.
+    """
+    move = params["camera"]["move"]
+    if move == "static":
+        return
+    for element in params["elements"]:
+        if element["type"] != "label":
+            continue
+        left, right = element["x"], element["x"] + element["width"]
+        top, bottom = element["y"], element["y"] + element["height"]
+        if move.startswith("zoom"):
+            left, right = (left - 180) * 1.18 + 180, (right - 180) * 1.18 + 180
+            top, bottom = (top - 320) * 1.18 + 320, (bottom - 320) * 1.18 + 320
+        else:
+            left, right = left - 12, right + 12
+        if left < 0 or right > 360 or top < 0 or bottom > 640:
+            params["camera"]["move"] = "static"
+            return
+
+
 def bound_images(root: Path) -> dict[str, dict]:
     """The frozen images of this package, by requirement key, read from the bindings manifest.
 
@@ -641,8 +665,11 @@ def auto_document(
                     raise BundleError(f"{ref} tidak ada di manifest")
                 target, data = manifest_picture(manifest, rows, ref)
                 files[target] = data
+                # A drawing with labels is made at the frame's own size: a push-in or a pan would cut
+                # its labels at the edges and carry them into the caption.
+                motion = "none" if visual_choice(scene) == "vector" else "slow_push"
                 shots.append({
-                    "id": f"{scene['id']}-{n + 1}", "image": target, "motion": "slow_push",
+                    "id": f"{scene['id']}-{n + 1}", "image": target, "motion": motion,
                     "words": [words * n // len(refs), words * (n + 1) // len(refs)], "transition_in": cut,
                 })
         built = {"id": scene["id"], "narration": scene["narration"], "shots": shots}
@@ -794,6 +821,7 @@ def studio_story_document(
                         element["depth"] = (
                             index / (len(elements) - 1) if len(elements) > 1 else 1
                         )
+            keep_deck_labels_in_frame(params)
             shot = {
                 "id": f"{scene['id']}-A",
                 "template": "scene-deck@1",

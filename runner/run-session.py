@@ -23,6 +23,29 @@ PROVIDER = re.compile(
 BUDGET = re.compile(r"budget has been exceeded|quota is exhausted", re.IGNORECASE)
 
 
+TWO_D = ("cartoon-2d", "cartoon-2.5d")
+
+
+def without_model_rules(prompt, style, overrides):
+    """The prompt of a 2D Video without the long ``model`` scene rules, which it never uses.
+
+    Only a plain, explicit 2D style drops them. An unknown style, a visual-style override that says
+    otherwise, or a prompt whose bullet cannot be found keeps the whole text: no rule is lost on a
+    doubt. The file itself stays whole for every other reader of it.
+    """
+    chosen = (overrides or {}).get("visual_style") if isinstance(overrides, dict) else None
+    if style not in TWO_D or chosen not in (None, style):
+        return prompt
+    start, end = prompt.find("   - `model`:"), prompt.find("   - `render`:")
+    if start < 0 or end < start:
+        return prompt
+    return (
+        prompt[:start]
+        + "   - `model`: not used in a 2D Video; draw it as a `vector` or make it an `ai_image`.\n"
+        + prompt[end:]
+    )
+
+
 def opencode_step(part):
     """Tokens and cost of one finished opencode step, from its ``step_finish`` event.
 
@@ -197,6 +220,8 @@ def main():
     attempts = len(routes)
     work = root / "work"
     prompt = Path(sys.argv[2]).read_text()
+    plan = (claim.get("input") or {}).get("visual_plan") or {}
+    prompt = without_model_rules(prompt, plan.get("style"), claim.get("overrides"))
     instructions = prompt + (
         "\nRead named skills from .claude/skills/<name>/SKILL.md. Follow this prompt as the host "
         "contract; when a named skill has a Studio mode section, use that mode only. "

@@ -29,7 +29,7 @@ These describe one particular installation: its host, network and accounts. A ne
 - [Owner Access](owner-access.md): configure the separate authentik clients and verify LAN and Cloudflare Access login.
 - [Temporary VPS deployment](temporary-vps.md): publish the owner API without Cloudflare Access until the mini PC is ready.
 - Control plane on the Dell (host notes kept in the private workspace repository): the production overlay with the S3 store and the workers on the Dell, how it was moved from the VPS, and its backup.
-- [Dell network](dell-network.md): production without the WireGuard address, and how the edge nginx follows.
+- [Dell network](../../examples/deployments/owner-homelab/dell-network.md): production without the WireGuard address, and how the edge nginx follows.
 - [Footage worker on the Dell node](footage-worker.md): move the footage downloads to the Dell, turn them on, switch back, and what to watch.
 - [Studio in production](studio-production.md): upgrade the control plane to the Studio schema, install the runner with two users, adopt Videos from Git, and recover a package that did not upload.
 - [Local image generation](image-generation-local.md): run the optional OpenVINO image provider on the host's Intel iGPU, its settings in Studio, its failures and rollback, and the measured benchmark behind the choice.

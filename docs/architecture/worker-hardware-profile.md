@@ -2,7 +2,7 @@
 
 - Status: Implemented in Milestone 5. The iGPU probe has not yet run on the owner's hardware.
 - Code: [`packages/worker-sdk/src/ve_worker/profile.py`](../../packages/worker-sdk/src/ve_worker/profile.py), [`infrastructure/docker/worker-media.Dockerfile`](../../infrastructure/docker/worker-media.Dockerfile), [`infrastructure/compose/compose.igpu.yaml`](../../infrastructure/compose/compose.igpu.yaml)
-- Decisions: [MVP Hardware Discovery](../decisions/mvp-hardware-discovery.md), [MVP Worker Runtime](../decisions/mvp-worker-runtime.md), [MVP Worker Scheduling](../decisions/mvp-worker-scheduling.md)
+- Decisions: MVP Hardware Discovery, MVP Worker Runtime, MVP Worker Scheduling
 
 Nobody fills in an inventory. A worker measures its own machine and proves what it claims.
 

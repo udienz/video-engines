@@ -268,6 +268,23 @@ def test_the_look_decides_and_a_refused_model_is_not_tried_twice(
         assert [m.status for m in world.models()] == ["draft"]
 
 
+def test_a_rough_model_stands_in_only_where_no_image_can(world: World) -> None:
+    """Full 3D takes a rough model of the object; a scene that may be an image keeps its picture."""
+    world.generation(False)
+    world.catalog = CATALOG
+    world.look = {**GOOD, "detail": "low_poly"}
+    world.need("Wall clock", formats=("glb",))
+    world.run(4)
+    assert len(world.models()) == 1
+    world.catalog = {}
+    full_3d = world.need("Wall clock", formats=("glb",))
+    world.run(3)
+    assert world.reason(full_3d)[0] == "satisfied"
+    auto = world.need("Wall clock", formats=("glb", "png"))
+    world.run(3)
+    assert world.reason(auto)[0] != "satisfied"
+
+
 def test_a_library_model_only_a_synonym_names_is_looked_at_first(world: World) -> None:
     """A careless synonym once let a bush stand for a potato plant."""
     world.generation(False)
