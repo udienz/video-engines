@@ -837,7 +837,11 @@ def test_skills_repository_sync_replaces_a_system_skill_and_keeps_the_last_good_
     broken = client.post(f"{PREFIX}/sync", headers=HEADERS).json()["last"]
     detail = client.get(f"{PREFIX}/video-write", headers=HEADERS).json()
     assert detail["enabled"] and "From the repository." in detail["files"][0]["content"]
-    assert broken["ok"]
+    assert broken["ok"] and "video-write" in broken["failed"]
+    versions = len(detail["versions"])
+    again_broken = client.post(f"{PREFIX}/sync", headers=HEADERS).json()["last"]
+    assert "video-write" in again_broken["failed"]  # the same failing bytes are not written again
+    assert len(client.get(f"{PREFIX}/video-write", headers=HEADERS).json()["versions"]) == versions
 
     def offline(url: str, ref: str) -> bytes:
         raise skill_routes.UnprocessableError("down", code="skill.source_unreachable")
