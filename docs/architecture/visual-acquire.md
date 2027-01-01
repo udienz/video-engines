@@ -423,3 +423,7 @@ For a still Clipen drawing, `engines.label_problems` asks Clipen where each `nam
 ## Recipes that do not parse
 
 A model recipe that the engine cannot read (`*.invalid_recipe`, not a motion) costs one author call and no look. Up to two of them per job do not use up an attempt (`generation.FREE_UNREAD`); the third and later count like any refusal, so the number of calls stays bounded.
+
+## AI pictures are looked at once, in the package
+
+`studio_client.py photo-looks` asks Studio once per photo and once per AI picture (`ai-*.jpg`) of a package, through the same picture reader as the drawings (`vision_routes.py`). A photo is asked about words laid over it and about its object; an AI picture about words it invented (AI pictures garble letters) and about a plainly malformed subject. A refused picture is set aside and its scene takes another picture; with no other picture it keeps this one and the package says so. Without a picture reader nothing is asked and nothing is refused. A video of 14 AI pictures and 4 photos makes 18 such calls. The develop session is told not to open pictures itself.

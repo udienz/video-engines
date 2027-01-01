@@ -340,12 +340,13 @@ def wanted_of(photo: Path) -> list[str]:
 
 
 def cmd_photo_looks(args: argparse.Namespace) -> int:
-    """Ask Studio to look at the photos of a package, so an unfit one can be replaced."""
+    """Ask Studio to look at the photos and AI pictures of a package, so an unfit one is replaced."""
     claim = load_claim(args.claim)
     problems = {}
     for item in claim["materialize"]:
         name = Path(item["path"]).name
-        if not re.fullmatch(r"photo-[^/]+\.(jpg|png)", name):
+        kind = "ai" if re.fullmatch(r"ai-[^/]+\.jpg", name) else "photo"
+        if kind == "photo" and not re.fullmatch(r"photo-[^/]+\.(jpg|png)", name):
             continue
         look = call_json(
             "POST",
@@ -353,6 +354,7 @@ def cmd_photo_looks(args: argparse.Namespace) -> int:
             {
                 "generation": claim["generation"],
                 "wanted": wanted_of(Path(args.workdir) / item["path"]),
+                "kind": kind,
             },
         )
         if not look["checked"]:

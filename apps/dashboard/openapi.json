@@ -8899,6 +8899,15 @@
             "title": "Generation",
             "type": "integer"
           },
+          "kind": {
+            "default": "photo",
+            "enum": [
+              "photo",
+              "ai"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "wanted": {
             "default": [],
             "items": {
