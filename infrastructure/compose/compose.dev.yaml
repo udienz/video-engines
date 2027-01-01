@@ -546,6 +546,7 @@ services:
       VE_HEALTH_FILE: /tmp/worker-alive
       VE_RENDER_CONCURRENCY: ${VE_RENDER_CONCURRENCY:-1}
       VE_RENDER_RENDERERS: ${VE_RENDER_RENDERERS:-remotion}
+      VE_RENDER_SEGMENT_CACHE_MB: ${VE_RENDER_SEGMENT_CACHE_MB:-5120}
     secrets:
       - source: ve_node_token_dev-node
         target: ve_node_token

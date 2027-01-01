@@ -8,6 +8,7 @@ Nothing in the bundle is executed: the page is our template and the props are da
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -296,6 +297,14 @@ def project(props: dict[str, Any], public: Path, target: Path, scale: float = 1.
     page = page.replace("__PROPS__", json.dumps(drawn, ensure_ascii=False).replace("</", "<\\/"))
     (target / "index.html").write_text(page, encoding="utf-8")
     return target
+
+
+def lock_digest() -> str:
+    """sha256 of the renderer's package lock: a rendered scene is reused only under the same one."""
+    try:
+        return hashlib.sha256((HYPERFRAMES_DIR / "package-lock.json").read_bytes()).hexdigest()
+    except OSError:
+        return ""
 
 
 def command(

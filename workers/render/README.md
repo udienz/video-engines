@@ -74,6 +74,7 @@ The same image runs [the Libra narrator](src/ve_worker_render/narration.py) with
 | `VE_RENDER_NODE_MODULES` | `node_modules` of the Remotion project | Where `remotion` is installed |
 | `VE_RENDER_RENDERERS` | `remotion` | Renderers this worker offers, comma-separated: `remotion`, `hyperframes`. A bundle's `renderer` field must be one of them, except that `hyperframes` is drawn by Remotion when only Remotion is offered (`renderer_requested` and `renderer_fallback: unavailable` in the provenance) |
 | `VE_RENDER_HYPERFRAMES_DIR`, `VE_RENDER_HYPERFRAMES_NODE_MODULES` | `workers/render/hyperframes` in a checkout | The HyperFrames project and its `node_modules`; the image sets the first |
+| `VE_RENDER_SEGMENT_CACHE_MB` | `5120` | Megabytes of rendered scene segments kept on `VE_SCRATCH_DIR/scene-segments`; a video of 5 minutes or more, or a shorter video with one scene already cached, is drawn scene by scene and the segments are joined without re-encoding. `0` draws whole videos. A scene with an edited picture, text or model is the only one redrawn ([render-bundle](../../docs/architecture/render-bundle.md#scene-segments)) |
 | `VE_RENDER_REMOTION_DIR` | `workers/render/remotion` in a checkout | The Remotion project; the image sets it |
 | `VE_RENDER_VOICE_ENGINE` | `libra` | Workers reject any other value at startup. |
 | `VE_RENDER_CPU_FRACTION` | 0.9 | Share of the usable cores for Libra inference |

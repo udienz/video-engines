@@ -556,3 +556,24 @@ def test_the_capability_names_what_an_enabled_renderer_lacks(
         if item["capability"] == "media.render"
     )
     assert "renderers" in report["details"]["missing"]
+
+
+def test_a_one_scene_project_declares_only_that_scenes_duration(tmp_path: Path) -> None:
+    """A scene segment is the same page with one scene, so its page stops at that scene's end."""
+    public = tmp_path / "public"
+    public.mkdir()
+    (public / "image0.svg").write_text("<svg>0</svg>")
+    (public / "image1.svg").write_text("<svg>1</svg>")
+    both = props()
+    both["scenes"] = [
+        {**both["scenes"][0], "frames": 2500},
+        {**both["scenes"][0], "frames": 300, "images": ["image1.svg"]},
+    ]
+    single = {**both, "scenes": [both["scenes"][1]]}
+    page = hf.project(single, public, tmp_path / "hf-scene")
+    html = (page / "index.html").read_text()
+    assert 'data-duration="12.0"' in html
+    assert sorted(p.name for p in (page / "assets").iterdir()) == ["image1.svg"]
+    start = html.index('id="props">') + len('id="props">')
+    data = json.loads(html[start : html.index("</script>", start)].replace("<\\/", "</"))
+    assert [scene["frames"] for scene in data["scenes"]] == [300]

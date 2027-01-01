@@ -38,7 +38,7 @@ from ve_contracts import humanoid
 from ve_contracts.render_limits import CEILING_SECONDS
 from ve_worker import OutputObject, TaskContext, TaskFailureError, WorkerSettings
 from ve_worker.profile import Profiler
-from ve_worker_render import audio_archive, bundle, hyperframes, music, output
+from ve_worker_render import audio_archive, bundle, hyperframes, music, output, segments
 
 log = logging.getLogger("ve_worker_render")
 
@@ -196,6 +196,9 @@ class RenderSettings(BaseSettings):
     # Comma-separated renderers this worker offers. A bundle that asks for another is refused.
     renderers: str = "remotion"
     hyperframes_node_modules: Path = hyperframes.HYPERFRAMES_DIR / "node_modules"
+    # Megabytes of rendered scene segments kept on the scratch volume; 0 draws whole videos.
+    segment_cache_mb: int = Field(default=5120, ge=0)
+    segment_cache_dir: Path | None = None
 
     @property
     def enabled(self) -> tuple[str, ...]:
@@ -232,6 +235,7 @@ class RenderAdapter:
         # One worker for every style: each bundle is drawn by the composition its version names.
         self._universal = universal
         self._render = render or RenderSettings()
+        self._scratch = settings.scratch_dir
         self._inspect = inspector
         self._smoke = self._runtime_proof()
         self._profiler = Profiler(
@@ -662,7 +666,17 @@ class RenderAdapter:
                 else None,
             )
 
-        code = draw()
+        segment_warning: dict[str, str] | None = None
+        drawn: dict[str, int] | None = None
+        if renderer == "hyperframes" and self._render.segment_cache_mb > 0:
+            try:
+                drawn = self._render_segments(props, public, target, ctx, errors, params.scale)
+            except segments.SegmentUnavailableError as exc:
+                log.warning("scene segments unavailable (%s): drawing the whole video", exc.reason)
+                segment_warning = {"code": "render.segments_unavailable", "reason": exc.reason}
+                target.unlink(missing_ok=True)
+                shutil.rmtree(ctx.scratch / "hf-segments", ignore_errors=True)
+        code = 0 if drawn is not None else draw()
         pictured = 0
         dropped: dict[str, None] = {}  # the scenes that lost their model, in order
         if code != 0:
@@ -682,6 +696,7 @@ class RenderAdapter:
                 )
                 target.unlink(missing_ok=True)
                 shutil.rmtree(ctx.scratch / "hf-project", ignore_errors=True)
+                shutil.rmtree(ctx.scratch / "hf-segments", ignore_errors=True)
                 code = draw()
         if code != 0:
             self._fail(code, errors)
@@ -698,6 +713,8 @@ class RenderAdapter:
                 "render.output_invalid", failure_class="fatal", detail={"reason": exc.reason}
             ) from None
         warnings = _motion_warnings(target, props, ctx)
+        if segment_warning:
+            warnings = [*warnings, segment_warning]
         if pictured:
             warnings = [
                 *warnings,
@@ -731,6 +748,7 @@ class RenderAdapter:
                     "scenes": len(props["scenes"]),
                     "duration_seconds": round(seconds, 3),
                     "timeline": bundle.timeline(props),
+                    **({"segments": drawn} if drawn is not None else {}),
                     **({"warnings": warnings} if warnings else {}),
                 },
             )
@@ -797,6 +815,124 @@ class RenderAdapter:
             errors,
             append=True,
         )
+
+    @property
+    def _segment_root(self) -> Path:
+        return self._render.segment_cache_dir or self._scratch / "scene-segments"
+
+    def _render_segments(
+        self,
+        props: dict[str, Any],
+        public: Path,
+        target: Path,
+        ctx: TaskContext,
+        errors: Path,
+        scale: float = 1.0,
+    ) -> dict[str, int] | None:
+        """Draw the HyperFrames video scene by scene and join the pieces; None draws it whole.
+
+        A video shorter than :data:`segments.SEGMENT_MIN_SECONDS` uses segments only when one of
+        them is already cached. A failure after segments were chosen raises
+        :class:`segments.SegmentUnavailableError` and the caller draws the whole video instead.
+        """
+        scenes = props["scenes"]
+        total = sum(scene["frames"] for scene in scenes) / props["fps"]
+        if total < segments.SEGMENT_MIN_SECONDS and not self._any_cached(props, public, ctx, scale):
+            return None
+        ctx.progress("render")
+        parts: list[Path] = []
+        reused = 0
+        for index in range(len(scenes)):
+            ctx.check()
+            part, _, kept = self._segment(props, index, public, ctx, errors, scale)
+            parts.append(part)
+            reused += int(kept)
+        joined = ctx.scratch / "hf-segments" / "joined.mp4"
+        ctx.check()
+        code = run_renderer(segments.concat(parts, joined), ctx, errors, append=True)
+        if code != 0 or not joined.is_file() or joined.stat().st_size == 0:
+            raise segments.SegmentUnavailableError("concat")
+        narration = ctx.scratch / "hf-segments" / "narration.wav"
+        try:
+            hyperframes.narration(props, public, narration)
+        except bundle.BundleError as exc:
+            log.warning("narration refused: %s", json.dumps(str(exc))[1:-1])
+            raise segments.SegmentUnavailableError("narration") from None
+        ctx.check()
+        code = run_renderer(hyperframes.mux(joined, narration, target), ctx, errors, append=True)
+        if code != 0 or not target.is_file() or target.stat().st_size == 0:
+            raise segments.SegmentUnavailableError("mux")
+        return {"total": len(scenes), "reused": reused}
+
+    def _any_cached(
+        self, props: dict[str, Any], public: Path, ctx: TaskContext, scale: float
+    ) -> bool:
+        if not segments.any_stored(self._segment_root):
+            return False
+        for index in range(len(props["scenes"])):
+            _, key = self._scene_page(props, index, public, ctx, scale)
+            if segments.has(self._segment_root, key):
+                return True
+        return False
+
+    def _scene_page(
+        self,
+        props: dict[str, Any],
+        index: int,
+        public: Path,
+        ctx: TaskContext,
+        scale: float,
+    ) -> tuple[Path, str]:
+        """The one-scene HyperFrames project of a scene and its content key, built once."""
+        page = ctx.scratch / "hf-segments" / f"{index:03d}"
+        if not page.is_dir():
+            single = {**props, "scenes": [props["scenes"][index]]}
+            hyperframes.project(single, public, page, scale)
+        key = segments.key(page, fps=props["fps"], renderer_lock=hyperframes.lock_digest())
+        return page, key
+
+    def _segment(
+        self,
+        props: dict[str, Any],
+        index: int,
+        public: Path,
+        ctx: TaskContext,
+        errors: Path,
+        scale: float = 1.0,
+    ) -> tuple[Path, str, bool]:
+        """One scene drawn alone as a silent MP4: the file, its key, and whether it came from cache.
+
+        Raises :class:`segments.SegmentUnavailableError` when the renderer fails or the segment does
+        not have the frame count the bundle declares for that scene.
+        """
+        page, key = self._scene_page(props, index, public, ctx, scale)
+        part = ctx.scratch / "hf-segments" / f"scene{index:03d}.mp4"
+        limit = self._render.segment_cache_mb * 1024 * 1024
+        if limit > 0 and segments.fetch(self._segment_root, key, part):
+            return part, key, True
+        ctx.check()
+        code = run_renderer(
+            hyperframes.command(
+                self._render.hyperframes_node_modules.resolve(),
+                page,
+                part,
+                props["fps"],
+                self._render.concurrency,
+            ),
+            ctx,
+            errors,
+            cwd=hyperframes.HYPERFRAMES_DIR,
+            env={"DO_NOT_TRACK": "1", "HYPERFRAMES_NO_TELEMETRY": "1"},
+            append=True,
+        )
+        if code != 0:
+            raise segments.SegmentUnavailableError("render")
+        if segments.frame_count(part) != props["scenes"][index]["frames"]:
+            part.unlink(missing_ok=True)
+            raise segments.SegmentUnavailableError("frames")
+        if limit > 0:
+            segments.store(self._segment_root, key, part, max_bytes=limit)
+        return part, key, False
 
     @staticmethod
     def _fail(code: int, errors: Path) -> None:

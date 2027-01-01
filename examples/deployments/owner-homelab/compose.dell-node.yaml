@@ -51,6 +51,7 @@ services:
       VE_RENDER_UNIVERSAL: "1"
       VE_ENVIRONMENT: production
       VE_RENDER_RENDERERS: ${VE_RENDER_RENDERERS:-remotion,hyperframes}
+      VE_RENDER_SEGMENT_CACHE_MB: ${VE_RENDER_SEGMENT_CACHE_MB:-5120}
     volumes:
       - /etc/video-engines-node/worker-render:/run/worker-token:ro
       - /var/lib/ve-scratch/render:/var/lib/ve-scratch
