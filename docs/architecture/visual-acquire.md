@@ -161,7 +161,7 @@ yang jadi dipakai Video yang belum dipaket serta Video berikutnya.
   `ve_contracts.model` dan dilihat pemeriksa visual.
 - Manifest versi mencatat `acquired.optimization`: segitiga sebelum dan sesudah, SHA-256 sebelum
   disusutkan, versi Hullyeah, selisih warna, dan lamanya. Berkas sumber dan lisensinya tetap tercatat.
-- Batas waktunya `visual.model3d.shrink_minutes` (Settings, bawaan 45, 5 sampai 120). Scan 194.080
+- Batas waktunya `visual.model3d.shrink_minutes` (Settings, bawaan 45, 5 sampai 1440). Model katalog yang boleh dipilih paling banyak `visual.model3d.max_source_triangles` face (Settings, bawaan 50.000, sampai 500.000; pencarian Sketchfab memakainya sebagai `max_face_count`). Angka 500.000 belum diukur: memori Hullyeah naik dengan jumlah face (scan 194.080 hampir memenuhi 512 MiB di lab PREPROD, yang punya batas itu; container API produksi tidak punya `mem_limit`, host dell punya 15 GiB), jadi naikkan `VE_VISUAL_LAB_SERVICE_MEMORY` di lab sebelum mencoba model besar. Scan 194.080
   segitiga butuh 1.295 detik (sekitar 22 menit) di container API 512 MiB, yang hampir penuh selama
   itu (bukti PREPROD). Lease job ini batas itu ditambah
   10 menit; batas waktu lain tidak berubah.

@@ -500,3 +500,18 @@ def test_sketchfab_offers_a_licensed_glb_and_sends_the_token_only_to_its_downloa
         discovery.discover(page, limits=LIMITS, fetch_document=lambda u, **_: answers[u])
     assert undrawable.value.code == "pack.unreadable"
     assert "next_action" in undrawable.value.detail
+
+
+def test_sketchfab_search_asks_for_the_face_limit_of_the_settings() -> None:
+    from dataclasses import replace
+
+    from ve_api.visual_assets import sources
+
+    asked: list[str] = []
+
+    def get(url: str) -> object:
+        asked.append(url)
+        return _doc(b'{"results": []}')
+
+    sources._sk_browse("endurance", replace(LIMITS, max_source_triangles=240_000), get)
+    assert asked and all("max_face_count=240000" in url for url in asked)
