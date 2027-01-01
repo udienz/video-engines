@@ -1323,10 +1323,25 @@ def build(
         document["schema_version"] = 6 if has_three_d or document["schema_version"] == 6 else 4
         document["music"], files[track[1]] = track[0], track[2]
     studio_visuals(root, document, files, models_only=not drawings)
+    keep_drawings_still(document, scenes)
     choose_renderer(document, renderer)
     casting.cast(root, document, files)
     _write_bundle(target, document, files)
     return {**_bundle_result(root, scenes, front, passed, where, brief), "models": models, "moving": moving, "maps": maps}
+
+
+def keep_drawings_still(document: dict, scenes: dict) -> None:
+    """A picture the session drew as a labelled diagram is shown without a push-in.
+
+    Every path that lists a scene's pictures ends with slow_push, which crops a 1.06 to 1.25 times
+    larger view by the end of the shot and carries the labels past the frame edge.
+    """
+    vector = {s["id"] for s in scenes["scenes"] if visual_choice(s) == "vector"}
+    for scene in document["scenes"]:
+        if scene["id"] in vector:
+            for shot in scene.get("shots", []):
+                if "image" in shot and shot.get("motion") == "slow_push":
+                    shot["motion"] = "none"
 
 
 def _bundle_result(
