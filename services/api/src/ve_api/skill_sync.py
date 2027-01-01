@@ -64,7 +64,7 @@ def _content_sha(files: dict[str, bytes]) -> str:
     return digest.hexdigest()
 
 
-def sync(app: Any, *, url: str, ref: str) -> dict[str, Any]:
+def sync(app: Any, *, url: str, ref: str, rejected: dict[str, str] | None = None) -> dict[str, Any]:
     """One pass: fetch the repository and install what changed. Never raises for a bad skill."""
     request = Request({"type": "http", "app": app})
     report: dict[str, Any] = {
@@ -81,6 +81,9 @@ def sync(app: Any, *, url: str, ref: str) -> dict[str, Any]:
         if _INTERNAL.search(skill_md.split("---", 2)[1] if skill_md.startswith("---") else ""):
             continue  # a workflow skill: the runner bundle carries those
         sha = _content_sha(package)
+        if rejected is not None and rejected.get(name) == sha:
+            report["failed"][name] = "skill.rejected_before"  # same bytes as a refused attempt
+            continue
         source = {"kind": "repo", "url": url, "ref": ref, "path": f"{PREFIX}{name}", "sha": sha}
         with app.state.engine.connect() as conn:
             row = conn.execute(
@@ -102,9 +105,25 @@ def sync(app: Any, *, url: str, ref: str) -> dict[str, Any]:
                 create=row is None,
                 replace_system=True,
             )
-            report["installed"].append(name)
+            with app.state.engine.connect() as conn:
+                newest = conn.execute(
+                    text(
+                        "SELECT validation->>'status' FROM studio_skill_version "
+                        "WHERE skill_name = :n ORDER BY version DESC LIMIT 1"
+                    ),
+                    {"n": name},
+                ).scalar_one_or_none()
+            if newest == "validated" or rejected is None:
+                report["installed"].append(name)
+            else:
+                # A version that fails validation is kept in history but never becomes current;
+                # do not write the same failing bytes again on every pass.
+                rejected[name] = sha
+                report["failed"][name] = "skill.validation_failed"
         except (UnprocessableError, ConflictError) as exc:
             report["failed"][name] = exc.code if hasattr(exc, "code") else str(exc)
+            if rejected is not None:
+                rejected[name] = sha
     return report
 
 
@@ -119,7 +138,8 @@ def run_if_due(app: Any) -> None:
         return
     state["at"] = time.monotonic()
     try:
-        state["report"] = {"ok": True, **sync(app, url=url, ref=ref)}
+        rejected = state.setdefault("rejected", {})
+        state["report"] = {"ok": True, **sync(app, url=url, ref=ref, rejected=rejected)}
     except (UnprocessableError, OSError) as exc:
         # The previous versions keep running; the report tells the owner why.
         state["report"] = {"ok": False, "url": url, "error": getattr(exc, "code", str(exc))}
