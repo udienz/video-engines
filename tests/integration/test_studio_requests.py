@@ -271,6 +271,13 @@ def test_owner_gets_preset_mode_and_lists_presets(
         ("Jelaskan gerhana dalam 55 detik", 55),
         ("Explain tides in 2 minutes", 120),
         ("Dalam 5 detik bola jatuh, jelaskan gravitasi", None),
+        ("Kenapa langit biru dan senja merah? Jelaskan hamburan cahaya dalam 45 detik.", 45),
+        ("Ceritakan legenda Malin Kundang dalam 50 detik, tanpa pesan moral yang panjang.", 50),
+        (
+            "Cara mudah membuktikan bumi bulat dengan bayangan tongkat di dua kota, langkah demi langkah, 55 detik.",
+            55,
+        ),
+        ("Bola jatuh, 5 detik kemudian memantul, jelaskan gravitasi", None),
     ):
         plan = api.post(
             "/v1/owner/studio/preflight", json={**BODY, "input_text": text_}, headers=headers
