@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import threading
+import wave
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
@@ -16,8 +18,10 @@ from test_render_bundle import bundle, narration_zip
 
 from ve_api.studio.animation import template_capability
 from ve_artifacts import Measured
+from ve_contracts.narration import text_sha256
 from ve_worker import TaskCancelledError, TaskContext, TaskFailureError, WorkerSettings
-from ve_worker_render import output
+from ve_worker_render import audio_archive, output, segments
+from ve_worker_render import bundle as render_bundle
 from ve_worker_render.adapter import RenderAdapter, RenderSettings
 
 BASE: dict[str, Any] = {
@@ -711,3 +715,361 @@ def test_the_pinned_compose_runtime_matches_both_remotion_trees() -> None:
             trees.append(render / "remotion/src" / name.removeprefix("../"))
         for path in trees:
             assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, path
+
+
+def hf_texts(count: int) -> list[str]:
+    return [f"Scene {index} speaking." for index in range(count)]
+
+
+def hf_bundle(where: Path, images: list[str]) -> Path:
+    """A HyperFrames bundle whose scenes name the given images, one per scene."""
+    where.mkdir(parents=True, exist_ok=True)
+    document = {
+        "schema_version": 1,
+        "title": "Segments",
+        "fps": 25,
+        "width": 1080,
+        "height": 1920,
+        "renderer": "hyperframes",
+        "scenes": [
+            {"narration": text, "screen_text": text, "images": [image]}
+            for text, image in zip(hf_texts(len(images)), images, strict=True)
+        ],
+    }
+    path = where / "bundle.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("bundle.json", json.dumps(document))
+        for image in sorted(set(images)):
+            archive.writestr(image, f"<svg>{image}</svg>")
+    return path
+
+
+def varied_narration(where: Path, texts: list[str], seconds: list[float]) -> Path:
+    """An ``audio.narration`` archive whose scenes have different lengths."""
+    where.mkdir(parents=True, exist_ok=True)
+    scenes = []
+    for index, (text, length) in enumerate(zip(texts, seconds, strict=True)):
+        wav_file = where / f"scene{index}.wav"
+        with wave.open(str(wav_file), "wb") as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(8000)
+            out.writeframes(b"\0\0" * round(8000 * length))
+        scenes.append({"id": f"S{index}", "wav": wav_file, "text_sha256": text_sha256(text)})
+    path = where / "narration.zip"
+    audio_archive.write_archive(
+        path, {"engine": "f5", "model": "test", "nfe": 8, "reuse_key": "k"}, scenes
+    )
+    return path
+
+
+def hf_tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Path, Path]:
+    """Stand-ins for the HyperFrames CLI and FFmpeg. Returns modules, renderer, ffmpeg, concat logs."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    modules = tmp_path / "hf-node_modules"
+    (modules / ".bin").mkdir(parents=True)
+    renderer_log = tmp_path / "renderer.log"
+    ffmpeg_log = tmp_path / "ffmpeg.log"
+    concat_log = tmp_path / "concat.txt"
+    ffmpeg = bin_dir / "ffmpeg"
+    ffmpeg.write_text(
+        r"""#!/bin/sh
+printf '%s\n' "$*" >> "__FF_LOG__"
+if [ -f "__FAIL__" ]; then
+  case "$*" in
+    *concat*) exit 1 ;;
+  esac
+fi
+prev=""
+for arg in "$@"; do
+  if [ "$prev" = "-i" ]; then
+    case "$arg" in *.txt) cp "$arg" "__CONCAT__" ;; esac
+  fi
+  prev="$arg"
+done
+zlast=""
+for zlast do :; done
+case "$zlast" in
+  *.mp4) printf 'video' > "$zlast" ;;
+esac
+""".replace("__FF_LOG__", str(ffmpeg_log))
+        .replace("__FAIL__", str(tmp_path / "ffmpeg-fail"))
+        .replace("__CONCAT__", str(concat_log))
+    )
+    ffmpeg.chmod(0o755)
+    hyperframes_bin = modules / ".bin" / "hyperframes"
+    hyperframes_bin.write_text(
+        r"""#!/bin/sh
+page=""; out=""; fps=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    render) page="$2"; shift 2 ;;
+    --fps) fps="$2"; shift 2 ;;
+    -o) out="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+duration=$(sed -n 's/.*data-duration="\([^"]*\)".*/\1/p' "$page/index.html" | head -n 1)
+frames=$(awk -v d="$duration" -v f="$fps" 'BEGIN { printf "%d", d * f + 0.5 }')
+printf '%s %s\n' "$page" "$frames" >> "__LOG__"
+printf 'picture' > "$out"
+printf '%s\n' "$frames" > "$out.frames"
+""".replace("__LOG__", str(renderer_log))
+    )
+    hyperframes_bin.chmod(0o755)
+    monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
+    return modules, renderer_log, ffmpeg_log, concat_log
+
+
+def frame_counter(monkeypatch: pytest.MonkeyPatch, wrong: str | None = None) -> None:
+    """Count the frames a stand-in renderer wrote, without needing ffprobe."""
+
+    def count(path: Path) -> int:
+        frames = int(Path(f"{path}.frames").read_text())
+        return frames + 1 if path.name == wrong else frames
+
+    monkeypatch.setattr(segments, "frame_count", count)
+
+
+def hf_adapter(
+    tmp_path: Path,
+    modules: Path,
+    *,
+    cache: Path | None = None,
+    cache_mb: int = 5120,
+) -> RenderAdapter:
+    settings = WorkerSettings(storage_dir=tmp_path, scratch_dir=tmp_path, **BASE)
+    return RenderAdapter(
+        settings,
+        RenderSettings(
+            node_modules=tmp_path / "node_modules",
+            renderers="remotion,hyperframes",
+            hyperframes_node_modules=modules,
+            segment_cache_dir=cache,
+            segment_cache_mb=cache_mb,
+        ),
+        inspector=lambda *_: None,
+    )
+
+
+def hf_context(where: Path, source: Path, narration: Path, **kwargs: Any) -> TaskContext:
+    where.mkdir(parents=True, exist_ok=True)
+    return context(where, source, {}, narration=narration, **kwargs)
+
+
+def log_lines(log: Path) -> list[str]:
+    return [line for line in log.read_text().splitlines() if line]
+
+
+def draw_one_scene(
+    render: RenderAdapter, where: Path, source: Path, narration: Path, index: int
+) -> tuple[Path, str]:
+    """Fill the cache with one scene through the adapter's own segment path."""
+    public = where / "public"
+    public.mkdir(parents=True)
+    props = render_bundle.unpack(source, public)
+    render_bundle.apply_narration(props, public, narration)
+    ctx = context(where, source, {}, narration=narration)
+    part, key, from_cache = render._segment(
+        props, index, public, ctx, ctx.scratch / "prep.log", 1.0
+    )
+    assert not from_cache
+    return part, key
+
+
+def test_a_short_video_without_cached_scenes_renders_the_whole_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    modules, log, _, _ = hf_tools(tmp_path, monkeypatch)
+    frame_counter(monkeypatch)
+    cache = tmp_path / "cache"
+    render = hf_adapter(tmp_path, modules, cache=cache)
+    source = hf_bundle(tmp_path / "bundle", ["a.svg", "a.svg", "a.svg"])
+    narration = narration_zip(tmp_path / "voice.zip", hf_texts(3))
+    ctx = hf_context(tmp_path / "run", source, narration)
+    result = render.execute(ctx)["video"]
+    lines = log_lines(log)
+    assert len(lines) == 1
+    assert lines[0].split()[0].endswith("hf-project")
+    assert "segments" not in result.provenance
+    assert not any(cache.glob("*/*.mp4"))
+    assert not (ctx.scratch / "hf-segments").exists()
+
+
+def test_a_short_video_with_one_cached_scene_is_drawn_scene_by_scene(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    modules, log, _, _ = hf_tools(tmp_path, monkeypatch)
+    frame_counter(monkeypatch)
+    cache = tmp_path / "cache"
+    render = hf_adapter(tmp_path, modules, cache=cache)
+    source = hf_bundle(tmp_path / "bundle", ["a.svg", "a.svg", "a.svg"])
+    narration = narration_zip(tmp_path / "voice.zip", hf_texts(3))
+    draw_one_scene(render, tmp_path / "prep", source, narration, 0)
+    log.write_text("")
+    result = render.execute(hf_context(tmp_path / "run", source, narration))["video"]
+    lines = log_lines(log)
+    assert len(lines) == 2
+    pages = [line.split()[0] for line in lines]
+    assert pages[0].endswith("hf-segments/001") and pages[1].endswith("hf-segments/002")
+    assert result.provenance["segments"] == {"total": 3, "reused": 1}
+    assert len(list(cache.glob("*/*.mp4"))) == 3
+
+
+def test_a_video_of_exactly_five_minutes_is_drawn_scene_by_scene(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    modules, log, ffmpeg_log, concat_log = hf_tools(tmp_path, monkeypatch)
+    frame_counter(monkeypatch)
+    render = hf_adapter(tmp_path, modules, cache=tmp_path / "cache")
+    source = hf_bundle(tmp_path / "bundle", ["a.svg", "a.svg", "a.svg"])
+    narration = narration_zip(tmp_path / "voice.zip", hf_texts(3), seconds=99.4)
+    result = render.execute(hf_context(tmp_path / "run", source, narration))["video"]
+    lines = log_lines(log)
+    assert [line.split()[0].rsplit("/", 1)[1] for line in lines] == ["000", "001", "002"]
+    assert [int(line.split()[1]) for line in lines] == [2500, 2500, 2500]
+    assert result.provenance["segments"] == {"total": 3, "reused": 0}
+    assert result.path.read_text() == "video"
+    listing = concat_log.read_text().splitlines()
+    assert [Path(line.split("'")[1]).name for line in listing] == [
+        "scene000.mp4",
+        "scene001.mp4",
+        "scene002.mp4",
+    ]
+    assert any(
+        "-f concat" in line and "-c copy" in line for line in ffmpeg_log.read_text().splitlines()
+    )
+
+
+def test_a_long_video_draws_only_the_scene_whose_image_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    modules, log, _, _ = hf_tools(tmp_path, monkeypatch)
+    frame_counter(monkeypatch)
+    cache = tmp_path / "cache"
+    render = hf_adapter(tmp_path, modules, cache=cache)
+    narration = narration_zip(tmp_path / "voice.zip", hf_texts(3), seconds=100.0)
+    first = hf_bundle(tmp_path / "first", ["a.svg", "a.svg", "a.svg"])
+    one = render.execute(hf_context(tmp_path / "run1", first, narration))["video"]
+    assert len(log_lines(log)) == 3
+    assert one.provenance["segments"] == {"total": 3, "reused": 0}
+    log.write_text("")
+    second = hf_bundle(tmp_path / "second", ["a.svg", "b.svg", "a.svg"])
+    two = render.execute(hf_context(tmp_path / "run2", second, narration))["video"]
+    lines = log_lines(log)
+    assert len(lines) == 1
+    assert lines[0].split()[0].endswith("hf-segments/001")
+    assert two.provenance["segments"] == {"total": 3, "reused": 2}
+
+
+def test_setting_the_segment_cache_to_zero_renders_the_whole_video(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    modules, log, _, _ = hf_tools(tmp_path, monkeypatch)
+    frame_counter(monkeypatch)
+    cache = tmp_path / "cache"
+    render = hf_adapter(tmp_path, modules, cache=cache, cache_mb=0)
+    source = hf_bundle(tmp_path / "bundle", ["a.svg", "a.svg", "a.svg"])
+    narration = narration_zip(tmp_path / "voice.zip", hf_texts(3), seconds=100.0)
+    result = render.execute(hf_context(tmp_path / "run", source, narration))["video"]
+    lines = log_lines(log)
+    assert len(lines) == 1 and lines[0].split()[0].endswith("hf-project")
+    assert "segments" not in result.provenance
+    assert not any(cache.glob("*/*.mp4"))
+
+
+def test_a_scene_with_the_wrong_frame_count_falls_back_to_the_whole_video(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    modules, log, _, _ = hf_tools(tmp_path, monkeypatch)
+    frame_counter(monkeypatch, wrong="scene001.mp4")
+    cache = tmp_path / "cache"
+    render = hf_adapter(tmp_path, modules, cache=cache)
+    source = hf_bundle(tmp_path / "bundle", ["a.svg", "a.svg", "a.svg"])
+    narration = narration_zip(tmp_path / "voice.zip", hf_texts(3), seconds=100.0)
+    result = render.execute(hf_context(tmp_path / "run", source, narration))["video"]
+    lines = log_lines(log)
+    assert [line.split()[0].rsplit("/", 1)[1] for line in lines] == [
+        "000",
+        "001",
+        "hf-project",
+    ]
+    assert result.provenance["warnings"] == [
+        {"code": "render.segments_unavailable", "reason": "frames"}
+    ]
+    assert "segments" not in result.provenance
+    # The rejected segment is never stored; the scene before it was.
+    assert len(list(cache.glob("*/*.mp4"))) == 1
+
+
+def test_a_failed_join_falls_back_to_the_whole_video(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    modules, log, _, _ = hf_tools(tmp_path, monkeypatch)
+    frame_counter(monkeypatch)
+    (tmp_path / "ffmpeg-fail").write_text("")
+    render = hf_adapter(tmp_path, modules, cache=tmp_path / "cache")
+    source = hf_bundle(tmp_path / "bundle", ["a.svg", "a.svg", "a.svg"])
+    narration = narration_zip(tmp_path / "voice.zip", hf_texts(3), seconds=100.0)
+    result = render.execute(hf_context(tmp_path / "run", source, narration))["video"]
+    lines = log_lines(log)
+    assert len(lines) == 4
+    assert lines[-1].split()[0].endswith("hf-project")
+    assert result.provenance["warnings"] == [
+        {"code": "render.segments_unavailable", "reason": "concat"}
+    ]
+    assert "segments" not in result.provenance
+
+
+def test_joined_segments_follow_scene_order_with_different_lengths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import math
+
+    modules, log, _, concat_log = hf_tools(tmp_path, monkeypatch)
+    frame_counter(monkeypatch)
+    render = hf_adapter(tmp_path, modules, cache=tmp_path / "cache")
+    source = hf_bundle(tmp_path / "bundle", ["a.svg", "b.svg", "c.svg"])
+    lengths = [60.0, 100.0, 141.0]
+    narration = varied_narration(tmp_path / "voice", hf_texts(3), lengths)
+    render.execute(hf_context(tmp_path / "run", source, narration))
+    lines = log_lines(log)
+    assert [line.split()[0].rsplit("/", 1)[1] for line in lines] == ["000", "001", "002"]
+    frames = [int(line.split()[1]) for line in lines]
+    expected = [math.ceil((0.25 + round(8000 * s) / 8000 + 0.35) * 25) for s in lengths]
+    assert sum(expected) >= 300 * 25
+    assert frames == expected
+    listing = concat_log.read_text().splitlines()
+    assert [Path(line.split("'")[1]).name for line in listing] == [
+        "scene000.mp4",
+        "scene001.mp4",
+        "scene002.mp4",
+    ]
+
+
+def test_cancelling_during_the_segment_path_is_not_swallowed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    modules, log, _, _ = hf_tools(tmp_path, monkeypatch)
+    frame_counter(monkeypatch)
+    cache = tmp_path / "cache"
+    render = hf_adapter(tmp_path, modules, cache=cache)
+    source = hf_bundle(tmp_path / "bundle", ["a.svg", "a.svg", "a.svg"])
+    narration = narration_zip(tmp_path / "voice.zip", hf_texts(3))
+    draw_one_scene(render, tmp_path / "prep", source, narration, 0)
+    log.write_text("")
+    cancel = threading.Event()
+    real_fetch = segments.fetch
+
+    def fetch_then_cancel(root: Path, entry: str, target: Path) -> bool:
+        found = real_fetch(root, entry, target)
+        cancel.set()
+        return found
+
+    monkeypatch.setattr(segments, "fetch", fetch_then_cancel)
+    ctx = hf_context(tmp_path / "run", source, narration, cancel=cancel)
+    with pytest.raises(TaskCancelledError):
+        render.execute(ctx)
+    assert log_lines(log) == []
+    assert not (ctx.scratch / "output.mp4").exists()

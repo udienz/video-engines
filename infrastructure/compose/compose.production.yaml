@@ -117,6 +117,7 @@ services:
     image: video-engines/worker-render:${VE_IMAGE_TAG:-dev}
     environment:
       VE_ENVIRONMENT: prod
+      VE_RENDER_SEGMENT_CACHE_MB: ${VE_RENDER_SEGMENT_CACHE_MB:-5120}
 
   # The TTS worker has its own worker identity under the production node, so its capability
   # (media.tts) does not overwrite the render worker's. It uses the same image as worker-render.

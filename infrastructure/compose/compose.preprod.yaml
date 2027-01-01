@@ -176,6 +176,7 @@ services:
     environment:
       VE_ENVIRONMENT: preprod
       VE_RENDER_UNIVERSAL: "1"
+      VE_RENDER_SEGMENT_CACHE_MB: ${VE_RENDER_SEGMENT_CACHE_MB:-5120}
 
   # Its own build, because its tag and its Libra weights differ from worker-render's.
   worker-tts:

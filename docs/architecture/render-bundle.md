@@ -368,6 +368,15 @@ Run both renderers on the same bundle (the FRACTAL-005 bundle is the reference),
 
 The format table above, the render worker README (task parameters, reason codes, settings, measurements), and the status of this section.
 
+## Scene segments
+
+HyperFrames draws a frame from the scene that owns it, so a scene can be recorded alone and the scenes joined afterwards. On a long video, editing one scene then redraws that scene and the others come from the worker's cache.
+
+- **When the worker uses segments.** A HyperFrames render takes the segment path when the video is at least `SEGMENT_MIN_SECONDS` (300 s, the sum of `scene["frames"]` divided by `fps`) long, or when one of its scenes is already cached. A shorter video with nothing cached is drawn whole, as before. `VE_RENDER_SEGMENT_CACHE_MB=0` disables the path. The Remotion renderer does not use segments.
+- **The cache key.** A segment is stored under a hash of the whole one-scene HyperFrames project (relative file names and contents: page, scripts, images, clips, models), together with a segment version, the frame rate and the sha256 of `hyperframes/package-lock.json`. An edited picture, text or model changes the key of that scene alone; a changed frame rate or renderer lock changes every key. Entries live in `<VE_SCRATCH_DIR>/scene-segments` (or `VE_RENDER_SEGMENT_CACHE_DIR`), written atomically with a checksum, and the oldest entries are evicted by mtime until the cache fits `VE_RENDER_SEGMENT_CACHE_MB` (default 5120). An unreadable, corrupt or unwritable entry is a miss, never a render failure.
+- **One scene at a time.** Each scene is drawn alone as a silent MP4 (picture only) and accepted only when its packet count, counted by `ffprobe -count_packets`, equals the `frames` the bundle declared for that scene. The accepted segments are joined in scene order with the FFmpeg concat demuxer and `-c copy` (no second encode). The narration is joined and muxed on the whole video once, as the whole-video path does, so audio stays in sync.
+- **Provenance and fallback.** A video drawn scene by scene records `"segments": {"total": N, "reused": M}` in its provenance; a whole-video render has no `segments` key. Any failure on that path (renderer exit status, frame count mismatch, concat, narration or mux) renders the whole video instead and adds the warning `{"code": "render.segments_unavailable", "reason": ...}`. Cancellation is not swallowed: the task stops as it does on the whole-video path.
+
 ## Known gaps
 
 Captions are timed per sentence by the voice and by text length inside a sentence, not per word; in a version 1 bundle the pictures of a scene share its time evenly, so a picture can lag the sentence about it. [Version 2](#version-2) ties each shot to narration words and fixes this ([#160](https://github.com/udienz/video-engines/issues/160)). A whole bundle has not been rendered at 1080x1920 on the target host.

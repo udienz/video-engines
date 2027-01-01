@@ -229,6 +229,7 @@ services:
       VE_ENVIRONMENT: preprod
       VE_RENDER_UNIVERSAL: "1"
       VE_RENDER_CONCURRENCY: ${VE_RENDER_CONCURRENCY:-1}
+      VE_RENDER_SEGMENT_CACHE_MB: ${VE_RENDER_SEGMENT_CACHE_MB:-5120}
 
   enroll-tts-worker:
     image: video-engines/worker-gateway:${VE_GATEWAY_IMAGE_TAG:-${VE_IMAGE_TAG}}
