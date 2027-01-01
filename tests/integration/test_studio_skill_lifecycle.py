@@ -252,6 +252,20 @@ def test_a_video_bound_task_materializes_its_pinned_skill_version(
     assert task["production_skill"] == {"name": "paper-print", "digest": digest, "version": 1}
     assert files[".claude/skills/paper-print/SKILL.md"].sha256 == digest
 
+    # A pin with a digest and no version number is served by the version that holds those bytes,
+    # not left to the runner's bundled copy of the skill (skill.unavailable).
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE studio_video SET production_skill_digest = :d, "
+                "production_skill_version = NULL"
+            ),
+            {"d": digest},
+        )
+    with engine.connect() as conn:
+        files = {f.path: f for f in build_manifest(conn, task_id)}
+    assert files[".claude/skills/paper-print/SKILL.md"].sha256 == digest
+
 
 def _without_flag(name: str) -> str:
     return f"---\nname: {name}\ndescription: custom skill\n---\n# Body\n\nSteps.\n"

@@ -143,8 +143,8 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
                 "version": skill_version,
             }
     files.append(_generated(TASK_PATH, "task", json.dumps(info, sort_keys=True, indent=2).encode()))
-    if skill_name and skill_digest and skill_version:
-        files += _skill_files(conn, skill_name, skill_digest, int(skill_version))
+    if skill_name and skill_digest:
+        files += _pinned_skill_files(conn, skill_name, skill_digest, skill_version)
     if task.kind == "develop":
         offers = task.input or {}
         files += _library_pictures(
@@ -268,6 +268,34 @@ def _current_instead(conn: Connection, name: str, digest: str) -> tuple[str, int
         return None
     log.warning("skill %s: pinned bytes are in no version; using version %s", name, current.version)
     return str(current.skill_md_sha256), int(current.version)
+
+
+def _pinned_skill_files(
+    conn: Connection, name: str, digest: str, version: int | None
+) -> list[MaterialFile]:
+    """The files of the skill bytes a task pinned, found by digest when the version cannot serve them.
+
+    A Video pinned before versions were recorded has a digest and no version number, and two
+    versions can hold the same SKILL.md. Either way the bytes are the pinned ones (same digest), so
+    any validated version holding that digest delivers them. Without this the runner keeps its
+    bundled copy of the skill, whose digest differs, and stops the task with skill.unavailable.
+    """
+    if version:
+        files = _skill_files(conn, name, digest, int(version))
+        if files:
+            return files
+    others = conn.execute(
+        text(
+            "SELECT version FROM studio_skill_version WHERE skill_name = :n "
+            "AND skill_md_sha256 = :d AND version <> :v ORDER BY version DESC"
+        ),
+        {"n": name, "d": digest, "v": int(version or 0)},
+    ).all()
+    for row in others:
+        files = _skill_files(conn, name, digest, int(row.version))
+        if files:
+            return files
+    return []
 
 
 def _skill_files(conn: Connection, name: str, digest: str, version: int) -> list[MaterialFile]:
