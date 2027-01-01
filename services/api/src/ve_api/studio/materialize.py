@@ -273,7 +273,7 @@ def _current_instead(conn: Connection, name: str, digest: str) -> tuple[str, int
 def _pinned_skill_files(
     conn: Connection, name: str, digest: str, version: int | None
 ) -> list[MaterialFile]:
-    """The files of the skill bytes a task pinned, found by digest when the version cannot serve them.
+    """The files of the skill bytes a task pinned, found by digest if the version cannot.
 
     A Video pinned before versions were recorded has a digest and no version number, and two
     versions can hold the same SKILL.md. Either way the bytes are the pinned ones (same digest), so
