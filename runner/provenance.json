@@ -109,6 +109,7 @@
     "scripts/generate_image.py": "8fea673b7a0eda91b25f59e4a79ac012b0b3aa569aae15d7cab845796caf6b5e",
     "scripts/import_receipts.py": "c85f9d0ce3072dcb4780c29fda7edb910b7bca0c07db1cba24a43aaa308e687b",
     "scripts/judge_footage.py": "c321a34ae727363b6710be2ec53cff66959464bceaf33d2bac30f579c104cc1d",
+    "scripts/key_proxy.py": "4226a3c6cb7cb1f786ad13100ff18768c576ad351238ddceda821ffc8a7668ef",
     "scripts/lexicon.py": "a46ba195fbe8db4cd6bce9ad12ef635a3bf2aa67fa5ffe82c61a750ccf2e20d3",
     "scripts/library_models.py": "f2ced954ea95070867c75186cd70a10d6d05c1046501009397d9c9368c2af58d",
     "scripts/localize_assets.py": "6742e44b4da9cd8c4695fdbb098940ea92ef076c56851636823f24fef1982b8a",

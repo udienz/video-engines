@@ -12,3 +12,12 @@ paths = [
   '''^config/\.env\.preprod\.example$''',
   '''^docs/architecture/editorial-submission\.md$''',
 ]
+
+# The runner provenance file holds only the sha256 of each bundled file; a file name with "key" in it
+# (scripts/key_proxy.py) makes the generic rule read its hash as a key.
+[[allowlists]]
+description = "File hashes in the runner provenance file"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^runner/provenance\.json$''',
+]

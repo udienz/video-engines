@@ -7,7 +7,11 @@ import shlex
 import subprocess
 import sys
 import time
+import urllib.parse
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "scripts"))
+import key_proxy  # noqa: E402
 
 PROVIDER = re.compile(
     r"^(?:API Error: |unexpected status )?(?:429\b|50[0234]\b|529\b|rate_limit_error\b|"
@@ -265,13 +269,24 @@ def main():
         route = routes[route_index]
         # The key is read from a file by the agent's own user; it never appears in argv.
         keyfile = str(root / "secrets" / f"chat-key-{route_index}")
-        if subprocess.run(
-            ["timeout", "10s", *prefix, "test", "-r", keyfile], check=False
-        ).returncode:
+        # On by default: this process holds the key and a local proxy adds it, so the session user
+        # never reads it. VE_RUNNER_KEY_PROXY=0 gives the session user the key file again.
+        proxied = os.getenv("VE_RUNNER_KEY_PROXY", "1") not in ("0", "false")
+        probe = (
+            ["test", "-r", keyfile]
+            if proxied
+            else ["timeout", "10s", *prefix, "test", "-r", keyfile]
+        )
+        if subprocess.run(probe, check=False).returncode:
             print("engine=opencode outcome=key_unavailable", flush=True)
             last = history[-1]["outcome"] if history else "key_unavailable"
             raise SystemExit(f"opencode.{last}")
         model = "ninerouter/" + route["model"]
+        base_url, api_key, proxy = route["base_url"], "{file:" + keyfile + "}", None
+        if proxied:
+            proxy, local = key_proxy.start(route["base_url"], Path(keyfile))
+            base_url = local + urllib.parse.urlsplit(route["base_url"]).path
+            api_key = "local-proxy"
         config = {
             # Standalone sessions cannot answer interactive web-search permission prompts.
             "permission": {
@@ -289,8 +304,8 @@ def main():
                     "npm": "@ai-sdk/openai-compatible",
                     "name": "9Router",
                     "options": {
-                        "baseURL": route["base_url"],
-                        "apiKey": "{file:" + keyfile + "}",
+                        "baseURL": base_url,
+                        "apiKey": api_key,
                     },
                     # A chat route promises text only. Without this the CLI sends any picture
                     # the agent opens, and a text model's refusal ends the whole session.
@@ -347,6 +362,9 @@ def main():
                 stderr=err,
                 input="",
             )
+        if proxy:
+            proxy.shutdown()
+            proxy.server_close()
         if proc.returncode == 126 and proc.stdout == "studio.cli_missing":
             reason, report = "missing_cli", {}
         else:

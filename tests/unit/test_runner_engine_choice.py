@@ -51,17 +51,24 @@ assert config["permission"]["bash"]["sed *scripts/*.py*"] == "deny"
 assert list(config["permission"]["bash"])[-1] == "cat <<*"
 assert config["tool_output"]["max_bytes"] <= 16_000
 provider = config["provider"]["ninerouter"]
-assert provider["options"]["apiKey"].startswith("{file:")
+proxied = os.environ["VE_RUNNER_KEY_PROXY"] != "0"
+if proxied:
+    # The session user never gets the key: the CLI talks to the local proxy with a placeholder.
+    assert provider["options"]["apiKey"] == "local-proxy"
+    assert provider["options"]["baseURL"].startswith("http://127.0.0.1:")
+    assert provider["options"]["baseURL"].endswith("/v1")
+else:
+    assert provider["options"]["apiKey"].startswith("{file:")
 assert provider["models"]["main"]["modalities"] == {"input": ["text"], "output": ["text"]}
 assert provider["models"]["main"]["limit"] == {"context": 96_000, "output": 32_000}
 # Denying "execute" alone makes the CLI describe every tool behind it.
 denied = {k for k, v in config["permission"].items() if v == "deny"}
 assert {"execute", "automation_*", "classify", "generate_*", "opencode_*"} <= denied
 assert config["permission"]["skill"]["*"] == "deny"
-if provider["options"]["baseURL"] == "https://first.invalid/v1":
+if not proxied and provider["options"]["baseURL"] == "https://first.invalid/v1":
     print(json.dumps({"type":"error", "error":{"status":422, "message":"m: [422]: Budget has been exceeded! Max budget: 5.0"}}))
     sys.exit(1)
-assert provider["options"]["baseURL"] == "https://router.example/v1"
+assert proxied or provider["options"]["baseURL"] == "https://router.example/v1"
 assert sys.argv[1:-1] == ["run", "--standalone", "--auto", "--format", "json", "--model", "ninerouter/main"]
 assert "CLAUDE_SKILL_DIR" in sys.argv[-1]
 assert ".studio/result.json" in sys.argv[-1]
@@ -79,6 +86,10 @@ sys.exit(124 if task["kind"] in ("discover", "develop", "translate") else 0)
     monkeypatch.setenv("VE_STUDIO_TOKEN", "fixture")
     monkeypatch.setenv("OPENCODE_BIN", str(cli))
     monkeypatch.delenv("RUN_AS", raising=False)
+    # The proxy is the default; one case runs it and the rest keep the file key (switch off).
+    monkeypatch.setenv(
+        "VE_RUNNER_KEY_PROXY", "1" if kind == "develop" and preset == "storytelling-short" else "0"
+    )
     prompt = SCRIPT.parent / "prompts" / f"studio-{kind}.md"
     monkeypatch.setattr(sys, "argv", [str(SCRIPT), str(tmp_path), str(prompt), "30"])
     # The first translate route refuses, so the session moves to the next one.

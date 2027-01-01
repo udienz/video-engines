@@ -112,10 +112,22 @@ tail_detail() {
 # session's user wrote: only regular files are copied, and scene_images.py checks them again.
 KEPT_ROOT="$RUN_ROOT/pictures"
 keep_pictures() {
+  [ -n "${VIDEO_ID:-}" ] || return 0
   local assets="$WORKDIR/videos/$VIDEO_ID/assets"
   mkdir -p "$KEPT_ROOT/$VIDEO_ID" && [ -d "$assets" ] && [ ! -L "$assets" ] || return 0
   find -P "$assets" -maxdepth 1 -type f \( -name 'ai-*.jpg' -o -name 'ai-*.prompt.json' \) \
     -size -8192k -exec cp -P -t "$KEPT_ROOT/$VIDEO_ID" {} + 2>/dev/null
+  return 0
+}
+
+# A session or package attempt starts with the pictures an earlier failed attempt of this Video
+# already paid for: scene_images.py reuses one only for the very same prompt.
+restore_pictures() {
+  [ -n "${VIDEO_ID:-}" ] && [ -d "$KEPT_ROOT/$VIDEO_ID" ] || return 0
+  cp -R "$KEPT_ROOT/$VIDEO_ID" "$WORKDIR/.studio/kept-pictures" 2>/dev/null \
+    && chmod -R u+rwX "$WORKDIR/.studio/kept-pictures"
+  [ -z "${EDITOR_USER:-}" ] \
+    || setfacl -R -m "u:$EDITOR_USER:rX" "$WORKDIR/.studio/kept-pictures" 2>/dev/null
   return 0
 }
 
@@ -184,7 +196,10 @@ IMAGE_ENV=()
 [ -n "$IMAGE_LINES" ] && mapfile -t IMAGE_ENV <<< "$IMAGE_LINES"
 if [ -n "${EDITOR_USER:-}" ] && [ -d "$RUN_DIR/secrets" ]; then
   KEY_FILES=()
-  for key in "$RUN_DIR/secrets/"{image-key,image-fallback-key,chat-key-*}; do
+  # The chat key stays readable by the runner user only: run-session.py proxies it (SEC-05).
+  CHAT_KEYS="none-"
+  [ "${VE_RUNNER_KEY_PROXY:-1}" = 0 ] && CHAT_KEYS="chat-key-*"
+  for key in "$RUN_DIR/secrets/"{image-key,image-fallback-key,$CHAT_KEYS}; do
     if [ -f "$key" ]; then KEY_FILES+=("$key"); fi
   done
   setfacl -m "u:$EDITOR_USER:x" "$RUN_DIR/secrets" \
@@ -207,12 +222,7 @@ if [ "$KIND" = "package" ]; then
       || { fail fatal acl.error "could not give $EDITOR_USER the trusted scripts"; exit 1; }
   fi
   find "$KEPT_ROOT" -mindepth 1 -maxdepth 1 -mtime +3 -exec rm -rf {} + 2>/dev/null
-  if [ -d "$KEPT_ROOT/$VIDEO_ID" ]; then
-    cp -R "$KEPT_ROOT/$VIDEO_ID" "$WORKDIR/.studio/kept-pictures" 2>/dev/null \
-      && chmod -R u+rwX "$WORKDIR/.studio/kept-pictures"
-    [ -z "${EDITOR_USER:-}" ] \
-      || setfacl -R -m "u:$EDITOR_USER:rX" "$WORKDIR/.studio/kept-pictures" 2>/dev/null
-  fi
+  restore_pictures
   # A photo with a news caption, or of another object, is replaced by the build; without this answer it stays.
   client photo-looks "$CLAIM" "$WORKDIR" 2>> "$RUN_DIR/session.err" || true
   [ -z "${EDITOR_USER:-}" ] || setfacl -m "u:$EDITOR_USER:r" "$WORKDIR/.studio/photo-looks.json" 2>/dev/null
@@ -284,7 +294,14 @@ fi
 PROMPT_FILE="$BUNDLE/prompts/studio-$KIND.md"
 [ -s "$PROMPT_FILE" ] || { fail fatal prompt.missing "prompt ${PROMPT_FILE#$BUNDLE/} is absent or empty"; exit 1; }
 
+VIDEO_ID="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1])).get("video_id") or "")' "$CLAIM")"
+case "$VIDEO_ID" in
+  *[!A-Za-z0-9._-]*|.|..) VIDEO_ID="" ;;
+esac
+restore_pictures
+
 if ! "$PYTHON" "$SESSION" "$RUN_DIR" "$PROMPT_FILE" "$TIMEOUT" "${IMAGE_ENV[@]}" 2> "$RUN_DIR/session.err"; then
+  keep_pictures
   reason="$(tail -n 1 "$RUN_DIR/session.err")"
   [[ "$reason" =~ ^(agent|opencode)\.[a-z0-9_]+$ ]] || reason=agent.error
   if [ "$reason" = opencode.route_unconfigured ]; then
@@ -297,6 +314,10 @@ if ! "$PYTHON" "$SESSION" "$RUN_DIR" "$PROMPT_FILE" "$TIMEOUT" "${IMAGE_ENV[@]}"
   exit 0
 fi
 
-client collect "$WORKDIR" "$CLAIM" --usage-file "$RUN_DIR/usage.json" 2> "$RUN_DIR/collect.err" \
-  || fail retryable collect.error "$(tail_detail "$RUN_DIR/collect.err" "collect failed")"
+if client collect "$WORKDIR" "$CLAIM" --usage-file "$RUN_DIR/usage.json" 2> "$RUN_DIR/collect.err"; then
+  [ -z "$VIDEO_ID" ] || rm -rf "${KEPT_ROOT:?}/$VIDEO_ID"
+else
+  keep_pictures
+  fail retryable collect.error "$(tail_detail "$RUN_DIR/collect.err" "collect failed")"
+fi
 exit 0
