@@ -559,6 +559,17 @@ def test_a_test_stack_can_switch_paid_pictures_off(monkeypatch: pytest.MonkeyPat
     assert production.image_settings(None, None) is None  # type: ignore[arg-type]
 
 
+@pytest.mark.parametrize("picture", ["A cold night sky", "x" * 700])
+def test_prompt_for_appends_the_claim_and_keeps_it_when_truncated(picture: str) -> None:
+    scene = {"id": "S1", "visual": {"picture": picture}, "screen_text": "Dingin"}
+    prompt = scene_images.prompt_for(scene)
+    claim = "The picture must make this claim visible: Dingin."
+    assert prompt.endswith(claim)
+    assert len(prompt) <= 600
+    room = 600 - len(claim) - 1
+    assert prompt == f"{picture[:room]} {claim}"
+
+
 def test_a_retry_pays_only_for_the_pictures_that_are_missing(
     tmp_path: Path, router: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

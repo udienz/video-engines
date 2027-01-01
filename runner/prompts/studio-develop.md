@@ -72,7 +72,10 @@ conservative default and note it in the QA note.
      Never for a real subject a photo can show, and never as evidence. Not for what a `model` or
      `render` shows better: the slope, valley, plant or rock a scene opens on, or a device whose
      parts move while the narration explains them. Add `"picture"`: what is drawn, with the exact labels in the Video's language, in at most 180 characters. The same
-     `picture` is drawn once and reused. Write no requirement for it.
+     `picture` is drawn once and reused. Write no requirement for it. A scene that explains a
+     mechanism, a quantity or a comparison is a labelled `vector` (with `choreography` when it
+     moves) that draws the claim of that sentence: never an `ai_image` scenery picture of the
+     topic, and never an `ai_image` whose own description says "no text, no labels, no arrows".
    A MECHANISM MUST BE REAL. Before you write about how a device or a process works, read in a
    source how it works, and describe that one mechanism the same way in the narration, `picture`
    and the requirement: the same parts, the same order of cause and effect, the same direction of
@@ -127,7 +130,9 @@ conservative default and note it in the QA note.
    `vector` for what no object can show.
    Before any AI picture, run `python3 scripts/scene_photos.py search videos/<video_id>`.
    Judge every candidate by what its source says it shows, where and when: a matching title is not
-   enough. A scene that names a place needs a photo from that place, never a similar one from
+   enough. A photo must match the scene's subject and its setting: a desert-mirage scene needs a
+   photo that shows a desert or road mirage. Choose by the source description, not by the file name.
+   A scene that names a place needs a photo from that place, never a similar one from
    elsewhere. A general subject may come from anywhere when the narration does not place it. Name an
    unknown or different place in the QA note.
    Pictures of the approved library come first (`input.library_pictures`); choose one of them when it

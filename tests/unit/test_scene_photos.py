@@ -243,6 +243,27 @@ def test_a_busy_wikimedia_is_a_failure_and_not_an_empty_result() -> None:
         fp.WikimediaCommons(lambda url, headers: reply).search("gear", "photo")
 
 
+def test_an_undescribed_candidate_sorts_after_a_described_one_and_warns(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = video(tmp_path)
+    photos = tmp_path / ".studio" / "photos"
+    offered = [item("plain", about={}), item("wide", about={"shows": "a gear on a bench"})]
+    assert scene_photos.search(folder, photos, [Provider(offered)]) == 0
+    assert [c["id"] for c in candidates(folder)] == ["fake-wide", "fake-plain"]
+    out = capsys.readouterr().out
+    warning = (
+        "     WARNING: the source does not describe this photo; "
+        "confirm its subject and setting by eye before choosing it."
+    )
+    assert out.count(warning) == 1
+    lines = out.splitlines()
+    shows = next(
+        i for i, line in enumerate(lines) if line.strip() == "shows: the source does not say"
+    )
+    assert lines[shows + 1] == warning
+
+
 def test_a_photo_of_another_year_carries_a_warning() -> None:
     """A 2005 photo of Banda Aceh was shown while the narration told of the 2012 earthquake."""
     scene = {"narration": "Contohnya gempa Sumatra, 11 April 2012."}

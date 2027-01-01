@@ -217,6 +217,8 @@ def search(video_dir: Path, photos: Path, providers: list) -> int:
         # What the library holds is reviewed already, so it is looked at before anything new.
         kept = library(photos.parent.parent, terms, size)
         kept += fetch(found(terms, providers, cfg, errors, searches), folder, size, cfg, errors)
+        if any((item.get("about") or {}).get("shows") for item in kept):
+            kept.sort(key=lambda item: not (item.get("about") or {}).get("shows"))
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "candidates.json").write_text(json.dumps(kept, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"{scene['id']}: {len(kept)} candidates for {', '.join(terms) or 'no search_terms'}")
@@ -224,6 +226,11 @@ def search(video_dir: Path, photos: Path, providers: list) -> int:
             print(f"  {number}. {Path(item['folder']) / item['file']} | {item['width']}x{item['height']} | {credit(item)}")
             about = item.get("about") or {}
             print(f"     shows: {about.get('shows') or 'the source does not say'}")
+            if not about.get("shows"):
+                print(
+                    "     WARNING: the source does not describe this photo; "
+                    "confirm its subject and setting by eye before choosing it."
+                )
             print(f"     place: {about.get('place') or 'the source does not say'} | taken: {about.get('taken') or '-'}")
             if item.get("limitations"):
                 print(f"     say or show this limit: {item['limitations']}")
