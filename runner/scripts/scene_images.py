@@ -54,7 +54,9 @@ MANIFEST_HEADER = (
 def credit(item: dict) -> str:
     """The line of ``publish.description`` that names a photo's maker and source."""
     who = item.get("attribution") or item.get("holder") or "pembuat tidak diketahui"
-    return f"Foto: {who} ({item.get('license') or 'lisensi tidak disebutkan'}), {item['source_url']}"
+    return (
+        f"Foto: {who} ({item.get('license') or 'lisensi tidak disebutkan'}), {item['source_url']}"
+    )
 
 
 def prompt_for(scene: dict) -> str:
@@ -78,7 +80,18 @@ def wants_ai_picture(scene: dict) -> bool:
     return True
 
 
-def from_library(scene: dict, offered: dict[str, dict], root: Path, size: tuple[int, int]) -> dict | None:
+def photo_looks(root: Path) -> dict[str, str]:
+    """Why Studio refused a picture of this claim, by file name; empty without an answer."""
+    try:
+        data = json.loads((root / ".studio/photo-looks.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def from_library(
+    scene: dict, offered: dict[str, dict], root: Path, size: tuple[int, int]
+) -> dict | None:
     """The AI picture of the library this scene chose in `visual.library_picture`, or None with a reason.
 
     Only a file Studio sent with the task counts, unchanged and in the shape of the frame.
@@ -89,7 +102,10 @@ def from_library(scene: dict, offered: dict[str, dict], root: Path, size: tuple[
         return None
     item = offered.get(str(name))
     path = root / str(name)
-    if item is None or not path.is_file():
+    refused = photo_looks(root).get(Path(str(name)).name)
+    if refused:
+        problem = f"ditolak saat dilihat: {refused}"
+    elif item is None or not path.is_file():
         problem = "tidak ada di input.library_illustrations"
     elif gi.hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]:
         problem = "isinya berubah"
@@ -275,7 +291,9 @@ def main(argv: list[str] | None = None) -> int:
 
     skipped: list[str] = []
 
-    def keep(scene: dict, prompt: str, answer: tuple[bytes, dict[str, str]] | list[str] | None) -> None:
+    def keep(
+        scene: dict, prompt: str, answer: tuple[bytes, dict[str, str]] | list[str] | None
+    ) -> None:
         scene_id = scene["id"]
         if answer is None:
             skipped.append(scene_id)

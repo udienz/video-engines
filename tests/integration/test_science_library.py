@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -334,6 +335,28 @@ def test_existing_ai_pictures_join_the_library_and_only_safe_ones_are_offered(
             {"s": used},
         )
         assert visuals.library_illustrations(conn, "Bulan sabit") == []  # seen often enough
+
+    # An old picture is looked at once, when a Video is about to use it. A refused one leaves the
+    # library, and the answer is kept so that nobody asks again.
+    from ve_api.studio import runner
+
+    def refuse(step: str, payload: dict[str, Any], picture: bytes | None) -> dict[str, Any]:
+        return {"foreign_text": False, "what": "", "indecent": True, "shows": "a bare limb"}
+
+    def nobody(step: str, payload: dict[str, Any], picture: bytes | None) -> dict[str, Any]:
+        raise AssertionError("asked a second time")
+
+    asker = SimpleNamespace(engine=library.deps.engine, look_router=refuse)
+    assert runner._library_problem(asker, used, b"x") == "a bare limb"
+    asker.look_router = nobody
+    assert runner._library_problem(asker, used, b"x") == "a bare limb"
+    with library.deps.engine.connect() as conn:
+        assert (
+            conn.execute(
+                text("SELECT status FROM visual_asset_version WHERE sha256 = :s"), {"s": used}
+            ).scalar_one()
+            == "quarantined"
+        )
 
 
 def test_the_shipped_catalogue_is_complete_and_licensed() -> None:

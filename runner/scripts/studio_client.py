@@ -326,7 +326,9 @@ def wanted_of(photo: Path) -> list[str]:
     """What a photo must show: the search terms of the scenes that show it, or nothing known."""
     try:
         manifest = (photo.parent / "ASSET-MANIFEST.md").read_text(encoding="utf-8")
-        scenes = json.loads((photo.parent.parent / "scenes.json").read_text(encoding="utf-8"))["scenes"]
+        scenes = json.loads((photo.parent.parent / "scenes.json").read_text(encoding="utf-8"))[
+            "scenes"
+        ]
         refs = re.findall(rf"^\| (\S+) \| `{re.escape(photo.name)}` \|", manifest, re.M)
         terms = [
             " ".join(term.split())[:80]
@@ -339,14 +341,33 @@ def wanted_of(photo: Path) -> list[str]:
     return list(dict.fromkeys(terms))[:10]
 
 
+def chosen_library_pictures(workdir: Path) -> set[str]:
+    """The library illustrations that a scene of the worktree chose in ``visual.library_picture``."""
+    chosen: set[str] = set()
+    for path in workdir.glob("videos/*/scenes.json"):
+        try:
+            scenes = json.loads(path.read_text(encoding="utf-8")).get("scenes") or []
+        except (OSError, ValueError, AttributeError):
+            continue
+        for scene in scenes:
+            visual = scene.get("visual") if isinstance(scene, dict) else None
+            name = visual.get("library_picture") if isinstance(visual, dict) else None
+            if isinstance(name, str):
+                chosen.add(name)
+    return chosen
+
+
 def cmd_photo_looks(args: argparse.Namespace) -> int:
     """Ask Studio to look at the photos and AI pictures of a package, so an unfit one is replaced."""
     claim = load_claim(args.claim)
     problems = {}
+    chosen = chosen_library_pictures(Path(args.workdir))
     for item in claim["materialize"]:
         name = Path(item["path"]).name
         kind = "ai" if re.fullmatch(r"ai-[^/]+\.jpg", name) else "photo"
-        if kind == "photo" and not re.fullmatch(r"photo-[^/]+\.(jpg|png)", name):
+        if item["path"] in chosen:
+            kind = "library"  # an illustration an earlier Video made: looked at once, ever
+        elif kind == "photo" and not re.fullmatch(r"photo-[^/]+\.(jpg|png)", name):
             continue
         look = call_json(
             "POST",
@@ -404,7 +425,11 @@ def changed_files(workdir: Path, snapshot_path: Path) -> list[tuple[Path, bytes]
     for path, data in regular_files(workdir):
         rel = path.relative_to(workdir).as_posix()
         # Engines skips directory markers in completion; never upload them as assets.
-        if path.name != ".gitkeep" and not MAP_CACHE.match(rel) and snapshot.get(rel) != sha256(data):
+        if (
+            path.name != ".gitkeep"
+            and not MAP_CACHE.match(rel)
+            and snapshot.get(rel) != sha256(data)
+        ):
             changed.append((path, data))
     return changed
 
@@ -708,7 +733,9 @@ def parser() -> argparse.ArgumentParser:
     e.add_argument("claim")
     e.add_argument("scratch")
     e.set_defaults(run=cmd_image_env)
-    o = sub.add_parser("photo-looks", help="which photos of a package carry foreign text or show another thing")
+    o = sub.add_parser(
+        "photo-looks", help="which photos of a package carry foreign text or show another thing"
+    )
     o.add_argument("claim")
     o.add_argument("workdir")
     o.set_defaults(run=cmd_photo_looks)
