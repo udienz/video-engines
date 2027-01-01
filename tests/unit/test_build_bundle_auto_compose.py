@@ -445,3 +445,20 @@ def test_deck_camera_never_cuts_a_label_off(label_x: float, move: str, kept: str
     params = _deck(label_x, move)
     build_bundle.keep_deck_labels_in_frame(params)
     assert params["camera"]["move"] == kept
+
+
+def test_a_vector_scene_never_keeps_a_push_in_from_a_later_path() -> None:
+    document = {
+        "scenes": [
+            {"id": "S1", "shots": [{"image": "a.png", "motion": "slow_push"}]},
+            {"id": "S2", "shots": [{"image": "b.jpg", "motion": "slow_push"}]},
+        ]
+    }
+    scenes = {
+        "scenes": [
+            {"id": "S1", "visual": {"type": "vector"}},
+            {"id": "S2", "visual": {"type": "photo"}},
+        ]
+    }
+    build_bundle.keep_drawings_still(document, scenes)
+    assert [s["shots"][0]["motion"] for s in document["scenes"]] == ["none", "slow_push"]
