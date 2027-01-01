@@ -163,6 +163,14 @@ def test_a_still_model_turns_about_its_thinnest_axis_with_a_fixed_camera(
     camera = shot["params"]["camera"]
     assert camera["move"] == "static" and "to" not in camera
     assert set(camera["from"]) == {"pos", "target", "fov"}
+    pos = camera["from"]["pos"]
+    if axis == "x":
+        # Seen from the front the ring would turn edge-on: the camera looks along its axis.
+        assert abs(pos[0]) > 4 * abs(pos[2])
+        assert library_models.MOVES[0]["to"]["angle"] == pytest.approx(0.08)
+    else:
+        # A model that turns upright keeps the front view.
+        assert pos[2] > abs(pos[0])
     (motion,) = shot["params"]["motions"]
     assert motion["type"] == "spin" and motion["target"] == "model"
     assert motion["axis"] == axis

@@ -35,7 +35,8 @@ is automatic:
    `library_models.py` then places each frozen GLB: size and camera from the model's own outline (the camera starts wide and pushes in, and a slab such as terrain is seen from higher up), clear
    of the headline and the caption, lit and with a shadow in front of the blurred scene picture. A
    still GLB whose choreography only asks it to rotate turns rigidly about its thinnest axis with a
-   fixed camera, at the beat's `rpm` or `visual.model3d.spin_rpm` (5.6). A
+   fixed camera (face-on along the axis of a flat model, so a ring's turn shows), at the beat's
+   `rpm` or `visual.model3d.spin_rpm` (5.6). A
    `photo` scene and the styles `cartoon-2d` and `cartoon-2.5d` show no model.
    A Video shows at most about three minutes of 3D (`MAX_MODEL_WORDS`), because a render without a GPU
    that runs out of time would hold the Video; its later scenes keep their pictures.

@@ -379,7 +379,8 @@ def model_shot(
     """One compose@2 shot of one model, checked by the contract the render worker checks.
 
     ``spin`` is the axis a still model turns about: the camera is then fixed, and the model is
-    framed at every angle it reaches while turning.
+    framed at every angle it reaches while turning. A flat model with an x axis is seen face-on,
+    the way a wheel is seen from its axle side.
     """
     move = MOVES[index % len(MOVES)]
     if spin:
@@ -389,7 +390,11 @@ def model_shot(
         move = {end: {**pose, "height": pose["height"] + FLAT_LIFT} for end, pose in move.items()}
     if spin:
         # The model turns and the view holds still, so its shapes stay readable on screen.
-        move = {"from": move["to"], "to": move["to"]}
+        pose = {**move["to"]}
+        if spin == "x":
+            # From the front, a ring turning about x is edge-on and its turn would not show.
+            pose["angle"] += math.pi / 2
+        move = {"from": pose, "to": pose}
     size, drop = frame(points, move, portrait)
     size = round(size - 0.005, 2)
     target = [0, round(drop, 3), 0]
