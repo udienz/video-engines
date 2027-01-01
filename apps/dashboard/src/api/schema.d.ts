@@ -7995,6 +7995,12 @@ export interface components {
             /** Generation */
             generation: number;
             /**
+             * Kind
+             * @default photo
+             * @enum {string}
+             */
+            kind: "photo" | "ai";
+            /**
              * Wanted
              * @default []
              */
