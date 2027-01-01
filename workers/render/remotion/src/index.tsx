@@ -124,7 +124,7 @@ const SceneView: React.FC<{scene: Scene}> = ({scene}) => {
         const opacity = i === 0 ? 1 : interpolate(frame, [i * each - 8, i * each + 8], [0, 1], {extrapolateLeft: "clamp", extrapolateRight: "clamp"});
         return <AbsoluteFill key={i} style={{opacity, overflow: "hidden"}}><Picture src={image} view={pictureView({image, start: 0, frames: scene.frames, motion: "none"}, [], frame, fps)} /></AbsoluteFill>;
       })}
-      {!shot?.template && <div style={{position: "absolute", inset: "0 0 auto", height: "22%", background: "linear-gradient(rgba(5,10,22,.7), rgba(5,10,22,0))"}} />}
+      {!shot?.template && <div style={{position: "absolute", inset: "0 0 auto", height: "22%", background: "linear-gradient(rgba(5,10,22,.84), rgba(5,10,22,.8) 55%, rgba(5,10,22,0))"}} />}
       <div style={{position: "absolute", top: wide ? height * 0.84 : height * 0.78, left: "6%", right: "6%", textAlign: "center"}}>
         <Caption words={captionWords} fontSize={wide ? height * 0.043 : 46} />
       </div>

@@ -266,6 +266,17 @@ def test_owner_gets_preset_mode_and_lists_presets(
             headers=headers,
         )
         assert safe.json()["blockers"] == []
+    # A length named without the word "duration" is taken; a span inside a scene is not.
+    for text_, seconds in (
+        ("Jelaskan gerhana dalam 55 detik", 55),
+        ("Explain tides in 2 minutes", 120),
+        ("Dalam 5 detik bola jatuh, jelaskan gravitasi", None),
+    ):
+        plan = api.post(
+            "/v1/owner/studio/preflight", json={**BODY, "input_text": text_}, headers=headers
+        ).json()
+        assert seconds is None or plan["seconds"] == seconds, (text_, plan["seconds"])
+        assert seconds is not None or plan["seconds"] == PRESET["defaults"]["target_seconds"]
     corrected = {
         **BODY,
         "input_text": "Legenda berdurasi 60 detik",

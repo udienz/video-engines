@@ -124,6 +124,9 @@ def visual_styles(available_2d: bool, available_2_5d: bool, available_3d: bool) 
     }
 
 
+MIN_SPOKEN_LENGTH = 20  # seconds: a shorter span in a brief is part of a scene, not the length
+
+
 def preset_defaults(conn: Connection, body: StudioRequestV1) -> dict[str, Any]:
     row = conn.execute(
         text(
@@ -180,6 +183,16 @@ def inspect_request(
             r"\b(?:durasi|berdurasi|duration)\s*:?\s*(\d{1,5})\s*(detik|menit|seconds?|minutes?)\b",
             brief,
         )
+    } | {
+        # "in 55 seconds" names a length only when it is one a video can have: "in 5 seconds the
+        # ball falls" describes a scene.
+        length
+        for value, unit in re.findall(
+            r"\b(?:dalam|selama|sekitar|kurang dari|maksimal|in|within|under|about|around|max)"
+            r"\s+(\d{1,5})\s*(detik|menit|seconds?|minutes?)\b",
+            brief,
+        )
+        if (length := int(value) * (60 if unit.startswith("m") else 1)) >= MIN_SPOKEN_LENGTH
     }
     if len(asked) == 1 and "target_duration_seconds" not in options:
         wanted = asked.pop()
