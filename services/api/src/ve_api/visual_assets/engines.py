@@ -732,14 +732,14 @@ SAFE_TOP, SAFE_BOTTOM, SIDE_MARGIN = 0.22, 0.70, 60
 MOST_MOVE = 0.12
 _TEXT = re.compile(
     r"text\(\s*(?P<quote>[\"'])(?P<words>.*?)(?P=quote)(?P<rest>[^)]*?\bat=\(\s*"
-    r"(?P<x>-?\d+(?:\.\d+)?)\s*,\s*(?P<y>-?\d+(?:\.\d+)?)\s*\))",
+    r"(?P<x>-?\d+(?:\.\d+)?)\s*,\s*(?P<y>-?\d+(?:\.\d+)?)\s*\)(?P<after>[^)]*))",
     flags=re.DOTALL,
 )
 
 
 def _label_box(match: re.Match[str]) -> tuple[float, float, float, float]:
     """The box a text() call covers at rest: about 0.7 of its size a letter, centred on ``at``."""
-    rest = match["rest"]
+    rest = match["rest"] + match["after"]  # size and align come before or after at=(...)
     size = re.search(r"\bsize=(\d+(?:\.\d+)?)", rest)
     size_px = float(size[1]) if size else 48.0
     x, y = float(match["x"]), float(match["y"])

@@ -265,6 +265,8 @@ _STILL = {"dx": 0.0, "dy": 0.0, "turn": 0.0, "scale": 1.0, "opacity": 1.0}
         ),
         # Already inside the safe zone in every state: nothing changes.
         ('a = text("Air", size=56, at=(540,900), align="center")', [_STILL], False, False),
+        # align comes after at=(...): a left-aligned label at 105 px is inside the margin already.
+        ('a = text("Rantai", size=56, at=(105,500), align="left")', None, False, False),
         # Far outside the zone: named for a new drawing instead of moved across the frame.
         ('a = text("Bawah", size=56, at=(540,1850), align="center")', None, False, True),
     ],
