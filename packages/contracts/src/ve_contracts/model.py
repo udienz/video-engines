@@ -111,9 +111,9 @@ def inspect_model(
     require(doc["asset"]["version"] == "2.0" and len(doc["buffers"]) == 1)
     require(not doc.keys() & {"extensionsRequired", "extensionsUsed"})
     require(rigged or "skins" not in doc)
-    # A clip needs its own accessors for every bone it moves; a static model scales with its budget.
+    # A clip needs its own accessors for every bone it moves; only the per-accessor and element
+    # bounds (not the accessor count) grow with a static model's render budget.
     most = 16384 if rigged else 2048
-    accessors_limit = 16384 if rigged else max(150_000, 3 * max_triangles)
     accessor_limit = 150_000 if rigged else max(150_000, 3 * max_triangles)
     elements_limit = 1_000_000 if rigged else max(1_000_000, 12 * max_triangles)
     length = doc["buffers"][0]["byteLength"]
@@ -149,9 +149,7 @@ def inspect_model(
                 if key.endswith("Texture"):
                     at(textures, val["index"])
     accessors = doc["accessors"]
-    require(
-        len(accessors) <= accessors_limit and sum(a["count"] for a in accessors) <= elements_limit
-    )
+    require(len(accessors) <= most and sum(a["count"] for a in accessors) <= elements_limit)
     for a in accessors:
         view = at(views, a["bufferView"])
         fmt = {5120: "b", 5121: "B", 5122: "h", 5123: "H", 5125: "I", 5126: "f"}[a["componentType"]]

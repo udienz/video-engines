@@ -134,6 +134,28 @@ def _face_glb(triangles: int) -> bytes:
     )
 
 
+def _accessor_glb(count: int) -> bytes:
+    """A self-contained GLB carrying ``count`` accessors over one triangle."""
+    points = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0)
+    doc = {
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": len(points)}],
+        "bufferViews": [{"buffer": 0, "byteLength": len(points)}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"}] * count,
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+        "nodes": [{"mesh": 0}],
+        "scenes": [{"nodes": [0]}],
+    }
+    raw = json.dumps(doc).encode()
+    raw += b" " * (-len(raw) % 4)
+    return (
+        struct.pack("<4s4I", b"glTF", 2, 28 + len(raw) + len(points), len(raw), 0x4E4F534A)
+        + raw
+        + struct.pack("<2I", len(points), 0x004E4942)
+        + points
+    )
+
+
 def test_a_raised_render_budget_admits_a_larger_model() -> None:
     """The model contract takes the render budget: 60,000 faces over the default, under 100,000."""
     from ve_contracts.model import validate
@@ -142,6 +164,11 @@ def test_a_raised_render_budget_admits_a_larger_model() -> None:
     with pytest.raises(ValueError, match="invalid"):
         validate(model)
     assert validate(model, max_triangles=100_000) == 60_000
+    crowded = _accessor_glb(2049)
+    with pytest.raises(ValueError, match=r"model\.invalid"):
+        validate(crowded)
+    with pytest.raises(ValueError, match=r"model\.invalid"):
+        validate(crowded, max_triangles=250_000)
 
 
 def test_the_accepted_editorial_schema_is_pinned_byte_for_byte() -> None:
