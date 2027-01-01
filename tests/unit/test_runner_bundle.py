@@ -68,6 +68,9 @@ def test_bundle_matches_provenance_and_is_reproducible(tmp_path: Path) -> None:
         assert manifest["files"][name] == expected, name
     for name, expected in manifest["files"].items():
         assert hashlib.sha256((BUNDLE / name).read_bytes()).hexdigest() == expected, name
+    # The picture rule travels with the bundled skill text.
+    skill = (BUNDLE / "content/.claude/skills/ve-explainer/SKILL.md").read_text(encoding="utf-8")
+    assert "labelled drawing (visual type `vector`" in skill
 
 
 def test_a_changed_vendored_file_fails_the_build(tmp_path: Path) -> None:
