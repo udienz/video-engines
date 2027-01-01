@@ -6,12 +6,29 @@
 # The workers and the artifact store share Docker networks with the control plane, so nothing on this
 # host talks over a host address: production keeps running when the WireGuard interface is down.
 # scripts/dell-stack.sh creates the networks and adds how the edge nginx reaches the API and ingress.
+# SEC-04: the five control services have a read-only root filesystem and a scratch /tmp, as in the
+# one-computer install (infrastructure/compose/compose.solo.yaml), where CI proves them. Artifacts
+# go to RustFS, so nothing else is written in the containers. To go back, delete the read_only and
+# tmpfs lines of one service, or set `read_only: false` for it here, and run the same `up -d`.
 services:
+  api:
+    read_only: true
+    tmpfs: [/tmp]
+  footage:
+    read_only: true
+    tmpfs: [/tmp]
+  dispatch-agent:
+    read_only: true
+    tmpfs: [/tmp]
   worker-gateway:
+    read_only: true
+    tmpfs: [/tmp]
     networks:
       ve-gateway:
         aliases: [ve-prod-gateway]
   orchestrator:
+    read_only: true
+    tmpfs: [/tmp]
     environment:
       VE_EXEC_PULL_NODES: "[\"dell-node\"]"
 networks:
