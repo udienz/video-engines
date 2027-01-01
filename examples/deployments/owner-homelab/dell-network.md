@@ -71,22 +71,28 @@ forwarding container, so only remote access depends on it.
 
 `compose.dell.yaml` gives `api`, `orchestrator`, `footage`, `worker-gateway` and `dispatch-agent` a
 read-only root filesystem with a scratch `/tmp`, as the one-computer install does (proven there in CI).
-Their writable places stay mounted: the artifact staging and objects volumes, and `/tmp`. The render,
-TTS and footage workers of `compose.dell-node.yaml` keep a writable root: Chromium, Remotion and the
-voice model write caches there, and that is not proven read-only yet.
+Their writable places stay mounted: the artifact staging and objects volumes, and `/tmp`.
 
-**Accepted, not proven (we decided 2027-01-01).** Proving it needs a real render and a real voice run
-with a read-only root, and the pull-request CI has no Docker render: only the tag-time release
-validation renders once, in the development topology, not in this file. The render and TTS workers
-already run with all capabilities dropped and `no-new-privileges`, and they hold no database,
-Redis or provider secret, so the remaining risk is small. Whoever wants to try it on a node: set
-`read_only: true` on one worker, add `tmpfs` for `/tmp` (Chromium, Remotion and HyperFrames use
-`HOME=/tmp`), keep the scratch and spoken-scenes volumes as they are, render one video, and revert
-if it fails.
+`compose.dell-node.yaml` gives `worker-render` a read-only root filesystem. Its only writable places
+are the mounted scratch volume (`/var/lib/ve-scratch`), `/tmp` (health file and `HOME`, which Chromium
+and HyperFrames use) and `/opt/remotion/node_modules/.cache` (the Remotion Webpack cache). The
+tag-time release validation proves it: `make up-render-ci` applies
+`infrastructure/compose/compose.read-only-render.yaml`, checks that `touch /probe` fails inside the
+running worker, checks that the worker registers `media.render` as validated, and renders a bundle
+offline under `docker run --read-only --tmpfs /tmp --tmpfs /opt/remotion/node_modules/.cache`. That
+job runs the development topology with Remotion only (`WITH_HYPERFRAMES=0`), so the Remotion path and
+worker boot/registration are proven read-only; HyperFrames, which this file enables, is not built
+there and its read-only execution is not directly exercised.
+
+`worker-tts` and `worker-footage` keep a writable root. Release validation never starts `worker-tts`
+and never synthesizes with Libra: the offline render uses a silent WAV stand-in for `media.tts`
+output. No CI job builds or starts the `worker-footage` image either. With neither path proven under
+a read-only root, both stay writable; dropping capabilities and `no-new-privileges` already apply,
+and neither worker holds a database, Redis or provider secret.
 
 Install it like any other change: `examples/deployments/owner-homelab/dell-stack.sh prod up -d`
-after the backup. Check `docker compose ... ps` shows the five healthy and `/readyz` ready. To go back,
-remove the `read_only` and `tmpfs` lines of the service (or set `read_only: false`) and run the same
-`up -d`; no data changes either way.
+after the backup. Check `docker compose ... ps` shows the services healthy and `/readyz` ready. To go
+back, remove the `read_only` and `tmpfs` lines of `worker-render` (or set `read_only: false`) and run
+the same `up -d`; no data changes either way.
 
 Host units for this installation: [systemd](systemd/README.md).

@@ -22,6 +22,15 @@ services:
     # One container for every style, and for the FFmpeg media tasks: the bundle's schema version
     # picks the composition, and `media.qc`/`media.transcode` run beside the renders
     # (workers/render/src/ve_worker_render/universal.py). One attempt at a time.
+    # SEC-04: read-only root filesystem. The worker writes only to its scratch volume
+    # (/var/lib/ve-scratch), its health file (HOME=/tmp) and the Remotion Webpack cache
+    # (/opt/remotion/node_modules/.cache); tmpfs covers those last two. Proven in the
+    # release-validation CI job (make up-render-ci). To go back, delete the read_only and
+    # tmpfs lines of this service, or set `read_only: false`, and run the same `up -d`.
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /opt/remotion/node_modules/.cache
     image: video-engines/worker-render:dev-universal
     build:
       context: ../../..
@@ -64,6 +73,8 @@ services:
       <<: *health
 
   worker-tts:
+    # SEC-04: left writable. Release validation never starts this worker or runs Libra synthesis,
+    # so read-only is not proven for it (dell-network.md, "Read-only root filesystem (SEC-04)").
     image: video-engines/worker-render:dev-f5-hf
     command: ["python", "-m", "ve_worker_render"]
     restart: unless-stopped
@@ -98,6 +109,8 @@ services:
       <<: *health
 
   worker-footage:
+    # SEC-04: left writable. No CI job builds or starts this image, so read-only is not proven
+    # for it (dell-network.md, "Read-only root filesystem (SEC-04)").
     image: video-engines/worker-footage:dev
     restart: unless-stopped
     cap_drop: [ALL]
