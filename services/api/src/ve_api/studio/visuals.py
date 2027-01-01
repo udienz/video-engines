@@ -1241,6 +1241,12 @@ def find_reusable(
         chosen = f"asset:{row.slug}" in spec.features
         if _look(row).get("usable") is False:
             continue
+        # A rough model stands for an object only when nothing else can: a scene that may also be
+        # drawn as an image (`auto`) keeps its picture instead of showing 500 triangles full screen.
+        if _look(row).get("detail") == "low_poly" and any(
+            fmt != "glb" for fmt in spec.preferred_formats
+        ):
+            continue
         by_name = not chosen and (_named_object(spec, row) or not spec.features)
         if by_name and not named and not _names_the_concept(row, spec, names):
             continue
