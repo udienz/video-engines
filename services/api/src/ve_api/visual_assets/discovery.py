@@ -174,6 +174,16 @@ LICENSES: dict[str, dict[str, Any]] = {
         "derivative_allowed": False,
         "redistribution": True,
     },
+    "LicenseRef-Sketchfab-Free-Standard": {
+        # Only the Sketchfab adapter assigns this. The file may not be passed on as a file, so
+        # ``render_only``: it is kept here and only its pictures leave.
+        "ids": (),
+        "url": "https://sketchfab.com/licenses",
+        "commercial_use": True,
+        "derivative_allowed": True,
+        "redistribution": False,
+        "render_only": True,
+    },
     "PROPRIETARY": {
         "ids": ("proprietary", "all rights reserved"),
         "url": None,
@@ -306,7 +316,7 @@ def reuse_verdict(identifier: str | None) -> tuple[bool, str | None]:
         return False, "visual.license_not_commercial"
     if not spec.get("derivative_allowed", False):
         return False, "visual.license_no_derivative"
-    if not spec.get("redistribution", False):
+    if not (spec.get("redistribution", False) or spec.get("render_only", False)):
         return False, "visual.license_not_redistributable"
     return True, None
 

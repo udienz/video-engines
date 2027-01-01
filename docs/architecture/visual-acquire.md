@@ -133,12 +133,13 @@ Urutannya: pustaka yang sudah disetujui, katalog gratis bawaan (`sources.py`), l
 
 Dalam scene `model` dengan beberapa objek (bumi dan bulan), tiap beat koreografi diberikan ke objek yang namanya disebut di `moves` (kata sama dengan konsep, kunci, atau ciri kebutuhan). Beat yang tidak menyebut satu objek pun, atau menyebut dua sama kuat, tidak ditambahkan ke objek mana pun. Sebelumnya scene seperti itu tidak memberi gerak ke objek mana pun, jadi model diam dari pustaka dipakai.
 
-**Sketchfab** adalah katalog terakhir. Hanya model downloadable berlisensi CC0 atau CC BY, dalam batas
+**Sketchfab** adalah katalog terakhir. Hanya model downloadable berlisensi CC0, CC BY, atau Free Standard (`free-st`; boleh komersial dan diubah, berkasnya tidak
+diteruskan ke orang lain, tag NoAI dilewati), dalam batas
 segitiga render, yang ditawarkan. Cari bersifat publik; unduh memakai token pemilik
 (`visual.sketchfab_api_token`, Settings, dari sketchfab.com/settings/password) yang hanya dikirim ke
 `api.sketchfab.com/v3/models/<uid>/download`. Tanpa token, pencarian otomatis melewati Sketchfab, dan
 impor manual berhenti dengan `source.sketchfab_token_missing` (token ditolak:
-`source.sketchfab_token_rejected`). Model CC BY dikreditkan otomatis di deskripsi YouTube dari catatan
+`source.sketchfab_token_rejected`). Model CC BY dan Free Standard dikreditkan otomatis di deskripsi YouTube dari catatan
 sumber di registry (`footage_credits.py`).
 
 Siapa pun bisa mengunggah ke Sketchfab, jadi pencarian melewati point cloud dan model beranimasi, dan
