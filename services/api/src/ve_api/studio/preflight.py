@@ -355,7 +355,9 @@ def inspect_request(
                 "The cartoon-3d-short skill uses flat characters. Change the style or the brief.",
             )
         )
-    chosen, chosen_digest = _production_skill(options, style, skills or (), blockers, locale)
+    chosen, chosen_digest = _production_skill(
+        options, style, skills or (), blockers, locale, body.preset_key, body.input_type
+    )
     if style == "auto" and chosen and len(chosen.styles) == 1 and chosen.styles[0] in STYLES:
         style = chosen.styles[0]
     skill = chosen.name if chosen is not None else brief_skill
@@ -435,11 +437,13 @@ def _production_skill(
     skills: Sequence[SkillMeta],
     blockers: list[str],
     locale: str = "id",
+    preset_key: str = "",
+    input_type: str = "brief",
 ) -> tuple[SkillMeta | None, str | None]:
     """Resolve the chosen production skill; an explicit choice is never replaced by another."""
     wanted = studio_skills.selected(options.get("production_skill"))
     if wanted is None:
-        fallback = studio_skills.default(skills)
+        fallback = studio_skills.automatic(skills, preset_key, input_type, style)
         return (fallback, fallback.digest) if fallback is not None else (None, None)
     meta = next((item for item in skills if item.name == wanted), None)
     english = locale == "en"

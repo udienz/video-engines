@@ -119,7 +119,7 @@ workflow skills such as `video-qa` stay out); a system skill whose installed byt
 longer match its pinned digest is listed as unavailable. Custom skills come from the
 owner's skill library (Pengaturan > Skill): those that are enabled and whose current
 version was validated. Automatic (the default) follows `ve-explainer` when the installed
-bundle provides it, pinned like an explicit choice; a bundle without it sends no
+bundle provides it, pinned like an explicit choice, except for a `storytelling-*` preset or a finished script (`raw_script`), which follow the shorter `video-write` when it is verified and fits the style (`studio_skills.automatic`); a bundle without it sends no
 `production_skill` override and follows the existing `video-write` workflow. The selector is
 independent of the visual style; preflight refuses a skill whose frontmatter `styles` does not
 include the chosen style, an unknown, disabled, removed or internal skill, and an unverified

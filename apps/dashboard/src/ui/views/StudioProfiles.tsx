@@ -8,7 +8,7 @@ import { api, unwrap, type Schemas } from "../../api/client";
 import { useResource } from "../hooks";
 import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
-import { languageLabel, MODES, MODE_KEYS, destinationsOf, modeLabel, startingPreset, styleAllowedFor } from "../studioLabels";
+import { languageLabel, MODES, MODE_KEYS, destinationsOf, modeLabel, startingPreset, styleAllowedFor, skillLabel } from "../studioLabels";
 import { useAct } from "../useAct";
 import { UnsavedNote, useUnsaved } from "../unsaved";
 import { SectionCard } from "./SectionCard";
@@ -262,12 +262,12 @@ function ProfileForm({
                 value={entry.name}
                 disabled={!entry.available || !styleAllowedFor(entry, style)}
               >
-                {entry.name}
+                {skillLabel(entry.name)}
               </option>
             ))}
             {item?.production_skill &&
               !skills.some((entry) => entry.name === item.production_skill) && (
-                <option value={item.production_skill}>{item.production_skill}</option>
+                <option value={item.production_skill}>{skillLabel(item.production_skill)}</option>
               )}
           </NativeSelect>
           {!styleAllowedFor(chosenSkill, style) && <p role="alert">{translate("Gaya dan skill tidak cocok. Pilih gaya yang cocok atau ubah skill ke Otomatis.")}</p>}

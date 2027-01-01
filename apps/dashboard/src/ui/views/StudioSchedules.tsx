@@ -11,7 +11,7 @@ import { translate } from "../i18n";
 import { SetupNotice } from "../panels/SetupNotice";
 import { Failure, Loaded } from "../parts";
 import { Confirm } from "../studioActions";
-import { MODES, MODE_KEYS, destinationsOf, modeLabel, startingPreset, styleAllowedFor, taskStatusLabel, styleLabel } from "../studioLabels";
+import { MODES, MODE_KEYS, destinationsOf, modeLabel, startingPreset, styleAllowedFor, taskStatusLabel, styleLabel, skillLabel } from "../studioLabels";
 import { useAct } from "../useAct";
 import { UnsavedNote, useUnsaved } from "../unsaved";
 import { SectionCard } from "./SectionCard";
@@ -324,7 +324,7 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
                 value={entry.name}
                 disabled={!entry.available || !styleAllowedFor(entry, style)}
               >
-                {entry.name}
+                {skillLabel(entry.name)}
               </option>
             ))}
           </NativeSelect>

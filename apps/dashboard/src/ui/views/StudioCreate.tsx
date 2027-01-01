@@ -9,7 +9,7 @@ import { useResource } from "../hooks";
 import { SetupNotice } from "../panels/SetupNotice";
 import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
-import { INPUT_TYPES, languageLabel, MODES, MODE_KEYS, startingPreset, styleAllowedFor, styleLabel } from "../studioLabels";
+import { INPUT_TYPES, languageLabel, MODES, MODE_KEYS, startingPreset, styleAllowedFor, styleLabel, skillLabel } from "../studioLabels";
 import { VisualStyles } from "./VisualStyles";
 
 type Preset = Schemas["PresetView"];
@@ -310,7 +310,7 @@ function Form({ presets }: { presets: Preset[] }) {
                     value={item.name}
                     disabled={!item.available || !styleAllowedFor(item, style)}
                   >
-                    {item.name}
+                    {skillLabel(item.name)}
                     {item.available ? "" : translate(" (tidak tersedia)")}
                   </option>
                 ))}
@@ -318,7 +318,7 @@ function Form({ presets }: { presets: Preset[] }) {
               <span className="muted">
                 {selectedSkill
                   ? `${selectedSkill.description} ${translate("Gaya yang cocok:")} ${selectedSkill.compatible_styles.join(", ")}`
-                  : translate("Ikuti skill bawaan Studio (ve-explainer).")}
+                  : translate("Otomatis: cerita dan naskah jadi memakai skill cerita, selain itu skill penjelasan sains.")}
               </span>
               {skills.error && <Failure error={skills.error} />}
             </div>

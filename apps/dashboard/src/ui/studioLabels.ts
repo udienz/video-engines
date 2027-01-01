@@ -49,6 +49,13 @@ export function styleLabel(label: string): string {
   return match ? `${translate(match[1])} (${translate(match[2])})` : translate(label);
 }
 
+/** What the bundled production skills are called for a person; any other skill keeps its name. */
+const SKILLS: Record<string, string> = {
+  "ve-explainer": "Penjelasan sains",
+  "video-write": "Cerita dan naskah jadi",
+};
+export const skillLabel = (name: string) => (SKILLS[name] ? translate(SKILLS[name]) : name);
+
 /** The name of an ISO language code in the dashboard's language, falling back to the code. */
 export function languageLabel(code: string): string {
   try {

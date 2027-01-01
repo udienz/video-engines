@@ -473,7 +473,7 @@ def test_preflight_uses_the_installed_verified_production_skill(
     )
     app = create_app(settings, StorageSettings(dir=store.root))
     with engine.begin() as conn:
-        _write_presets(tmp_path / "presets", PRESET)
+        _write_presets(tmp_path / "presets", PRESET, {**PRESET, "preset_key": "storytelling-short"})
         sync_presets(conn, tmp_path / "presets", "a" * 40)
     agent = _token(engine, "agent", "request")
     digest = hashlib.sha256((content / "video-write" / "SKILL.md").read_bytes()).hexdigest()
@@ -486,6 +486,21 @@ def test_preflight_uses_the_installed_verified_production_skill(
         assert automatic.json()["skill"] == "ve-explainer"
         assert automatic.json()["skill_digest"] == default_digest
         assert automatic.json()["blockers"] == []
+
+        # A story and a finished script follow the short skill; a choice still wins.
+        for extra in ({"preset_key": "storytelling-short"}, {"input_type": "raw_script"}):
+            story = client.post("/v1/studio/preflight", headers=agent, json={**BODY, **extra})
+            assert story.json()["skill"] == "video-write", story.text
+        owner_choice = client.post(
+            "/v1/studio/preflight",
+            headers=agent,
+            json={
+                **BODY,
+                "preset_key": "storytelling-short",
+                "overrides": {"production_skill": "ve-explainer"},
+            },
+        )
+        assert owner_choice.json()["skill"] == "ve-explainer"
 
         chosen = client.post(
             "/v1/studio/preflight",
