@@ -192,9 +192,14 @@ function Shell({
   const gitReviews = useResource(
     useCallback(() => unwrap(api.GET("/v1/owner/reviews", { params: { query: { limit: 1, studio: false } } })), []),
   );
+  // Inventory holds only handoffs from outside senders and the old Git catalogue; hidden while empty.
+  const inventory = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/inventory", { params: { query: { page: 1, page_size: 1 } } })), []),
+  );
   const chosenHidden = useShell().hidden_menu;
   const hidden = new Set(chosenHidden);
   if (section !== "qc" && gitReviews.data?.items.length === 0) hidden.add("qc");
+  if (section !== "inventaris" && inventory.data?.items.length === 0) hidden.add("inventaris");
   const phone = useMedia(PHONE);
   const [folded, toggleSidebar] = useFoldedSidebar();
   // The drawer is open for the page it was opened on, so going to another page closes it.
