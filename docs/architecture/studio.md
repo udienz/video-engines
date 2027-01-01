@@ -32,8 +32,10 @@ is automatic:
    A drawing that moves is judged on all its states side by side, because the wanted picture also
    names what is there before the movement.
 2. Packaging fills and judges each scene on its own ([rules](#visual-coverage-of-a-scene)).
-   `library_models.py` then places each frozen GLB: size and camera from the model's own outline (the camera starts wide and pushes in, the model never turns, and a slab such as terrain is seen from higher up), clear
+   `library_models.py` then places each frozen GLB: size and camera from the model's own outline (the camera starts wide and pushes in, and a slab such as terrain is seen from higher up), clear
    of the headline and the caption, lit and with a shadow in front of the blurred scene picture. A
+   still GLB whose choreography only asks it to rotate turns rigidly about its thinnest axis with a
+   fixed camera, at the beat's `rpm` or `visual.model3d.spin_rpm` (5.6). A
    `photo` scene and the styles `cartoon-2d` and `cartoon-2.5d` show no model.
    A Video shows at most about three minutes of 3D (`MAX_MODEL_WORDS`), because a render without a GPU
    that runs out of time would hold the Video; its later scenes keep their pictures.
@@ -611,9 +613,11 @@ therefore also lists every other compatible model with its `name` and `asset:<sl
 by the brief or sharing words with it first, at most 24 entries in all. The authoring session judges
 whether a scene shows that subject. A requirement is satisfied by such a model only when it declares
 `asset:<slug>` and the asset's own category; rights, projection, format, declared actions and
-validation still apply. `actions` lists only movement of parts that the narration explains. A GLB that
-stands still never satisfies a need with `actions`, also when it is named this way: the shortlist
-entry says what a model's parts do in `actions` (empty: it stands still), and the engine
+validation still apply. `actions` lists movement of parts that the narration explains, and may name
+a rigid rotation of the whole object ("ring spins about its axis"), which a still GLB satisfies: the
+scene's choreography turns it with a `spin` motion. A GLB that stands still never satisfies a need
+with any other `actions`, also when it is named this way: the shortlist entry says what a model's
+parts do in `actions` (empty: it stands still), and the engine
 [generates a moving one](visual-acquire.md#aset-buatan-enam-engine) or the scene keeps its picture. A
 flat picture ignores `actions`: the composition moves it whole. A model nothing asks for is not bound, and the procedural object stays. When the
 model replaces the object, the primitives parented to it are that subject's procedural stand-in and

@@ -127,7 +127,7 @@ Urutannya: pustaka yang sudah disetujui, katalog gratis bawaan (`sources.py`), l
 | `model_generating` | Resep ditulis, dibangun, dan diperiksa |
 | `not_a_single_object`, `no_catalog_model`, `catalog_search_failed` | Selesai tanpa model; scene memakai gambarnya |
 | `needs_documentary_source` | Kebutuhan dokumenter; model skematis tidak dipakai |
-| `movement_not_possible` | Tanaman atau batu yang harus bergerak; RootCause hanya membuat model diam, jadi scene memakai gambarnya. Bentang alam yang harus bergerak (air naik) tidak termasuk: Sculta membuat balok skematik dengan bagian air bernama, dan BoneDry menggerakkannya |
+| `movement_not_possible` | Tanaman atau batu yang harus bergerak; RootCause hanya membuat model diam, jadi scene memakai gambarnya. Putaran kaku seluruh benda tidak termasuk: model diam boleh dipakai. Bentang alam yang harus bergerak (air naik) tidak termasuk: Sculta membuat balok skematik dengan bagian air bernama, dan BoneDry menggerakkannya |
 | `model_generation_failed`, `generation_router_unconfigured`, `generation_engine_unavailable` | Pembuatan berhenti; diulang sehari kemudian bila diminta lagi, atau lewat tombol "Cari atau buat lagi" |
 | `candidate_waits_for_review` | Router yang membaca gambar tidak menjawab tiga kali; pemilik meninjau kandidatnya |
 
@@ -190,8 +190,11 @@ yang jadi dipakai Video yang belum dipaket serta Video berikutnya.
 - Membatalkan job saat engine berjalan membuat hasilnya dibuang.
 
 **Gerakan.** Kebutuhan dengan `actions` (gerakan antarbagian yang dijelaskan narasi) hanya dipenuhi
-model yang klipnya dibuat untuk gerakan bagian itu (`manifest.actions`). Katalog gratis hanya berisi
-model diam, jadi pencariannya dilewati dan model bergerak langsung dibuat.
+model yang klipnya dibuat untuk gerakan bagian itu (`manifest.actions`). Putaran kaku seluruh benda
+(kata `rotate`, `spin`, `berputar`) bukan gerakan antarbagian: model diam boleh memenuhinya, dan
+runner menulis motion `spin` pada sumbu tertipis kotak batas model dengan laju `rpm` beat atau
+`visual.model3d.spin_rpm` (bawaan 5,6). Katalog gratis hanya berisi model diam, jadi pencariannya
+dilewati dan model bergerak langsung dibuat hanya bila ada gerakan bagian yang tersisa.
 
 **Penarikan.** Versi yang dikarantina atau dihentikan (`visuals.withdraw`, dari halaman aset maupun
 dari keputusan kandidat) membuka lagi semua permintaan yang dipenuhinya, sekali putaran pencarian baru

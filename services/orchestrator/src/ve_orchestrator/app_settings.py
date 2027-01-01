@@ -22,7 +22,7 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
-from ve_contracts import humanoid, protection
+from ve_contracts import choreography, humanoid, protection
 from ve_contracts.model import MAX_MODEL_BYTES, MAX_TEXTURE_EDGE
 from ve_contracts.narration import ENGINES, LIBRA_VOICES, VOICE_MODELS
 from ve_contracts.render_limits import DEFAULT_SECONDS
@@ -309,6 +309,8 @@ class Model3D:
     max_source_triangles: int = 50_000
     # The most faces a 3D model may have when it is rendered, in the API and the render worker.
     max_render_triangles: int = 50_000
+    # Turns per minute of a still model whose beat asks it to rotate rigidly.
+    spin_rpm: float = 5.6
 
 
 def model3d(stored_values: dict[str, Any]) -> Model3D:
@@ -780,6 +782,19 @@ def _definitions() -> dict[str, Definition]:
             "50000 to 500000",
             MODEL3D_GROUP,
             "integer",
+        ),
+        Definition(
+            MODEL3D_PREFIX + "spin_rpm",
+            "Turns per minute of a still model whose choreography asks it to rotate rigidly",
+            lambda value: (
+                not isinstance(value, bool)
+                and isinstance(value, int | float)
+                and math.isfinite(value)
+                and choreography.RPM_MIN <= value <= choreography.RPM_MAX
+            ),
+            f"{choreography.RPM_MIN:g} to {choreography.RPM_MAX:g}",
+            MODEL3D_GROUP,
+            "number",
         ),
         Definition(
             IMPORT_ITEMS_KEY,

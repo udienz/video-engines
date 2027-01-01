@@ -740,6 +740,30 @@ def test_a_need_for_movement_is_generated_and_looked_at(
     assert ("landform_note" in world.asked[0]) is (form == "terrain")
 
 
+def test_a_rigid_spin_takes_the_still_catalog_model(world: World) -> None:
+    """The catalog's model stands still, and so does the one asked to turn whole about its axis."""
+    world.catalog = CATALOG
+    world.names |= {"names": ["wall clock", "jam dinding"]}
+    clock = world.need("Jam dinding", actions=("clock spins about its axis",))
+    world.run(6)
+    assert world.reason(clock)[0] == "satisfied"
+    (model,) = world.models()
+    assert (model.name, model.status) == ("Wall Clock", "approved")
+    assert "actions" not in model.manifest and not world.asked
+
+
+def test_a_rigid_spin_is_made_as_a_still_model(world: World) -> None:
+    """A whole-object spin needs no moving parts: the recipe is asked for no movement."""
+    world.catalog = CATALOG
+    demand = world.need("Seismograph", actions=("drum berputar pelan",))
+    world.run(10)
+    assert world.reason(demand)[0] == "satisfied"
+    (model,) = world.models()
+    assert "actions" not in model.manifest
+    (asked,) = world.asked
+    assert asked["required_movement"] == []
+
+
 @pytest.mark.parametrize(
     ("motion", "form", "reason", "refused"),
     [

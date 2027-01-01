@@ -523,6 +523,21 @@ def test_a_need_for_movement_takes_only_a_model_that_shows_it(
     assert requirements(conn)[0].resolution == resolution
 
 
+def test_a_rigid_spin_of_the_whole_object_takes_a_still_model(conn: Connection) -> None:
+    """A still model has no moving parts; turning whole about one axis needs none."""
+    _, version = asset(conn, "endurance-ring", category="prop", tags=["ring"], manifest={})
+    assert visuals.moving_actions(["ring berputar pelan", "panel terbuka"]) == ["panel terbuka"]
+    need = {
+        **timun([]), "category": "prop", "concept": "Endurance ring",
+        "features": ["ring"], "actions": ["ring berputar pelan"],
+    }  # fmt: skip
+    sidecar(conn, VIDEO, [need])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    (row,) = requirements(conn)
+    assert (row.resolution, row.resolved_version_id) == ("reusable", version)
+    assert visuals.gate(conn, VIDEO, 1)[0] is True
+
+
 def test_approving_a_candidate_satisfies_and_packages_once(conn: Connection) -> None:
     sidecar(conn, VIDEO, [timun()])
     visuals.sync_requirements(conn, VIDEO, utcnow())

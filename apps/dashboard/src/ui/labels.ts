@@ -429,6 +429,10 @@ const SETTING_TEXT: Record<string, [string, string]> = {
     "Batas face model 3D saat render",
     "50000 sampai 500000; bawaan 50000",
   ],
+  "visual.model3d.spin_rpm": [
+    "Kecepatan putar model 3D",
+    "Putaran kaku bila beat tidak menyebut rpm; 0,1 sampai 30; bawaan 5,6",
+  ],
   "studio.skill.repair_attempts": [
     "Batas percobaan perbaikan skill dengan AI",
     "Pilih nol untuk memakai perbaikan otomatis tanpa AI saja",

@@ -130,6 +130,12 @@ A `vector` or `model` scene whose narration explains a movement also says what t
 `cue` and `until` are copied from the narration of that scene; every other field is short English text.
 There are one to six beats. `python3 scripts/studio_check.py` says which one does not hold.
 
+A beat that turns the whole object rigidly (its `action` says rotate, spin or berputar) may set its
+own `"rpm"` from 0.1 to 30; negative turns the other way, and leaving it out uses the server's
+`visual.model3d.spin_rpm` (5.6). A still model with no clip turns about its thinnest axis, with a
+fixed camera, so a ring spacecraft needs no moving parts. The `cue` must still appear in the
+narration.
+
 The last four `publish` fields are optional; fill them all:
 
 - `category_id`: the YouTube category of this video: `27` education, `28` science and technology,
@@ -162,9 +168,11 @@ One entry per scene, in scene order, with its `narration`.
 
 ### visual-requirements.json
 
-One entry per object a `model` or `render` scene shows. `actions` names only movement of parts that the
-narration explains ("pestle rises and falls"); leave it out when the scene has a `choreography`. The scene then gets a model that really moves, or keeps
-its picture. Two objects that move relative to each other (the Moon around the Earth) are one requirement for the whole system (`Earth–Moon system with an ocean layer`), so that one model can move both. Put the plain English name first in `concept`. Optional fields: `shot_ids`, `required`,
+One entry per object a `model` or `render` scene shows. `actions` names movement of parts that the
+narration explains ("pestle rises and falls"), or a rigid rotation of the whole object ("ring spins
+about its axis"); leave it out when the scene has a `choreography`. A still model satisfies a
+rotation; other actions need a model that really moves, and the scene keeps its picture when none can
+be had. Two objects that move relative to each other (the Moon around the Earth) are one requirement for the whole system (`Earth–Moon system with an ocean layer`), so that one model can move both. Put the plain English name first in `concept`. Optional fields: `shot_ids`, `required`,
 `projection`, `style`, `actions`, `factuality`, `preferred_formats`, `continuity_key`. No other field and no null.
 `category` is lower case.
 

@@ -302,6 +302,7 @@ def test_owner_gets_preset_mode_and_lists_presets(
         assert task["input"]["visual_plan"]["seconds"] == 60
         assert task["limit_seconds"] == 600  # what the render accepts, not what was asked
         assert task["model_triangles"] == 50_000
+        assert task["spin_rpm"] == 5.6
         assert task["input"]["input_type"] == "brief"
         assert task["overrides"]["content_category"] == "Legenda"
         assert task["production_skill"] is None

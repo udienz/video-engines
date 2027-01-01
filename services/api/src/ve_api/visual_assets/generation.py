@@ -521,7 +521,12 @@ def _narration(conn: Connection, demand_id: UUID) -> str:
     return " ".join(said)[:1000]
 
 
-def _beats(conn: Connection, row: Any) -> list[dict[str, str]]:
+def _moving_actions(row: Any) -> list[str]:
+    """The movements that need parts moving against each other, not a rigid whole-object spin."""
+    return visuals.moving_actions(row.actions or [])
+
+
+def _beats(conn: Connection, row: Any) -> list[dict[str, Any]]:
     """What must be seen to happen, in the order of the demand's movements.
 
     A demand without a scene that describes them still names the movements themselves.
@@ -531,7 +536,7 @@ def _beats(conn: Connection, row: Any) -> list[dict[str, str]]:
         for scene in _scenes(conn, row.id)
         for beat in choreography.readable_beats(scene)
     }
-    return [found.get(action, {"action": action}) for action in row.actions or []]
+    return [found.get(action, {"action": action}) for action in _moving_actions(row)]
 
 
 def _played(drawing: dict[str, Any]) -> list[dict[str, Any]]:
@@ -543,9 +548,10 @@ def _played(drawing: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _brief(
-    row: Any, engine: str, narration: str, beats: list[dict[str, str]]
+    row: Any, engine: str, narration: str, beats: list[dict[str, Any]]
 ) -> tuple[str, type[BaseModel], dict[str, Any]]:
     """What the router is told: the rules of the engine, the answer it must give, and the need."""
+    moving = _moving_actions(row)
     if engine == "clipen":
         width, height = _size(row)
         drawing = {
@@ -565,14 +571,14 @@ def _brief(
         "object": row.concept,
         "also_called": list(search.get("names") or [])[:4],
         "features": list(row.features or []),
-        "required_movement": list(row.actions or []),
+        "required_movement": moving,
         "narration": narration,
     }
     if engine == "rootcause":
         payload["language_reference"] = engines.reference("rootcause")
         return ROOTCAUSE_PROMPT, Recipe, payload
     payload["language_reference"] = sculta.spec()
-    if search.get("form") == "terrain" and row.actions:
+    if search.get("form") == "terrain" and moving:
         payload["landform_note"] = (
             "Build a small schematic block of the landform: the ground, and the water as its own "
             "named part that sits in it. The water part is what moves (rises, falls, flows), so "
@@ -584,7 +590,7 @@ def _brief(
     try:
         payload["motion_reference"] = engines.reference("bonedry")
     except sculta.BuildError:
-        if row.actions:
+        if moving:
             raise
         log.info("BoneDry is not installed: the model stays still")
     return AUTHOR_PROMPT, Recipe, payload
@@ -647,7 +653,8 @@ def _tidy(answer: MovingDrawing, count: int = 0) -> dict[str, Any]:
 def _author(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: str) -> Step:
     known = list((row.search or {}).get("names") or [])
     history = checkpoint["history"]
-    if not history and engine == "sculta" and row.actions:
+    moving = _moving_actions(row)
+    if not history and engine == "sculta" and moving:
         stem = reviewed_motion([row.concept, *known])
         if stem is not None:
             checkpoint |= {
@@ -655,12 +662,12 @@ def _author(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine:
                 "motion": (RECIPES / f"{stem}.bd").read_text(encoding="utf-8"),
                 "moments": [
                     {"movement": n, "start": 0.0, "end": 1.0, "repeats": True}
-                    for n in range(1, len(row.actions) + 1)
+                    for n in range(1, len(moving) + 1)
                 ],
                 "author": {"reviewed": f"{stem}.sculta"},
             }
             return Step(again=True, checkpoint=checkpoint)
-    if not history and engine == "sculta" and not row.actions:  # the reviewed ones stand still
+    if not history and engine == "sculta" and not moving:  # the reviewed ones stand still
         file = reviewed_recipe([row.concept, *known])
         if file is not None:
             checkpoint |= {
@@ -713,7 +720,7 @@ def _author(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine:
     if not answer.suitable:
         return Step(code="generate.not_suitable", checkpoint=checkpoint)
     if isinstance(answer, MovingDrawing):
-        checkpoint["recipe"] = json.dumps(_tidy(answer, len(row.actions)))
+        checkpoint["recipe"] = json.dumps(_tidy(answer, len(moving)))
     elif isinstance(answer, Drawing):
         checkpoint["recipe"] = _tidy_script(answer.script)
     else:
@@ -822,7 +829,7 @@ def _moving(
         looks.MOTION_PROMPT,
         {
             "wanted_object": wanted,
-            "movement": list(row.actions or []) or "as the object moves when it is used",
+            "movement": _moving_actions(row) or "as the object moves when it is used",
             "narration": narration,
             "declared_contacts": re.findall(r"contact_exclude\(([^)]*)\)", script)[:12],
             "measured_overlaps": collisions,
@@ -852,7 +859,7 @@ def _moving_drawing(deps: Any, claim: Any, row: Any, source: str, last: bool) ->
         raise sculta.BuildError("motion.invalid", "it needs a background and at least two layers")
     try:  # a label that the movement carries out of the safe zone is moved back before it is drawn
         plan = choreography.check_drawing(
-            answer, width=width, height=height, count=len(row.actions)
+            answer, width=width, height=height, count=len(_moving_actions(row))
         ) | {"width": width, "height": height}
         moments = choreography.states(plan)
         pivots = {layer["name"]: layer["pivot"] for layer in plan["layers"]}
@@ -883,7 +890,7 @@ def _moving_drawing(deps: Any, claim: Any, row: Any, source: str, last: bool) ->
     sheet: bytes | None = None
     try:
         drawing = choreography.check_drawing(
-            answer, width=width, height=height, count=len(row.actions)
+            answer, width=width, height=height, count=len(_moving_actions(row))
         ) | {"width": width, "height": height}
         sheet = engines.drawing_sheet(layers, drawing)
         with deps.engine.connect() as conn:
@@ -916,7 +923,7 @@ def _moving_drawing(deps: Any, claim: Any, row: Any, source: str, last: bool) ->
             "width": width,
             "height": height,
             "background": answer["background"],
-            "actions": list(row.actions),
+            "actions": _moving_actions(row),
             **drawing,
         }
         made.motion = source.encode()
@@ -935,11 +942,12 @@ def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: 
 
     known = list((row.search or {}).get("names") or [])
     lint: list[str] = []
+    moving = _moving_actions(row)
     try:
         if engine == "clipen":
             width, height = _size(row)
             source = checkpoint["recipe"]
-            if row.actions:
+            if moving:
                 last = _motions(checkpoint["history"]) == MAX_ATTEMPTS - 1
                 made, picture = _moving_drawing(deps, claim, row, source, last)
             else:
@@ -975,7 +983,7 @@ def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: 
         why, problems = objection
         return _refused(checkpoint, why, "; ".join(["the preview was refused", *problems, *lint]))
     motion = str(checkpoint.get("motion") or "") if engine == "sculta" else ""
-    if engine == "sculta" and (motion or row.actions):
+    if engine == "sculta" and (motion or moving):
         try:
             last = _motions(checkpoint["history"]) == MAX_ATTEMPTS - 1
             made.body = _moving(deps, claim, row, made.body, motion, wanted, last)
@@ -983,11 +991,11 @@ def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: 
             made.body = _with_moments(row, checkpoint, made.body)
         except (sculta.BuildError, RouterError) as exc:
             why = str(getattr(exc, "detail", exc))
-            if row.actions and exc.code == "engine.unavailable":
+            if moving and exc.code == "engine.unavailable":
                 return Step(code="generate.engine_unavailable", checkpoint=checkpoint)
-            if row.actions and isinstance(exc, RouterError):
+            if moving and isinstance(exc, RouterError):
                 return Step(code=exc.code, checkpoint=checkpoint)
-            if row.actions:  # a still model would not show what the scene explains
+            if moving:  # a still model would not show what the scene explains
                 checkpoint["passed"] = checkpoint["recipe"]
                 return _refused(checkpoint, str(exc.code), why)
             log.info("the motion was not used: %s", why[:300])
@@ -1011,7 +1019,7 @@ def _build(deps: Any, claim: Any, row: Any, checkpoint: dict[str, Any], engine: 
 def _with_moments(row: Any, checkpoint: dict[str, Any], body: bytes) -> bytes:
     """The clip marked with what it shows when. A wrong mark costs the timing, not the model."""
     try:
-        moments = choreography.check_moments(checkpoint.get("moments") or [], list(row.actions))
+        moments = choreography.check_moments(checkpoint.get("moments") or [], _moving_actions(row))
     except ValueError as exc:
         log.info("the clip plays at its own pace: %s", exc)
         return body
@@ -1072,10 +1080,10 @@ def _register(
         now=now,
         manifest_extra={
             # What the clip was seen to do. Only then may it serve a need for that movement.
-            **({"actions": list(row.actions)} if made.motion and row.actions else {}),
+            **({"actions": _moving_actions(row)} if made.motion and _moving_actions(row) else {}),
             # A drawing nobody could animate still serves the need it was tried for, as a still.
             **(
-                {"motion_refused": {"actions": list(row.actions), "reason": made.refused[:500]}}
+                {"motion_refused": {"actions": _moving_actions(row), "reason": made.refused[:500]}}
                 if made.refused
                 else {}
             ),

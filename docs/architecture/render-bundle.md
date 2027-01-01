@@ -263,6 +263,13 @@ what moves, what it does, its start and end, why, and the words of the narration
 1. Asset Studio makes the asset for those beats. A `vector` becomes 2 to 8 transparent PNG
    layers that Clipen draws (15% past every edge, so a layer that moves inward shows no cut), with keyframed motions per beat, straight or along a quarter of an ellipse (`path`); a `model` becomes a GLB with moving parts
    and one stretch of its animation per beat. A layer is a finished drawing, never a renderer primitive.
+   A still GLB needs no clip when every beat is a rigid rotation of the whole object
+   (`ve_contracts.choreography.is_rotation`): the beat may name its rate in `rpm` (0.1 to 30,
+   negative turns the other way), otherwise `visual.model3d.spin_rpm` (5.6) applies. The runner
+   turns it about the thinnest axis of its bounding box with a `spin` motion bounded by the beat's
+   words, framed on the circle the object sweeps, with a fixed `static` camera. When any beat asks
+   for more than a rigid rotation, the still model is shown without moving and the report says
+   `motion.not_made`.
 2. The answer is validated: every beat has a movement that is really there, every value is bounded. A
    drawing that keeps failing is registered as a still with its reason, and the scene shows that.
 3. `runner/scripts/moving_drawings.py` and `library_models.py` join the asset's motions to the words of

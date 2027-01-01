@@ -20,7 +20,9 @@ You are running inside a Video Studio task. Nobody can answer questions.
    `input.local_visuals`, copy its `category` and `features` exactly, `asset:...` included. People,
    crowds, named places and evidence stay `photo` or `ai_image`; a landform, plant or rock in
    general may be a `model` or `render`. A scene that explains a movement says it in `choreography`; `actions` in the requirement
-   ("pestle rises and falls") is only for a scene without one, and otherwise stays empty. The narration, `picture` and
+   ("pestle rises and falls") is only for a scene without one, and otherwise stays empty. A rigid
+   turn of the whole object (action says rotate, spin or berputar) works on a still model and may set
+   `rpm` from 0.1 to 30. The narration, `picture` and
    `concept` always describe the same real mechanism.
    For a scene that changes to `photo`, or a photo the notes dislike, clear its `assets`, set
    `search_terms`, and run `scripts/scene_photos.py search` and `choose` as in develop. Remove the

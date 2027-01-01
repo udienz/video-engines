@@ -124,6 +124,88 @@ def unpacked(tmp_path: Path, document: dict[str, Any], files: dict[str, bytes]) 
     return render.unpack(path, public)
 
 
+SPIN = {
+    "moves": "ring", "action": "spins slowly about its axis", "from": "still", "to": "turning",
+    "purpose": "Show the ring from every side.", "cue": "Membuat benda kecil",
+}  # fmt: skip
+FAST_SPIN = {
+    **SPIN, "moves": "ring again", "action": "berputar cepat", "cue": "terlihat jelas", "rpm": -2.0,
+}  # fmt: skip
+
+
+def spinning(
+    root: Path, beats: list[dict[str, Any]], moving: list[dict[str, Any]] | None = None
+) -> tuple[dict[str, Any], dict[str, bytes]]:
+    """The document and files of one scene that asks its still model to move as ``beats`` say."""
+    scenes = {
+        "scenes": [
+            {"id": "S1", "narration": NARRATION, "visual": {"type": "model", "choreography": beats}}
+        ]
+    }
+    document: dict[str, Any] = {
+        "schema_version": 1, "title": "Cincin", "fps": 30, "width": 1080, "height": 1920,
+        "scenes": [{"id": "S1", "narration": NARRATION, "images": ["assets/a.png"]}],
+    }  # fmt: skip
+    files = {"assets/a.png": picture()}
+    library_models.show(root, scenes, document, files, moving)
+    return document, files
+
+
+@pytest.mark.parametrize(("size", "axis"), [((0.2, 3, 3), "x"), ((1, 3, 1), "y")])
+def test_a_still_model_turns_about_its_thinnest_axis_with_a_fixed_camera(
+    tmp_path: Path, size: tuple[float, float, float], axis: str
+) -> None:
+    package(tmp_path, box(size), ["S1"])
+    moving: list[dict[str, Any]] = []
+    document, files = spinning(tmp_path, [SPIN], moving)
+    assert moving == [{"scene_id": "S1", "shown": True, "reason": None}]
+    (shot,) = document["scenes"][0]["shots"]
+    camera = shot["params"]["camera"]
+    assert camera["move"] == "static" and "to" not in camera
+    assert set(camera["from"]) == {"pos", "target", "fov"}
+    (motion,) = shot["params"]["motions"]
+    assert motion["type"] == "spin" and motion["target"] == "model"
+    assert motion["axis"] == axis
+    assert motion["turns_per_s"] == pytest.approx(5.6 / 60)
+    assert motion["words"] == [3, 9]
+    unpacked(tmp_path, document, files)
+
+
+def test_each_rotation_beat_sets_its_own_speed_or_keeps_the_server_default(
+    tmp_path: Path,
+) -> None:
+    package(tmp_path, box((0.2, 3, 3)), ["S1"])
+    task = json.loads((tmp_path / ".studio/task.json").read_text())
+    task["spin_rpm"] = 12.0
+    (tmp_path / ".studio/task.json").write_text(json.dumps(task))
+    document, files = spinning(tmp_path, [SPIN, FAST_SPIN])
+    (shot,) = document["scenes"][0]["shots"]
+    first, second = shot["params"]["motions"]
+    assert (first["words"], first["turns_per_s"]) == ([3, 6], pytest.approx(12.0 / 60))
+    assert (second["words"], second["turns_per_s"]) == ([6, 9], pytest.approx(-2.0 / 60))
+    unpacked(tmp_path, document, files)
+
+
+def test_a_still_model_that_asks_for_more_than_a_rigid_turn_is_not_moved(tmp_path: Path) -> None:
+    other = {**SPIN, "moves": "ring", "action": "melompat", "cue": "terlihat jelas"}
+    package(tmp_path, box((0.2, 3, 3)), ["S1"])
+    document, files = spinning(tmp_path, [SPIN, other])
+    (shot,) = document["scenes"][0]["shots"]
+    assert shot["params"]["motions"] == []
+    assert shot["params"]["camera"]["move"] == "orbit"
+    unpacked(tmp_path, document, files)
+
+
+def test_a_model_with_its_own_clip_keeps_its_clip_and_is_not_turned(tmp_path: Path) -> None:
+    package(tmp_path, box((1, 3, 1), rise=2), ["S1"])
+    document, files = spinning(tmp_path, [SPIN])
+    (shot,) = document["scenes"][0]["shots"]
+    assert shot["params"]["camera"]["move"] == "orbit"
+    (motion,) = shot["params"]["motions"]
+    assert motion["type"] == "clip" and motion["words"] == [3, 9]
+    unpacked(tmp_path, document, files)
+
+
 def test_a_bound_model_takes_the_picture_s_place_and_keeps_it_behind(tmp_path: Path) -> None:
     model = box((1, 3, 1))
     package(tmp_path, model, ["S1", "S3"])
