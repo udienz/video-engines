@@ -738,32 +738,118 @@ def _label_boxes(script: str, names: list[str]) -> tuple[float, dict[str, list[f
             return 0.0, {}
 
 
+CHIP_GAP = 10
+
+
+def _place_chips(
+    boxes: dict[str, list[float]],
+    movable: set[str],
+    width: float,
+    points: list[tuple[float, float]],
+) -> dict[str, tuple[float, float]]:
+    """How far each chip moves so none is cut off, stands on another, or covers a line end.
+
+    ``boxes`` are the chips at rest. A chip only moves by the least distance that clears what it
+    hit: the side margin, a chip placed before it, or the end of a guide line or arrow.
+    """
+    spot = {name: list(box) for name, box in boxes.items()}
+
+    def slide(name: str, dx: float, dy: float) -> None:
+        spot[name] = [
+            spot[name][0] + dx,
+            spot[name][1] + dy,
+            spot[name][2] + dx,
+            spot[name][3] + dy,
+        ]
+
+    for _ in range(4):
+        for name in movable:
+            x0, _y0, x1, _y1 = spot[name]
+            if x0 < SIDE_MARGIN:
+                slide(name, SIDE_MARGIN - x0, 0)
+            elif width and x1 > width - SIDE_MARGIN:
+                slide(name, width - SIDE_MARGIN - x1, 0)
+            for px, py in points:
+                a = spot[name]
+                if a[0] < px < a[2] and a[1] < py < a[3]:
+                    way = min(
+                        (px - a[0] + 2, 0, 1), (a[2] - px + 2, 0, -1),
+                        (py - a[1] + 2, 1, 1), (a[3] - py + 2, 1, -1),
+                    )  # fmt: skip
+                    move = way[0] * way[2]
+                    slide(name, *((-move, 0) if way[1] == 0 else (0, -move)))
+        for number, one in enumerate(spot):
+            for other in list(spot)[:number]:
+                if one not in movable and other not in movable:
+                    continue
+                mover = one if one in movable else other
+                a, b = spot[mover], spot[other if mover == one else one]
+                across = min(a[2], b[2]) - max(a[0], b[0]) + CHIP_GAP
+                down = min(a[3], b[3]) - max(a[1], b[1]) + CHIP_GAP
+                if across <= 0 or down <= 0:
+                    continue
+                above = (a[1] + a[3]) < (b[1] + b[3])
+                side = (a[0] + a[2]) < (b[0] + b[2])
+                if down <= across:
+                    slide(mover, 0, -down if above else down)
+                else:
+                    slide(mover, -across if side else across, 0)
+    return {
+        name: (spot[name][0] - box[0], spot[name][1] - box[1])
+        for name, box in boxes.items()
+        if name in movable
+    }
+
+
+_AT = re.compile(r"(\bat\s*=\s*\(\s*)(-?\d+(?:\.\d+)?)(\s*,\s*)(-?\d+(?:\.\d+)?)")
+
+
 def chipped(script: str) -> str:
     """The script with every label on a white rounded chip the size of its text.
 
     Text on a chip reads on any background and can never be lost in the picture behind it. A label
-    whose size Clipen cannot report keeps a dark outline instead of a chip.
+    whose size Clipen cannot report keeps a dark outline instead of a chip. Chips are then set
+    apart: none is cut off by a side, stands on another, or covers the end of a line or arrow.
     """
     lettered = _lettered(script)
     if lettered == script:
         return script
     names = [m["name"] for m in _LABEL_LINE.finditer(lettered)]
-    boxes = _label_boxes(lettered, names)[1]
+    width, boxes = _label_boxes(lettered, names)
+    plates = {
+        name: [
+            x0 - CHIP_PAD_X, y0 - CHIP_PAD_Y, x1 + CHIP_PAD_X, y1 + CHIP_PAD_Y
+        ]
+        for name, (x0, y0, x1, y1) in boxes.items()
+    }  # fmt: skip
+    call = {m["name"]: m["call"] for m in _LABEL_LINE.finditer(lettered)}
+    movable = {name for name in plates if _AT.search(call[name])}
+    points = [
+        (float(m[key]), float(m[other]))
+        for m in _LINE.finditer(lettered)
+        for key, other in (("x1", "y1"), ("x2", "y2"))
+    ]
+    shift = _place_chips(plates, movable, width, points)
 
     def chip(m: re.Match[str]) -> str:
-        box = boxes.get(m["name"])
+        box = plates.get(m["name"])
         if box is None:
             outlined = 'fill("#ffffff") | stroke("#0f172a", width=8)'
             return m[0].replace(f'fill("{LABEL_INK}") | no_stroke()', outlined)
-        x0, y0, x1, y1 = box
-        wide, high = x1 - x0 + 2 * CHIP_PAD_X, y1 - y0 + 2 * CHIP_PAD_Y
-        round_ = min(high / 2, 36)
+        dx, dy = shift.get(m["name"], (0.0, 0.0))
+        text_call = m["call"]
+        if dx or dy:
+            text_call = _AT.sub(
+                lambda a: f"{a[1]}{float(a[2]) + dx:g}{a[3]}{float(a[4]) + dy:g}", text_call, 1
+            )
+        wide, high = box[2] - box[0], box[3] - box[1]
         plate = (
-            f"{m['lead']}{m['name']}_chip = rect({wide:.1f}, {high:.1f}, r={round_:.1f}, "
-            f'at=({x0 - CHIP_PAD_X:.1f},{y0 - CHIP_PAD_Y:.1f})) | fill("{CHIP_FILL}") | '
-            f'stroke("{CHIP_LINE}", width=3)\n'
+            f"{m['lead']}{m['name']}_chip = rect({wide:.1f}, {high:.1f}, "
+            f"r={min(high / 2, 36):.1f}, at=({box[0] + dx:.1f},{box[1] + dy:.1f})) | "
+            f'fill("{CHIP_FILL}") | stroke("{CHIP_LINE}", width=3)\n'
         )
-        return plate + m[0]
+        label = m[0].replace(m["call"], text_call, 1) if text_call != m["call"] else m[0]
+        return plate + label
 
     return _LABEL_LINE.sub(chip, lettered)
 
