@@ -829,6 +829,16 @@ def lock(request: Request, asset_id: UUID, body: LockBody, who: CurrentOwner) ->
     return SceneResult(video_id=row.scope_id, asset_id=asset_id)
 
 
+@router.post("/videos/{video_id}/redraw-vectors")
+def redraw_vectors(request: Request, video_id: str, who: CurrentOwner) -> dict[str, Any]:
+    """Draw the Video's vector pictures again from their stored recipes and package it again."""
+    from ve_api.visual_assets import redraw
+
+    with request.app.state.engine.begin() as conn:
+        _editable_scene_video(conn, video_id)
+    return redraw.redraw_video(redraw.deps_of(request.app.state), video_id)
+
+
 @router.post("/videos/{video_id}/scenes/{scene_id}/regenerate", status_code=201)
 def regenerate(
     request: Request, video_id: str, scene_id: str, body: RegenerateBody, who: CurrentOwner
