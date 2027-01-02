@@ -1025,7 +1025,6 @@ def _limits_problem(
         or not target.is_enabled
         or target.needs_reconnection
         or target.platform_status == "restricted"
-        or identity.get("username") != target.username
     ):
         return "zernio.account_disconnected"
     limits = adapter.get_publishing_limits(account)
