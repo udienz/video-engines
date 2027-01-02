@@ -481,9 +481,11 @@ _AWAITING = f"""(i.state = 'SUCCEEDED' AND {_PRODUCTION} AND EXISTS (
 # history but are not active, not reviewed, and never published (ve_orchestrator.supersession).
 _STALE = supersession.stale_sql("i", "r")
 _AWAITING_CURRENT = f"({_AWAITING} AND NOT {_STALE})"
+# BLOCKED means nothing can run because tasks were cancelled; it is not running production.
+# It stays in the full Jobs list, where a cancelled task can be restarted.
 _ACTIVE = (
     f"({_PRODUCTION} AND NOT {_STALE} "
-    f"AND (i.state NOT IN ('SUCCEEDED', 'CANCELLED') OR {_AWAITING}))"
+    f"AND (i.state NOT IN ('SUCCEEDED', 'CANCELLED', 'BLOCKED') OR {_AWAITING}))"
 )
 # The title a person recognizes: the editorial one, else the workflow's name.
 _TITLE = "coalesce(r.package ->> 'title', w.display_name)"
