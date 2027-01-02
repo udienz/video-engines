@@ -14,9 +14,10 @@ import {
     ShapeGeometry, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, Vector3,
 } from "three";
 import {
-    actionAt, applyPose, bendAt, eased, figurePose, labelHalo, partTransforms, poseAt, sceneStateAt,
+    actionAt, applyPose, bendAt, eased, figurePose, partTransforms, poseAt, sceneStateAt,
 } from "./scene-3d.js";
 import { rigStateAt } from "./scene-3d-rig.js";
+import { paintLabel } from "./scene-3d-label-font.js";
 
 /** The digest of the GLB an object is drawn with: a model, or a figure with a registered rig. */
 const digestIn = (object) => (object.kind === "model" ? object.model : object.rig);
@@ -115,25 +116,15 @@ const shapeView = (obj, state, flat) => {
 };
 
 /**
- * A label: a canvas texture drawn with the same font and metrics the Remotion camera sees.
- * `createCanvas` is passed in so this module stays free of the DOM.
+ * A label: a white rounded chip with a coloured outline and dark bold text, drawn on a canvas
+ * texture in the bundled label font, so it reads on any background. The object's colour is the
+ * outline. `createCanvas` is passed in so this module stays free of the DOM.
  */
 const labelView = (obj, opacity, color, createCanvas) => {
     let texture = null;
     if (createCanvas) {
         const canvas = createCanvas();
-        const ctx = canvas.getContext("2d");
-        ctx.font = "48px sans-serif";
-        canvas.width = Math.ceil(ctx.measureText(obj.text).width + 16);
-        canvas.height = 64;
-        ctx.font = "48px sans-serif";
-        ctx.fillStyle = color;
-        ctx.textBaseline = "middle";
-        ctx.lineJoin = "round";
-        ctx.lineWidth = 8;
-        ctx.strokeStyle = labelHalo(color);
-        ctx.strokeText(obj.text, 8, 32);
-        ctx.fillText(obj.text, 8, 32);
+        paintLabel(canvas, obj.text, color);
         texture = new CanvasTexture(canvas);
         texture.colorSpace = SRGBColorSpace;
     }
