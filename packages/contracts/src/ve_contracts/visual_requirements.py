@@ -83,7 +83,7 @@ class VisualRequirement(Contract):
 
 class VisualRequirementsV1(Contract):
     schema_version: Annotated[int, Field(ge=1)]
-    requirements: Annotated[list[VisualRequirement], Field(min_length=1, max_length=256)]
+    requirements: Annotated[list[VisualRequirement], Field(max_length=256)]
 
     @field_validator("schema_version")
     @classmethod

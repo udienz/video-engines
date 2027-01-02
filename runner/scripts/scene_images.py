@@ -97,12 +97,22 @@ def photo_looks(root: Path) -> dict[str, str]:
     return data if isinstance(data, dict) else {}
 
 
+def photo_looks_sha(root: Path) -> dict[str, str]:
+    """Which bytes of each refused picture Studio actually looked at (older reports have none)."""
+    try:
+        data = json.loads((root / ".studio/photo-looks-sha.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def from_library(
     scene: dict, offered: dict[str, dict], root: Path, size: tuple[int, int]
 ) -> dict | None:
     """The AI picture of the library this scene chose in `visual.library_picture`, or None with a reason.
 
-    Only a file Studio sent with the task counts, unchanged and in the shape of the frame.
+    Only a file Studio sent with the task counts, unchanged and in the shape of the frame. A
+    refusal written for other bytes no longer describes this file.
     """
     visual = scene.get("visual")
     name = visual.get("library_picture") if isinstance(visual, dict) else None
@@ -110,12 +120,15 @@ def from_library(
         return None
     item = offered.get(str(name))
     path = root / str(name)
+    data = path.read_bytes() if path.is_file() else None
+    digest = gi.hashlib.sha256(data).hexdigest() if data is not None else None
     refused = photo_looks(root).get(Path(str(name)).name)
-    if refused:
+    looked = photo_looks_sha(root).get(Path(str(name)).name)
+    if refused and (looked is None or looked == digest):
         problem = f"ditolak saat dilihat: {refused}"
-    elif item is None or not path.is_file():
+    elif item is None or data is None:
         problem = "tidak ada di input.library_illustrations"
-    elif gi.hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]:
+    elif digest != item["sha256"]:
         problem = "isinya berubah"
     elif not 0.8 <= (item["width"] / item["height"]) / (size[0] / size[1]) <= 1.25:
         problem = "bentuknya tidak cocok dengan bingkai video"

@@ -41,6 +41,8 @@ REF = "artifact:pending"  # Studio replaces it with the registered artifact
 PRODUCTION = ".studio/production.json"
 PHOTO_LOOKS = ".studio/photo-looks.json"  # written by studio_client.py photo-looks
 FAILURES = ".studio/picture-failures.json"  # why scene_images.py made no picture, by scene id
+PHOTO_LOOKS_SHA = ".studio/photo-looks-sha.json"  # sha256 of each picture Studio looked at
+FALLBACKS = "package/fallbacks.json"  # where a scene's chosen visual was replaced or left unchecked
 REQUIREMENTS = "visual-requirements.json"
 
 
@@ -79,11 +81,39 @@ def infer_theme(root: Path, built: dict) -> None:
         taxonomy["themes"] = matches
 
 
+def fallbacks_path(root: Path, video_id: str) -> Path:
+    return root / "videos" / video_id / FALLBACKS
+
+
+def reset_fallbacks(root: Path, video_id: str) -> None:
+    """A package reports only the fallbacks of this build, never a previous run's."""
+    fallbacks_path(root, video_id).unlink(missing_ok=True)
+
+
+def record_fallback(root: Path, video_id: str, item: dict) -> None:
+    """Write one observable fallback, bounded like the other runner reports."""
+    path = fallbacks_path(root, video_id)
+    try:
+        found = json.loads(path.read_text(encoding="utf-8"))
+        items = (
+            found["items"]
+            if isinstance(found, dict) and isinstance(found.get("items"), list)
+            else []
+        )
+    except (OSError, ValueError):
+        items = []
+    items = [entry for entry in items[:200] if isinstance(entry, dict)]
+    items.append(item)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"items": items[:200]}, indent=2) + "\n", encoding="utf-8")
+
+
 def engine_pictures(root: Path, video_id: str) -> None:
     """Put the drawing of every ``vector`` scene and the still of every ``render`` scene in place.
 
     Both come from Studio with the package. Without its drawing a ``vector`` scene becomes an
-    ``ai_image`` scene; without its still a ``render`` scene turns the model instead.
+    ``ai_image`` scene; without its still a ``render`` scene turns the model instead. Either way
+    the substitution is written to ``package/fallbacks.json`` instead of being only a printed line.
     """
     folder = root / "videos" / video_id
     path = folder / "scenes.json"
@@ -112,6 +142,17 @@ def engine_pictures(root: Path, video_id: str) -> None:
             if choice == "vector":
                 scene["visual"]["type"], changed = "ai_image", True
                 print(f"{scene['id']}: no drawing, asking for a picture instead")
+                record_fallback(
+                    root, video_id,
+                    {"scene_id": scene["id"], "from": "vector", "to": "ai_image",
+                     "reason": "fallback.no_drawing"},
+                )
+            else:
+                record_fallback(
+                    root, video_id,
+                    {"scene_id": scene["id"], "from": "render", "to": "model_or_picture",
+                     "reason": "fallback.no_still"},
+                )
             continue
         source = "ilustrasi vektor buatan sistem" if choice == "vector" else "render 3D buatan sistem"
         register(folder, scene, f"AST-ENGINE-{scene['id'].upper()}", f"engine-{scene['id'].lower()}.png", data, source)
@@ -128,11 +169,13 @@ def register(folder: Path, scene: dict, ref: str, name: str, data: bytes, source
     text = manifest.read_text(encoding="utf-8") if manifest.is_file() else "# Manifest aset\n"
     if "| Ref | File |" not in text:
         text = text.rstrip("\n") + "\n\n" + MANIFEST_HEADER
+    # A later picture for the same ref replaces its row, never adds a second one (VID-06).
+    lines = [line for line in text.splitlines() if not line.startswith(f"| {ref} |")]
     row = (
         f"| {ref} | `{name}` | {len(data)} | `{hashlib.sha256(data).hexdigest()}` "
-        f"| {source} | ilustratif | {scene['id']} |\n"
+        f"| {source} | ilustratif | {scene['id']} |"
     )
-    manifest.write_text(text.rstrip("\n") + "\n" + row, encoding="utf-8")
+    manifest.write_text("\n".join([*lines, row]).rstrip("\n") + "\n", encoding="utf-8")
     scene["assets"] = [ref]
     print(f"{scene['id']}: shows the {source}")
 
@@ -360,14 +403,35 @@ def make_thumbnail(root: Path, video_id: str, out: Path) -> bool:
         return False
 
 
+def _looked_sha(root: Path) -> dict[str, str]:
+    """Which bytes Studio actually looked at, by file name (older reports have none)."""
+    try:
+        data = json.loads((root / PHOTO_LOOKS_SHA).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _stale_look(folder: Path, name: str, looked: dict[str, str]) -> bool:
+    """Whether the refusal of ``name`` describes older bytes than the file now on disk."""
+    if name not in looked:
+        return False  # an older report without shas still describes its own picture
+    data = (folder / "assets" / name).read_bytes()
+    return hashlib.sha256(data).hexdigest() != looked[name]
+
+
 def pictures(root: Path, video_id: str) -> None:
     """Find each scene its picture, first setting aside the photos a look refused.
 
     Such a photo comes back when nothing else can take its place: it never holds the package.
+    A refusal no longer describes a file whose bytes changed since the look; the stale answer is
+    cleared and recorded in ``package/fallbacks.json`` so it is not reused.
     """
     folder = root / "videos" / video_id
     path, looks = folder / "scenes.json", root / PHOTO_LOOKS
     problems = json.loads(looks.read_text(encoding="utf-8")) if looks.is_file() else {}
+    looked = _looked_sha(root)
+    stale: set[str] = set()
     aside: dict[str, tuple[list[str], str]] = {}
     manifest = folder / "assets" / "ASSET-MANIFEST.md"
     if problems and manifest.is_file():
@@ -379,15 +443,34 @@ def pictures(root: Path, video_id: str) -> None:
             if asks_evidence(scene, document):
                 continue  # a drawing cannot stand for it
             for ref in scene.get("assets") or []:
-                if files.get(ref) in problems:
-                    aside[scene["id"]] = (scene.pop("assets"), files[ref])
+                name = files.get(ref)
+                if name in problems:
+                    if _stale_look(folder, name, looked):
+                        stale.add(name)
+                        record_fallback(
+                            root, video_id,
+                            {"scene_id": scene["id"], "from": "photo", "to": "photo",
+                             "reason": "fallback.qa_stale",
+                             "detail": "bytes changed after Photo Look; old refusal cleared"},
+                        )
+                        continue
+                    aside[scene["id"]] = (scene.pop("assets"), name)
                     break
         _write(path, document)
+    if stale:
+        problems = {k: v for k, v in problems.items() if k not in stale}
+        looks.write_text(json.dumps(problems) + "\n", encoding="utf-8")
+        (root / PHOTO_LOOKS_SHA).write_text(
+            json.dumps({k: v for k, v in looked.items() if k not in stale}) + "\n", encoding="utf-8"
+        )
     engine_pictures(root, video_id)
     missing_pictures(root, video_id)
     bound_pictures(root, video_id)
     if not aside:
         return
+    files = dict(
+        re.findall(r"^\| (\S+) \| `([^`]+)` \|", manifest.read_text(encoding="utf-8"), re.M)
+    )
     document = json.loads(path.read_text(encoding="utf-8"))
     for scene in document["scenes"]:
         if scene["id"] not in aside:
@@ -396,8 +479,24 @@ def pictures(root: Path, video_id: str) -> None:
         if not scene.get("assets"):
             scene["assets"] = kept
             print(f"{scene['id']}: keeps its photo although it shows {problems[name]}; no other picture was found")
+            record_fallback(
+                root, video_id,
+                {"scene_id": scene["id"], "from": "photo", "to": "photo",
+                 "reason": "fallback.refused_photo_kept", "detail": str(problems[name])[:300]},
+            )
             continue
         print(f"{scene['id']}: photo replaced, it shows {problems[name]}")
+        new_name = files.get(scene["assets"][0]) if scene.get("assets") else None
+        new_bytes = (folder / "assets" / new_name).read_bytes() if new_name else b""
+        new_sha = hashlib.sha256(new_bytes).hexdigest()
+        record_fallback(
+            root, video_id,
+            {"scene_id": scene["id"], "from": "photo", "to": "replacement",
+             "reason": "fallback.photo_replaced", "detail": str(problems[name])[:300],
+             "looked_at_sha": looked.get(new_name) if new_name else None,
+             "replacement_sha": new_sha if new_name else None,
+             "checked": bool(new_name and looked.get(new_name) == new_sha)},
+        )
         source = folder / "assets" / f"{Path(name).stem}.source.json"
         if source.is_file() and not any(kept == s.get("assets") for s in document["scenes"]):
             line = credit(json.loads(source.read_text(encoding="utf-8")))
@@ -415,6 +514,7 @@ def _write(path: Path, document: dict) -> None:
 def build(root: Path, video_id: str) -> dict:
     out = root / "videos" / video_id / "package"
     out.mkdir(parents=True, exist_ok=True)
+    reset_fallbacks(root, video_id)
     pictures(root, video_id)
     pictures_and_models(root, video_id)
     gates = evaluate_gates.evaluate(root, video_id, drawings=False)
