@@ -9079,6 +9079,8 @@ export interface components {
             qc_passed: boolean;
             /** Studio Video Id */
             studio_video_id?: string | null;
+            /** Studio Video Status */
+            studio_video_status?: string | null;
             /** Title */
             title: string;
             /** Width */

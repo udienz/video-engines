@@ -204,9 +204,12 @@ export function capabilitySummary(
 export const jobRef = (item: { package_id: string | null; id: string }) =>
   item.package_id ?? `JOB-${item.id.slice(0, 8)}`;
 
-/** Waiting for the owner: no handoff, and the latest decision is not a rejection. */
+/** Waiting for the owner: no handoff, and neither the output nor its Studio Video was rejected. */
 export const waiting = (review: Schemas["Review"]) =>
-  review.publications.length === 0 && review.decisions[0]?.decision !== "REJECTED";
+  review.publications.length === 0 &&
+  review.decisions[0]?.decision !== "REJECTED" &&
+  review.studio_video_status !== "rejected" &&
+  review.studio_video_status !== "superseded";
 
 type Event = Schemas["AuditEvent"];
 

@@ -12130,6 +12130,17 @@
             ],
             "title": "Studio Video Id"
           },
+          "studio_video_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Studio Video Status"
+          },
           "title": {
             "title": "Title",
             "type": "string"
