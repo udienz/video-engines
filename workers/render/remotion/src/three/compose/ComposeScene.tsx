@@ -12,7 +12,7 @@ import { applyPose, poseAt, type CameraSpec } from "../common/camera";
 import { Model } from "../templates/model_showcase";
 import { actionAt, partTransforms, type Character } from "../compose2/parts";
 import { useAssetTexture } from "../compose2/texture";
-import { labelHalo } from "../../shared/scene-3d.js";
+import { loadLabelFont, paintLabel } from "../../shared/scene-3d-label-font.js";
 import { dressScene, pictureTexture, stageLights } from "../../shared/scene-3d-stage.js";
 import { figurePose } from "./figure";
 import { Person } from "./Person";
@@ -86,24 +86,18 @@ function ShapeMesh({ obj, state, flat }: { obj: SceneObject; state: ObjectState;
 }
 
 function Label({ obj, opacity, color }: { obj: SceneObject; opacity: number; color: string }) {
+    const [ready, setReady] = useState(false);
+    useEffect(() => {
+        const handle = delayRender("Loading the label font");
+        loadLabelFont().finally(() => { setReady(true); continueRender(handle); });
+    }, []);
     const texture = useMemo(() => {
         const canvas = document.createElement("canvas");
-        const ctx = canvas.getContext("2d")!;
-        ctx.font = "48px sans-serif";
-        canvas.width = Math.ceil(ctx.measureText(obj.text).width + 16);
-        canvas.height = 64;
-        ctx.font = "48px sans-serif";
-        ctx.fillStyle = color;
-        ctx.textBaseline = "middle";
-        ctx.lineJoin = "round";
-        ctx.lineWidth = 8;
-        ctx.strokeStyle = labelHalo(color);
-        ctx.strokeText(obj.text, 8, 32);
-        ctx.fillText(obj.text, 8, 32);
+        paintLabel(canvas, obj.text, color);
         const drawn = new CanvasTexture(canvas);
         drawn.colorSpace = SRGBColorSpace;
         return drawn;
-    }, [obj.text, color]);
+    }, [obj.text, color, ready]);
     useEffect(() => () => texture.dispose(), [texture]);
     return <sprite scale={[obj.font_size * texture.image.width / 64, obj.font_size, 1]}>
         <spriteMaterial map={texture} transparent opacity={opacity} depthWrite={false} toneMapped={false} />

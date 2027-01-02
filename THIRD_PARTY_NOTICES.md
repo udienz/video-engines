@@ -40,6 +40,7 @@ contains it must also pass on its licence and that source.
 | Libra-TTS, code and weights, and its Qwen3-TTS base | Apache-2.0 |
 | Piper voice `id_ID-news_tts-medium` | MIT; in the image only as a file, never used (Libra is the only voice) |
 | Chrome Headless Shell | BSD-3-Clause and the licences Chromium lists |
+| Plus Jakarta Sans (Latin subset, embedded in `scene-3d-label-font.js`) | SIL Open Font License 1.1 |
 
 ## In several images
 

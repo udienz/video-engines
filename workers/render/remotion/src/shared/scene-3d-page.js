@@ -16,6 +16,7 @@ import { composeFrame, discard, modelHashes, rigHashes } from "./scene-3d-build.
 import { isCatalogueShot, modelFor, paintCatalogue } from "./scene-3d-catalogue-page.js";
 import { castShadows, dressScene, imageTexture, pictureTexture, stageLights, undressScene } from "./scene-3d-stage.js";
 import { prepareRig, rigInstance } from "./scene-3d-rig.js";
+import { loadLabelFont } from "./scene-3d-label-font.js";
 
 const digests = new Map();
 const models = new Map();
@@ -176,6 +177,7 @@ export class Scene3D {
     }
 
     async draw({shot, ms, duration, cues, assets, progress = 0, picture, width, height}) {
+        await loadLabelFont();
         if (!shot.params?.stage) undressScene(this.renderer, this.scene);
         // A template from the 3D catalogue is its own picture, drawn in the shot's own box (the
         // composition's picture area), from the tree the catalogue module builds.

@@ -35,9 +35,10 @@ const draw = (scene, ms, duration, createCanvas) =>
 const fakeCanvas = () => ({
     width: 0,
     height: 0,
-    getContext: () => ({font: "", fillStyle: "", textBaseline: "",
+    getContext: () => ({font: "", fillStyle: "", strokeStyle: "", lineWidth: 0, textBaseline: "",
         measureText: (text) => ({width: 7 * text.length}),
-        strokeText: () => undefined, fillText: () => undefined}),
+        beginPath: () => undefined, roundRect: () => undefined, fill: () => undefined,
+        stroke: () => undefined, fillText: () => undefined}),
 });
 
 test("every object of every golden scene lands where Remotion puts it", () => {
