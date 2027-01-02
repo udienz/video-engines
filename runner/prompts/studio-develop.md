@@ -72,10 +72,13 @@ conservative default and note it in the QA note.
      Never for a real subject a photo can show, and never as evidence. Not for what a `model` or
      `render` shows better: the slope, valley, plant or rock a scene opens on, or a device whose
      parts move while the narration explains them. Add `"picture"`: what is drawn, with the exact labels in the Video's language, in at most 180 characters. The same
-     `picture` is drawn once and reused. Write no requirement for it. A scene that explains a
-     mechanism, a quantity or a comparison is a labelled `vector` (with `choreography` when it
-     moves) that draws the claim of that sentence: never an `ai_image` scenery picture of the
-     topic, and never an `ai_image` whose own description says "no text, no labels, no arrows".
+     `picture` is drawn once and reused. Write no requirement for it.
+   SHOW THE CLAIM. Never substitute decorative `ai_image` scenery for an explanation. Prefer
+   `vector` for abstract relations, quantities and comparisons, animated `model` for interacting
+   parts, or authentic footage that shows the event. Use `choreography` for moving vectors and
+   models. Add labels or arrows when needed. Never request "no labels" or "no arrows" when the
+   claim needs them. Verify each photo's subject and setting against its source description. If
+   unclear, inspect it or skip it. A filename alone is insufficient.
    A MECHANISM MUST BE REAL. Before you write about how a device or a process works, read in a
    source how it works, and describe that one mechanism the same way in the narration, `picture`
    and the requirement: the same parts, the same order of cause and effect, the same direction of
