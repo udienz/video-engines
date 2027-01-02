@@ -72,7 +72,7 @@ Errors use the shared shape with a stable `code`. Lists are pages of at most 100
 
 Task responses list the `actions` the engine allows, so clients do not copy the state rules. `server_time` lets a client compute heartbeat age without trusting its own clock.
 
-Artifact content is shown inline only for a fixed list of video, audio, and image types. Everything else downloads as `application/octet-stream`, because the stored media type comes from a worker or a submitter. Responses carry `nosniff` and a sandbox content security policy.
+Artifact content is shown inline only for a fixed list of video, audio, and image types. Everything else downloads as `application/octet-stream`, because the stored media type comes from a worker or a submitter. MP4 responses use `inline` without a filename so the dashboard can suggest a title and extension on download. Responses carry `nosniff` and a sandbox content security policy.
 
 ## Owner authentication smoke checks
 

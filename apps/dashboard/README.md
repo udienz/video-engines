@@ -92,6 +92,8 @@ A color always repeats a word or an icon with a text label.
 | Audit Log | History | none |
 | Pengaturan | Intake, notifications, publishing destinations, backup password, execution values, theme | Edit settings and credentials, connect destinations |
 
+**Unduh MP4** saves the selected promoted video from Studio → Terbitkan or Studio → Produksi → Rincian → Berkas hasil. The filename includes the title and the first eight characters of the artifact ID. Downloading leaves QC and publication unchanged.
+
 ## What the data means
 
 - **Job aktif**: unfinished productions, plus finished ones with a checked output that is neither handed off nor rejected. **Menunggu QC** counts the second group.

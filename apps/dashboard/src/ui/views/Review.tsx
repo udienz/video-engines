@@ -1,3 +1,4 @@
+import { VideoDownload } from "./VideoDownload";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -571,11 +572,12 @@ export function Output({
         {artifact.media_type?.startsWith("video/") && (
           <video controls preload="metadata" src={contentUrl(artifact.id)} aria-label={item.title} />
         )}
-        <p>
+        <div className="actions">
+          <VideoDownload {...artifact} title={studioTitle ?? item.title} />
           <a href={contentUrl(artifact.id)}>
             {translate("Buka berkas")} <span className="visually-hidden">{item.title}</span>
           </a>
-        </p>
+        </div>
         <QcFindings item={item} />
         {item.borrowed_pictures && (
           <p role="note">
