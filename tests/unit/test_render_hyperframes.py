@@ -577,3 +577,14 @@ def test_a_one_scene_project_declares_only_that_scenes_duration(tmp_path: Path) 
     start = html.index('id="props">') + len('id="props">')
     data = json.loads(html[start : html.index("</script>", start)].replace("<\\/", "</"))
     assert [scene["frames"] for scene in data["scenes"]] == [300]
+
+
+def test_every_shared_file_the_page_imports_is_shipped_with_it() -> None:
+    """A shared module imported by a shipped one but missing from the list is a 404 at render time."""
+    import re
+
+    shipped = {*hf.SHARED_FILES, *hf.STORY_FILES, *hf.CATALOGUE_FILES}
+    for name in hf.SHARED_FILES:
+        source = (hf.SHARED_DIR / name).read_text(encoding="utf-8")
+        for target in re.findall(r"""from\s+["']\./([\w.-]+\.js)["']""", source):
+            assert target in shipped, f"{name} imports {target}, which the page does not get"
