@@ -1324,6 +1324,8 @@ export const en: Record<string, string> = {
   "Koordinator {state} · {waiting} menunggu · {running} berjalan · {failed} gagal": "Coordinator {state} · {waiting} waiting · {running} running · {failed} failed",
   "Koordinator {state} · {waiting} menunggu · {running} berjalan · {failed} gagal · {previews} pratinjau selesai · {schedules} jadwal": "Coordinator {state} · {waiting} waiting · {running} running · {failed} failed · {previews} previews done · {schedules} schedules",
   "Lampirkan aset yang sudah ada": "Attach an existing asset",
+  "Pilih aset…": "Choose an asset…",
+  "{asset} · versi {version} · {format}": "{asset} · version {version} · {format}",
   "Lanjutkan": "Resume",
   "Lihat": "View",
   "Lisensi tidak mengizinkan pemakaian ini": "The licence does not allow this use",

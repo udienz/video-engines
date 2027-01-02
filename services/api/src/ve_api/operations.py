@@ -306,6 +306,8 @@ class Review(BaseModel):
     brand_id: str | None
     # The Studio Video this output belongs to, when Studio owns it; its page has the Terbit tab.
     studio_video_id: str | None = None
+    # That Video's editorial status; a rejected or superseded one no longer needs the owner.
+    studio_video_status: str | None = None
     # Scenes of a Studio Video that show the picture of another scene.
     borrowed_pictures: BorrowedPictures | None = None
     # What the editorial handoff says about publishing, for the owner to read and edit.
@@ -1184,6 +1186,8 @@ def list_reviews(
             "w.key AS workflow_key, r.package_id, r.package_revision, "
             "r.package ->> 'brand_id' AS brand_id, "
             f"({_STUDIO_OWNED}) AS studio_video_id, "
+            "(SELECT sv.editorial_status FROM studio_video sv WHERE sv.video_id = r.package_id "
+            "AND sv.owner = 'studio') AS studio_video_status, "
             "(SELECT g.report -> 'borrowed' FROM studio_gate g JOIN video_package vp "
             "ON vp.video_revision = g.video_revision "
             "WHERE g.gate = 'pre_handoff' AND g.video_id = r.package_id "
@@ -1287,6 +1291,7 @@ def list_reviews(
                 package_revision=row["package_revision"],
                 brand_id=row["brand_id"],
                 studio_video_id=row["studio_video_id"],
+                studio_video_status=row["studio_video_status"],
                 borrowed_pictures=row["borrowed_pictures"],
                 publish_metadata={
                     k: v

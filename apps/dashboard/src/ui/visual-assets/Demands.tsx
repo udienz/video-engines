@@ -262,33 +262,34 @@ function CompatibleList({
               )}
             </p>
           ) : (
-            <fieldset className="grid gap-2">
-              <legend>{translate("Pilih satu versi")}</legend>
-              {rows.map((row) => (
-                <div key={row.version_id} className="va-row">
-                  <input
-                    type="radio"
-                    id={`${groupId}-${row.version_id}`}
-                    name={groupId}
-                    value={row.version_id}
-                    disabled={!row.compatible}
-                    checked={picked === row.version_id}
-                    onChange={() => setPicked(row.version_id)}
-                  />
-                  <label htmlFor={`${groupId}-${row.version_id}`}>
-                    {translate("{asset} · versi {version} ·", { asset: row.asset_name, version: row.version })}{" "}
-                    <Code>{row.format.toUpperCase()}</Code>
-                  </label>
-                  <VaBadge
-                    label={row.compatible ? translate("Cocok") : incompatibilityText(row.reason)}
-                    tone={row.compatible ? "good" : "warn"}
-                  />
-                  <a href={versionContentUrl(row.version_id)} target="_blank" rel="noreferrer">
-                    {translate("Lihat berkas")}
-                  </a>
-                </div>
-              ))}
-            </fieldset>
+            <div className="grid gap-2">
+              <label htmlFor={`${groupId}-version`}>{translate("Pilih satu versi")}</label>
+              {/* A searchable list: the library has far more assets than fit on a page. */}
+              <NativeSelect
+                id={`${groupId}-version`}
+                value={picked}
+                onChange={(event) => setPicked(event.target.value)}
+              >
+                <option value="">{translate("Pilih aset…")}</option>
+                {[...rows]
+                  .sort((a, b) => Number(b.compatible) - Number(a.compatible))
+                  .map((row) => (
+                    <option key={row.version_id} value={row.version_id} disabled={!row.compatible}>
+                      {translate("{asset} · versi {version} · {format}", {
+                        asset: row.asset_name,
+                        version: row.version,
+                        format: row.format.toUpperCase(),
+                      })}
+                      {row.compatible ? "" : ` · ${incompatibilityText(row.reason)}`}
+                    </option>
+                  ))}
+              </NativeSelect>
+              {picked && (
+                <a href={versionContentUrl(picked)} target="_blank" rel="noreferrer">
+                  {translate("Lihat berkas")}
+                </a>
+              )}
+            </div>
           )
         }
       </Loaded>
