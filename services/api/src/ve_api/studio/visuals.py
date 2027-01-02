@@ -176,13 +176,18 @@ def is_object(category: str) -> bool:
 
 
 def spec_of(row: Any) -> Spec:
+    actions = tuple(row.actions or ())
+    if (getattr(row, "search", None) or {}).get("still_ok"):
+        # Nobody could make the movement: a still model of the object is taken, and a rigid turn
+        # of the whole object is all it shows.
+        actions = tuple(action for action in actions if choreography.is_rotation(action))
     return Spec(
         concept=row.concept,
         category=row.category,
         projection=row.projection,
         style=row.style,
         features=tuple(row.features or ()),
-        actions=tuple(row.actions or ()),
+        actions=actions,
         factuality=row.factuality,
         preferred_formats=tuple(row.preferred_formats or ()),
     )
@@ -1656,7 +1661,7 @@ def demand_for(conn: Connection, spec: Spec, now: datetime) -> UUID:
                 "UPDATE visual_demand SET waiting_reason = CASE WHEN waiting_reason = ANY(:over) "
                 "AND updated_at < :old THEN :again ELSE waiting_reason END, "
                 "search = CASE WHEN waiting_reason = ANY(:over) AND updated_at < :old "
-                "THEN search - 'generate_until' ELSE search END, "
+                "THEN search - 'generate_until' - 'still_ok' ELSE search END, "
                 "updated_at = CASE WHEN waiting_reason = ANY(:over) AND updated_at >= :old "
                 "THEN updated_at ELSE :n END WHERE id = :id"
             ),
@@ -2446,7 +2451,8 @@ def _models_searched(
             "SELECT r.concept, d.id, d.factuality, d.search->>'generate_until' AS until "
             "FROM visual_requirement r JOIN visual_demand d ON d.id = r.demand_id "
             "WHERE r.video_id = :v AND r.video_revision = :r AND d.state = 'open' "
-            "AND d.waiting_reason = ANY(:s) ORDER BY r.concept"
+            "AND d.waiting_reason = ANY(:s) AND d.search->>'released' IS DISTINCT FROM 'true' "
+            "ORDER BY r.concept"
         ),
         {"v": video_id, "r": revision, "s": list(SEARCHING)},
     ).all()
@@ -2894,11 +2900,14 @@ def set_state(
     conn.execute(
         text(
             "UPDATE visual_demand SET state = :s, waiting_reason = :why, updated_at = :n, "
-            "search = search - 'generate_until', "
+            "search = CASE WHEN :again THEN "
+            "jsonb_set(search - 'generate_until' - 'still_ok', '{released}', 'true') "
+            "ELSE search - 'generate_until' - 'still_ok' END, "
             "closed_at = CASE WHEN :s = 'cancelled' THEN :n ELSE NULL END WHERE id = :id"
         ),
         {
             "s": state,
+            "again": again,
             "why": reason if state != "open" else "no_compatible_asset",
             "n": now,
             "id": demand_id,
