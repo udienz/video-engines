@@ -3,7 +3,7 @@ e3f208309bc498080ca69d621e5eddc8c6ea38fafe9ed8933f6c098793a38735  ChaseScene.tsx
 18da11380685f771a992bc1bc39350350a622b9ead25db31d1bc7d908471b694  SceneDeck.tsx
 5244d9cfe6eb1b70c10fdda4a3a8d5f8b39f3c4d120511cbbde4a4871e8f689e  Toba.tsx
 baffb534509e657542b1be6fa9ba4fb46cfea53949e91a65c98133f586331efd  ../three/templates/compose/template.json
-034fd407eb2eda47257357fe779ad655de1d0c4a41a1b2dd97d44bfa6255ca53  ../three/compose/ComposeScene.tsx
+765d0ac71f632ae05501c93e63c901fcb960a3713e695697b6d01061ac63d305  ../three/compose/ComposeScene.tsx
 d62491fe79f9a9a4b29135d335e840e51f592db5194a4410d7be275e75923af5  ../three/compose/figure.ts
 91c7887a088a72114d4eb6610b2e941798eaa3b549f0b60c2e409852c33ab877  ../three/compose/state.ts
 32ad2bc1bd28b21162e93ae7e0adddbb67f1ada0f7e9b5602d49b119454a7009  ../three/compose2/parts.ts
@@ -15,3 +15,4 @@ eec7959d254e4d626d19bd3ba75c222bd007ff66db5062e181016ff5bb9a9048  ../shared/scen
 bd64687bc670dbe7bc08a674081f8d5a1cf58f8e4a6c88f275dc943367052dff  ../three/compose/Person.tsx
 e007ede890e0bee3016fa8269bd7ba277eab74a513515be0d6ad2f57424d54fe  ../shared/scene-3d-rig.js
 c50090e27ab68fa7249908b0fe2fb710671c8830a1182e81fc410d42b3562d9d  ../shared/scene-3d-stage.js
+fd6f240804b236e7bc09fd7e00eb1bb52730ff2ba8d5edb87f67139bac5ab1cb  ../shared/scene-3d-label-font.js
