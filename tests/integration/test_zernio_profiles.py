@@ -738,3 +738,25 @@ def test_global_publishing_switch_blocks_zernio_profile_calls_before_provider(
         )
     local = profiles.status(engine, VAULT, destination_id="tt")
     assert local["bindings"] == []
+
+
+def test_binding_moves_from_disabled_destination_but_not_from_enabled_one(engine: Engine) -> None:
+    _store_key(engine)
+    _destination(engine, "old")
+    _destination(engine, "new", brand="all")
+    fake = FakeTransport()
+    kwargs: dict[str, Any] = {
+        "profile_id": "prof_example_01",
+        "account_id": "acc_tiktok_example",
+        "transport": fake,
+    }
+    profiles.save_binding(engine, VAULT, "old", **kwargs)
+    profiles.save_binding(engine, VAULT, "new", **kwargs)
+    assert _binding(engine, "old") is None
+    assert _binding(engine, "new") == ("all", "prof_example_01", "acc_tiktok_example", None)
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE publishing_destination SET enabled = true WHERE id = 'new'"))
+    with pytest.raises(Exception) as blocked:
+        profiles.save_binding(engine, VAULT, "old", **kwargs)
+    assert getattr(blocked.value, "code", None) == "zernio.binding_already_used"
+    assert _binding(engine, "old") is None

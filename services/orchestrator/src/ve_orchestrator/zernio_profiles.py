@@ -742,6 +742,28 @@ def save_binding(
         )
     try:
         with engine.begin() as conn:
+            # A disabled destination (for example the old name of a renamed account) never
+            # blocks the account: its binding moves to the destination being saved.
+            released = conn.execute(
+                text(
+                    "DELETE FROM zernio_binding b USING publishing_destination d "
+                    "WHERE d.id = b.destination_id AND NOT d.enabled "
+                    "AND b.destination_id <> :d AND b.profile_id = :p AND b.account_id = :a "
+                    "RETURNING b.destination_id"
+                ),
+                {"d": destination_id, "p": profile_id, "a": account_id},
+            ).all()
+            if actor is not None:
+                for row in released:
+                    audit.record(
+                        conn,
+                        actor=actor,
+                        action="zernio.binding.released",
+                        entity_type="zernio_binding",
+                        entity_id=row.destination_id,
+                        before={"profile_id": profile_id, "account_id": account_id},
+                        after=None,
+                    )
             conn.execute(
                 text(
                     "INSERT INTO zernio_binding "
