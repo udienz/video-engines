@@ -317,3 +317,17 @@ def test_a_guide_line_follows_the_label_it_touches() -> None:
         "line((105,516),(245,535))"
     )  # label down, far end stays
     assert "(115,1390)" not in lines["garis_putih"] and "(320,1220)" in lines["garis_putih"]
+
+
+def test_a_label_is_set_in_the_bundled_font_on_a_chip(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Clipen's line font broke on every curve; a label is now dark text on a white rounded chip."""
+    report = {"artboard": {"width": 800}, "shapes": [{"name": "a", "bbox": [100, 200, 300, 250]}]}
+    monkeypatch.setattr(engines, "run", lambda *_a, **_k: json.dumps(report))
+    script = (
+        'artboard(w=800, h=1200, bg="#000")\n'
+        'a = text("Oksigen", size=56, at=(100,250)) | no_fill() | stroke("#fff", width=6)\n'
+    )
+    made = engines.chipped(script)
+    assert made.index("font(") == made.index("\n") + 1  # right after the artboard
+    assert made.index("a_chip = rect(248.0, 78.0") < made.index("a = text(")
+    assert 'fill("#1e3a4c") | no_stroke()' in made and "no_fill" not in made

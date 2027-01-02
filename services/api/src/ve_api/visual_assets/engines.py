@@ -684,8 +684,93 @@ def with_moments(data: bytes, moments: list[dict[str, Any]]) -> bytes:
     return data
 
 
+# Labels are drawn in a bundled typeface, filled and dark, on a white rounded chip. Clipen's own
+# font is a line font: strokes with open joints that read as stiff and broke on every curve.
+LABEL_FONT = "PlusJakartaSans-Bold.ttf"
+LABEL_INK, CHIP_FILL, CHIP_LINE = "#1e3a4c", "#ffffff", "#94a3b8"
+CHIP_PAD_X, CHIP_PAD_Y = 24, 14
+_LABEL_LINE = re.compile(
+    r"^(?P<lead>[ \t]*)(?P<name>[A-Za-z_]\w*)\s*=\s*(?P<call>text\(.*?\))(?P<pipe>(?:\s*\|.*)?)$",
+    flags=re.MULTILINE,
+)
+
+
+def label_font() -> Path | None:
+    """The bundled label typeface: in the image, else beside the repository."""
+    for folder in (
+        Path("/opt/video-engines/assets/fonts"),
+        Path(__file__).resolve().parents[5] / "assets" / "fonts",
+    ):
+        if (folder / LABEL_FONT).is_file():
+            return folder / LABEL_FONT
+    return None
+
+
+def _lettered(script: str) -> str:
+    """The script with the label typeface loaded and every label filled in dark ink."""
+    font = label_font()
+    if font is None or not _LABEL_LINE.search(script):
+        return script
+    script = _LABEL_LINE.sub(
+        lambda m: f'{m["lead"]}{m["name"]} = {m["call"]} | fill("{LABEL_INK}") | no_stroke()',
+        script,
+    )
+    declared = f'font("{font}")\n'
+    board = re.search(r"^.*\bartboard\(.*$\n?", script, flags=re.MULTILINE)
+    if board is None:
+        return declared + script
+    return script[: board.end()] + declared + script[board.end() :]
+
+
+def _label_boxes(script: str, names: list[str]) -> tuple[float, dict[str, list[float]]]:
+    """The artboard width and where Clipen puts each label of a lettered script (0 if unknown)."""
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "art.clp").write_text(script, encoding="utf-8")
+        try:
+            printed = run("clipen", ["inspect", "art.clp"], folder, 30)
+            report = json.JSONDecoder().raw_decode(printed[printed.index("{") :])[0]
+            return float(report["artboard"]["width"]), {
+                shape["name"]: [float(v) for v in shape["bbox"]]
+                for shape in report["shapes"]
+                if shape.get("name") in names
+            }
+        except (BuildError, ValueError, KeyError, TypeError):
+            return 0.0, {}
+
+
+def chipped(script: str) -> str:
+    """The script with every label on a white rounded chip the size of its text.
+
+    Text on a chip reads on any background and can never be lost in the picture behind it. A label
+    whose size Clipen cannot report keeps a dark outline instead of a chip.
+    """
+    lettered = _lettered(script)
+    if lettered == script:
+        return script
+    names = [m["name"] for m in _LABEL_LINE.finditer(lettered)]
+    boxes = _label_boxes(lettered, names)[1]
+
+    def chip(m: re.Match[str]) -> str:
+        box = boxes.get(m["name"])
+        if box is None:
+            outlined = 'fill("#ffffff") | stroke("#0f172a", width=8)'
+            return m[0].replace(f'fill("{LABEL_INK}") | no_stroke()', outlined)
+        x0, y0, x1, y1 = box
+        wide, high = x1 - x0 + 2 * CHIP_PAD_X, y1 - y0 + 2 * CHIP_PAD_Y
+        round_ = min(high / 2, 36)
+        plate = (
+            f"{m['lead']}{m['name']}_chip = rect({wide:.1f}, {high:.1f}, r={round_:.1f}, "
+            f'at=({x0 - CHIP_PAD_X:.1f},{y0 - CHIP_PAD_Y:.1f})) | fill("{CHIP_FILL}") | '
+            f'stroke("{CHIP_LINE}", width=3)\n'
+        )
+        return plate + m[0]
+
+    return _LABEL_LINE.sub(chip, lettered)
+
+
 def illustrate(script: str, *, width: int, height: int) -> bytes:
     """Clipen: the PNG of a drawing whose artboard is ``width`` by ``height``."""
+    script = chipped(script)
     with tempfile.TemporaryDirectory() as folder:
         (Path(folder) / "art.clp").write_text(script, encoding="utf-8")
         run(
@@ -712,19 +797,9 @@ def label_problems(script: str) -> list[str]:
     labels = re.findall(r"^\s*([A-Za-z_]\w*)\s*=\s*text\(", script, flags=re.MULTILINE)
     if not labels:
         return []
-    with tempfile.TemporaryDirectory() as folder:
-        (Path(folder) / "art.clp").write_text(script, encoding="utf-8")
-        try:
-            printed = run("clipen", ["inspect", "art.clp"], folder, 30)
-            report = json.JSONDecoder().raw_decode(printed[printed.index("{") :])[0]
-            width = float(report["artboard"]["width"])
-            boxes = {
-                shape["name"]: [float(v) for v in shape["bbox"]]
-                for shape in report["shapes"]
-                if shape.get("name") in labels
-            }
-        except (BuildError, ValueError, KeyError, TypeError):
-            return []
+    width, boxes = _label_boxes(_lettered(script), labels)
+    if not width:
+        return []
     found = []
     for name, (x0, _y0, x1, _y1) in boxes.items():
         if x0 < 40 or x1 > width - 40:
@@ -733,7 +808,8 @@ def label_problems(script: str) -> list[str]:
     for number, one in enumerate(names):
         for other in names[number + 1 :]:
             a, b = boxes[one], boxes[other]
-            if min(a[2], b[2]) - max(a[0], b[0]) > 4 and min(a[3], b[3]) - max(a[1], b[1]) > 4:
+            crossing = (min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1]))
+            if crossing[0] > 4 - 2 * CHIP_PAD_X and crossing[1] > 4 - 2 * CHIP_PAD_Y:
                 found.append(f"labels {one} and {other} stand on each other: move one away")
     return found[:6]
 
