@@ -100,7 +100,9 @@ read as proof. None of these entries holds a package; each names a scene and a s
   moving vector drawing never stands in for a model, and a model/render scene whose moving entry
   is shown counts as delivering its GLB. A requirement with non-empty `actions` is checked even
   when optional and whatever its resolution; a GLB need is checked when it asks for `glb` and was
-  bound or made. Each entry carries a `status`:
+  bound or made. Studio checks the entire revision before listing the first 100 findings.
+  If there are more, `limitations_omitted` counts the additional findings. Each entry carries
+  a `status`:
   - `limitation`: the delivery is missing and nothing replaced it (`models.not_in_render`,
     `motion.not_shown`).
   - `fallback`: the scene recorded a replacement in `package/fallbacks.json`

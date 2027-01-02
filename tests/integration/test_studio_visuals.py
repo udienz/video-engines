@@ -1170,10 +1170,12 @@ def test_an_empty_sidecar_is_valid_but_still_reads_the_scene_assets(conn: Connec
 
 
 def test_an_overlong_concept_is_salvaged_and_recorded(conn: Connection) -> None:
-    sidecar(conn, VIDEO, [{**timun(), "concept": "x" * 400}])
+    item = {**timun(), "concept": "x" * 400, "projection": [], "factuality": {}}
+    sidecar(conn, VIDEO, [item])
     visuals.sync_requirements(conn, VIDEO, utcnow())
     (row,) = requirements(conn)
     assert len(row.concept) == 300
+    assert (row.projection, row.factuality) == ("any", "any")
     action = "studio.visual_requirements.repaired"
     assert conn.execute(
         text("SELECT count(*) FROM audit_event WHERE action = :a"), {"a": action}
@@ -1339,7 +1341,9 @@ def test_a_recovered_scene_with_an_ai_still_is_a_fallback_not_a_delivery(
 def test_one_shown_object_does_not_vouch_for_another_in_the_same_scene(conn: Connection) -> None:
     other = {**timun(), "requirement_key": "moon", "concept": "the Moon"}
     glb = {"preferred_formats": ["glb"], "actions": []}
-    sidecar(conn, VIDEO, [{**timun(), **glb}, {**other, **glb}])
+    # Sort the two models at positions 100 and 101, across the report display limit.
+    stills = [{**timun(), "requirement_key": f"a{i}", "actions": []} for i in range(99)]
+    sidecar(conn, VIDEO, [*stills, {**timun(), **glb}, {**other, **glb}])
     visuals.sync_requirements(conn, VIDEO, utcnow())
     conn.execute(text("UPDATE visual_requirement SET resolution = 'made'"))
     by_key = [{**SHOWN[0], "requirement_keys": ["timun"]}]

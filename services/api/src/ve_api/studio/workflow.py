@@ -705,7 +705,10 @@ def after_package(
         moving,
         fallbacks,
     ):
-        report["limitations"] = limits
+        # Count every finding, but keep the stored report bounded.
+        report["limitations"] = limits[:100]
+        if len(limits) > 100:
+            report["limitations_omitted"] = len(limits) - 100
     gaps = editorial.snapshot(conn, str(video_id))
     built = package is not None and decision is not None
     # A build that writes no package says why in gates.json; asking for a bundle it never made

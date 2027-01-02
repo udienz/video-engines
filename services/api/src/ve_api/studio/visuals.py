@@ -228,6 +228,10 @@ def _short_list(raw: Any, limit: int) -> list[str]:
     return found
 
 
+def _choice(value: Any, allowed: frozenset[str]) -> str:
+    return value if isinstance(value, str) and value in allowed else "any"
+
+
 def _repair_item(raw: Any, index: int) -> tuple[dict[str, Any] | None, list[str]]:
     """Repair one requirement deterministically, or return None and why it could not be kept.
 
@@ -286,10 +290,10 @@ def _repair_item(raw: Any, index: int) -> tuple[dict[str, Any] | None, list[str]
         "scene_ids": scenes,
         "shot_ids": shots,
         "required": raw["required"] if type(raw.get("required")) is bool else True,
-        "projection": raw["projection"] if raw.get("projection") in _PROJECTIONS else "any",
+        "projection": _choice(raw.get("projection"), _PROJECTIONS),
         "features": features,
         "actions": actions,
-        "factuality": raw["factuality"] if raw.get("factuality") in _FACTUALITY else "any",
+        "factuality": _choice(raw.get("factuality"), _FACTUALITY),
         "preferred_formats": formats,
     }
     style = raw.get("style")
@@ -2265,7 +2269,7 @@ def motion_limitations(
         text(
             "SELECT requirement_key, scene_ids, actions, preferred_formats, resolution "
             "FROM visual_requirement WHERE video_id = :v AND video_revision = :r "
-            "ORDER BY requirement_key LIMIT 100"
+            "ORDER BY requirement_key"
         ),
         {"v": video_id, "r": revision},
     ).all()
@@ -2327,7 +2331,7 @@ def motion_limitations(
                     "reason": reason,
                 }
             found.append(entry)
-    return found[:100]
+    return found
 
 
 def mismatched_requirements(conn: Connection, video_id: str, revision: int) -> list[dict[str, Any]]:
