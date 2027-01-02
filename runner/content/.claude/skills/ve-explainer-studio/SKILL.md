@@ -35,16 +35,21 @@ does not cover.
 
 ## 3. Choose the picture by what the sentence needs
 
-| The sentence is about | Show |
+| The sentence is about | The picture must show |
 |---|---|
-| Something real that happened, a place, a person | A real photo (evidence stays a photo) |
-| A mechanism, a cause and effect, a change over time | A moving drawing or a 3D model that moves that part |
-| A shape or an object seen from all sides | A 3D model, only if an approved model or a recipe exists |
+| Something real that happened, a place, a person | The real subject, from a verified photo or footage (evidence stays real) |
+| A mechanism, a cause and effect, a change over time | The real parts and the movement that explains it |
+| A shape or an object seen from all sides | The object from that side, recognisable at once |
 | A comparison or a quantity | One frame, same scale, shared baseline |
-| A map | A real map, never an AI-drawn one; no text inside generated images |
+| A map | A real map, never an AI-drawn one; no text baked into a generated image |
 
-If a model or drawing cannot be had, use the photo or the AI picture and write the reason in
-the QA note; the video is never held for it.
+Pick the medium per scene — photo, authentic footage, AI-generated illustration, `vector`,
+`model`/`render`, or a composition — by what shows the claim most faithfully and clearly within the
+authorized budget and capabilities; no medium comes first. Premium AI generation may be the first
+choice when it is best. Exact data and labels go in verified deterministic overlays, even over an
+AI picture; synthetic visuals are illustrative, not evidence. Respect explicit owner choices and
+style limits. If the first choice cannot be had, use another feasible medium and write the reason
+in the QA note; the video is never held for it.
 
 ## 4. Motion
 

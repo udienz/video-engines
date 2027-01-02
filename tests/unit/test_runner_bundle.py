@@ -68,17 +68,26 @@ def test_bundle_matches_provenance_and_is_reproducible(tmp_path: Path) -> None:
         assert manifest["files"][name] == expected, name
     for name, expected in manifest["files"].items():
         assert hashlib.sha256((BUNDLE / name).read_bytes()).hexdigest() == expected, name
-    # The picture rule travels with the bundled skill and the develop prompt.
+    # The medium-neutral picture rule travels with the bundled skills and the develop prompt.
     skill = (BUNDLE / "content/.claude/skills/ve-explainer/SKILL.md").read_text(encoding="utf-8")
-    prompt = (BUNDLE / "prompts" / "studio-develop.md").read_text(encoding="utf-8")
-    rule = (
-        "Show the claim. Never substitute decorative `ai_image` scenery for an explanation. "
-        "Prefer `vector` for abstract relations, quantities and comparisons, animated `model` "
-        "for interacting parts, or authentic footage that shows the event."
+    studio_skill = (BUNDLE / "content/.claude/skills/ve-explainer-studio/SKILL.md").read_text(
+        encoding="utf-8"
     )
-    assert rule in skill
+    prompt = (BUNDLE / "prompts" / "studio-develop.md").read_text(encoding="utf-8")
+    skill_rule = (
+        "Show the claim with the best visual: pick per scene by fidelity, clarity, attention, "
+        "style and motion; no priority. Premium AI may be first when best within budget/capability"
+    )
+    prompt_rule = "SHOW THE CLAIM WITH THE BEST VISUAL. Choose the visual medium per scene by factual fidelity,"
+    prompt_rule_ai = "Premium AI generation is allowed as a first choice when it offers the best suitable result within"
+    assert skill_rule in skill
     assert len(skill.encode()) < 16_000
-    assert "SHOW THE CLAIM. Never substitute decorative `ai_image` scenery" in prompt
+    assert "no medium comes first" in studio_skill
+    assert prompt_rule in prompt
+    assert prompt_rule_ai in prompt
+    assert "Prefer `vector` for abstract relations" not in skill
+    assert "Not the default: first ask whether `model`, `render` or `vector`" not in prompt
+    assert "use the photo or the AI picture" not in studio_skill
 
 
 def test_a_changed_vendored_file_fails_the_build(tmp_path: Path) -> None:

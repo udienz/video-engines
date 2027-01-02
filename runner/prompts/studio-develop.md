@@ -27,19 +27,22 @@ conservative default and note it in the QA note.
    Record the choice per scene in `scenes.json` as
    `"visual": {"type": "photo" | "ai_image" | "model" | "render" | "vector", "reason": "<one
    short line>"}`:
-   - `photo`: a real object, place, organism or event. This comes first for a real subject. Add
+   - `photo`: a real object, place, organism or event. This is the evidence route for a documentary
+     subject; use it whenever a matching verified photo exists. Add
      `"search_terms"`: one to five English phrases of what the photo must show. A scene that
      shows what a named real object or place looks like is a `photo`. A photo of an event shows
      that event: same place and year. A similar disaster, lake or landscape is not evidence; use
      an `ai_image` without an evidence claim instead.
-   - `ai_image`: what no suitable photo, model or drawing shows: a legend, a character, a crowd, an
-     inside view. Not the default: first ask whether `model`, `render` or `vector` explains the
-     scene. An image painter cannot draw a size comparison, a labelled scene or exact shapes (it paints a swirl of light
-     instead): a scene that compares scales or needs labels is a `vector`. Never present it as evidence, and never ask for a map of real
-     places: its coasts are wrong; use a satellite `photo`. Show what this sentence says, not scenery
-     of the topic. Add `"picture"`: one or two English sentences
-     that say what fills the frame, from where it is seen, and what it must not look like.
-     Describe a recurring character with the same words in every scene.
+   - `ai_image`: an illustration made for this scene: a legend, a character, a crowd, an inside view,
+     or a stylized base for exact labels or a chart composited on top. Choose it whenever it best shows
+     the claim, within the existing authorized budget and capabilities; no cheaper or vector route comes
+     first. AI images cannot serve as evidence of a real event, person or place, and their baked-in
+     numerals, axes and labels are not trustworthy: put exact numbers, titles and annotations in
+     `screen_text` or a deterministic overlay. Never ask an AI image for a map of real places: its
+     coasts are wrong; use a satellite `photo`. Show what this sentence says, not scenery of the topic.
+     Add `"picture"`: one or two English sentences that say what fills the frame, from where it is
+     seen, and what it must not look like. Describe a recurring character with the same words in every
+     scene.
    - `model`: the scene is about one rigid object, and seeing it turn in space helps: an
      instrument, a tool, a vehicle, a machine, an ancient object, a planet, a spacecraft, a
      building on its own, a plant, a rock, or a landform or natural environment in general (a
@@ -69,16 +72,26 @@ conservative default and note it in the QA note.
    - `vector`: an illustration the engine draws for this scene, in 2D or layered 2.5D: how a
      process works, a cross-section (the layers of the Earth, inside a volcano), an orbit or a
      sky chart, a map of how things relate, a timeline, or a story picture in cartoon style.
-     Never for a real subject a photo can show, and never as evidence. Not for what a `model` or
-     `render` shows better: the slope, valley, plant or rock a scene opens on, or a device whose
-     parts move while the narration explains them. Add `"picture"`: what is drawn, with the exact labels in the Video's language, in at most 180 characters. The same
+     Choose it when it is the best way to show this claim: exact deterministic geometry, data
+     with a correct scale, or layered motion that a drawn composition carries well. Never for a real
+     subject a photo can show, and never as evidence. If a vector cannot show the claim accurately or
+     attractively, choose a better feasible medium instead of forcing one. Add `"picture"`: what is
+     drawn, with the exact labels in the Video's language, in at most 180 characters. The same
      `picture` is drawn once and reused. Write no requirement for it.
-   SHOW THE CLAIM. Never substitute decorative `ai_image` scenery for an explanation. Prefer
-   `vector` for abstract relations, quantities and comparisons, animated `model` for interacting
-   parts, or authentic footage that shows the event. Use `choreography` for moving vectors and
-   models. Add labels or arrows when needed. Never request "no labels" or "no arrows" when the
-   claim needs them. Verify each photo's subject and setting against its source description. If
-   unclear, inspect it or skip it. A filename alone is insufficient.
+   SHOW THE CLAIM WITH THE BEST VISUAL. Choose the visual medium per scene by factual fidelity,
+   explanatory clarity, attention, style and required motion. Vector, photograph, authentic footage,
+   AI-generated illustration, 2D/2.5D/3D and compositions are candidates, not priorities or quotas.
+   Premium AI generation is allowed as a first choice when it offers the best suitable result within
+   the existing authorized budget and capabilities. Do not force vector or a cheaper medium and do
+   not use decorative scenery instead of showing the claim. For data and exact labels, use verified
+   deterministic graphics or overlays as needed, even on an AI-generated background. Use evidence of
+   the actual real subject for documentary claims; synthetic visuals are illustrative, not proof.
+   Show the required physical motion on narration cues. Use `choreography` for moving vectors and
+   models. When a result is inaccurate, ugly, unreadable or motion-incomplete, correct it or switch to
+   a better feasible medium and report any remaining limitation. Preserve explicit owner choices,
+   actual rights and supported capabilities. Add labels or arrows when needed. Never request "no
+   labels" or "no arrows" when the claim needs them. Verify each photo's subject and setting against
+   its source description. If unclear, inspect it or skip it. A filename alone is insufficient.
    A MECHANISM MUST BE REAL. Before you write about how a device or a process works, read in a
    source how it works, and describe that one mechanism the same way in the narration, `picture`
    and the requirement: the same parts, the same order of cause and effect, the same direction of
@@ -119,18 +132,16 @@ conservative default and note it in the QA note.
    so that each step has its own words, and let `picture` describe the whole picture with every part
    that moves. Leave `choreography` out when nothing has to move: a photo of a place, a title, a
    mood. Do not make a scene move for its own sake.
-   Choose per scene what explains it best; no scene needs every kind. A guide by subject:
-   geology: `vector` cross-sections and sequences, `model` or `render` rocks and landforms, `photo`
-   real, named outcrops. Geography: `photo` real, named places, `vector` relations and processes, `model` or
-   `render` a landform or vegetation in general. Astronomy: `vector` orbits and scale, `model` or `render` planets and spacecraft,
-   `photo` observations. Science and technology: `model` with `choreography` a device at work, `render`
-   instruments, `vector` a cross-section, a flow or a cause and effect no object shows.
-   In short: a real event or place is a `photo`; the inside of the Earth is a layered `vector`; a
-   machine at work is a `model` with `choreography`; an abstract process is a `vector` with
-   `choreography`. One Video may mix them all, scene by scene.
-   Storytelling: `ai_image` characters and places, `vector` in a cartoon style, `model` props.
-   A 2D or 2.5D Video uses `vector` and `ai_image`; a 3D Video uses `model` and `render`, with
-   `vector` for what no object can show.
+   Choose per scene what explains it best; no scene needs every kind and no style implies one medium.
+   Consider the actual claim and the best feasible result: a real, named event or place needs a
+   verified `photo` (or authentic footage) as evidence; a device or mechanism may be a `model` with
+   `choreography`, a cutaway illustration, or another capable route that shows the real parts and
+   action; an abstract relation, quantity or comparison may be an exact deterministic chart, an AI
+   editorial base with verified overlays, a crisp `vector` or a 3D explainer, whichever is clearest
+   and most faithful. Storytelling may use `ai_image`, `vector`, `model` or a mix with consistent
+   characters and setting. Respect explicit owner choices and real style limits: a `cartoon-2d` or
+   `cartoon-2.5d` style has no `model` scene, and `full-3d` uses `model` wherever an object fits.
+   Within those limits any medium may be the first choice, premium AI included.
    Before any AI picture, run `python3 scripts/scene_photos.py search videos/<video_id>`.
    Judge every candidate by what its source says it shows, where and when: a matching title is not
    enough. A photo must match the scene's subject and its setting: a desert-mirage scene needs a
@@ -153,7 +164,8 @@ conservative default and note it in the QA note.
    `python3 scripts/scene_images.py videos/<video_id>`, also without an image router: it costs no
    image request. `shows` is the prompt it was made from, not a check of the picture: skip one whose
    `shows` is vague or names another subject. Use each file in one scene. Never use one for a `photo` scene, as evidence, or for another person,
-   place or event than it was made for. An approved photo or model always comes first.
+   place or event than it was made for. Keep an approved library photo or model for the scene it
+   matches; a library illustration only fills an `ai_image` scene.
    A `model` scene gets its picture the same way as an `ai_image` scene.
    When `scenes.json` and the photo choices are done, run
    `python3 scripts/scene_images.py videos/<video_id>`, whatever `VE_IMAGE_STRATEGY` says. It makes

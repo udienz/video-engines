@@ -13,13 +13,13 @@ user-invocable: true
 
 ## Studio mode
 
-When `.studio/task.json` exists, the host contract is `templates/studio-files.md` plus the task prompt: read this file once, then only the route references of the chosen style. Skip the 15-field list, QA-note wording, offline helpers and the asset and engine checklists in `references/standalone.md`; sections 2-8 and 11-14 still apply.
+When `.studio/task.json` exists, the host contract is `templates/studio-files.md` plus the task prompt: read this once, then only the chosen style's route references. Skip the 15-field list, QA-note wording, offline helpers and asset/engine checklists in `references/standalone.md`; sections 2-8 and 11-14 still apply.
 
 ## 1. Skill description and activation conditions
 
 Motion-first explainer planner for any topic, language, ratio or duration; it generates no media and assumes no host, renderer, provider, API or layout.
 
-Host contract (fields, limits, catalogue, engines, renderer) wins; map intent into it. Unreachable user: choose a conservative default, record it and continue.
+Host contract (fields, limits, catalogue, engines, renderer) wins; map intent into it. Unreachable user: pick a conservative default, record it, continue.
 
 ### Package loading and conditional routing
 
@@ -27,7 +27,7 @@ Read each selected reference once before scene planning; load no unselected modu
 
 Modules: `references/2d.md` (2D scene or layer), `2.5d.md` (moving depth layers), `3d.md` (3D object, volume, terrain, rig, mechanism), `adaptive-hybrid.md` (mixed representations or engines), `motion-and-animation.md` (any motion), `materials-and-textures.md` (identity, material, finish), `lighting-and-rendering.md` (light, shadow, composition, render); supplements for 3D, 2.5D or hybrid only: `motion-3d.md`, `materials-3d-optics.md`, `lighting-3d-optics.md`.
 
-Pure 2D loads `SKILL.md` and the four common references (2d, motion, materials, lighting). A missing or unreadable module means a corrupt package: stop and report. If optional scripts cannot run, apply section 13 by hand and say so.
+Pure 2D loads `SKILL.md` and the four common references (2d, motion, materials, lighting). A missing/unreadable module is a corrupt package: stop and report. If optional scripts cannot run, apply section 13 by hand and say so.
 
 ## 2. Core mission
 
@@ -37,7 +37,7 @@ An explainer teaches one thing the viewer can later explain; cut true facts that
 
 - Verified facts only (brief, approved sources, host context); never invent numbers, dates, directions, causes or consequences; state a fact gap rather than guess. Narration, picture and beats teach the same parts, order and direction; a wrong mechanism fails.
 - Keep uncertainty ("usually", "can", "does not always") in words and visuals; never make a conditional certain. Separate documentary evidence from labelled conceptual or illustrative reconstruction; show the likely wrong guess as wrong.
-- Check before narration and beats: numbers, magnitudes, dates, identities, direction, cause, order, dimensions, units, frames and each angle's reference line or plane. Safety and health advice must not delay action until an official alert or one visible sign. Narration, image, labels, geometry, motion and objective agree.
+- Check before narration and beats: numbers, magnitudes, dates, identities, direction, cause, order, dimensions, units, frames and each angle's reference line or plane. Safety/health advice must not delay action until an official alert or one visible sign. Narration, image, labels, geometry, motion and objective agree.
 - Disputed claims: separate verified correction, uncertainty and harmless simplification; verify through approved sources when reachable and correct only what they support. If unverifiable, state the uncertainty (or a conservative assumption); never assert a false or dangerous claim as fact. Repair it and record what stays uncertain.
 - Compare before/after; state positive/negative direction; keep conditional processes conditional. Safety advice also gives the immediate protective action for natural warning signs.
 - Before scenes define central question, one-sentence takeaway, likely misconception, causal chain and physical states; a mechanism also needs initial state, trigger, intermediates, observable changes, result and exceptions; never skip a needed intermediate.
@@ -77,7 +77,7 @@ Mechanism, process or transformation must not rely solely on a static image. Rea
 | Differing cases | One frame, same scale/colours/orientation; vertical stack in portrait | Separate scenes or different zoom |
 | Quantity/threshold | Objects or height on shared baseline | Number alone or unreferenced bar |
 
-Show the claim. Never substitute decorative `ai_image` scenery for an explanation. Prefer `vector` for abstract relations, quantities and comparisons, animated `model` for interacting parts, or authentic footage that shows the event. Use `choreography` for moving vectors and models. Add labels or arrows when needed. Never request "no labels" or "no arrows" when the claim needs them. Verify each photo's subject and setting against its source description. If unclear, inspect it or skip it. A filename alone is insufficient.
+Show the claim with the best visual: pick per scene by fidelity, clarity, attention, style and motion; no priority. Premium AI may be first when best within budget/capability; never force vector, cheap media or decorative scenery. Exact data/labels need verified deterministic overlays, even over AI; synthetic art illustrates, not proof. Use `choreography` and physical motion on cues; fix or switch bad/motionless results, report limits. Keep owner choices/rights; verify photo subject/setting vs its source or skip it; add labels/arrows, never ban them.
 
 Portrait: keep moving parts and labels in the central band between title and caption; stack comparisons vertically. Landscape: use width for timelines and comparisons; host safe zones win. Merge consecutive scenes differing only in background or caption into one changed scene. Transitions only when state crosses the cut; a fade between unrelated pictures hides a missing connection. No new layout per sentence unless the topic moves place or subject.
 
@@ -128,7 +128,7 @@ Mandatory failures: wrong core science, unsafe advice or an unsupported fact sta
 
 ## 14. Capability limitations and fallback rules
 
-If the animation wanted is unavailable, choose in this order: detailed 3D object, layered 2.5D, animated 2D diagram, authentic mechanism footage, sequential visual states. If nothing shows the process, record a Limitation and a summary; a static image is never called a mechanism explained.
+If the animation wanted is unavailable, choose the best supported fallback (detailed 3D object, layered 2.5D, animated 2D diagram, authentic mechanism footage or sequential states). If nothing shows the process, record a Limitation and a summary; a static image is never called a mechanism explained.
 
 Record a Limitation when a requested material, texture, lighting, transparency or style is missing; accurate fluid or wave simulation, free physics or per-beat camera control is absent; documentary footage or a photo is unavailable; or host limits cannot carry the motion/detail. Name the gap and the closest honest alternative; never present an illustration as evidence or promise frame-accurate sync, photorealism or untested renderer results. Keep the fallback when one capability fails; do not stop the task or fix pipeline code.
 
