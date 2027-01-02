@@ -1357,6 +1357,7 @@ export const en: Record<string, string> = {
   "Nama": "Name",
   "Nonaktifkan": "Disable",
   "Hapus {id}": "Delete {id}",
+  "akun dibuang": "account removed",
   "Hapus tujuan {id}? Riwayat publikasi tetap tersimpan.": "Delete destination {id}? Publication history is kept.",
   "Oleh": "By",
   "Belum dibuat (opsional)": "Not made (optional)",
