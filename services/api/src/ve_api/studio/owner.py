@@ -184,7 +184,7 @@ def _refuse(message: str, code: str) -> ConflictError:
 
 
 def _handed_off(conn: Connection, video_id: str) -> bool:
-    return conn.execute(
+    found = conn.execute(
         text(
             "SELECT EXISTS ("
             "SELECT 1 FROM publication p "
@@ -207,6 +207,7 @@ def _handed_off(conn: Connection, video_id: str) -> bool:
         ),
         {"v": video_id},
     ).scalar_one()
+    return bool(found)
 
 
 def _decide_gate(
