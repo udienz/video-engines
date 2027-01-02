@@ -472,6 +472,8 @@ def prepare(
     try:
         path = store.readable_path(source.object_key)
         probe = tiktok.probe_file(path)
+    except UnprocessableError as exc:
+        issues.append(tiktok.issue_from_error(exc))
     except Exception:
         issues.append(
             tiktok.Issue(

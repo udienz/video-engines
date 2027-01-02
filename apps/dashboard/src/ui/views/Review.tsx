@@ -275,6 +275,13 @@ export function Output({
     ),
     false,
   );
+  const known = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/destinations")), []),
+    false,
+  );
+  // A destination the owner has deleted stays in the history as its ID with this note.
+  const removedNote = (id: string) =>
+    known.data && !known.data.some((d) => d.id === id) ? ` (${translate("akun dibuang")})` : "";
   const planned = plan.data?.mode === "planned" ? (plan.data as ZernioPlan) : undefined;
   const tiktokTargets = useMemo(
     () =>
@@ -656,7 +663,7 @@ export function Output({
         {item.publications.map((p) => (
           <div key={p.id}>
             <p>
-              {translate("Diserahkan ke")} <strong>{p.destination}</strong>{" "}
+              {translate("Diserahkan ke")} <strong>{p.destination}</strong>{removedNote(p.destination)}{" "}
               {translate("pada {time}.", { time: when(p.created_at) })}{" "}
               {p.upload_state ? (
                 <>

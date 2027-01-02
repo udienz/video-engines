@@ -284,6 +284,13 @@ def change_destination(
     return _destination(changed)
 
 
+@router.delete("/destinations/{destination_id}", status_code=204)
+def delete_destination(request: Request, destination_id: Identifier, who: CurrentOwner) -> None:
+    who.require_owner()
+    with request.app.state.engine.begin() as conn:
+        destinations.remove(conn, destination_id, actor=who.actor)
+
+
 @router.put("/destinations/{destination_id}/credential")
 def set_destination_credential(
     request: Request, destination_id: Identifier, body: CredentialIn, who: CurrentOwner

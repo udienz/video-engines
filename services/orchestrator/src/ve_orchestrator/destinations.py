@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import Connection, func, insert, select, update
+from sqlalchemy import Connection, delete, func, insert, select, text, update
 from sqlalchemy.exc import IntegrityError
 
 from ve_orchestrator import publish_metadata
@@ -23,12 +23,14 @@ from ve_orchestrator.credentials import (
     present,
     rejected,
 )
+from ve_orchestrator.credentials import clear as clear_credential
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_persistence import audit
 from ve_persistence.schema import (
     ACCOUNT_PLATFORMS,
     intake_record,
     publishing_account,
+    tiktok_manual_export,
     zernio_binding,
 )
 from ve_persistence.schema import publishing_destination as table
@@ -280,6 +282,51 @@ def change(
             after={**_snapshot(before), **values},
         )
     return get(conn, destination_id)
+
+
+def remove(conn: Connection, destination_id: str, *, actor: audit.Actor) -> None:
+    """Delete a disabled destination and what belongs to it; publication history stays as text."""
+    before = conn.execute(
+        select(table).where(table.c.id == destination_id).with_for_update()
+    ).one_or_none()
+    if before is None:
+        raise NotFoundError("No destination with this ID", code="destination.not_found")
+    if before.enabled:
+        raise ConflictError(
+            "Turn this destination off before deleting it",
+            code="destination.delete_enabled",
+            details={"destination": destination_id},
+        )
+    waiting = conn.execute(
+        text(
+            "SELECT count(*) FROM publication p WHERE p.destination = :d AND NOT EXISTS ("
+            "SELECT 1 FROM publication_attempt a WHERE a.publication_id = p.id "
+            "AND a.state IN ('PUBLISHED', 'FAILED'))"
+        ),
+        {"d": destination_id},
+    ).scalar_one()
+    if waiting:
+        raise ConflictError(
+            "This destination still has posts waiting to be sent",
+            code="destination.delete_pending",
+            details={"destination": destination_id, "waiting": waiting},
+        )
+    conn.execute(
+        delete(tiktok_manual_export).where(tiktok_manual_export.c.destination_id == destination_id)
+    )
+    conn.execute(delete(zernio_binding).where(zernio_binding.c.destination_id == destination_id))
+    credential = destination_credential_name(destination_id)
+    if credential in present(conn):
+        clear_credential(conn, credential, actor=actor)
+    conn.execute(delete(table).where(table.c.id == destination_id))
+    audit.record(
+        conn,
+        actor=actor,
+        action="destination.deleted",
+        entity_type="destination",
+        entity_id=destination_id,
+        before=_snapshot(before),
+    )
 
 
 def resolve(conn: Connection, platform: str, brand_id: str) -> Destination:

@@ -808,6 +808,30 @@ function DestinationCard({ item, reload }: { item: Destination; reload: () => vo
                 >
                   {item.enabled ? translate("Nonaktifkan") : translate("Aktifkan")}
                 </Button>
+                {!item.enabled && (
+                  <Button
+                    variant="outline"
+                    aria-label={translate("Hapus {id}", { id: item.id })}
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          translate("Hapus tujuan {id}? Riwayat publikasi tetap tersimpan.", { id: item.id }),
+                        )
+                      ) {
+                        void run(() =>
+                          unwrap(
+                            api.DELETE("/v1/owner/destinations/{destination_id}", {
+                              params: { path: { destination_id: item.id } },
+                            }),
+                          ),
+                        );
+                      }
+                    }}
+                  >
+                    {translate("Hapus")}
+                  </Button>
+                )}
               </div>
               <TikTokZernioSummary item={item} zernio={zernio} />
             </>
@@ -835,6 +859,30 @@ function DestinationCard({ item, reload }: { item: Destination; reload: () => vo
                 >
                   {item.enabled ? translate("Nonaktifkan") : translate("Aktifkan")}
                 </Button>
+                {!item.enabled && (
+                  <Button
+                    variant="outline"
+                    aria-label={translate("Hapus {id}", { id: item.id })}
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          translate("Hapus tujuan {id}? Riwayat publikasi tetap tersimpan.", { id: item.id }),
+                        )
+                      ) {
+                        void run(() =>
+                          unwrap(
+                            api.DELETE("/v1/owner/destinations/{destination_id}", {
+                              params: { path: { destination_id: item.id } },
+                            }),
+                          ),
+                        );
+                      }
+                    }}
+                  >
+                    {translate("Hapus")}
+                  </Button>
+                )}
                 {item.platform === "youtube" && (
                   <Button
                     variant="outline"
