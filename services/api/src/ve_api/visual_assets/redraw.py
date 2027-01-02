@@ -51,15 +51,20 @@ def _made(deps: imports.Deps, files: dict[str, Any], suffix: str, width: int, he
         fixed, _ = engines.keep_labels_safe(recipe, width=width, height=height)
         picture = engines.illustrate(fixed, width=width, height=height)
         return generation.Made(picture, fixed.encode(), "clp", {"width": width, "height": height})
-    if suffix != "json" or "document" not in files:
+    if suffix != "json":
         raise UnprocessableError("This recipe cannot be drawn again", code="visual.not_redrawable")
     answer = json.loads(recipe)
     scripts = [(str(layer["name"]), str(layer["script"])) for layer in answer["layers"]]
     layers = engines.draw_layers(
         scripts, background=answer["background"], width=width, height=height
     )
-    document_bytes = _file(deps, files["document"].artifact_id)
-    drawing = json.loads(document_bytes)
+    document_bytes = _file(deps, files["document"].artifact_id) if "document" in files else None
+    if document_bytes is not None:
+        drawing = json.loads(document_bytes)
+    else:  # a drawing kept as a still: its layers as they were drawn
+        still = [{"name": name, "pivot": [0, 0], **choreography.STILL} for name, _ in scripts]
+        nothing = {"beat": 1, "times": 1, "layer": still[0]["name"], **choreography.STILL}
+        drawing = {"width": width, "height": height, "layers": still, "motions": [nothing]}
     picture = engines.compose_layers(layers, drawing, len(choreography.states(drawing)) - 1)
     made = generation.Made(
         picture,
@@ -67,14 +72,15 @@ def _made(deps: imports.Deps, files: dict[str, Any], suffix: str, width: int, he
         "json",
         {"width": width, "height": height, "layers": len(layers)},
     )
-    made.motion = recipe.encode()
-    made.files = [
-        *(
-            ("image", f"layers/{n:02}-{name}.png", data, "image/png")
-            for n, ((name, _), data) in enumerate(zip(scripts, layers, strict=True))
-        ),
-        ("document", "motion.json", document_bytes, "application/json"),
-    ]
+    if document_bytes is not None:
+        made.motion = recipe.encode()
+        made.files = [
+            *(
+                ("image", f"layers/{n:02}-{name}.png", data, "image/png")
+                for n, ((name, _), data) in enumerate(zip(scripts, layers, strict=True))
+            ),
+            ("document", "motion.json", document_bytes, "application/json"),
+        ]
     return made
 
 
