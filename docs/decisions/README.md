@@ -5,4 +5,5 @@ Decision records, the implementation roadmap and other development notes are kep
 Records that the application or the licence still point to stay here:
 
 - [Sculta authoring and rollout](sculta.md)
+- [Blender authoring engine](blender-authoring.md)
 - [Public licence](public-licence.md)
