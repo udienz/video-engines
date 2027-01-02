@@ -331,3 +331,21 @@ def test_a_label_is_set_in_the_bundled_font_on_a_chip(monkeypatch: pytest.Monkey
     assert made.index("font(") == made.index("\n") + 1  # right after the artboard
     assert made.index("a_chip = rect(248.0, 78.0") < made.index("a = text(")
     assert 'fill("#1e3a4c") | no_stroke()' in made and "no_fill" not in made
+
+
+def test_chips_are_kept_inside_the_sides_apart_and_off_line_ends() -> None:
+    """A chip moves only as far as it must: off the side, off a chip before it, off a line end."""
+    boxes = {
+        "cut": [10.0, 400.0, 250.0, 470.0],  # runs past the left margin
+        "first": [300.0, 600.0, 540.0, 670.0],
+        "second": [320.0, 620.0, 560.0, 690.0],  # stands on "first"
+        "tip": [600.0, 800.0, 800.0, 870.0],  # an arrow ends inside it
+    }
+    shift = engines._place_chips(boxes, set(boxes), 1080.0, [(700.0, 835.0)])
+    placed = {n: [b[0] + shift[n][0], b[1] + shift[n][1], b[2] + shift[n][0], b[3] + shift[n][1]]
+              for n, b in boxes.items()}  # fmt: skip
+    assert placed["cut"][0] >= engines.SIDE_MARGIN
+    a, b = placed["first"], placed["second"]
+    assert min(a[2], b[2]) - max(a[0], b[0]) <= 0 or min(a[3], b[3]) - max(a[1], b[1]) <= 0
+    x0, y0, x1, y1 = placed["tip"]
+    assert not (x0 < 700 < x1 and y0 < 835 < y1)
