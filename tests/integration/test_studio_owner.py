@@ -346,6 +346,8 @@ def test_abandon_cancels_what_is_queued(flow: Flow) -> None:
     queued = [task for task in detail["tasks"] if task["status"] == "queued"]
     assert [task["allowed_actions"] for task in queued] == [["cancel"]]
     assert [task["superseded"] for task in detail["tasks"]] == [False] * len(detail["tasks"])
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_video SET editorial_status = 'approved_for_handoff'"))
     assert owner_post(flow, f"/videos/{VIDEO}/abandon").json()["editorial_status"] == "rejected"
     assert flow.one("SELECT count(*) FROM studio_task WHERE status IN ('queued', 'hold')") == 0
 
