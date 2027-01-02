@@ -77,6 +77,10 @@ No administrative step without a user benefit; install means ready; every new fe
 
 The server is authoritative, one parameter contract (RCV-01) before coding, no silent deny, protect working workflows, no primitive shapes in video, actionable UI, prove recovery, and the completion checklist. Full text: [engineering rules](docs/agents/engineering-rules.md#production-workflow-guardrails-mandatory).
 
+## Custom visual style enforcement (mandatory)
+
+Never ship an unstyled visual output or rely on a third-party engine, application, library, browser, model or renderer's implicit visual defaults. Every new or changed visual integration must resolve an explicit, project-owned or owner-selected style automatically, including its fallback. Inspect representative rendered output before declaring completion. Preserve existing frozen bundles and do not add production approval gates. Full text: [engineering rules](docs/agents/engineering-rules.md#custom-visual-style-enforcement-mandatory).
+
 ## Core principles: clustered, scalable, auditable
 Every feature must hold all three. A design that cannot needs a decision record before implementation.
 
