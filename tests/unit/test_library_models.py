@@ -279,6 +279,8 @@ def test_a_long_video_shows_a_limited_amount_of_3d(
         ("S1", True, None),
         ("S2", False, "models.share_reached"),
     ]
+    # A shown scene names the bindings it rendered, so Studio can tell two needs of one scene apart.
+    assert reported[0]["requirement_keys"] == ["scope"] and "requirement_keys" not in reported[1]
     assert ["models" in s["shots"][0] for s in document["scenes"]] == [True, False]
     assert "S2: keeps its picture" in capsys.readouterr().out
     unpacked(tmp_path, document, files)

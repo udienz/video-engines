@@ -95,17 +95,30 @@ read as proof. None of these entries holds a package; each names a scene and a s
   (`fallback.no_drawing`, `fallback.no_still`, `fallback.photo_replaced`), kept although a look
   refused it (`fallback.refused_photo_kept`), or whose refusal described older bytes
   (`fallback.qa_stale`). A replaced picture is `checked` only when Studio looked at those bytes.
-- `limitations`: a required need that is bound or made but has no shown entry in `models.json` or
-  `moving.json` (`models.not_in_render`, `motion.not_shown`). A GLB made but missing from the render
-  bundle, or a model swapped for a still, ends up here instead of as a silent success.
+- `limitations`: a need that asks for movement or for a GLB and has no shown entry in
+  `models.json` or `moving.json`. Model delivery and motion delivery are checked separately: a
+  moving vector drawing never stands in for a model, and a model/render scene whose moving entry
+  is shown counts as delivering its GLB. A requirement with non-empty `actions` is checked even
+  when optional and whatever its resolution; a GLB need is checked when it asks for `glb` and was
+  bound or made. Each entry carries a `status`:
+  - `limitation`: the delivery is missing and nothing replaced it (`models.not_in_render`,
+    `motion.not_shown`).
+  - `fallback`: the scene recorded a replacement in `package/fallbacks.json`
+    (`fallback.no_drawing`, `fallback.no_still`, and the other reasons above); the fallback reason
+    is kept as `substitute`. It is reported as a fallback, never as a delivery or a success.
+  - `unverified`: the runner report named only the scene, and more than one requirement in that
+    scene needs the same delivery (`models.scene_level_only`, `motion.scene_level_only`), so the
+    evidence cannot say which one was shown. A report naming `requirement_keys` resolves each
+    need by its own key.
 - `visual_notes`: a need the scenes already show whose demand is paused or failed.
 
 An empty `visual-requirements.json` is valid (a Video may need nothing), but it does not hide the
 assets the scenes declare: those are still read as optional needs. A sidecar with a few broken
 items is repaired item by item, and the repairs are audited (`studio.visual_requirements.repaired`).
 A replaced picture for the same asset ref replaces its manifest row, never adds a second one.
-Limits: the report does not re-run media checks, and it cannot tell whether a shown model looks
-right; that stays with the owner's review of the video.
+The package report proves what the package contains, not the visual quality of the final MP4: the
+report does not re-run media checks, and it cannot tell whether a shown model looks right; that
+stays with the owner's review of the video.
 
 ## Built in S1: requests, presets, credentials
 

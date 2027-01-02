@@ -444,6 +444,8 @@ def pictures(root: Path, video_id: str) -> None:
                 continue  # a drawing cannot stand for it
             for ref in scene.get("assets") or []:
                 name = files.get(ref)
+                if name is None:
+                    continue
                 if name in problems:
                     if _stale_look(folder, name, looked):
                         stale.add(name)

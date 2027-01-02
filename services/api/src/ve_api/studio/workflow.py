@@ -701,8 +701,9 @@ def after_package(
         conn,
         str(video_id),
         video.video_revision,
-        visuals.package_models(reports.get("models")),
-        visuals.package_models(reports.get("moving")),
+        models,
+        moving,
+        fallbacks,
     ):
         report["limitations"] = limits
     gaps = editorial.snapshot(conn, str(video_id))

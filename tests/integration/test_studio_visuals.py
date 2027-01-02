@@ -1190,7 +1190,17 @@ def test_an_overlong_concept_is_salvaged_and_recorded(conn: Connection) -> None:
             ["motion.not_shown"],
         ),
         ([{"scene_id": "S1", "shown": True, "reason": None}], [], ["motion.not_shown"]),
-        ([], [{"scene_id": "S1", "shown": True, "reason": None}], []),
+        # A shown motion of some other picture never proves that the requested model was used.
+        (
+            [],
+            [{"scene_id": "S1", "shown": True, "reason": None}],
+            ["models.not_in_render"],
+        ),
+        (
+            [{"scene_id": "S1", "shown": True, "reason": None}],
+            [{"scene_id": "S1", "shown": True, "reason": None}],
+            [],
+        ),
     ],
 )
 def test_required_motion_that_is_not_shown_is_a_reported_limitation(
@@ -1239,3 +1249,104 @@ def test_a_required_model_without_an_asset_still_holds_the_package(conn: Connect
     sidecar(conn, VIDEO, [{**timun(), "preferred_formats": ["glb"]}])
     visuals.sync_requirements(conn, VIDEO, utcnow())
     assert visuals.gate(conn, VIDEO, 1)[0] is False
+
+
+NARRATION = "Bumi berputar pelan. Bulan mengorbit bumi setiap bulan."
+BEAT = {
+    "moves": "moon",
+    "action": "orbits",
+    "from": "left",
+    "to": "right",
+    "purpose": "The Moon circles the Earth.",
+    "cue": "Bulan mengorbit",
+}
+SHOWN = [{"scene_id": "S1", "shown": True, "reason": None}]
+
+
+def _choreographed_scene(conn: Connection, kind: str) -> None:
+    visual = {"type": kind, "choreography": [BEAT]}
+    _scenes_document(conn, [{"id": "S1", "narration": NARRATION, "visual": visual}])
+
+
+def _findings(conn: Connection, models: Any, moving: Any, fallbacks: Any = None) -> list[Any]:
+    found = visuals.motion_limitations(conn, VIDEO, 1, models, moving, fallbacks)
+    return [(item["status"], item["reason"]) for item in found]
+
+
+def test_an_animated_model_delivered_through_the_moving_path_is_no_failure(
+    conn: Connection,
+) -> None:
+    sidecar(conn, VIDEO, [])
+    _choreographed_scene(conn, "model")
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    assert _findings(conn, SHOWN, SHOWN) == []
+    assert _findings(conn, [], SHOWN) == []  # a model scene's moving entry is its model moving
+
+
+@pytest.mark.parametrize(
+    ("kind", "models", "moving", "expected"),
+    [
+        # Empty sidecar, choreographed model, the movement is missing or refused.
+        ("model", SHOWN, [], [("limitation", "motion.not_shown")]),
+        # Empty sidecar, choreographed vector, the movement was refused.
+        (
+            "vector",
+            [],
+            [{"scene_id": "S1", "shown": False, "reason": "motion.picture_has_no_parts"}],
+            [("limitation", "motion.not_shown")],
+        ),
+        # A legitimate static scene without choreography reports nothing.
+        ("static", [], [], []),
+    ],
+)
+def test_choreography_is_checked_although_the_asset_is_optional(
+    conn: Connection, kind: str, models: Any, moving: Any, expected: list[Any]
+) -> None:
+    sidecar(conn, VIDEO, [])
+    if kind == "static":
+        visual: dict[str, Any] = {"type": "ai_image"}
+    else:
+        visual = {"type": kind, "choreography": [BEAT]}
+    _scenes_document(
+        conn,
+        [{"id": "S1", "narration": NARRATION, "visual": visual, "assets": ["AST-1"]}],
+    )
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    assert _findings(conn, models, moving) == expected
+
+
+def test_a_recovered_scene_with_an_ai_still_is_a_fallback_not_a_delivery(
+    conn: Connection,
+) -> None:
+    conn.execute(
+        text(
+            "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, media_type, "
+            "body, body_sha256, created_by) VALUES ('video', :v, 'visual-requirements.json', 1, "
+            "'visual_requirements', 'application/json', '{\"schema_version\": 1, "
+            "\"requirements\": 3}', repeat('0', 64), 'system:studio')"
+        ),
+        {"v": VIDEO},
+    )
+    _choreographed_scene(conn, "vector")
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    fallbacks = {"items": [{"scene_id": "S1", "reason": "fallback.no_drawing"}]}
+    found = visuals.motion_limitations(conn, VIDEO, 1, [], [], fallbacks)
+    assert [(item["status"], item["substitute"]) for item in found] == [
+        ("fallback", "fallback.no_drawing")
+    ]
+
+
+def test_one_shown_object_does_not_vouch_for_another_in_the_same_scene(conn: Connection) -> None:
+    other = {**timun(), "requirement_key": "moon", "concept": "the Moon"}
+    glb = {"preferred_formats": ["glb"], "actions": []}
+    sidecar(conn, VIDEO, [{**timun(), **glb}, {**other, **glb}])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    conn.execute(text("UPDATE visual_requirement SET resolution = 'made'"))
+    by_key = [{**SHOWN[0], "requirement_keys": ["timun"]}]
+    found = visuals.motion_limitations(conn, VIDEO, 1, by_key, [])
+    assert [(item["requirement_key"], item["status"]) for item in found] == [("moon", "limitation")]
+    # An older report names only the scene: two needs cannot be told apart, so it is unverified.
+    assert _findings(conn, SHOWN, []) == [
+        ("unverified", "models.scene_level_only"),
+        ("unverified", "models.scene_level_only"),
+    ]

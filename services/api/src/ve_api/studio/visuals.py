@@ -363,7 +363,8 @@ def _facts(conn: Connection, document: Any) -> list[dict[str, Any]] | None:
             data.pop("contract")
             data.setdefault("schema_version", 1)
     except ValueError as exc:
-        return _invalid_sidecar(conn, document, str(exc))
+        _invalid_sidecar(conn, document, str(exc))
+        return None
     try:
         parsed = VisualRequirementsV1.model_validate(data)
     except ValueError:
@@ -375,9 +376,8 @@ def _facts(conn: Connection, document: Any) -> list[dict[str, Any]] | None:
         or data.get("schema_version") != 1
         or not isinstance(data.get("requirements"), list)
     ):
-        return _invalid_sidecar(
-            conn, document, "expected schema_version 1 with a requirements list"
-        )
+        _invalid_sidecar(conn, document, "expected schema_version 1 with a requirements list")
+        return None
     raw_items = list(data["requirements"])
     notes: list[str] = []
     if len(raw_items) > 256:
@@ -390,7 +390,8 @@ def _facts(conn: Connection, document: Any) -> list[dict[str, Any]] | None:
         if repaired is not None:
             facts.append(_fact_of(repaired))
     if not facts:
-        return _invalid_sidecar(conn, document, "; ".join(notes[:5]) or "no valid requirements")
+        _invalid_sidecar(conn, document, "; ".join(notes[:5]) or "no valid requirements")
+        return None
     audit.record(
         conn,
         actor=ACTOR,
@@ -526,7 +527,13 @@ def _from_model_scenes(document: Any, facts: list[dict[str, Any]]) -> list[dict[
         scenes = json.loads(document.body)["scenes"]
     except (ValueError, KeyError, TypeError):
         return []
-    covered = {scene_id for fact in facts for scene_id in fact["scene_ids"]}
+    # A scene-asset entry names a picture file, not the model the scene wants, so it covers nothing.
+    covered = {
+        scene_id
+        for fact in facts
+        if fact.get("source") != "scenes"
+        for scene_id in fact["scene_ids"]
+    }
     found: list[dict[str, Any]] = []
     for scene in scenes:
         visual = scene.get("visual") if isinstance(scene, dict) else None
@@ -2095,10 +2102,29 @@ _MODEL_REASON = re.compile(r"(models|motion)\.[a-z_]{1,40}")
 _FALLBACK_REASON = re.compile(r"fallback\.[a-z_]{1,40}")
 _FALLBACK_KIND = re.compile(r"[a-z_]{1,32}")
 _SCENE_ID = re.compile(r"[A-Za-z0-9_-]{1,32}")
+_MODEL_SCENES = frozenset({"model", "render"})
+_REPORTED_KEYS = 16
+
+
+def _reported_keys(raw: Any) -> list[str]:
+    """The requirements a shown scene entry names, bounded and validated like any report field."""
+    if not isinstance(raw, list) or len(raw) > _REPORTED_KEYS:
+        return []
+    keys: list[str] = []
+    for item in raw:
+        if not isinstance(item, str) or not _KEY.fullmatch(item):
+            return []
+        if item not in keys:
+            keys.append(item)
+    return keys
 
 
 def package_models(raw: Any) -> list[dict[str, Any]]:
-    """The runner's report of which scenes show their model or move, read as untrusted data."""
+    """The runner's report of which scenes show their model or move, read as untrusted data.
+
+    A newer report also names the ``requirement_keys`` a shown scene rendered; a report with only
+    scene ids stays valid and is treated as scene-level evidence.
+    """
     found = []
     for item in raw[:200] if isinstance(raw, list) else []:
         if not isinstance(item, dict) or not isinstance(item.get("shown"), bool):
@@ -2108,7 +2134,11 @@ def package_models(raw: Any) -> list[dict[str, Any]]:
             continue
         if reason is not None and not _MODEL_REASON.fullmatch(str(reason)):
             continue
-        found.append({"scene_id": scene_id, "shown": item["shown"], "reason": reason})
+        entry: dict[str, Any] = {"scene_id": scene_id, "shown": item["shown"], "reason": reason}
+        keys = _reported_keys(item.get("requirement_keys"))
+        if keys:
+            entry["requirement_keys"] = keys
+        found.append(entry)
     return found
 
 
@@ -2142,38 +2172,161 @@ def package_fallbacks(raw: Any) -> list[dict[str, Any]]:
     return found
 
 
-def motion_limitations(
-    conn: Connection, video_id: str, revision: int, models: Any, moving: Any
-) -> list[dict[str, Any]]:
-    """Required needs whose bound model or requested movement the package does not show.
+def _scene_types(conn: Connection, video_id: str) -> dict[str, str]:
+    """The visual type each scene declares, so a vector drawing never counts as a model."""
+    types: dict[str, str] = {}
+    for scene in scenes_of(conn, video_id).get("scenes", []):
+        scene_id, visual = scene.get("id"), scene.get("visual")
+        kind = visual.get("type") if isinstance(visual, dict) else None
+        if isinstance(scene_id, str) and isinstance(kind, str):
+            types[scene_id] = kind
+    return types
 
-    The runner reports per scene whether a model or a choreography is shown. A need that was
-    bound or made, and asked for a model or for movement, but has no shown entry, is named here
-    with a stable reason. The report does not block: it is the actionable limitation the owner
-    sees, so a planned or bound asset is never taken for one that was rendered.
+
+_Evidence = tuple[set[str], set[str], dict[str, set[str]]]
+
+
+def _package_evidence(entries: list[dict[str, Any]]) -> _Evidence:
+    """The shown scenes, keyed scenes, and shown keys of one package report.
+
+    A scene reported only by its id is scene-level evidence; a scene whose entry names
+    ``requirement_keys`` is checked by key, so one requirement never vouches for another.
     """
-    shown_models = {m["scene_id"] for m in models if m["shown"]}
-    shown_moving = {m["scene_id"] for m in moving if m["shown"]}
+    shown_scenes: set[str] = set()
+    keyed_scenes: set[str] = set()
+    shown_keys: dict[str, set[str]] = {}
+    for entry in entries:
+        scene_id = entry["scene_id"]
+        keys = entry.get("requirement_keys")
+        if keys:
+            keyed_scenes.add(scene_id)
+            if entry["shown"]:
+                shown_keys.setdefault(scene_id, set()).update(keys)
+        elif entry["shown"]:
+            shown_scenes.add(scene_id)
+    return shown_scenes, keyed_scenes, shown_keys
+
+
+def _delivery(
+    scene_id: str,
+    key: str,
+    needs: dict[str, set[str]],
+    evidence: _Evidence,
+) -> str:
+    """Whether one report delivers a requirement: ``shown``, ``unverified``, or ``missing``."""
+    shown_scenes, keyed_scenes, shown_keys = evidence
+    if scene_id in keyed_scenes:
+        return "shown" if key in shown_keys.get(scene_id, set()) else "missing"
+    if scene_id not in shown_scenes:
+        return "missing"
+    # Scene-level proof cannot tell two needs of the same kind in one scene apart.
+    return "unverified" if len(needs.get(scene_id, set())) > 1 else "shown"
+
+
+def _verdict(*signals: str) -> str:
+    """The strongest delivery the reports prove: shown beats unverified beats missing."""
+    for step in ("shown", "unverified"):
+        if step in signals:
+            return step
+    return "missing"
+
+
+def motion_limitations(
+    conn: Connection,
+    video_id: str,
+    revision: int,
+    models: Any,
+    moving: Any,
+    fallbacks: Any = None,
+) -> list[dict[str, Any]]:
+    """Needs whose bound model or requested movement the package does not show, never blocking.
+
+    Model delivery (``models.json`` shown, or a model/render scene whose moving entry is shown)
+    and motion delivery (``moving.json`` shown) are checked separately, so a moving vector drawing
+    never stands in for a model that was asked for. A requirement with non-empty ``actions`` asks
+    for movement even when it is optional and whatever its resolution; a GLB need is checked when
+    it asks for ``glb`` and was bound or made.
+
+    Each finding carries a ``status``: ``limitation`` when the delivery is missing and nothing
+    replaced it; ``fallback`` when the scene recorded an explicit replacement in
+    ``fallbacks.json``, whose reason is kept as ``substitute``; ``unverified`` when the report
+    only describes the scene and more than one requirement in that scene needs the same delivery,
+    so the evidence cannot say which one is shown. The report does not block: it is the actionable
+    limitation the owner sees, so a planned or bound asset is never taken for one that was
+    rendered.
+    """
+    model_evidence = _package_evidence(package_models(models))
+    moving_evidence = _package_evidence(package_models(moving))
+    types = _scene_types(conn, video_id)
+    fallback_by_scene: dict[str, str] = {}
+    for reported in package_fallbacks(fallbacks):
+        fallback_by_scene.setdefault(reported["scene_id"], reported["reason"])
     rows = conn.execute(
         text(
             "SELECT requirement_key, scene_ids, actions, preferred_formats, resolution "
             "FROM visual_requirement WHERE video_id = :v AND video_revision = :r "
-            "AND required AND resolution = ANY(:in_place) ORDER BY requirement_key LIMIT 100"
+            "ORDER BY requirement_key LIMIT 100"
         ),
-        {"v": video_id, "r": revision, "in_place": list(_IN_PLACE)},
+        {"v": video_id, "r": revision},
     ).all()
+    glb_needs: dict[str, set[str]] = {}
+    motion_needs: dict[str, set[str]] = {}
+    for row in rows:
+        asks_glb = "glb" in (row.preferred_formats or []) and row.resolution in _IN_PLACE
+        asks_motion = bool(row.actions)
+        for scene_id in row.scene_ids or []:
+            if asks_glb:
+                glb_needs.setdefault(scene_id, set()).add(row.requirement_key)
+            if asks_motion:
+                motion_needs.setdefault(scene_id, set()).add(row.requirement_key)
     found: list[dict[str, Any]] = []
     for row in rows:
-        for scene_id in row.scene_ids:
-            if row.actions and scene_id not in shown_moving:
-                reason = "motion.not_shown"
-            elif "glb" in row.preferred_formats and scene_id not in shown_models | shown_moving:
-                reason = "models.not_in_render"
+        asks_glb = "glb" in (row.preferred_formats or []) and row.resolution in _IN_PLACE
+        asks_motion = bool(row.actions)
+        if not asks_glb and not asks_motion:
+            continue
+        for scene_id in row.scene_ids or []:
+            motion = (
+                _delivery(scene_id, row.requirement_key, motion_needs, moving_evidence)
+                if asks_motion
+                else "shown"
+            )
+            glb = "shown"
+            if asks_glb:
+                signals = [_delivery(scene_id, row.requirement_key, glb_needs, model_evidence)]
+                # A choreographed model/render scene shows its GLB through its moving entry too.
+                if types.get(scene_id) in _MODEL_SCENES:
+                    signals.append(
+                        _delivery(scene_id, row.requirement_key, glb_needs, moving_evidence)
+                    )
+                glb = _verdict(*signals)
+            if motion == "missing":
+                state, reason = "missing", "motion.not_shown"
+            elif glb == "missing":
+                state, reason = "missing", "models.not_in_render"
+            elif motion == "unverified":
+                state, reason = "unverified", "motion.scene_level_only"
+            elif glb == "unverified":
+                state, reason = "unverified", "models.scene_level_only"
             else:
                 continue
-            found.append(
-                {"requirement_key": row.requirement_key, "scene_id": scene_id, "reason": reason}
-            )
+            substitute = fallback_by_scene.get(scene_id)
+            if state == "missing" and substitute is not None:
+                entry: dict[str, Any] = {
+                    "requirement_key": row.requirement_key,
+                    "scene_id": scene_id,
+                    "status": "fallback",
+                    "reason": reason,
+                    "substitute": substitute,
+                }
+            else:
+                entry = {
+                    "requirement_key": row.requirement_key,
+                    "scene_id": scene_id,
+                    "status": "unverified" if state == "unverified" else "limitation",
+                    "reason": reason,
+                }
+            found.append(entry)
     return found[:100]
 
 
