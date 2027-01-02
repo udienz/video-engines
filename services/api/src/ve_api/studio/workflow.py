@@ -697,6 +697,14 @@ def after_package(
         report["fallbacks"] = fallbacks
     if notes := visuals.mismatched_requirements(conn, str(video_id), video.video_revision):
         report["visual_notes"] = notes
+    if limits := visuals.motion_limitations(
+        conn,
+        str(video_id),
+        video.video_revision,
+        visuals.package_models(reports.get("models")),
+        visuals.package_models(reports.get("moving")),
+    ):
+        report["limitations"] = limits
     gaps = editorial.snapshot(conn, str(video_id))
     built = package is not None and decision is not None
     # A build that writes no package says why in gates.json; asking for a bundle it never made

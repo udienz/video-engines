@@ -684,3 +684,48 @@ def test_the_runner_asks_about_every_photo_and_goes_on_without_a_picture_reader(
     assert wanted == [["ice cube"], [], []]  # what the photo must show, as its scene says
     written = json.loads((tmp_path / studio_client.PHOTO_LOOKS).read_text())
     assert written == {"photo-a.jpg": "a watermark", "ai-s1.jpg": "garbled words"}
+
+
+def _scenes(folder: Path, scenes: list[dict]) -> None:
+    (folder / "scenes.json").write_text(json.dumps({"scenes": scenes}), encoding="utf-8")
+
+
+def _fallbacks(tmp_path: Path) -> list[dict]:
+    path = studio_package.fallbacks_path(tmp_path, "demo_id_short_std")
+    return json.loads(path.read_text(encoding="utf-8"))["items"] if path.is_file() else []
+
+
+def test_a_vector_scene_without_a_drawing_falls_back_and_says_so(tmp_path: Path) -> None:
+    folder = video_folder(tmp_path)
+    _scenes(folder, [{"id": "S1", "visual": {"type": "vector"}}])
+    studio_package.engine_pictures(tmp_path, "demo_id_short_std")
+    (item,) = _fallbacks(tmp_path)
+    assert (item["scene_id"], item["to"], item["reason"]) == (
+        "S1",
+        "ai_image",
+        "fallback.no_drawing",
+    )
+
+
+def test_a_replaced_picture_for_the_same_ref_leaves_one_manifest_row(tmp_path: Path) -> None:
+    folder = video_folder(tmp_path)
+    scene = {"id": "S1"}
+    for data in (b"one", b"two"):
+        studio_package.register(folder, scene, "AST-ENGINE-S1", "engine-s1.png", data, "x")
+    text = (folder / "assets" / "ASSET-MANIFEST.md").read_text(encoding="utf-8")
+    assert text.count("| AST-ENGINE-S1 |") == 1
+
+
+def test_a_refusal_for_older_bytes_is_cleared_and_recorded(tmp_path: Path) -> None:
+    folder = video_folder(tmp_path)
+    (folder / "assets" / "p.jpg").write_bytes(b"new bytes")
+    (folder / "assets" / "ASSET-MANIFEST.md").write_text(
+        "| Ref | File |\n| AST-1 | `p.jpg` |\n", encoding="utf-8"
+    )
+    _scenes(folder, [{"id": "S1", "narration": "a", "assets": ["AST-1"]}])
+    (tmp_path / ".studio").mkdir()
+    (tmp_path / ".studio/photo-looks.json").write_text('{"p.jpg": "news caption"}')
+    (tmp_path / ".studio/photo-looks-sha.json").write_text('{"p.jpg": "0000"}')
+    studio_package.pictures(tmp_path, "demo_id_short_std")
+    assert json.loads((tmp_path / ".studio/photo-looks.json").read_text()) == {}
+    assert [item["reason"] for item in _fallbacks(tmp_path)] == ["fallback.qa_stale"]

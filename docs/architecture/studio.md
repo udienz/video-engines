@@ -86,6 +86,27 @@ why no model applies. Add a picture to the scene or approve a model for it, or r
 provider, then retry the package task. A scene whose model turns out unreadable and that has no
 picture holds it the same way (gate `completeness`, with the model's reason).
 
+### Visual integrity report (never blocks)
+
+The `pre_handoff` report states what the package really shows, so a plan or a manifest is never
+read as proof. None of these entries holds a package; each names a scene and a stable reason.
+
+- `fallbacks` (from `package/fallbacks.json`): a scene whose chosen visual was replaced
+  (`fallback.no_drawing`, `fallback.no_still`, `fallback.photo_replaced`), kept although a look
+  refused it (`fallback.refused_photo_kept`), or whose refusal described older bytes
+  (`fallback.qa_stale`). A replaced picture is `checked` only when Studio looked at those bytes.
+- `limitations`: a required need that is bound or made but has no shown entry in `models.json` or
+  `moving.json` (`models.not_in_render`, `motion.not_shown`). A GLB made but missing from the render
+  bundle, or a model swapped for a still, ends up here instead of as a silent success.
+- `visual_notes`: a need the scenes already show whose demand is paused or failed.
+
+An empty `visual-requirements.json` is valid (a Video may need nothing), but it does not hide the
+assets the scenes declare: those are still read as optional needs. A sidecar with a few broken
+items is repaired item by item, and the repairs are audited (`studio.visual_requirements.repaired`).
+A replaced picture for the same asset ref replaces its manifest row, never adds a second one.
+Limits: the report does not re-run media checks, and it cannot tell whether a shown model looks
+right; that stays with the owner's review of the video.
+
 ## Built in S1: requests, presets, credentials
 
 A request asks Studio to make a video: `{input_type, input_text, preset_key, mode?, language?, overrides?}` (contract `studio-request.v1`). `input_type` is `brief` or `raw_script`; the text is stored exactly as given and cannot change (database trigger). A `develop` task carries `facts` in `.studio/task.json`: `given` for a raw script or a request a person made, whose facts the session takes as they are, and `check` for a brief a schedule or an agent wrote. `runner/scripts/find_facts.py` looks facts up in one step.

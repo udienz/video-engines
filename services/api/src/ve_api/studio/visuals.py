@@ -833,8 +833,9 @@ def sync_requirements(conn: Connection, video_id: str, now: datetime) -> dict[st
     sidecar = _latest_document(conn, video_id, SIDECAR_KIND)
     facts = _facts(conn, sidecar) if sidecar is not None else None
     scenes = _latest_document(conn, video_id, "scenes")
-    if facts is None:
-        # No sidecar, or one that could not be read at all: older packages only name scene assets.
+    if not facts:
+        # No sidecar, an unreadable one, or an empty one: an empty list must not hide the scene
+        # assets a session declared, so they are still read as optional needs.
         facts = _from_scenes(scenes) if scenes is not None else []
     if scenes is not None:
         # The 2D and 2.5D styles show no models.
@@ -2139,6 +2140,41 @@ def package_fallbacks(raw: Any) -> list[dict[str, Any]]:
             entry["checked"] = item["checked"]
         found.append(entry)
     return found
+
+
+def motion_limitations(
+    conn: Connection, video_id: str, revision: int, models: Any, moving: Any
+) -> list[dict[str, Any]]:
+    """Required needs whose bound model or requested movement the package does not show.
+
+    The runner reports per scene whether a model or a choreography is shown. A need that was
+    bound or made, and asked for a model or for movement, but has no shown entry, is named here
+    with a stable reason. The report does not block: it is the actionable limitation the owner
+    sees, so a planned or bound asset is never taken for one that was rendered.
+    """
+    shown_models = {m["scene_id"] for m in models if m["shown"]}
+    shown_moving = {m["scene_id"] for m in moving if m["shown"]}
+    rows = conn.execute(
+        text(
+            "SELECT requirement_key, scene_ids, actions, preferred_formats, resolution "
+            "FROM visual_requirement WHERE video_id = :v AND video_revision = :r "
+            "AND required AND resolution = ANY(:in_place) ORDER BY requirement_key LIMIT 100"
+        ),
+        {"v": video_id, "r": revision, "in_place": list(_IN_PLACE)},
+    ).all()
+    found: list[dict[str, Any]] = []
+    for row in rows:
+        for scene_id in row.scene_ids:
+            if row.actions and scene_id not in shown_moving:
+                reason = "motion.not_shown"
+            elif "glb" in row.preferred_formats and scene_id not in shown_models | shown_moving:
+                reason = "models.not_in_render"
+            else:
+                continue
+            found.append(
+                {"requirement_key": row.requirement_key, "scene_id": scene_id, "reason": reason}
+            )
+    return found[:100]
 
 
 def mismatched_requirements(conn: Connection, video_id: str, revision: int) -> list[dict[str, Any]]:
