@@ -37,7 +37,7 @@ from ve_api.studio import animation
 from ve_api.visual_assets.names import same_object
 from ve_api.visual_assets.settings import VisualAssetSettings
 from ve_contracts import choreography
-from ve_contracts.visual_requirements import VisualRequirementsV1
+from ve_contracts.visual_requirements import VisualRequirement, VisualRequirementsV1
 from ve_orchestrator import app_settings
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_persistence import audit
@@ -160,13 +160,13 @@ def catalog_category(category: str) -> str:
     return "prop" if name in _OBJECTS else name
 
 
-def _category(item: Any) -> str:
+def _category(category: str, preferred_formats: Iterable[str]) -> str:
     """A need only a model file can meet is an object, also when it was called a place.
 
     A mountain slope written as a ``place`` was otherwise never searched or built.
     """
-    model_only = [normal(name) for name in item.preferred_formats] == ["glb"]
-    return "prop" if model_only and normal(item.category) == "place" else str(item.category)
+    model_only = [normal(name) for name in preferred_formats] == ["glb"]
+    return "prop" if model_only and normal(category) == "place" else category
 
 
 def is_object(category: str) -> bool:
@@ -191,8 +191,174 @@ def spec_of(row: Any) -> Spec:
 # --- what a Video needs --------------------------------------------------------------------------
 
 
-def _facts(conn: Connection, document: Any) -> list[dict[str, Any]]:
-    """The requirements of a sidecar, or of the scene assets an older session declared."""
+# Patterns the sidecar contract uses, reused when a partly broken sidecar is salvaged.
+_KEY = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
+_CATEGORY = re.compile(r"^[a-z][a-z0-9 ._-]{0,63}$")
+_SCENE = re.compile(r"^S[1-9][0-9]{0,3}$")
+_SHOT = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+_FORMAT = re.compile(r"^[a-z0-9][a-z0-9.]{0,15}$")
+_PROJECTIONS = frozenset({"flat", "layered", "perspective", "any"})
+_FACTUALITY = frozenset({"expressive", "documentary", "illustrative", "any"})
+# Bounded audit of a salvaged sidecar: enough to see what was repaired, never a wall of text.
+_SALVAGE_NOTES = 20
+
+
+def _dedupe(items: list[Any], pattern: re.Pattern[str], limit: int) -> list[str]:
+    found: list[str] = []
+    for item in items:
+        if isinstance(item, str) and pattern.fullmatch(item) and item not in found:
+            found.append(item)
+            if len(found) == limit:
+                break
+    return found
+
+
+def _short_list(raw: Any, limit: int) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+    found: list[str] = []
+    for item in raw:
+        if not isinstance(item, str):
+            continue
+        text = item.strip()[:120]
+        if text and text not in found:
+            found.append(text)
+            if len(found) == limit:
+                break
+    return found
+
+
+def _choice(value: Any, allowed: frozenset[str]) -> str:
+    return value if isinstance(value, str) and value in allowed else "any"
+
+
+def _repair_item(raw: Any, index: int) -> tuple[dict[str, Any] | None, list[str]]:
+    """Repair one requirement deterministically, or return None and why it could not be kept.
+
+    Every field is bounded by the same limits as the contract. Only safe normalizations are made:
+    trimming, truncating long prose, folding case, dropping repeated or malformed identifiers, and
+    falling back to a contract default. An item whose subject, key, category or scene scope is
+    missing is rejected rather than guessed.
+    """
+    if not isinstance(raw, dict):
+        return None, [f"rejected item {index}: not an object"]
+    key = raw.get("requirement_key")
+    if not isinstance(key, str) or not _KEY.fullmatch(key):
+        return None, [f"rejected item {index}: invalid requirement_key"]
+    concept = raw.get("concept")
+    if not isinstance(concept, str) or not concept.strip():
+        return None, [f"rejected {key}: missing concept"]
+    concept = concept.strip()
+    notes: list[str] = []
+    if len(concept) > 300:
+        concept = concept[:300].rstrip()
+        notes.append(f"{key}: concept truncated to 300")
+    category = raw.get("category")
+    if not isinstance(category, str) or not category.strip():
+        return None, [f"rejected {key}: missing category"]
+    category = "_".join(category.strip().lower().split())
+    if len(category) > 64:
+        category = category[:64].rstrip(" ._-")
+        notes.append(f"{key}: category truncated to 64")
+    if not _CATEGORY.fullmatch(category):
+        return None, [f"rejected {key}: invalid category"]
+    raw_scenes = raw.get("scene_ids")
+    scenes = _dedupe(raw_scenes, _SCENE, 64) if isinstance(raw_scenes, list) else []
+    if not scenes:
+        return None, [f"rejected {key}: no valid scene_ids"]
+    if isinstance(raw_scenes, list) and len(raw_scenes) > 64:
+        notes.append(f"{key}: scene_ids truncated to 64")
+    raw_shots = raw.get("shot_ids")
+    shots = _dedupe(raw_shots, _SHOT, 128) if isinstance(raw_shots, list) else []
+    features = _short_list(raw.get("features"), 32)
+    actions = _short_list(raw.get("actions"), 32)
+    raw_formats = raw.get("preferred_formats")
+    formats: list[Any] = raw_formats if isinstance(raw_formats, list) else []
+    formats = _dedupe(
+        [item.strip().lower() for item in formats if isinstance(item, str)], _FORMAT, 8
+    )
+    if isinstance(raw_formats, list) and len(formats) != len(raw_formats):
+        notes.append(f"{key}: preferred_formats filtered")
+    for field, limit in (("features", 32), ("actions", 32)):
+        value = raw.get(field)
+        if isinstance(value, list) and len(value) > limit:
+            notes.append(f"{key}: {field} truncated to {limit}")
+    item: dict[str, Any] = {
+        "requirement_key": key,
+        "concept": concept,
+        "category": category,
+        "scene_ids": scenes,
+        "shot_ids": shots,
+        "required": raw["required"] if type(raw.get("required")) is bool else True,
+        "projection": _choice(raw.get("projection"), _PROJECTIONS),
+        "features": features,
+        "actions": actions,
+        "factuality": _choice(raw.get("factuality"), _FACTUALITY),
+        "preferred_formats": formats,
+    }
+    style = raw.get("style")
+    if isinstance(style, str) and style.strip():
+        style = style.strip()
+        if len(style) > 200:
+            style = style[:200].rstrip()
+            notes.append(f"{key}: style truncated to 200")
+        item["style"] = style
+    continuity = raw.get("continuity_key")
+    if isinstance(continuity, str) and _KEY.fullmatch(continuity):
+        item["continuity_key"] = continuity
+    try:
+        VisualRequirement.model_validate(item)
+    except ValueError as exc:
+        return None, [f"rejected {key}: {str(exc)[:200]}"]
+    if notes:
+        notes.insert(0, f"{key}: repaired")
+    return item, notes
+
+
+def _fact_of(item: Any) -> dict[str, Any]:
+    values = item.model_dump() if hasattr(item, "model_dump") else dict(item)
+    preferred = list(values.get("preferred_formats") or [])
+    category = _category(str(values.get("category") or "prop"), preferred)
+    fact: dict[str, Any] = {
+        "requirement_key": values["requirement_key"],
+        "concept": values["concept"],
+        "category": category,
+        "scene_ids": list(values["scene_ids"]),
+        "shot_ids": list(values["shot_ids"]),
+        "required": values["required"],
+        "projection": values["projection"],
+        "style": values.get("style"),
+        "features": list(values["features"]),
+        "actions": list(values["actions"]),
+        "factuality": values["factuality"],
+        "preferred_formats": preferred,
+        "continuity_key": values.get("continuity_key"),
+        "source": "sidecar",
+    }
+    return fact
+
+
+def _invalid_sidecar(conn: Connection, document: Any, error: str) -> None:
+    log.warning("visual requirements of %s are not readable: %s", document.scope_id, error)
+    audit.record(
+        conn,
+        actor=ACTOR,
+        action="studio.visual_requirements.invalid",
+        entity_type="studio_document",
+        entity_id=f"video:{document.scope_id}:{SIDECAR_PATH}",
+        reason_code="studio.visual_requirements_invalid",
+        after={"error": error[:500]},
+    )
+
+
+def _facts(conn: Connection, document: Any) -> list[dict[str, Any]] | None:
+    """The requirements of a sidecar, salvaging what can be repaired safely.
+
+    A sidecar that fails the contract is not thrown away whole when its version is known and some
+    items still describe a real need. Each item is repaired within the contract's limits and the
+    repairs and rejections are recorded in the audit log; an unreadable or wholly unsalvageable
+    sidecar keeps the existing invalid record and never fails the session.
+    """
     try:
         # Older editorial prompts name the contract instead of its numeric version.
         # Normalize only this exact alias, never overwrite a declared schema version.
@@ -200,38 +366,50 @@ def _facts(conn: Connection, document: Any) -> list[dict[str, Any]]:
         if isinstance(data, dict) and data.get("contract") == "visual-requirements@1":
             data.pop("contract")
             data.setdefault("schema_version", 1)
+    except ValueError as exc:
+        _invalid_sidecar(conn, document, str(exc))
+        return None
+    try:
         parsed = VisualRequirementsV1.model_validate(data)
-    except ValueError as exc:  # a broken sidecar never fails a session: it is recorded and skipped
-        log.warning("visual requirements of %s are not readable: %s", document.scope_id, exc)
-        audit.record(
-            conn,
-            actor=ACTOR,
-            action="studio.visual_requirements.invalid",
-            entity_type="studio_document",
-            entity_id=f"video:{document.scope_id}:{SIDECAR_PATH}",
-            reason_code="studio.visual_requirements_invalid",
-            after={"error": str(exc)[:500]},
-        )
-        return []
-    return [
-        {
-            "requirement_key": item.requirement_key,
-            "concept": item.concept,
-            "category": _category(item),
-            "scene_ids": item.scene_ids,
-            "shot_ids": item.shot_ids,
-            "required": item.required,
-            "projection": item.projection,
-            "style": item.style,
-            "features": item.features,
-            "actions": item.actions,
-            "factuality": item.factuality,
-            "preferred_formats": item.preferred_formats,
-            "continuity_key": item.continuity_key,
-            "source": "sidecar",
-        }
-        for item in parsed.requirements
-    ]
+    except ValueError:
+        parsed = None
+    if parsed is not None:
+        return [_fact_of(item) for item in parsed.requirements]
+    if (
+        not isinstance(data, dict)
+        or data.get("schema_version") != 1
+        or not isinstance(data.get("requirements"), list)
+    ):
+        _invalid_sidecar(conn, document, "expected schema_version 1 with a requirements list")
+        return None
+    raw_items = list(data["requirements"])
+    notes: list[str] = []
+    if len(raw_items) > 256:
+        notes.append(f"requirements truncated to 256 from {len(raw_items)}")
+        raw_items = raw_items[:256]
+    facts: list[dict[str, Any]] = []
+    for index, raw in enumerate(raw_items, start=1):
+        repaired, why = _repair_item(raw, index)
+        notes += why
+        if repaired is not None:
+            facts.append(_fact_of(repaired))
+    if not facts:
+        _invalid_sidecar(conn, document, "; ".join(notes[:5]) or "no valid requirements")
+        return None
+    audit.record(
+        conn,
+        actor=ACTOR,
+        action="studio.visual_requirements.repaired",
+        entity_type="studio_document",
+        entity_id=f"video:{document.scope_id}:{SIDECAR_PATH}",
+        reason_code="studio.visual_requirements_repaired",
+        after={
+            "repaired": len(facts),
+            "rejected": sum(1 for note in notes if note.startswith("rejected ")),
+            "notes": notes[:_SALVAGE_NOTES],
+        },
+    )
+    return facts
 
 
 def _from_scenes(document: Any) -> list[dict[str, Any]]:
@@ -301,12 +479,13 @@ def _owner(beat: dict[str, str], objects: list[dict[str, Any]]) -> dict[str, Any
 
 
 def _choreographed(document: Any, facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The movements of a ``model`` scene, given to the object that moves.
+    """The movements a choreographed scene asks for, given to the object that moves.
 
     A session that choreographs a scene need not repeat its movements in the sidecar. With one
     object in the scene, it is that object. With several, each beat goes to the object its mover
     is named after; a beat that names none of them, or more than one equally, is added to nothing,
-    because only the session knows which one moves.
+    because only the session knows which one moves. Drawings of a ``vector`` scene carry their
+    beats too, so a drawing that cannot move is not mistaken for a still that fulfilled the motion.
     """
     try:
         scenes = json.loads(document.body)["scenes"]
@@ -314,15 +493,27 @@ def _choreographed(document: Any, facts: list[dict[str, Any]]) -> list[dict[str,
         return facts
     for scene in scenes if isinstance(scenes, list) else []:
         visual = scene.get("visual") if isinstance(scene, dict) else None
-        if not isinstance(visual, dict) or visual.get("type") != "model":
+        if not isinstance(visual, dict):
             continue
-        objects = [
-            fact
-            for fact in facts
-            if scene.get("id") in fact["scene_ids"] and "glb" in fact["preferred_formats"]
-        ]
-        beats = choreography.readable_beats(scene)
-        for beat in beats:
+        kind = visual.get("type")
+        scene_id = scene.get("id")
+        if kind == "model":
+            objects = [
+                fact
+                for fact in facts
+                if scene_id in fact["scene_ids"] and "glb" in fact["preferred_formats"]
+            ]
+        elif kind == "vector":
+            objects = [
+                fact
+                for fact in facts
+                if scene_id in fact["scene_ids"]
+                and fact.get("category", "").startswith(VECTOR)
+                and "png" in fact["preferred_formats"]
+            ]
+        else:
+            continue
+        for beat in choreography.readable_beats(scene):
             owner = objects[0] if len(objects) == 1 else _owner(beat, objects)
             if owner is not None:
                 moves = list(dict.fromkeys([*owner["actions"], choreography.action_of(beat)]))
@@ -340,7 +531,13 @@ def _from_model_scenes(document: Any, facts: list[dict[str, Any]]) -> list[dict[
         scenes = json.loads(document.body)["scenes"]
     except (ValueError, KeyError, TypeError):
         return []
-    covered = {scene_id for fact in facts for scene_id in fact["scene_ids"]}
+    # A scene-asset entry names a picture file, not the model the scene wants, so it covers nothing.
+    covered = {
+        scene_id
+        for fact in facts
+        if fact.get("source") != "scenes"
+        for scene_id in fact["scene_ids"]
+    }
     found: list[dict[str, Any]] = []
     for scene in scenes:
         visual = scene.get("visual") if isinstance(scene, dict) else None
@@ -504,14 +701,21 @@ def _narrow_bound(conn: Connection, video_id: str, facts: list[dict[str, Any]]) 
             fact["bound"] = True
 
 
-def _drawn(conn: Connection, video_id: str) -> tuple[set[str], set[str]]:
-    """The scenes that show something of their own, and the ids of the objects they draw.
+def _drawn(
+    conn: Connection, video_id: str
+) -> tuple[set[str], set[str], set[str], set[str], set[str]]:
+    """What the Video's own records show: scenes, composed objects, and their visual kinds.
 
-    A scene counts when its storyboard entry has a composition with an object other than a label,
-    when it carries an asset, or when it chose a photo or a generated picture.
+    A storyboard composition with an object other than a label draws that object in place. Scene
+    ``assets`` and ``photo`` / ``ai_image`` / ``vector`` / ``render`` / ``model`` scenes have their
+    own picture. ``vector_scenes`` draws only the layers it was made with, so a still drawing does
+    not show requested movement.
     """
     scenes: set[str] = set()
     objects: set[str] = set()
+    composed: set[str] = set()
+    model_scenes: set[str] = set()
+    vector_scenes: set[str] = set()
     for body in _storyboards(conn, video_id):
         try:
             entries = json.loads(body)
@@ -527,6 +731,7 @@ def _drawn(conn: Connection, video_id: str) -> tuple[set[str], set[str]]:
                 for item in drawn if isinstance(drawn, list) else []:
                     if isinstance(item, dict) and item.get("kind") != "label":
                         scenes.add(scene_id)
+                        composed.add(scene_id)
                         objects.add(str(item.get("id")))
     document = _latest_document(conn, video_id, "scenes")
     try:
@@ -536,17 +741,42 @@ def _drawn(conn: Connection, video_id: str) -> tuple[set[str], set[str]]:
     for scene in listed:
         visual = scene.get("visual")
         kind = visual.get("type") if isinstance(visual, dict) else None
+        scene_id = str(scene.get("id"))
         if scene.get("assets") or kind in ("photo", "ai_image", "model", "render", "vector"):
-            scenes.add(str(scene.get("id")))
-    return scenes, objects
+            scenes.add(scene_id)
+        if kind in ("model", "render"):
+            model_scenes.add(scene_id)
+        if kind == "vector":
+            vector_scenes.add(scene_id)
+    return scenes, objects, composed, model_scenes, vector_scenes
 
 
-def _how_made(fact: dict[str, Any], scenes: set[str], objects: set[str]) -> str | None:
-    """How the Video itself shows the need, or None when one of its scenes shows nothing."""
+def _how_made(
+    fact: dict[str, Any],
+    scenes: set[str],
+    objects: set[str],
+    composed: set[str],
+    model_scenes: set[str],
+    vector_scenes: set[str],
+) -> str | None:
+    """How the Video itself shows the need, or None when its scenes only hold a placeholder.
+
+    A picture or a storyboard composition is in place. A scene that chose ``model`` or ``render``
+    only describes a subject: until its file or still is bound, the need still waits, especially
+    when it asks for a GLB. A still picture -- a photo, an AI fallback, or a drawing with no
+    layers -- never fulfils a movement: a ``vector`` scene's drawing moves only in the layers it
+    was made with. Such a need waits for its generated asset instead of being called made.
+    """
     if fact.get("bound") or not fact["scene_ids"] or not set(fact["scene_ids"]) <= scenes:
         return None
     if fact["requirement_key"] in objects:
         return "drawn as an object of its scenes"
+    ids = set(fact["scene_ids"])
+    still_composition = not (ids <= composed)
+    asks_motion = bool(fact["actions"]) and still_composition
+    asks_model = "glb" in fact["preferred_formats"] and bool(ids & (model_scenes | vector_scenes))
+    if asks_motion or (asks_model and still_composition):
+        return None
     return "its scenes have their own drawing or picture"
 
 
@@ -612,18 +842,20 @@ def sync_requirements(conn: Connection, video_id: str, now: datetime) -> dict[st
         return {"requirements": 0, "resolved": 0, "demands": 0}
     revision = video.video_revision
     sidecar = _latest_document(conn, video_id, SIDECAR_KIND)
-    facts = _facts(conn, sidecar) if sidecar is not None else []
+    facts = _facts(conn, sidecar) if sidecar is not None else None
     scenes = _latest_document(conn, video_id, "scenes")
+    if not facts:
+        # No sidecar, an unreadable one, or an empty one: an empty list must not hide the scene
+        # assets a session declared, so they are still read as optional needs.
+        facts = _from_scenes(scenes) if scenes is not None else []
     if scenes is not None:
-        if not facts:
-            facts = _from_scenes(scenes)
         # The 2D and 2.5D styles show no models.
         if not animation.visual_style(conn, video_id).startswith(animation.STYLE_PREFIX):
             facts += _from_model_scenes(scenes, facts)
-        facts = _choreographed(scenes, facts)
         facts += _from_vector_scenes(scenes)
+        facts = _choreographed(scenes, facts)
     _narrow_bound(conn, video_id, facts)
-    scenes_drawn, objects_drawn = _drawn(conn, video_id)
+    drawn = _drawn(conn, video_id)
     keys = [fact["requirement_key"] for fact in facts]
     if len(set(keys)) != len(keys):
         facts = list({fact["requirement_key"]: fact for fact in facts}.values())
@@ -642,9 +874,7 @@ def sync_requirements(conn: Connection, video_id: str, now: datetime) -> dict[st
     demands = 0
     for fact in facts:
         requirement_id = _upsert_requirement(conn, video_id, revision, fact, now)
-        resolution = resolve_requirement(
-            conn, requirement_id, now, _how_made(fact, scenes_drawn, objects_drawn)
-        )
+        resolution = resolve_requirement(conn, requirement_id, now, _how_made(fact, *drawn))
         if resolution == "demand":
             demands += 1
         resolved += 1
@@ -1353,14 +1583,15 @@ def resolve_requirement(
         )
         return "made"
     if not row.required:
+        wanted = flags()[1] and (model_could_serve(spec) or spec.category.startswith(VECTOR))
         conn.execute(
             text(
                 "UPDATE visual_requirement SET resolution = 'optional_missing', "
-                "resolved_version_id = NULL, demand_id = NULL, "
+                "resolved_version_id = NULL, demand_id = :d, "
                 "resolution_reason = 'optional and nothing compatible', updated_at = :n "
                 "WHERE id = :id"
             ),
-            {"n": now, "id": requirement_id},
+            {"d": demand_for(conn, spec, now) if wanted else None, "n": now, "id": requirement_id},
         )
         return "optional_missing"
     gap = gap_reason(conn, spec)
@@ -1872,11 +2103,32 @@ def gate(conn: Connection, video_id: str, revision: int) -> tuple[bool, list[dic
 
 
 _MODEL_REASON = re.compile(r"(models|motion)\.[a-z_]{1,40}")
+_FALLBACK_REASON = re.compile(r"fallback\.[a-z_]{1,40}")
+_FALLBACK_KIND = re.compile(r"[a-z_]{1,32}")
 _SCENE_ID = re.compile(r"[A-Za-z0-9_-]{1,32}")
+_MODEL_SCENES = frozenset({"model", "render"})
+_REPORTED_KEYS = 16
+
+
+def _reported_keys(raw: Any) -> list[str]:
+    """The requirements a shown scene entry names, bounded and validated like any report field."""
+    if not isinstance(raw, list) or len(raw) > _REPORTED_KEYS:
+        return []
+    keys: list[str] = []
+    for item in raw:
+        if not isinstance(item, str) or not _KEY.fullmatch(item):
+            return []
+        if item not in keys:
+            keys.append(item)
+    return keys
 
 
 def package_models(raw: Any) -> list[dict[str, Any]]:
-    """The runner's report of which scenes show their model or move, read as untrusted data."""
+    """The runner's report of which scenes show their model or move, read as untrusted data.
+
+    A newer report also names the ``requirement_keys`` a shown scene rendered; a report with only
+    scene ids stays valid and is treated as scene-level evidence.
+    """
     found = []
     for item in raw[:200] if isinstance(raw, list) else []:
         if not isinstance(item, dict) or not isinstance(item.get("shown"), bool):
@@ -1886,8 +2138,234 @@ def package_models(raw: Any) -> list[dict[str, Any]]:
             continue
         if reason is not None and not _MODEL_REASON.fullmatch(str(reason)):
             continue
-        found.append({"scene_id": scene_id, "shown": item["shown"], "reason": reason})
+        entry: dict[str, Any] = {"scene_id": scene_id, "shown": item["shown"], "reason": reason}
+        keys = _reported_keys(item.get("requirement_keys"))
+        if keys:
+            entry["requirement_keys"] = keys
+        found.append(entry)
     return found
+
+
+def package_fallbacks(raw: Any) -> list[dict[str, Any]]:
+    """The runner's report of scenes whose chosen visual was replaced or left unchecked.
+
+    Each entry says which scene changed, why, and for a replaced picture whether Studio ever
+    looked at the replacement's bytes. Read as untrusted data, bounded like the other reports.
+    """
+    items = raw.get("items") if isinstance(raw, dict) else None
+    found = []
+    for item in items[:200] if isinstance(items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        scene_id, reason = item.get("scene_id"), item.get("reason")
+        if not isinstance(scene_id, str) or not _SCENE_ID.fullmatch(scene_id):
+            continue
+        if not isinstance(reason, str) or not _FALLBACK_REASON.fullmatch(reason):
+            continue
+        entry: dict[str, Any] = {"scene_id": scene_id, "reason": reason}
+        for key in ("from", "to"):
+            value = item.get(key)
+            if isinstance(value, str) and _FALLBACK_KIND.fullmatch(value):
+                entry[key] = value
+        detail = item.get("detail")
+        if isinstance(detail, str) and detail:
+            entry["detail"] = detail[:300]
+        if isinstance(item.get("checked"), bool):
+            entry["checked"] = item["checked"]
+        found.append(entry)
+    return found
+
+
+def _scene_types(conn: Connection, video_id: str) -> dict[str, str]:
+    """The visual type each scene declares, so a vector drawing never counts as a model."""
+    types: dict[str, str] = {}
+    for scene in scenes_of(conn, video_id).get("scenes", []):
+        scene_id, visual = scene.get("id"), scene.get("visual")
+        kind = visual.get("type") if isinstance(visual, dict) else None
+        if isinstance(scene_id, str) and isinstance(kind, str):
+            types[scene_id] = kind
+    return types
+
+
+_Evidence = tuple[set[str], set[str], dict[str, set[str]]]
+
+
+def _package_evidence(entries: list[dict[str, Any]]) -> _Evidence:
+    """The shown scenes, keyed scenes, and shown keys of one package report.
+
+    A scene reported only by its id is scene-level evidence; a scene whose entry names
+    ``requirement_keys`` is checked by key, so one requirement never vouches for another.
+    """
+    shown_scenes: set[str] = set()
+    keyed_scenes: set[str] = set()
+    shown_keys: dict[str, set[str]] = {}
+    for entry in entries:
+        scene_id = entry["scene_id"]
+        keys = entry.get("requirement_keys")
+        if keys:
+            keyed_scenes.add(scene_id)
+            if entry["shown"]:
+                shown_keys.setdefault(scene_id, set()).update(keys)
+        elif entry["shown"]:
+            shown_scenes.add(scene_id)
+    return shown_scenes, keyed_scenes, shown_keys
+
+
+def _delivery(
+    scene_id: str,
+    key: str,
+    needs: dict[str, set[str]],
+    evidence: _Evidence,
+) -> str:
+    """Whether one report delivers a requirement: ``shown``, ``unverified``, or ``missing``."""
+    shown_scenes, keyed_scenes, shown_keys = evidence
+    if scene_id in keyed_scenes:
+        return "shown" if key in shown_keys.get(scene_id, set()) else "missing"
+    if scene_id not in shown_scenes:
+        return "missing"
+    # Scene-level proof cannot tell two needs of the same kind in one scene apart.
+    return "unverified" if len(needs.get(scene_id, set())) > 1 else "shown"
+
+
+def _verdict(*signals: str) -> str:
+    """The strongest delivery the reports prove: shown beats unverified beats missing."""
+    for step in ("shown", "unverified"):
+        if step in signals:
+            return step
+    return "missing"
+
+
+def motion_limitations(
+    conn: Connection,
+    video_id: str,
+    revision: int,
+    models: Any,
+    moving: Any,
+    fallbacks: Any = None,
+) -> list[dict[str, Any]]:
+    """Needs whose bound model or requested movement the package does not show, never blocking.
+
+    Model delivery (``models.json`` shown, or a model/render scene whose moving entry is shown)
+    and motion delivery (``moving.json`` shown) are checked separately, so a moving vector drawing
+    never stands in for a model that was asked for. A requirement with non-empty ``actions`` asks
+    for movement even when it is optional and whatever its resolution; a GLB need is checked when
+    it asks for ``glb`` and was bound or made.
+
+    Each finding carries a ``status``: ``limitation`` when the delivery is missing and nothing
+    replaced it; ``fallback`` when the scene recorded an explicit replacement in
+    ``fallbacks.json``, whose reason is kept as ``substitute``; ``unverified`` when the report
+    only describes the scene and more than one requirement in that scene needs the same delivery,
+    so the evidence cannot say which one is shown. The report does not block: it is the actionable
+    limitation the owner sees, so a planned or bound asset is never taken for one that was
+    rendered.
+    """
+    model_evidence = _package_evidence(package_models(models))
+    moving_evidence = _package_evidence(package_models(moving))
+    types = _scene_types(conn, video_id)
+    fallback_by_scene: dict[str, str] = {}
+    for reported in package_fallbacks(fallbacks):
+        fallback_by_scene.setdefault(reported["scene_id"], reported["reason"])
+    rows = conn.execute(
+        text(
+            "SELECT requirement_key, scene_ids, actions, preferred_formats, resolution "
+            "FROM visual_requirement WHERE video_id = :v AND video_revision = :r "
+            "ORDER BY requirement_key"
+        ),
+        {"v": video_id, "r": revision},
+    ).all()
+    glb_needs: dict[str, set[str]] = {}
+    motion_needs: dict[str, set[str]] = {}
+    for row in rows:
+        asks_glb = "glb" in (row.preferred_formats or []) and row.resolution in _IN_PLACE
+        asks_motion = bool(row.actions)
+        for scene_id in row.scene_ids or []:
+            if asks_glb:
+                glb_needs.setdefault(scene_id, set()).add(row.requirement_key)
+            if asks_motion:
+                motion_needs.setdefault(scene_id, set()).add(row.requirement_key)
+    found: list[dict[str, Any]] = []
+    for row in rows:
+        asks_glb = "glb" in (row.preferred_formats or []) and row.resolution in _IN_PLACE
+        asks_motion = bool(row.actions)
+        if not asks_glb and not asks_motion:
+            continue
+        for scene_id in row.scene_ids or []:
+            motion = (
+                _delivery(scene_id, row.requirement_key, motion_needs, moving_evidence)
+                if asks_motion
+                else "shown"
+            )
+            glb = "shown"
+            if asks_glb:
+                signals = [_delivery(scene_id, row.requirement_key, glb_needs, model_evidence)]
+                # A choreographed model/render scene shows its GLB through its moving entry too.
+                if types.get(scene_id) in _MODEL_SCENES:
+                    signals.append(
+                        _delivery(scene_id, row.requirement_key, glb_needs, moving_evidence)
+                    )
+                glb = _verdict(*signals)
+            if motion == "missing":
+                state, reason = "missing", "motion.not_shown"
+            elif glb == "missing":
+                state, reason = "missing", "models.not_in_render"
+            elif motion == "unverified":
+                state, reason = "unverified", "motion.scene_level_only"
+            elif glb == "unverified":
+                state, reason = "unverified", "models.scene_level_only"
+            else:
+                continue
+            substitute = fallback_by_scene.get(scene_id)
+            if state == "missing" and substitute is not None:
+                entry: dict[str, Any] = {
+                    "requirement_key": row.requirement_key,
+                    "scene_id": scene_id,
+                    "status": "fallback",
+                    "reason": reason,
+                    "substitute": substitute,
+                }
+            else:
+                entry = {
+                    "requirement_key": row.requirement_key,
+                    "scene_id": scene_id,
+                    "status": "unverified" if state == "unverified" else "limitation",
+                    "reason": reason,
+                }
+            found.append(entry)
+    return found
+
+
+def mismatched_requirements(conn: Connection, video_id: str, revision: int) -> list[dict[str, Any]]:
+    """Needs a Video's scenes already show, whose linked demand still waits or ended without one.
+
+    ``made`` is about the scenes at hand; the demand is the search for a better or reusable
+    asset. When the search failed or was paused the two records still differ, so the gate report
+    names each one instead of hiding the failed demand behind the resolution.
+    """
+    rows = conn.execute(
+        text(
+            "SELECT r.requirement_key, r.resolution, r.demand_id, d.state, d.waiting_reason "
+            "FROM visual_requirement r JOIN visual_demand d ON d.id = r.demand_id "
+            "WHERE r.video_id = :v AND r.video_revision = :r AND r.resolution = ANY(:in_place) "
+            "AND (d.state = 'paused' OR (d.state = 'open' AND d.waiting_reason = ANY(:failed))) "
+            "ORDER BY r.requirement_key LIMIT 50"
+        ),
+        {
+            "v": video_id,
+            "r": revision,
+            "in_place": list(_IN_PLACE),
+            "failed": list(RETRY_REASONS),
+        },
+    ).all()
+    return [
+        {
+            "requirement_key": row.requirement_key,
+            "resolution": row.resolution,
+            "demand_id": str(row.demand_id),
+            "demand_state": row.state,
+            "demand_reason": row.waiting_reason,
+        }
+        for row in rows
+    ]
 
 
 # Above this share of borrowed pictures the owner is told to watch the video before publishing.

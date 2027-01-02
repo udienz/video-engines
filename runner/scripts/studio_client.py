@@ -52,6 +52,7 @@ IMAGE_COST_LOG = ".studio/image-costs.jsonl"
 IMAGE_PROVENANCE_LOG = ".studio/image-provenance.jsonl"
 PRODUCTION = ".studio/production.json"
 PHOTO_LOOKS = ".studio/photo-looks.json"  # why a photo should be replaced, by file name
+PHOTO_LOOKS_SHA = ".studio/photo-looks-sha.json"  # the exact bytes Studio looked at, by file name
 IMAGE_KEY_FILE = "image-key"
 FALLBACK_IMAGE_KEY_FILE = "image-fallback-key"
 SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
@@ -363,6 +364,7 @@ def cmd_photo_looks(args: argparse.Namespace) -> int:
     """Ask Studio to look at the photos and AI pictures of a package, so an unfit one is replaced."""
     claim = load_claim(args.claim)
     problems = {}
+    looked = {}
     chosen = chosen_library_pictures(Path(args.workdir))
     for item in claim["materialize"]:
         name = Path(item["path"]).name
@@ -385,7 +387,9 @@ def cmd_photo_looks(args: argparse.Namespace) -> int:
             break
         if look["problem"]:
             problems[name] = look["problem"]
+            looked[name] = item["sha256"]  # the verdict describes these exact bytes, not the name
     write_file(Path(args.workdir) / PHOTO_LOOKS, json.dumps(problems).encode())
+    write_file(Path(args.workdir) / PHOTO_LOOKS_SHA, json.dumps(looked).encode())
     return 0
 
 
@@ -494,7 +498,7 @@ def image_provenance_from(workdir: Path) -> list[dict]:
 
 
 def package_reports(workdir: Path, claim: dict) -> dict:
-    """gates, package, decision, shown models, moving scenes and borrowed pictures of ``studio_package.py``, for the pre-handoff gate."""
+    """gates, package, decision, shown models, moving scenes, borrowings and fallbacks of ``studio_package.py``, for the pre-handoff gate."""
     folder = workdir / "videos" / claim["video_id"] / "package"
     reports = {}
     for key, name in (
@@ -504,6 +508,7 @@ def package_reports(workdir: Path, claim: dict) -> dict:
         ("models", "models.json"),
         ("moving", "moving.json"),
         ("borrowed", "borrowed.json"),
+        ("fallbacks", "fallbacks.json"),
     ):
         data = read_regular(folder / name)
         if data is not None:

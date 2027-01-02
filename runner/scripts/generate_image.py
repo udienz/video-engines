@@ -268,10 +268,14 @@ def record(
     )
     row = (
         f"| {ref} | `{file}` | {len(data)} | `{hashlib.sha256(data).hexdigest()}` "
-        f"| gambar buatan AI | {factuality} | {scene_id} |\n"
+        f"| gambar buatan AI | {factuality} | {scene_id} |"
     )
-    text = manifest.read_text(encoding="utf-8")
-    manifest.write_text(text.rstrip("\n") + "\n" + row, encoding="utf-8")
+    # A replaced picture for the same ref replaces its row, never adds a second one (VID-06).
+    kept = [
+        line for line in manifest.read_text(encoding="utf-8").splitlines()
+        if not line.startswith(f"| {ref} |")
+    ]
+    manifest.write_text("\n".join([*kept, row]) + "\n", encoding="utf-8")
     return ref
 
 

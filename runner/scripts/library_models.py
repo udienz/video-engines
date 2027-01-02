@@ -467,8 +467,14 @@ def _picture_shots(scene: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def _scene(scene_id: str, reason: str | None = None) -> dict[str, Any]:
-    return {"scene_id": scene_id, "shown": reason is None, "reason": reason}
+def _scene(
+    scene_id: str, reason: str | None = None, keys: list[str] | None = None
+) -> dict[str, Any]:
+    entry: dict[str, Any] = {"scene_id": scene_id, "shown": reason is None, "reason": reason}
+    # Name the bindings actually shown, so Studio can tell two needs in one scene apart.
+    if keys:
+        entry["requirement_keys"] = list(dict.fromkeys(keys))[:16]
+    return entry
 
 
 def show(
@@ -507,7 +513,7 @@ def show(
             report.append(_scene(scene["id"], "models.share_reached"))
             continue
         bindings = chosen.get(scene["id"], [])[: max(1, total // MIN_WORDS)]
-        usable: list[tuple[str, str, bytes]] = []
+        usable: list[tuple[str, str, str, bytes]] = []
         refused = "models.unreadable"
         for binding in bindings:
             key = binding["requirement_key"]
@@ -518,13 +524,13 @@ def show(
                         refused = "models.limit"
                         raise ModelError(f"a video shows at most {MAX_MODELS} models")
                     outlines[digest] = outline(data)
-                usable.append((digest, name, data))
+                usable.append((key, digest, name, data))
             except (build_bundle.BundleError, ValueError, KeyError, IndexError, TypeError, struct.error) as exc:
                 print(f"{scene['id']}: keeps its picture, model {key} not shown: {exc}")
         if usable:
             picture = _backdrop(scene, files, pictures)
         try:
-            for n, (digest, _, data) in enumerate(usable):
+            for n, (_, digest, _, data) in enumerate(usable):
                 words = [total * n // len(usable), total * (n + 1) // len(usable)]
                 motions = []
                 spin: str | None = None
@@ -549,12 +555,12 @@ def show(
             if scene["id"] in chosen:
                 report.append(_scene(scene["id"], refused))
             continue
-        report.append(_scene(scene["id"]))
+        report.append(_scene(scene["id"], keys=[key for key, _, _, _ in usable]))
         shown += len(shots)
         spoken += total
         scene.pop("images", None)
         scene["shots"] = shots
-        files.update({name: data for _, name, data in usable})
+        files.update({name: data for _, _, name, data in usable})
         print(f"{scene['id']}: shows {len(shots)} registered model(s)")
     _report(moves, moving)
     if shown:

@@ -228,7 +228,7 @@ if [ "$KIND" = "package" ]; then
   restore_pictures
   # A photo with a news caption, or of another object, is replaced by the build; without this answer it stays.
   client photo-looks "$CLAIM" "$WORKDIR" 2>> "$RUN_DIR/session.err" || true
-  [ -z "${EDITOR_USER:-}" ] || setfacl -m "u:$EDITOR_USER:r" "$WORKDIR/.studio/photo-looks.json" 2>/dev/null
+  [ -z "${EDITOR_USER:-}" ] || setfacl -m "u:$EDITOR_USER:r" "$WORKDIR/.studio/photo-looks.json" "$WORKDIR/.studio/photo-looks-sha.json" 2>/dev/null
   # umask 022: sudo keeps our 077, and files the other user writes would be unreadable to collect.
   # PYTHONPATH is the path proved above: the sanitized environment is kept, the dependencies stay.
   ${RUN_AS:-} env -i PATH="/usr/bin:/bin" LC_ALL=C.UTF-8 PYTHONPATH="$DEPS_PATH" \

@@ -693,6 +693,22 @@ def after_package(
         report["moving"] = moving
     if borrowed := visuals.borrowed_pictures(reports.get("borrowed")):
         report["borrowed"] = borrowed.model_dump()
+    if fallbacks := visuals.package_fallbacks(reports.get("fallbacks")):
+        report["fallbacks"] = fallbacks
+    if notes := visuals.mismatched_requirements(conn, str(video_id), video.video_revision):
+        report["visual_notes"] = notes
+    if limits := visuals.motion_limitations(
+        conn,
+        str(video_id),
+        video.video_revision,
+        models,
+        moving,
+        fallbacks,
+    ):
+        # Count every finding, but keep the stored report bounded.
+        report["limitations"] = limits[:100]
+        if len(limits) > 100:
+            report["limitations_omitted"] = len(limits) - 100
     gaps = editorial.snapshot(conn, str(video_id))
     built = package is not None and decision is not None
     # A build that writes no package says why in gates.json; asking for a bundle it never made
