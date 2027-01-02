@@ -789,6 +789,20 @@ def test_a_movement_nobody_can_show_ends_with_a_reason(
         assert first["code"] == refused[0] and refused[1] in first["detail"]
 
 
+def test_a_movement_nobody_can_show_falls_back_to_the_still_catalog_model(world: World) -> None:
+    """After the attempts are used up the catalog's model is taken, and the scene never waits on."""
+    world.catalog = {"rice_pounder": {"name": "Rice Pounder"}}
+    world.names |= {"names": ["rice pounder", "lesung"]}
+    world.recipe["motion"] = "swing"
+    world.motion |= {"together": False, "problems": ["the pestle never reaches the mortar"]}
+    demand = world.need("Rice pounder", actions=("pestle falls",))
+    world.run(20)
+    assert world.reason(demand) == ("satisfied", None)
+    (model,) = world.models()
+    assert (model.name, model.status) == ("Rice Pounder", "approved")
+    assert "actions" not in model.manifest and len(world.asked) == 3
+
+
 def test_a_refused_motion_is_corrected_without_another_model(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:

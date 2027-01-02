@@ -238,7 +238,9 @@ def advance(deps: Any, now: datetime) -> None:
 
 def _after_search(conn: Connection, row: Any, search: dict[str, Any], now: datetime) -> None:
     """The catalogs have nothing: generate the model, or say why not."""
-    if not _generates(conn):
+    if search.get("still_ok"):  # the still-model search found nothing: no recipe is tried again
+        _move(conn, row.id, GENERATION_FAILED, search, now)
+    elif not _generates(conn):
         _move(conn, row.id, NONE_FOUND, search, now)
     elif row.factuality == "documentary":  # a generated model is schematic, never evidence
         _move(conn, row.id, DOCUMENTARY, search, now)
@@ -289,6 +291,15 @@ def _regenerate(
         _queue_generation(conn, row, search, now, history)
         return
     search = {k: v for k, v in search.items() if k not in ("version", "checks", "generation")}
+    _give_up(conn, row, search, why, now)
+
+
+def _give_up(conn: Connection, row: Any, search: dict[str, Any], why: str, now: datetime) -> None:
+    """No model could be made. A movement asked for first gets one more search, for a model that
+    stands still, before the scene falls back to its picture."""
+    if visuals.moving_actions(row.actions or []) and not search.get("still_ok"):
+        _move(conn, row.id, WAITING, {**search, "still_ok": True, "note": why}, now)
+        return
     _move(conn, row.id, GENERATION_FAILED, {**search, "note": why}, now)
 
 
@@ -469,7 +480,11 @@ def _follow(deps: Any, now: datetime) -> None:
                 _next(conn, row, search, why, now)
             else:
                 reason = GENERATION_ENDS.get(why, GENERATION_FAILED)
-                _move(conn, row.id, reason, {**search, "note": why}, now)
+                if reason == GENERATION_FAILED:
+                    search = {k: v for k, v in search.items() if k not in ("job", "generation")}
+                    _give_up(conn, row, search, why, now)
+                else:
+                    _move(conn, row.id, reason, {**search, "note": why}, now)
 
 
 # --- the look before it is used ---------------------------------------------------------------
