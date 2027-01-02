@@ -103,6 +103,8 @@ ENV PATH=/opt/venv/bin:${PATH} \
 COPY assets/3d-library/asset-manifest.json /opt/video-engines/assets/3d-library/asset-manifest.json
 # The approved characters the API registers at start (ve_api.visual_assets.humanoids).
 COPY assets/humanoid/manifest.json assets/humanoid/*.glb /opt/video-engines/assets/humanoid/
+# The typeface of drawing labels (ve_api.visual_assets.engines), SIL Open Font License 1.1.
+COPY assets/fonts/PlusJakartaSans-Bold.ttf /opt/video-engines/assets/fonts/PlusJakartaSans-Bold.ttf
 # The reviewed list of the scientific visual library (ve_api.visual_assets.science).
 COPY assets/science/catalogue.json /opt/video-engines/assets/science/catalogue.json
 # The verified production skills the Studio discovers and the runner bundle follows. The same

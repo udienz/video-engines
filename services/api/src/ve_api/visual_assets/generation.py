@@ -275,12 +275,13 @@ DRAWING_PROMPT = (
     "astronomy. The main shape must be recognisable without its labels and must not look like "
     "anything indecent: draw a part of the body on the body it belongs to, such as a lower leg "
     "in side view from the knee to a foot with a heel and toes, never as a loose upright shape. "
-    "Label the important parts in the given language, at least 48 px. The font is a "
-    'line font, so write text only as: label = text("Kawah", size=56, at=(540,700), '
-    'align="center") | no_fill() | stroke("#ffffff", width=6, cap="round", join="round"). '
-    "Each letter is about 0.7 of the size wide: keep every whole label between x=60 and the "
-    "width minus 60, at most five short labels, each in clear space beside what it names with a "
-    "thin line to it, never over another label, a line or a shape edge. "
+    "Label the important parts in the given language, at least 48 px. Write each label only as: "
+    'label = text("Kawah", size=56, at=(540,700), align="center"). The engine sets it in a bold '
+    "sans font on a white rounded chip, so leave out fill, stroke and font. "
+    "Each letter is about 0.6 of the size wide and the chip adds 24 px on each side: keep every "
+    "whole chip between x=60 and the width minus 60, at most five short labels, each in clear "
+    "space beside what it names with a thin line that ends at the chip, never over another label, "
+    "a line, an arrow or a shape edge. "
     'An arrow is a line with stroke(..., arrow_end="triangle"). '
     "Keep everything that matters between 22% and 70% of the height, where no headline or "
     "caption covers it. "
