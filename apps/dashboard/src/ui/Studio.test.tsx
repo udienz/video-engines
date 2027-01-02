@@ -633,6 +633,32 @@ describe("Scene", () => {
 });
 
 
+describe("Penolakan Video menunggu", () => {
+  it("rejects each selected waiting Video after confirmation", async () => {
+    const second = "api-lilin-2_id_short_std";
+    const row = (video_id: string, title: string) => ({
+      video_id, title, preset_key: "science-short", language: "id-ID", mode: "assisted",
+      editorial_status: "approved_for_handoff", active_task: null, gate_pending: null,
+      updated_at: "2026-12-11T01:00:00Z",
+      progress: { step: "publish", state: "waiting_owner", phase: null, elapsed_seconds: 60 },
+    });
+    replies["GET /api/v1/owner/studio/videos"] = { items: [row(VIDEO, "Api lilin"), row(second, "Api kedua")], total: 2, page: 1 };
+    replies[`POST /api/v1/owner/studio/videos/${VIDEO}/abandon`] = { video_id: VIDEO, editorial_status: "rejected" };
+    replies[`POST /api/v1/owner/studio/videos/${second}/abandon`] = { video_id: second, editorial_status: "rejected" };
+    window.location.hash = "#/studio";
+    render(<App />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Pilih Api lilin" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pilih semua yang menunggu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tolak 2 Video terpilih" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tolak" }));
+    await waitFor(() => expect(posts.filter((post) => post.path.endsWith("/abandon"))).toHaveLength(2));
+    expect(posts.filter((post) => post.path.endsWith("/abandon")).map((post) => post.path)).toEqual([
+      `/api/v1/owner/studio/videos/${VIDEO}/abandon`,
+      `/api/v1/owner/studio/videos/${second}/abandon`,
+    ]);
+  });
+});
+
 describe("Task hold tanpa Video", () => {
   it("retries and cancels tasks from the Studio list and refreshes the held tasks", async () => {
     const taskId = "a1b2c3d4-0000-4000-8000-000000000001";

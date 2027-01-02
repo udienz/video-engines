@@ -1,9 +1,9 @@
-import { useCallback, useId, type FormEvent, type MouseEvent } from "react";
+import { useCallback, useId, useState, type FormEvent, type MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
-import { api, unwrap, type Schemas } from "../../api/client";
+import { ApiError, api, unwrap, type Schemas } from "../../api/client";
 import { DataTable } from "../DataTable";
 import { recent } from "../format";
 import { HashTabs, useHashTab } from "../HashTabs";
@@ -112,6 +112,35 @@ function VideoList() {
     [status, mode, q, page, pageSize, sort, order],
   );
   const list = useResource(useWhenReady(view.ready, load));
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [failures, setFailures] = useState<ApiError[]>([]);
+
+  const waitingRows = list.data?.items.filter((row) => row.progress?.state === "waiting_owner") ?? [];
+  const selectedWaiting = waitingRows.filter((row) => selected.has(row.video_id));
+  const [confirmingReject, setConfirmingReject] = useState(false);
+  const toggleAll = () =>
+    setSelected((current) =>
+      waitingRows.every((row) => current.has(row.video_id))
+        ? new Set([...current].filter((id) => !waitingRows.some((row) => row.video_id === id)))
+        : new Set([...current, ...waitingRows.map((row) => row.video_id)]),
+    );
+  const rejectSelected = async () => {
+    const failed: ApiError[] = [];
+    for (const row of selectedWaiting) {
+      try {
+        await unwrap(
+          api.POST("/v1/owner/studio/videos/{video_id}/abandon", {
+            params: { path: { video_id: row.video_id } },
+          }),
+        );
+      } catch (error) {
+        failed.push(error instanceof ApiError ? error : new ApiError(0, "network.error", String(error)));
+      }
+    }
+    setFailures(failed);
+    setSelected(new Set());
+    await list.reload();
+  };
 
   const search = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -165,6 +194,7 @@ function VideoList() {
         sorts={sortChoices(COLUMNS.flatMap(([, label, by]) => (by ? [{ key: by, label: translate(label), time: by === "updated" }] : [])))}
         columns={COLUMNS.slice(1).map(([key, label]) => [key, translate(label)])}
       />
+      {failures.map((error, index) => <Failure key={`${index}-${error.message}`} error={error} />)}
       <Loaded resource={list} what={translate("daftar Video")}>
         {(data) =>
           data.items.length === 0 ? (
@@ -175,11 +205,37 @@ function VideoList() {
             </p>
           ) : (
             <>
+              {waitingRows.length > 0 && (
+                <div className="mb-3">
+                  <Button type="button" variant="outline" onClick={toggleAll}>
+                    {translate("Pilih semua yang menunggu")}
+                  </Button>
+                  {selectedWaiting.length > 0 && (
+                    <>
+                      <Button type="button" variant="destructive" onClick={() => setConfirmingReject(true)}>
+                        {translate("Tolak {count} Video terpilih", { count: selectedWaiting.length })}
+                      </Button>
+                      {confirmingReject && (
+                        <div role="group" aria-label={translate("Tolak penerbitan {count} Video? Tidak ada yang diterbitkan dan tidak ada data yang dihapus.", { count: selectedWaiting.length })}>
+                          <p>{translate("Tolak penerbitan {count} Video? Tidak ada yang diterbitkan dan tidak ada data yang dihapus.", { count: selectedWaiting.length })}</p>
+                          <Button type="button" variant="destructive" onClick={() => { setConfirmingReject(false); void rejectSelected(); }}>
+                            {translate("Tolak")}
+                          </Button>
+                          <Button type="button" variant="outline" onClick={() => setConfirmingReject(false)}>
+                            {translate("Batal")}
+                          </Button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
               <div className="scroll cards-sm" role="region" aria-label={translate("Daftar Video Studio")} tabIndex={0}>
                 <table className="w-full text-sm">
                   <caption className="visually-hidden">{translate("Video Studio")}</caption>
                   <TableHeader>
                     <TableRow>
+                      {waitingRows.length > 0 && <th scope="col"><span className="visually-hidden">{translate("Pilih")}</span></th>}
                       {shown.map(([key, label, by]) => (
                         <SortHead key={key} view={headers} sort={by} label={translate(label)} />
                       ))}
@@ -190,6 +246,26 @@ function VideoList() {
                       const href = `#/studio/${encodeURIComponent(row.video_id)}`;
                       return (
                         <TableRow key={row.video_id} onClick={openRow(href)} className="cursor-pointer">
+                          {waitingRows.length > 0 && (
+                            <TableCell data-label={translate("Pilih")}>
+                              {row.progress?.state === "waiting_owner" && (
+                                <input
+                                  type="checkbox"
+                                  aria-label={translate("Pilih {title}", { title: row.title })}
+                                  checked={selected.has(row.video_id)}
+                                  onChange={() =>
+                                    setSelected((current) => {
+                                      const next = new Set(current);
+                                      if (next.has(row.video_id)) next.delete(row.video_id);
+                                      else next.add(row.video_id);
+                                      return next;
+                                    })
+                                  }
+                                  onClick={(event) => event.stopPropagation()}
+                                />
+                              )}
+                            </TableCell>
+                          )}
                           <TableCell data-label={translate("Video")}>
                             <a href={href}>{row.title}</a>
                             <small className="block muted" translate="no">

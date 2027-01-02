@@ -858,7 +858,7 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
   const open: TabKey = isTab(asked) ? asked : "ringkasan";
   const setOpen = (key: TabKey) => setQuery({ tab: key === "ringkasan" ? undefined : key });
   const step = nextStep(fromStudio(video));
-  const abandonable = video.owner === "studio" && !["approved_for_handoff", "rejected", "superseded"].includes(video.editorial_status);
+  const abandonable = video.owner === "studio" && !["rejected", "superseded"].includes(video.editorial_status);
   const has = (action: Action) => step.actions.includes(action);
   const go = (tab: TabKey, label: string) => (
     <Button type="button" variant="outline" onClick={() => setOpen(tab)}>
@@ -1000,7 +1000,11 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
         <div className="actions">
           <Confirm
             label={translate("Hentikan Video ini")}
-            question={translate("Hentikan dan tutup Video ini? Task yang antre dibatalkan.")}
+            question={
+              video.editorial_status === "approved_for_handoff"
+                ? translate("Tolak penerbitan Video ini? Tidak ada yang diterbitkan dan tidak ada data yang dihapus.")
+                : translate("Hentikan dan tutup Video ini? Task yang antre dibatalkan.")
+            }
             confirmLabel={translate("Ya, hentikan")}
             disabled={act.busy}
             onConfirm={() =>

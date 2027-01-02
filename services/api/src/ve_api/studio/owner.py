@@ -183,6 +183,33 @@ def _refuse(message: str, code: str) -> ConflictError:
     return ConflictError(message, code=code)
 
 
+def _handed_off(conn: Connection, video_id: str) -> bool:
+    found = conn.execute(
+        text(
+            "SELECT EXISTS ("
+            "SELECT 1 FROM publication p "
+            "LEFT JOIN publication_attempt pa ON pa.publication_id = p.id "
+            "JOIN artifact a ON a.id = p.artifact_id "
+            "JOIN task_attempt ta ON ta.id = a.produced_by_attempt_id "
+            "JOIN task_instance ti ON ti.id = ta.task_id "
+            "JOIN intake_record ir ON ir.workflow_instance_id = ti.workflow_instance_id "
+            "WHERE ir.package_id = :v AND (pa.state IS NULL OR pa.state <> 'FAILED') "
+            "UNION ALL "
+            "SELECT 1 FROM publication p "
+            "LEFT JOIN publication_attempt pa ON pa.publication_id = p.id "
+            "JOIN media_protection mp ON mp.protected_artifact_id = p.artifact_id "
+            "JOIN artifact a ON a.id = mp.source_artifact_id "
+            "JOIN task_attempt ta ON ta.id = a.produced_by_attempt_id "
+            "JOIN task_instance ti ON ti.id = ta.task_id "
+            "JOIN intake_record ir ON ir.workflow_instance_id = ti.workflow_instance_id "
+            "WHERE ir.package_id = :v AND (pa.state IS NULL OR pa.state <> 'FAILED')"
+            ")"
+        ),
+        {"v": video_id},
+    ).scalar_one()
+    return bool(found)
+
+
 def _decide_gate(
     conn: Connection, video: Any, gate: str, status: str, who: audit.Actor, reason: str | None
 ) -> None:
@@ -1564,8 +1591,12 @@ def abandon(request: Request, video_id: str, who: CurrentOwner) -> Result:
     now = utcnow()
     with request.app.state.engine.begin() as conn:
         video = _studio_owned(conn, video_id)
-        if video.editorial_status in ("approved_for_handoff", "rejected", "superseded"):
+        if video.editorial_status in ("rejected", "superseded"):
             raise _refuse("The Video is already sent or closed", "studio.not_abandonable")
+        if video.editorial_status == "approved_for_handoff" and _handed_off(conn, video_id):
+            raise _refuse(
+                "The Video was already handed to a destination", "studio.already_handed_off"
+            )
         _stop(conn, video_id, now)
         _set_status(conn, video_id, "rejected", now)
         cancelled = _cancel_productions(conn, video_id, who.actor)

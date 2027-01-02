@@ -536,3 +536,33 @@ def test_studio_videos_that_wait_never_fill_the_batch(
     assert publication.auto_pass(engine) == 1
     with engine.connect() as conn:
         assert conn.execute(text("SELECT artifact_id FROM approval")).scalar_one() == video
+
+
+def test_a_video_handed_to_a_destination_cannot_be_rejected_from_the_list(engine: Engine) -> None:
+    """New: rejecting a sent Video closes it, so it must refuse once a destination got the bytes."""
+    from ve_api.studio import owner
+
+    made = production(engine)
+    studio_video(engine, "PH-X-001", None)
+    with engine.begin() as conn:
+        assert owner._handed_off(conn, "PH-X-001") is False
+        instance_id = instance_of(engine, made)
+        digest = conn.execute(
+            text("SELECT sha256 FROM artifact WHERE id = :a"), {"a": made.video}
+        ).scalar_one()
+        approval_id = conn.execute(
+            text(
+                "INSERT INTO approval (workflow_instance_id, artifact_id, artifact_sha256, "
+                "destination, decision, decided_by, qc_result_ids) VALUES (:i, :a, :h, "
+                "'youtube-science', 'APPROVED', 'owner:test', '[]'::jsonb) RETURNING id"
+            ),
+            {"i": instance_id, "a": made.video, "h": digest},
+        ).scalar_one()
+        conn.execute(
+            text(
+                "INSERT INTO publication (approval_id, artifact_id, destination, created_by) "
+                "VALUES (:p, :a, 'youtube-science', 'owner:test')"
+            ),
+            {"p": approval_id, "a": made.video},
+        )
+        assert owner._handed_off(conn, "PH-X-001") is True
