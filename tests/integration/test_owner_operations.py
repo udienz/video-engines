@@ -414,6 +414,8 @@ def test_artifact_content_never_runs_a_stored_document(
     assert response.status_code == 200 and response.content == b"<script>x</script>"
     assert response.headers["content-type"].startswith(served)
     assert response.headers["content-disposition"].startswith(disposition)
+    if served == "video/mp4":
+        assert response.headers["content-disposition"] == "inline"
     assert response.headers["x-content-type-options"] == "nosniff"
     assert "sandbox" in response.headers["content-security-policy"]
     partial = owner.client.get(url, headers={"Range": "bytes=1-3"})

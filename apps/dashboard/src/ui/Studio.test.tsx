@@ -798,7 +798,15 @@ describe("Biaya", () => {
       models: [],
     };
     replies["GET /api/v1/owner/studio/production"] = { items: [row], total: 1, page: 1, page_size: 25, schedules: [], models: [] };
-    replies[`GET /api/v1/owner/studio/production/${VIDEO}`] = { video: row, stages: [], attempts: [], recovery: [], outputs: [] };
+    const mp4 = { artifact_type: "media.video", media_type: "video/mp4", video_revision: 1, size_bytes: 2048 };
+    replies[`GET /api/v1/owner/studio/production/${VIDEO}`] = {
+      video: row, stages: [], attempts: [], recovery: [],
+      outputs: [
+        { ...mp4, artifact_id: "33333333-3333-3333-3333-333333333333", state: "PROMOTED" },
+        { ...mp4, artifact_id: "44444444-4444-4444-4444-444444444444", state: "INVALID" },
+        { ...mp4, artifact_id: "55555555-5555-5555-5555-555555555555", state: "PROMOTED", media_type: "video/webm" },
+      ],
+    };
     window.location.hash = "#/studio?tab=produksi";
     render(<App />);
     expect(await screen.findByText("2 percobaan tanpa biaya tercatat")).toBeTruthy();
@@ -812,6 +820,7 @@ describe("Biaya", () => {
     expect(await screen.findByText("2 percobaan tanpa biaya tercatat")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: `Rincian ${VIDEO}` }));
     expect(await screen.findByText("Tidak ada kejadian pemulihan.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Unduh MP4" }).getAttribute("download")).toBe("Api-lilin-33333333.mp4");
   });
 });
 
