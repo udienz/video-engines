@@ -82,6 +82,15 @@ selection rule. If an owner switch is wanted later for cost control, it is one m
 server-authoritative setting with a default of on, read from the same contract as the other
 `visual.model3d.*` keys.
 
+## Preliminary evidence (2027-01-02, dev host i5-8500T)
+
+Blender 4.5.18 LTS official Linux x64 archive, run headless with `--background
+--factory-startup --python-exit-code 1`: a two-object bpy script (sphere and torus, 3,360
+triangles) exported a 240,120-byte GLB in 0.67 s and passed `ve_contracts.model.validate`. The same
+run succeeded with `prlimit --as` capped at 1536 MiB, the same address-space limit `engines.run`
+uses. No GPU or display was used. Not yet tested: containment inside the API image, Hullyeah,
+Jolteon and the visual judge on a Blender GLB, and the three real needs of the gate.
+
 ## Phases
 
 1. Phase 0 spike, throwaway: three real needs that ended as pictures; hand-written bpy scripts
