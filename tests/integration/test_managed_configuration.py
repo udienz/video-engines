@@ -92,6 +92,19 @@ def test_a_destination_is_created_with_its_platform_default_and_audited(
     assert event.after["enabled"] is enabled
 
 
+def test_only_a_disabled_destination_can_be_deleted_and_its_slot_is_freed(engine: Engine) -> None:
+    add(engine, "old", "tiktok")
+    with engine.begin() as conn:
+        raises_code("destination.delete_enabled", destinations.remove, conn, "old", actor=OWNER)
+        destinations.change(conn, "old", actor=OWNER, enabled=False)
+        raises_code("destination.not_found", destinations.remove, conn, "none", actor=OWNER)
+        destinations.remove(conn, "old", actor=OWNER)
+    add(engine, "new", "tiktok")  # the platform and brand slot is free again
+    with engine.connect() as conn:
+        assert [d.id for d in destinations.list_all(conn)] == ["new"]
+    assert audit_rows(engine, "destination.deleted")[0].entity_id == "old"
+
+
 def test_one_destination_per_platform_and_brand_and_per_id(engine: Engine) -> None:
     add(engine, "youtube-science")
     with engine.begin() as conn:

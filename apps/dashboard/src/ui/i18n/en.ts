@@ -1356,6 +1356,8 @@ export const en: Record<string, string> = {
   "Mulai impor batch": "Start batch import",
   "Nama": "Name",
   "Nonaktifkan": "Disable",
+  "Hapus {id}": "Delete {id}",
+  "Hapus tujuan {id}? Riwayat publikasi tetap tersimpan.": "Delete destination {id}? Publication history is kept.",
   "Oleh": "By",
   "Belum dibuat (opsional)": "Not made (optional)",
   "Objeknya digambar langsung di scene ini": "These scenes draw the object themselves",
