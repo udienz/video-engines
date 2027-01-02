@@ -36,6 +36,7 @@ SHARED_FILES = (
     "scene-3d.js",
     "scene-3d-rig.js",
     "scene-3d-build.js",
+    "scene-3d-label-font.js",
     "scene-3d-page.js",
     "scene-3d-stage.js",
     "scene-deck.js",
