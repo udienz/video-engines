@@ -956,9 +956,11 @@ def artifact_content(request: Request, artifact_id: UUID, who: CurrentOwner) -> 
     return FileResponse(
         path,
         media_type=media_type if inline else "application/octet-stream",
-        filename=str(artifact_id),
+        # A server filename takes precedence over the dashboard's MP4 download name.
+        filename=None if media_type == "video/mp4" else str(artifact_id),
         content_disposition_type="inline" if inline else "attachment",
         headers={
+            **({"Content-Disposition": "inline"} if media_type == "video/mp4" else {}),
             "Cache-Control": "private, no-store",
             "Content-Security-Policy": "default-src 'none'; sandbox",
             "X-Content-Type-Options": "nosniff",

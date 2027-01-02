@@ -846,6 +846,9 @@ describe("destination defaults and the handoff form", () => {
     fireEvent.click(links[0]);
     expect(await screen.findByText("Ada Lovelace")).toBeTruthy();
     expect(screen.getByText("Pexels License")).toBeTruthy();
+    const download = screen.getByRole("link", { name: "Unduh MP4" });
+    expect(download.getAttribute("href")).toBe(`/api/v1/owner/artifacts/${review.artifact.id}/content`);
+    expect(download.getAttribute("download")).toBe("Judul-contoh-33333333.mp4");
     fireEvent.click(button("Kembali ke daftar"));
     act(() => {
       window.location.hash = `#/qc?hasil=${"9".repeat(36)}`;

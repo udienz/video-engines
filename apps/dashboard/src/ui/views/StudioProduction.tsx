@@ -1,4 +1,5 @@
 import { useCallback, useId, useState, type FormEvent } from "react";
+import { VideoDownload } from "./VideoDownload";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -158,7 +159,15 @@ function Detail({ videoId, onClose }: { videoId: string; onClose: () => void }) 
               empty={t("Belum ada berkas hasil.")}
               rows={data.outputs.map((o) => ({
                 key: o.artifact_id,
-                cells: [<code translate="no">{o.artifact_type}</code>, o.video_revision, <code translate="no">{o.state}</code>, size(o.size_bytes)],
+                cells: [
+                  <div className="grid justify-items-start gap-1">
+                    <code translate="no">{o.artifact_type}</code>
+                    <VideoDownload {...o} id={o.artifact_id} title={data.video.title} />
+                  </div>,
+                  o.video_revision,
+                  <code translate="no">{o.state}</code>,
+                  size(o.size_bytes),
+                ],
               }))}
             />
           </>
