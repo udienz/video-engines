@@ -469,6 +469,9 @@ _AWAITING = f"""(i.state = 'SUCCEEDED' AND {_PRODUCTION} AND EXISTS (
     JOIN task_attempt qa ON qa.id = qx.produced_by_attempt_id
     JOIN task_instance made ON made.id = qa.task_id AND made.workflow_instance_id = i.id
     WHERE qt.workflow_instance_id = i.id
+      AND NOT EXISTS (SELECT 1 FROM studio_video sv WHERE sv.video_id = r.package_id
+                      AND sv.owner = 'studio'
+                      AND sv.editorial_status IN ('rejected', 'superseded'))
       AND NOT EXISTS (SELECT 1 FROM publication p
                       WHERE p.artifact_id IN {protection_rules.copies("q.subject_artifact_id")})
       AND coalesce((SELECT ap.decision FROM approval ap
