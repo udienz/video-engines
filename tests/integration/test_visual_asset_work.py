@@ -53,7 +53,7 @@ def png(width: int = 64, height: int = 64, colour: tuple[int, int, int] = (30, 9
     return buffer.getvalue()
 
 
-def glb(width: float = 1, texture: bytes = b"") -> bytes:
+def glb(width: float = 1, texture: bytes = b"", clips: tuple[str, ...] = ()) -> bytes:
     """One triangle, embedded: the smallest model the worker's own validator accepts."""
     corners = struct.pack("<9f", 0, 0, 0, width, 0, 0, 0, 1, 0)
     buf = corners + texture + b"\0" * (-len(texture) % 4)
@@ -66,6 +66,8 @@ def glb(width: float = 1, texture: bytes = b"") -> bytes:
         "nodes": [{"mesh": 0}],
         "scenes": [{"nodes": [0]}],
     }
+    if clips:
+        document["animations"] = [{"name": name, "samplers": [], "channels": []} for name in clips]
     if texture:
         view = {"buffer": 0, "byteOffset": len(corners), "byteLength": len(texture)}
         document["bufferViews"].append(view)
@@ -173,7 +175,7 @@ def _drain(lab: Lab, deps: Deps | None = None, rounds: int = 4) -> None:
 
 def test_a_batch_imports_a_picture_and_a_model_with_the_role_each_deserves(lab: Lab) -> None:
     picture = _upload(lab, png(), "image/png")
-    model = _upload(lab, glb(), "model/gltf-binary")
+    model = _upload(lab, glb(clips=("the bucket rises",)), "model/gltf-binary")
     batch = _batch(
         lab,
         [
@@ -206,6 +208,19 @@ def test_a_batch_imports_a_picture_and_a_model_with_the_role_each_deserves(lab: 
         ).scalar()
     assert roles == {"Fixture lantern": "image", "Fixture well": "model"}
     assert validations == 2
+    with lab.engine.connect() as conn:
+        # The clip names of a model are its actions, so a demand for that movement can take it.
+        manifests = {
+            str(row.name): row.manifest
+            for row in conn.execute(
+                text(
+                    "SELECT a.name, v.manifest FROM visual_asset a "
+                    "JOIN visual_asset_version v ON v.asset_id = a.id WHERE a.name LIKE 'Fixture %'"
+                )
+            )
+        }
+    assert manifests["Fixture well"]["actions"] == ["the bucket rises"]
+    assert "actions" not in manifests["Fixture lantern"]
 
 
 def test_the_same_bytes_imported_twice_reuse_one_version(lab: Lab) -> None:

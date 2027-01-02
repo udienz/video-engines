@@ -906,6 +906,11 @@ def _record(
                     }
                 ],
                 "demand_ids": item.demand_ids,
+                **(
+                    {"actions": check.detail["animations"]}
+                    if check.detail.get("animations")
+                    else {}
+                ),
                 **(manifest_extra or {}),
             },
             source_id=source_id,

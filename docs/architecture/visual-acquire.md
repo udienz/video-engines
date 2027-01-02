@@ -154,6 +154,8 @@ Impor GLB (`visual_assets/glb.py`) hanya melepas bagian yang dapat diabaikan ren
 petunjuk, varian tekstur, dan penyempurnaan shading (`KHR_materials_specular`,
 `KHR_materials_emissive_strength`) dibuang tanpa mengubah geometri, piksel gambar, maupun faktor PBR
 dasarnya; ekstensi lain dan kompresi Draco tetap ditolak (`glb.extension`, `glb.compressed`).
+Impor manual sebuah GLB yang memuat klip animasi mencatat nama klipnya sebagai `actions` di manifest versi,
+sehingga demand yang meminta gerakan itu dapat memakainya (`validation.inspect` → `imports._record`).
 Gambar JPEG diubah ke PNG dengan sisi terpanjang paling banyak 4096 piksel; lebih dari 8 gambar
 ditolak dengan `glb.images` beserta jumlah dan batasnya. Model dengan lebih dari 256 node diratakan
 menjadi satu node per material, dengan transformasi tiap node diterapkan ke posisi dan normalnya;

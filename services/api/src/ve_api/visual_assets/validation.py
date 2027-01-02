@@ -268,6 +268,10 @@ def _glb(path: Path, media_type: str, max_texture: int) -> Validation:
             format="glb",
         )
     found = _gltf_document(document, "glb", media_type, detail)
+    clips = [str(c["name"]) for c in document.get("animations") or [] if c.get("name")]
+    if clips and found.safe:
+        # The clip names are what the model shows; the import records them as its actions.
+        found = replace(found, detail={**found.detail, "animations": clips})
     if not found.safe or not humanoid.carries_rig(document):
         return found
     try:
